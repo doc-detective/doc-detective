@@ -1,0 +1,70 @@
+{
+  "specId": "docx",
+  "description": "The built-in docx fileType through the real CLI (ADR 01312). The group config turns step detection off, so each test runs one case of run-docx.cjs, which copies the .docx files here to .tmp/fixture-docx/<case>/, runs doc-detective on one with its own config, and checks each test result and step. Run directly with the group config, statements.docx runs its comment statements on its own, and markup.docx has no steps. build-fixtures.mjs writes both .docx files.",
+  "tests": [
+    {
+      "testId": "docx-markup",
+      "description": "Hyperlinks, the UI Control style, dd:click and dd:find content controls, and a Code javascript paragraph become steps, each with location.source pointing at its Word paragraph. A plain Code paragraph adds no step.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/docx/run-docx.cjs markup",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ],
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "docx-markup-safe",
+      "description": "The same file without allowUnsafeSteps: the code step is skipped and the test still passes.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/docx/run-docx.cjs markup-safe",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ],
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "docx-statements",
+      "description": "Comment statements with curly quotes, the hidden Doc Detective Inline style, and an ignore block, with detection on.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/docx/run-docx.cjs statements",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ],
+            "timeout": 120000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "docx-not-listed",
+      "description": "A fileTypes list without docx reads no Word file.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/docx/run-docx.cjs not-listed",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ],
+            "timeout": 120000
+          }
+        }
+      ]
+    }
+  ]
+}

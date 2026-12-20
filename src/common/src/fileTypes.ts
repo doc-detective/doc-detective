@@ -149,6 +149,19 @@ export const gherkinMarkup: MarkupDefinition[] = [
   ),
 ];
 
+// A .docx reads as HTML (ADR 01312). Its "UI Control" character style is
+// `<span class="ui-control">`, and a content control tagged `dd:click` or
+// `dd:find` is `<span data-tag="dd:...">`.
+const uiControl = (precededBy?: string) => ({ tag: ["span"], attributes: { class: "(^|\\s)ui-control(\\s|$)" }, ...(precededBy && { precededBy }) });
+const contentControl = (tag: string) => ({ tag: ["span"], attributes: { "data-tag": `^dd:${tag}$` } });
+export const docxMarkup: MarkupDefinition[] = [
+  { name: "clickUiControl", element: uiControl(CLICK_VERBS), captures: ["content"], actions: ["click"] },
+  { name: "findUiControl", element: uiControl(), captures: ["content"], actions: ["find"] },
+  { name: "clickContentControl", element: contentControl("click"), captures: ["content"], actions: ["click"] },
+  { name: "findContentControl", element: contentControl("find"), captures: ["content"], actions: ["find"] },
+  ...sharedMarkup,
+];
+
 const xrefSelector =(precededBy?: string) => ({ tag: ["xref"], attributes: { href: "^https?://" }, ...(precededBy && { precededBy }) });
 
 const defaultFileTypesBase: Record<string, FileType> = {
@@ -228,6 +241,13 @@ const defaultFileTypesBase: Record<string, FileType> = {
     inlineStatements: { in: ["comment"] },
     markup: structuredClone(gherkinMarkup),
   },
+  docx_1_0: {
+    name: "docx",
+    // Core converts a .docx to HTML before detection (ADR 01312).
+    extensions: ["docx"],
+    inlineStatements: { in: ["comment"] },
+    markup: structuredClone(docxMarkup),
+  },
 };
 
 /**
@@ -243,6 +263,7 @@ export const defaultFileTypes: Record<string, FileType> = {
     dita: defaultFileTypesBase.dita_1_0,
     rst: defaultFileTypesBase.rst_1_0,
     gherkin: defaultFileTypesBase.gherkin_1_0,
+    docx: defaultFileTypesBase.docx_1_0,
 };
 
 /**

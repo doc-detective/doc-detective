@@ -1,0 +1,85 @@
+---
+title: Word input format
+sidebar-title: Word (.docx)
+description: Test procedures written in Microsoft Word. Doc Detective reads .docx files directly, with tests in Word comments and steps detected from formatting.
+---
+
+Doc Detective reads Word (`.docx`) files with no configuration and no other tool installed. You write [inline tests](/docs/test-docs/inline) as Word comments, and with [step detection](/docs/test-docs/detected) on, links, bold text, and code become steps, as they do in HTML.
+
+## File extensions
+
+Doc Detective processes Word files with the `.docx` extension, local or from a URL.
+
+To read Word files with another extension, such as templates, add a file type that extends `docx` to `fileTypes` in your [config file](/reference/schemas/config):
+
+```json
+{
+  "fileTypes": [
+    {
+      "extends": "docx",
+      "extensions": ["dotx"]
+    }
+  ]
+}
+```
+
+A `fileTypes` list in your config replaces the default list. If your config already sets `fileTypes`, add `"docx"` to it to keep reading `.docx` files.
+
+## Write tests in comments
+
+Select some text and add a Word comment. Write the statement as the comment's text, as you would in an HTML comment:
+
+| Comment text | Effect |
+|---|---|
+| `test {"testId": "sign-up"}` | Starts a test |
+| `step {"goTo": "https://example.com"}` | Adds a step |
+| `test ignore start`, `test ignore end` | Ignores the steps between them |
+| `test end` | Ends the test |
+
+The statement applies where the comment is anchored. See [inline tests](/docs/test-docs/inline) for every statement.
+
+Word's AutoFormat turns straight quotes into curly ones as you type. Doc Detective straightens them inside statements, so you don't have to turn AutoFormat off. Quotes in your prose stay as you wrote them.
+
+A reviewer's comment that starts with `test` or `step` reads as a statement too. If it isn't valid, Doc Detective logs a warning and skips it.
+
+### Hidden statements
+
+To keep a statement in the text instead of a comment, create a character style named **Doc Detective Inline** and set it to hidden. Then type the statement in that style. Doc Detective reads the styled text as a statement at that spot. Turn on **Show formatting marks** to see it in Word.
+
+## What gets detected
+
+Doc Detective detects the [same steps as HTML](overview#what-gets-detected), from Word's formatting:
+
+| Word | Detected as |
+|---|---|
+| A hyperlink | A link |
+| Bold text, or the **Strong** style | Bold text |
+| A picture | An image, with its alt text |
+| A paragraph in a style named **Code &lt;language&gt;**, such as **Code bash** | A code block in that language. Consecutive paragraphs in the style form one block |
+
+Word has no code-language field, so the language comes from the style name. A style named just **Code** has no language, so its paragraphs don't produce [`runCode`](/docs/actions/runcode) steps.
+
+Word files also detect these:
+
+| Step | Detected from |
+|---|---|
+| `click` | Text in a character style named **UI Control**, right after "Click", "Tap", "Left-click", "Choose", "Select", or "Check" |
+| `find` | All text in the **UI Control** style |
+| `click` | A content control whose tag is `dd:click` |
+| `find` | A content control whose tag is `dd:find` |
+
+To add a content control, open the **Developer** tab, insert a plain text content control around the text, and set its **Tag** in **Properties**.
+
+## Where a result points
+
+Each test and step in the results has a `location.source` object that points into the Word file:
+
+- `paragraph`: The paragraph's position in the document, counting from 1. Table cells count.
+- `excerpt`: The start of the paragraph's text.
+- `paraId`: Word's internal paragraph ID, when the file has one. Word writes them, and LibreOffice drops them when it saves.
+
+`location.line` refers to Doc Detective's internal copy of the document, not to anything you see in Word. Use `location.source` instead.
+
+## Limits
+
+Doc Detective doesn't read headers, footers, footnotes, text boxes, fields, bookmarks, or document properties. Numbered lists read as one level. Screenshots aren't written back into the Word file.

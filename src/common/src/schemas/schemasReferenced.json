@@ -2730,6 +2730,9 @@
             },
             "file": {
               "type": "string"
+            },
+            "source": {
+              "$ref": "step_v3.schema.json#/components/schemas/location/properties/source"
             }
           },
           "required": [
@@ -4612,6 +4615,26 @@
               },
               "file": {
                 "type": "string"
+              },
+              "source": {
+                "type": "object",
+                "properties": {
+                  "paragraph": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "paraId": {
+                    "type": "string"
+                  },
+                  "excerpt": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "paragraph",
+                  "excerpt"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -9229,7 +9252,8 @@
             "html",
             "dita",
             "rst",
-            "gherkin"
+            "gherkin",
+            "docx"
           ],
           "anyOf": [
             {
@@ -9245,7 +9269,8 @@
                       "html",
                       "dita",
                       "rst",
-                      "gherkin"
+                      "gherkin",
+                      "docx"
                     ]
                   },
                   {
@@ -9275,7 +9300,8 @@
                           "html",
                           "dita",
                           "rst",
-                          "gherkin"
+                          "gherkin",
+                          "docx"
                         ]
                       },
                       "extensions": {
@@ -12760,6 +12786,9 @@
             },
             "file": {
               "type": "string"
+            },
+            "source": {
+              "$ref": "step_v3.nodefaults.schema.json#/components/schemas/location/properties/source"
             }
           },
           "required": [
@@ -14599,6 +14628,26 @@
               },
               "file": {
                 "type": "string"
+              },
+              "source": {
+                "type": "object",
+                "properties": {
+                  "paragraph": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "paraId": {
+                    "type": "string"
+                  },
+                  "excerpt": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "paragraph",
+                  "excerpt"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -19136,7 +19185,8 @@
                       "html",
                       "dita",
                       "rst",
-                      "gherkin"
+                      "gherkin",
+                      "docx"
                     ]
                   },
                   {
@@ -19166,7 +19216,8 @@
                           "html",
                           "dita",
                           "rst",
-                          "gherkin"
+                          "gherkin",
+                          "docx"
                         ]
                       },
                       "extensions": {

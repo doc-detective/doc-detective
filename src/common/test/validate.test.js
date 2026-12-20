@@ -363,6 +363,27 @@ import { schemas } from "../dist/index.js";
         expect(test.object.steps[0].location.file).to.equal("/repo/docs/_setup.md");
       });
 
+      it("should accept location.source on a test_v3 and a step_v3 detected in a converted .docx", function () {
+        const location = { line: 2, startIndex: 4, endIndex: 20, source: { paragraph: 2, paraId: "1A2B3C4D", excerpt: "Click Save." } };
+        const test = validate({
+          schemaKey: "test_v3",
+          object: { location, steps: [{ goTo: { url: "https://example.com" }, location: { ...location, source: { paragraph: 3, excerpt: "" } } }] },
+        });
+        expect(test.valid, test.errors).to.be.true;
+        expect(test.object.location.source).to.deep.equal(location.source);
+        expect(test.object.steps[0].location.source).to.deep.equal({ paragraph: 3, excerpt: "" });
+      });
+
+      it("should reject a location.source without a positive paragraph, or with unknown keys", function () {
+        for (const source of [{ excerpt: "x" }, { paragraph: 0, excerpt: "x" }, { paragraph: 1, excerpt: "x", page: 2 }]) {
+          const result = validate({
+            schemaKey: "step_v3",
+            object: { goTo: { url: "https://example.com" }, location: { line: 1, startIndex: 0, endIndex: 1, source } },
+          });
+          expect(result.valid, JSON.stringify(source)).to.be.false;
+        }
+      });
+
       it("should reject a non-string location.file", function () {
         const result = validate({
           schemaKey: "step_v3",
@@ -4743,7 +4764,7 @@ import { schemas } from "../dist/index.js";
           expect(result.valid, result.errors).to.be.true;
         }
         const defaults = validate({ schemaKey: "config_v3", object: {} });
-        expect(defaults.object.fileTypes).to.deep.equal(["markdown", "asciidoc", "html", "dita", "rst", "gherkin"]);
+        expect(defaults.object.fileTypes).to.deep.equal(["markdown", "asciidoc", "html", "dita", "rst", "gherkin", "docx"]);
       });
 
       it("rejects restructuredtext as a predefined fileType or extends base", function () {

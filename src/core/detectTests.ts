@@ -606,7 +606,8 @@ async function qualifyFiles({ config }: { config: any }) {
     // Check if source is a URL
     let isURL = source.startsWith("http://") || source.startsWith("https://");
     if (isURL) {
-      const fetch = await fetchFile(source);
+      // A .docx is binary: as text, its bytes wouldn't survive (ADR 01312).
+      const fetch = await fetchFile(source, { binary: /\.docx$/i.test(new URL(source).pathname) });
       if (fetch.result === "error") {
         log(config, "warning", fetch.message);
         continue;
@@ -770,6 +771,10 @@ async function qualifyFiles({ config }: { config: any }) {
  * @param {Array<string>} options.files - Array of file paths to parse
  * @returns {Promise<Array>} Array of test specifications
  */
+// A Word fileType: the built-in, or one that extends it. Its files are zips,
+// converted to HTML before detection (ADR 01312).
+const isDocx = (fileType: any) => fileType?.name === "docx" || fileType?.extends === "docx";
+
 // Expands the includes in every local documentation source (ADR 01212). A
 // remote file has no folder of its own to resolve includes against.
 function expandAll(config: any, files: string[]) {
@@ -777,7 +782,8 @@ function expandAll(config: any, files: string[]) {
   if (config.resolveIncludes === false) return expansions;
   for (const file of files) {
     const fileType = config.fileTypes?.find((ft: any) => ft.extensions?.includes(path.extname(file).slice(1)));
-    if (!fileType || fileType.runShell || config._remoteFiles?.has(path.resolve(file))) continue;
+    // A .docx is binary, and Word has no include syntax.
+    if (!fileType || fileType.runShell || config._remoteFiles?.has(path.resolve(file)) || isDocx(fileType)) continue;
     let content: string;
     try {
       content = fs.readFileSync(file, "utf8");
@@ -965,6 +971,8 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
       : file;
     let content: any = "";
     let rawContent: string | undefined;
+    // A converted .docx's paragraphs, for `location.source`.
+    let docxParagraphs: import("../common/src/detect/docx.js").DocxParagraph[] | undefined;
 
     // For JSON/YAML specs, reuse the raw text + parsed object captured during
     // qualification (isValidSourceFile) when available — the file is then read
@@ -991,6 +999,17 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
           content = await arazzoFileToSpec(config, file, content);
           if (!content) return null;
         }
+      }
+    } else if (isDocx(config.fileTypes?.find((ft: any) => ft.extensions?.includes(extension)))) {
+      // A .docx is a zip, so it's converted to HTML before detection (ADR 01312).
+      try {
+        const { docxToHtml } = await import("../common/src/detect/docx.js");
+        ({ html: content, paragraphs: docxParagraphs } = await docxToHtml(await fs.promises.readFile(file)));
+      } catch (error: any) {
+        const reason = `couldn't read it as a Word document (${String(error?.message ?? error).split("\n")[0]}).`;
+        noteInvalidSpec(config, file, reason);
+        log(config, "warning", `Skipped: \`${path.resolve(file)}\`: ${reason}`);
+        return null;
       }
     } else {
       content = await readFile({ fileURLOrPath: file });
@@ -1227,6 +1246,13 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
         },
       });
       if (expansion?.included.size) remapLocations(tests, expansion, file);
+      if (docxParagraphs) {
+        const { docxSourceAt } = await import("../common/src/detect/docx.js");
+        for (const holder of tests.flatMap((test: any) => [test, ...(test.steps ?? [])])) {
+          const source = holder?.location && docxSourceAt(docxParagraphs, holder.location.startIndex);
+          if (source) holder.location.source = source;
+        }
+      }
       spec.tests.push(...tests);
 
       // Remove tests with no steps

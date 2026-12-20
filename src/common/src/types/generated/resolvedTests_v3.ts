@@ -9,7 +9,7 @@
  */
 export type LoadVariables = string;
 export type DeviceByName = string;
-export type FileTypePredefined = "markdown" | "asciidoc" | "html" | "dita" | "rst" | "gherkin";
+export type FileTypePredefined = "markdown" | "asciidoc" | "html" | "dita" | "rst" | "gherkin" | "docx";
 export type FileTypeCustom = (
   | {
       [k: string]: unknown;
@@ -25,7 +25,7 @@ export type FileTypeCustom = (
   /**
    * Base template to extend. A file whose extension no parser handles is parsed as this format.
    */
-  extends?: "markdown" | "asciidoc" | "html" | "dita" | "rst" | "gherkin";
+  extends?: "markdown" | "asciidoc" | "html" | "dita" | "rst" | "gherkin" | "docx";
   /**
    * File extensions to use with type.
    */
@@ -836,6 +836,23 @@ export type Test = (
      * Absolute path of the file that holds the `test` statement, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
      */
     file?: string;
+    /**
+     * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+     */
+    source?: {
+      /**
+       * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+       */
+      paragraph: number;
+      /**
+       * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+       */
+      paraId?: string;
+      /**
+       * The start of the paragraph's text, up to 60 characters, to find it by eye.
+       */
+      excerpt: string;
+    };
     [k: string]: unknown;
   };
   /**
@@ -20902,6 +20919,23 @@ export interface SourceLocation {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface CheckFile {
   checkFile: CheckFile1;
@@ -21121,6 +21155,23 @@ export interface SourceLocation1 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface CheckLink {
   checkLink: CheckLink1;
@@ -21368,6 +21419,23 @@ export interface SourceLocation2 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Click {
   click: Click1;
@@ -21656,6 +21724,23 @@ export interface SourceLocation3 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Find {
   find: Find1;
@@ -22075,6 +22160,23 @@ export interface SourceLocation4 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface GoTo {
   goTo: GoTo1;
@@ -22351,6 +22453,23 @@ export interface SourceLocation5 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface HttpRequest {
   httpRequest: HttpRequest1;
@@ -22641,6 +22760,23 @@ export interface SourceLocation6 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface RunShell1 {
   runShell: RunShell2;
@@ -22962,6 +23098,23 @@ export interface SourceLocation7 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface RunCode {
   runCode: RunCode1;
@@ -23311,6 +23464,23 @@ export interface SourceLocation8 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface RunBrowserScript {
   runBrowserScript: RunBrowserScript1;
@@ -23617,6 +23787,23 @@ export interface SourceLocation9 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Type {
   type: TypeKeys1;
@@ -23957,6 +24144,23 @@ export interface SourceLocation10 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Screenshot {
   screenshot: Screenshot1;
@@ -24859,6 +25063,23 @@ export interface SourceLocation11 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface SaveCookie {
   saveCookie: SaveCookie1;
@@ -25078,6 +25299,23 @@ export interface SourceLocation12 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Record {
   record: Record1;
@@ -25492,6 +25730,23 @@ export interface SourceLocation13 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface StopRecord {
   stopRecord: StopRecord1;
@@ -25717,6 +25972,23 @@ export interface SourceLocation14 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface CloseSurface {
   closeSurface: CloseSurface1;
@@ -26086,6 +26358,23 @@ export interface SourceLocation15 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface StartSurface {
   startSurface: StartSurface1;
@@ -26675,6 +26964,23 @@ export interface SourceLocation16 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface LoadVariables1 {
   loadVariables: LoadVariables2;
@@ -26894,6 +27200,23 @@ export interface SourceLocation17 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface DragAndDrop {
   dragAndDrop: DragAndDrop1;
@@ -27182,6 +27505,23 @@ export interface SourceLocation18 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface LoadCookie {
   loadCookie: LoadCookie1;
@@ -27401,6 +27741,23 @@ export interface SourceLocation19 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface MockRequest {
   mockRequest: MockRequest1;
@@ -27620,6 +27977,23 @@ export interface SourceLocation20 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Swipe {
   swipe: Swipe1;
@@ -28030,6 +28404,23 @@ export interface SourceLocation21 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Wait {
   wait: Wait1;
@@ -28249,6 +28640,23 @@ export interface SourceLocation22 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Annotate {
   annotate: Annotate1;
@@ -29447,6 +29855,23 @@ export interface SourceLocation23 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Upload {
   upload: UploadFilesDetailed;
@@ -29735,6 +30160,23 @@ export interface SourceLocation24 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface SaveState {
   saveState: SaveState1;
@@ -29959,6 +30401,23 @@ export interface SourceLocation25 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface IncludeSteps {
   includeSteps: IncludeSteps1;
@@ -30191,6 +30650,23 @@ export interface SourceLocation26 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface LoadState {
   loadState: LoadState1;
@@ -30658,6 +31134,23 @@ export interface SourceLocation27 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface CheckFile2 {
   checkFile: CheckFile3;
@@ -30877,6 +31370,23 @@ export interface SourceLocation28 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface CheckLink2 {
   checkLink: CheckLink3;
@@ -31124,6 +31634,23 @@ export interface SourceLocation29 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Click2 {
   click: Click3;
@@ -31412,6 +31939,23 @@ export interface SourceLocation30 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Find2 {
   find: Find3;
@@ -31831,6 +32375,23 @@ export interface SourceLocation31 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface GoTo2 {
   goTo: GoTo3;
@@ -32107,6 +32668,23 @@ export interface SourceLocation32 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface HttpRequest2 {
   httpRequest: HttpRequest3;
@@ -32397,6 +32975,23 @@ export interface SourceLocation33 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface RunShell3 {
   runShell: RunShell4;
@@ -32718,6 +33313,23 @@ export interface SourceLocation34 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface RunCode2 {
   runCode: RunCode3;
@@ -33067,6 +33679,23 @@ export interface SourceLocation35 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface RunBrowserScript2 {
   runBrowserScript: RunBrowserScript3;
@@ -33373,6 +34002,23 @@ export interface SourceLocation36 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Type1 {
   type: TypeKeys3;
@@ -33713,6 +34359,23 @@ export interface SourceLocation37 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Screenshot2 {
   screenshot: Screenshot3;
@@ -34615,6 +35278,23 @@ export interface SourceLocation38 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface SaveCookie2 {
   saveCookie: SaveCookie3;
@@ -34834,6 +35514,23 @@ export interface SourceLocation39 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Record2 {
   record: Record3;
@@ -35248,6 +35945,23 @@ export interface SourceLocation40 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface StopRecord2 {
   stopRecord: StopRecord3;
@@ -35473,6 +36187,23 @@ export interface SourceLocation41 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface CloseSurface2 {
   closeSurface: CloseSurface3;
@@ -35842,6 +36573,23 @@ export interface SourceLocation42 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface StartSurface2 {
   startSurface: StartSurface3;
@@ -36431,6 +37179,23 @@ export interface SourceLocation43 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface LoadVariables3 {
   loadVariables: LoadVariables4;
@@ -36650,6 +37415,23 @@ export interface SourceLocation44 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface DragAndDrop2 {
   dragAndDrop: DragAndDrop3;
@@ -36938,6 +37720,23 @@ export interface SourceLocation45 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface LoadCookie2 {
   loadCookie: LoadCookie3;
@@ -37157,6 +37956,23 @@ export interface SourceLocation46 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface MockRequest2 {
   mockRequest: MockRequest3;
@@ -37376,6 +38192,23 @@ export interface SourceLocation47 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Swipe2 {
   swipe: Swipe3;
@@ -37786,6 +38619,23 @@ export interface SourceLocation48 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Wait2 {
   wait: Wait3;
@@ -38005,6 +38855,23 @@ export interface SourceLocation49 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Annotate2 {
   annotate: Annotate3;
@@ -39203,6 +40070,23 @@ export interface SourceLocation50 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface Upload1 {
   upload: UploadFilesDetailed1;
@@ -39491,6 +40375,23 @@ export interface SourceLocation51 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface SaveState2 {
   saveState: SaveState3;
@@ -39715,6 +40616,23 @@ export interface SourceLocation52 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface IncludeSteps2 {
   includeSteps: IncludeSteps3;
@@ -39947,6 +40865,23 @@ export interface SourceLocation53 {
    * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
    */
   file?: string;
+  /**
+   * Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.
+   */
+  source?: {
+    /**
+     * 1-indexed position of the paragraph among the document body's paragraphs, table cells included.
+     */
+    paragraph: number;
+    /**
+     * The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save.
+     */
+    paraId?: string;
+    /**
+     * The start of the paragraph's text, up to 60 characters, to find it by eye.
+     */
+    excerpt: string;
+  };
 }
 export interface LoadState2 {
   loadState: LoadState3;
