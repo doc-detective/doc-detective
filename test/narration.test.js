@@ -19,7 +19,6 @@ import {
   storedNarrationHash,
   speechUnavailable,
   kokoroVoice,
-  subtitlesFilter,
   startNarration,
   narrationChanged,
   markNarrationsDirty,
@@ -336,15 +335,6 @@ describe("narration: voice names", function () {
   it("maps each name to its Kokoro voice", function () {
     expect(kokoroVoice("heart")).to.equal("af_heart");
     expect(kokoroVoice("michael")).to.equal("am_michael");
-  });
-});
-
-describe("narration: burned captions", function () {
-  it("escapes the file name for both of ffmpeg's parsers", function () {
-    expect(subtitlesFilter("plain.vtt")).to.equal("subtitles=plain.vtt");
-    expect(subtitlesFilter("what's-new.vtt")).to.equal("subtitles=what\\\\\\'s-new.vtt");
-    expect(subtitlesFilter("a:b.vtt")).to.equal("subtitles=a\\\\:b.vtt");
-    expect(subtitlesFilter("a,b.vtt")).to.equal("subtitles=a\\,b.vtt");
   });
 });
 

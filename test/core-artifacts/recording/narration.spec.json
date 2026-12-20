@@ -77,7 +77,7 @@
         },
         {
           "record": {
-            "path": "narration-srt.mp4",
+            "path": "narration-srt's,burn.mp4",
             "overwrite": "true",
             "captions": {
               "format": "srt",

@@ -96,7 +96,7 @@ contribute no line from detection.
 - `aboveVariation`: the span is CHANGED when the stored `cues.json`'s `narrationHash` differs from this run's, in
   addition to the checkpoint verdict. A changed line re-records the video, since line lengths move every later cue.
 - Phantom spans compare the stored hash and WARN `stale` when it differs.
-- A span whose voice was skipped, or where a step FAILed, can't be judged on its words: under `aboveVariation` it
+- A span whose voice was skipped, or where a step FAILed, can't be judged on its words. Under `aboveVariation` it
   keeps the existing recording, as a span with a FAILed step already does for checkpoints.
 - A pending device recording restarts the narration clock when its capture starts. Lines spoken before then aren't
   in the video.

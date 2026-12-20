@@ -549,16 +549,6 @@ export function narrationChanged(recording: any, finalPath: string): boolean | u
   return storedNarrationHash(finalPath) !== finishNarrationHash(state);
 }
 
-/**
- * The `subtitles` filter for a caption file in the cwd, so a Windows drive
- * colon never reaches the parsers. ffmpeg unescapes `-vf` twice: the option
- * parser, then the filtergraph parser, so escape for each.
- */
-export function subtitlesFilter(name: string): string {
-  const option = name.replace(/[\\':]/g, "\\$&");
-  return `subtitles=${option.replace(/[\\'\[\],;]/g, "\\$&")}`;
-}
-
 function run(ffmpeg: string, args: string[], cwd: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(ffmpeg, args, { cwd });
@@ -607,6 +597,9 @@ export async function finalizeNarration(input: { config: any; recording: any; vi
   const dir = path.dirname(video);
   const temp = path.join(dir, `.${path.basename(video, ext)}.narrating${ext}`);
   const wav = path.join(dir, `.${path.basename(video, ext)}.narration.wav`);
+  // The subtitles filter parses its file name twice, so burn from a copy with
+  // a name that needs no escaping, relative to cwd so no drive colon reaches it.
+  const burnFile = path.join(dir, `.dd-burn-${crypto.randomUUID()}${path.extname(files.captions)}`);
   const args = ["-y", "-i", path.basename(video)];
   let next = 1;
   let audioIn = -1;
@@ -624,7 +617,8 @@ export async function finalizeNarration(input: { config: any; recording: any; vi
   if (audioIn >= 0) args.push("-map", `${audioIn}:a`);
   if (subsIn >= 0) args.push("-map", `${subsIn}:s`);
   if (burn) {
-    args.push("-vf", subtitlesFilter(path.basename(files.captions)), "-pix_fmt", "yuv420p");
+    fs.copyFileSync(files.captions, burnFile);
+    args.push("-vf", `subtitles=${path.basename(burnFile)}`, "-pix_fmt", "yuv420p");
   } else {
     args.push("-c:v", "copy");
   }
@@ -637,6 +631,7 @@ export async function finalizeNarration(input: { config: any; recording: any; vi
   } finally {
     fs.rmSync(temp, { force: true });
     fs.rmSync(wav, { force: true });
+    fs.rmSync(burnFile, { force: true });
   }
   log(input.config, "debug", `Narrated ${video}: ${cues.length} cues${audio ? ", with voice" : ""}.`);
   return [files.captions, files.cues];
