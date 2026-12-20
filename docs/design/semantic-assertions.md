@@ -112,40 +112,42 @@ unambiguous, and the schema validates it.
 ### Model config
 
 Nothing is required. By default a small local NLI model decides every match, with no key, no server,
-and no network after the first download. A team can point matching at a different **decision model**
-in the `semanticMatch` config block:
+and no network after the first download. A team that wants a different **decision model** names it in
+the top-level `providers` block. There's no separate config block for this feature:
 
 ```json
 {
-  "semanticMatch": { "provider": "systemone", "model": "<model id>", "threshold": 0.8 },
   "providers": {
+    "provider": "systemone",
+    "model": "<model id>",
     "systemone": { "baseUrl": "http://localhost:11434" }
   }
 }
 ```
 
-`semanticMatch` holds this feature's settings: which decision provider and model, and the confidence
-`threshold`. Only decision providers are accepted (see the table below). Naming anything else is a
-config error at load time, not a silent fallback.
-
-`providers` holds connection settings only: base URLs, which environment variable holds a key, where
-model files live. It's top-level because it isn't specific to one feature, and it has the same name and
-shape as the `providers:` map in manni's `manni.config.yaml`, so a setting copies between the two tools
-unchanged. Doc Detective reads `providers` from its own config first, from a config file or
+`providers` has the same name and shape as the `providers:` map in manni's `manni.config.yaml`, so a
+setting copies between the two tools unchanged: `provider` and `model` name what answers, and the
+per-provider sections hold connection settings (base URLs, which environment variable holds a key,
+where model files live). Doc Detective reads it from its own config first, from a config file or
 `DOC_DETECTIVE_CONFIG`, then from `providers:` in a `manni.config.yaml` if one exists in the working
-directory. It never takes the generating provider named in `providers.provider`: that choice is for
-tools that write text, and semantic matching doesn't.
+directory. A `model` travels only with the `provider` its own level names, matching manni's rule.
+
+Semantic matching uses `providers.provider` only when it names a decision provider from the table
+below. The block is shared with tools that generate text, so it often names one that doesn't decide,
+such as `anthropic` for manni. In that case semantic matching ignores `provider` and `model`, keeps
+the connection settings, uses the default NLI model, and says so once per run. That's a notice, not an
+error, so one shared config keeps working for both tools.
 
 The decision providers come from [`@hawkeyexl/inference`](https://github.com/hawkeyexl/inference), the
 shared inference layer manni already uses:
 
-| `semanticMatch.provider` | Runs | Credential |
+| `providers.provider` | Runs | Credential |
 |---|---|---|
 | the NLI provider being added to the library (name TBD), the default | A small NLI model, in process | none |
 | `systemone` | A local decision server, such as Nemotron 3.5 Decision on Ollama ([inference#15](https://github.com/hawkeyexl/inference/pull/15)) | none |
 | `jev` | TypeSafe's hosted decision API | its key |
 
-Not accepted, on purpose:
+Never used for semantic matching, on purpose:
 
 - **Generating LLMs** (`anthropic`, `openai`, `claude-cli`), even though the library can judge with
   them. They need keys or multi-gigabyte local models, aren't repeatable without sampling, cost money
@@ -156,6 +158,9 @@ Not accepted, on purpose:
   providers, not `canDecide()` alone. Whether the library should expose that distinction is an open
   question for it.
 - **Embedding models.** See [Embeddings and negation](#embeddings-and-negation).
+
+The confidence threshold isn't a setting. It's a constant, set from the labeled set before shipping.
+A per-field override can come later if real use needs one.
 
 Keys come only from the environment, never from config, so they stay out of spec files and results.
 `apiKeyEnv` names a different variable to read; it never holds the key.
@@ -182,8 +187,8 @@ question with three options:
 The two fail options stay separate so the message can tell "says the opposite" from "doesn't
 mention it".
 
-The winning option must reach `semanticMatch.threshold` (default `0.8`, to be set from the labeled
-set). Below it, the result is `WARNING`, which existing routing and the CI gate already treat as
+The winning option must reach the confidence threshold (a constant, provisionally `0.8`, to be set
+from the labeled set). Below it, the result is `WARNING`, which existing routing and the CI gate already treat as
 not-a-failure: the model can't tell, and a person should look.
 
 **Why a decision model:**
@@ -350,11 +355,11 @@ field above, and `response.semanticMatch` is new on `httpRequest`. The synchrono
 as they are. The `elementText` filter is the largest change, because it's synchronous per candidate
 today and becomes a batched async step.
 
-`semanticMatch` and `providers` join `config_v3` like any other key, schema first.
-`semanticMatch.provider` is an enum of the decision providers, so a generating provider is rejected by
-validation. `providers` is validated to manni's shape. The resolver takes the provider from
-`semanticMatch.provider` (default: the NLI provider), its connection settings from `providers` (Doc
-Detective's config, then a `manni.config.yaml` if present), and builds the library's `ProviderSpec`.
+`providers` joins `config_v3` like any other key, schema first, validated to manni's shape; it's the
+only new config key. The resolver reads `providers` from Doc Detective's config, then a
+`manni.config.yaml` if present. It takes `provider` and `model` only when the provider is on the
+decision-model allowlist, and otherwise falls back to the NLI provider with a once-per-run notice. It
+then builds the library's `ProviderSpec` with that level's connection settings.
 
 The library is a plain dependency: ESM, Node 24 or later (Doc Detective already requires 24), and three
 runtime dependencies (`@anthropic-ai/sdk`, `ajv`, `cross-spawn`), with `ajv` already ours. Load it
@@ -425,7 +430,8 @@ the runtime directory proves fragile, ask the library for a spec option instead.
    cases are proved early. Before any code: the labeled set, run through the NLI model and Nemotron 3.5
    Decision, to set the threshold and confirm the small model can be the default. Then an ADR, unit
    tests on the library's `MockProvider`, fixtures that cover entails, contradicts, neutral,
-   below-threshold, a rejected non-decision provider, no-provider skip, and the candidate cap, and a
+   below-threshold, a generating `providers.provider` falling back to the NLI model with its notice,
+   no-provider skip, and the candidate cap, and a
    docs page in the Diego journey. The fixtures can run the real NLI model in CI, since it's small,
    keyless, and deterministic; caching the models directory keeps the download to once.
 3. **Step 2.** Extend to the remaining output fields and to both `waitUntil` forms.
