@@ -85,11 +85,12 @@ export function canonicalUrl(url: string, origin?: string): string | null {
   try {
     parsed = new URL(url);
   } catch {
-    // A relative URL joins onto `origin`, as goTo and checkLink join it, so
-    // `/x` and `x` both stay under the origin's path. One `/` between them.
+    // A relative URL joins onto `origin` exactly as goTo and checkLink join
+    // it: a `/` is added only when neither side has one, so `/x` and `x`
+    // both stay under the origin's path.
     try {
       if (!origin) return null;
-      parsed = new URL(`${origin.replace(/\/$/, "")}/${url.replace(/^\//, "")}`);
+      parsed = new URL(origin + (origin.endsWith("/") || url.startsWith("/") ? "" : "/") + url);
     } catch {
       return null;
     }
@@ -160,10 +161,13 @@ export function computeCoverage({ content, fileType, filePath, steps, tests = []
     const next = testStatements[i + 1];
     const end = !next ? content.length : next.type === "testEnd" ? next._endIndex : next._startIndex;
     // Detection sets a test's `location` from this same `collectStatements`
-    // pass over the same content, so the offsets match by construction. A
-    // statement with no test (a bare `test start`, or one detection skipped)
-    // has no own steps. test/audit-coverage.test.js guards the match.
-    const own = tests.find((test) => test.location?.startIndex === s._startIndex)?.steps ?? [];
+    // pass over the same content, so the offsets match. A test from included
+    // content carries `location.file` and its own file's offsets, so it's
+    // skipped here. A statement with no test (a bare `test start`, or one
+    // detection skipped) has no own steps. test/audit-coverage.test.js guards
+    // the match.
+    const own =
+      tests.find((test) => test.location?.startIndex === s._startIndex && !test.location?.file)?.steps ?? [];
     if (running([...stepsIn(s._startIndex, end), ...own]).length) testRegions.push([s._startIndex, end]);
   });
   const isInTest = (start: number, end: number) => testRegions.some(([a, b]) => start < b && a < end);

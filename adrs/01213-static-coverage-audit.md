@@ -123,8 +123,8 @@ never count. Items covered only by `goTo` or `checkLink` are counted separately 
   counts the block as a procedure step.
 - **Links.** A link is testable when it's absolute, or relative with `origin` set. It has a step
   when any `goTo` or `checkLink` targets the same URL, compared without the fragment or a trailing
-  slash. A relative URL joins onto `origin` with one `/`, as the runner joins it, so `/x` stays under
-  an origin's path.
+  slash. A relative URL joins onto `origin` exactly as the runner joins it, so `/x` stays under an
+  origin's path. A `/` is added only when neither side has one.
 - **Images.** An image has a step when a `screenshot` step is detected on it, or when a `screenshot`
   path resolves to the same file.
 

@@ -659,6 +659,9 @@ describe("audit coverage", function () {
       assert.equal(canonicalUrl("/install", "https://a.example/docs"), "https://a.example/docs/install");
       assert.equal(canonicalUrl("install", "https://a.example/docs"), "https://a.example/docs/install");
       assert.equal(canonicalUrl("install", "https://a.example/docs/"), "https://a.example/docs/install");
+      // The runner only adds a `/` when neither side has one, so both
+      // slashes stay, as in the URL the run opens.
+      assert.equal(canonicalUrl("/install", "https://a.example/docs/"), "https://a.example/docs//install");
     });
 
     it("credits a link by a relative goTo under an origin with a path", async function () {
