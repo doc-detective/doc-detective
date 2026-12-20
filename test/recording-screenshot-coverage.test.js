@@ -706,6 +706,24 @@ describeIfSharp("saveScreenshot: extra branches", function () {
     assert.ok(!fs.existsSync(target));
   });
 
+  it("sub-pixel box crop after a 1px window shrink -> FAIL, not shifted", async function () {
+    const target = path.join(tmpDir, "crop-box-subpixel-shrunk.png");
+    // Both rounded edges land on 799, so the 1px minimum would end at 800 in a
+    // 799px capture. It must fail, not move to x=798.
+    const buf = await makePngBuffer(799, 200);
+    const result = await saveScreenshot({
+      config,
+      step: {
+        stepId: "cropboxsubshrunk",
+        screenshot: { path: target, crop: { x: 799.1, y: 0, width: 0.1, height: 10 } },
+      },
+      driver: boxDriver(buf, { viewport: { width: 800, height: 200 } }),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.match(result.description, /Couldn't crop to the box/);
+    assert.ok(!fs.existsSync(target));
+  });
+
   it("box crop flush with the edge at a fractional density -> PASS at the edge", async function () {
     const target = path.join(tmpDir, "crop-box-fractional.png");
     // At 1.5x, x 199 is 298.5 and width 1 is 1.5. Rounding each separately

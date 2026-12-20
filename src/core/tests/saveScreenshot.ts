@@ -1451,13 +1451,17 @@ async function captureScreenshot({
       // pixel each way.
       const right = Math.round((cropBox.x + cropBox.width) * pixelDensity);
       const bottom = Math.round((cropBox.y + cropBox.height) * pixelDensity);
-      if (right > imgMeta.width! || bottom > imgMeta.height!) {
-        result.status = "FAIL";
-        result.description = `Couldn't crop to the box: it ends at ${right}×${bottom} image pixels, but the capture is ${imgMeta.width}×${imgMeta.height}. The window may have changed size after the viewport check.`;
-        return result;
-      }
       rect.width = Math.max(1, right - rect.x);
       rect.height = Math.max(1, bottom - rect.y);
+      // Check the final rectangle, after the 1px minimum, so a sub-pixel box
+      // at the edge can't slip past and then be shifted by the clamp.
+      const endX = rect.x + rect.width;
+      const endY = rect.y + rect.height;
+      if (endX > imgMeta.width! || endY > imgMeta.height!) {
+        result.status = "FAIL";
+        result.description = `Couldn't crop to the box: it ends at ${endX}×${endY} image pixels, but the capture is ${imgMeta.width}×${imgMeta.height}. The window may have changed size after the viewport check.`;
+        return result;
+      }
     }
     const clamped = clampCropRect(rect, imgMeta.width!, imgMeta.height!);
     rect.x = clamped.x;
