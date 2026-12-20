@@ -61,6 +61,8 @@ allow-list keeps a bare host working.
   `://` still gets it.
 - A step whose URL is `data:,` passes once the browser is there. The blank-document retry and its failure
   (ADR 01084, ADR 01088) apply only when the step asked for some other page.
+- After a later step fails, the context retry for a session left on `data:,` (ADR 01084) is skipped
+  when the context's last `goTo` asked for `data:,`.
 - `params` still append to the URL as written, as for any URL.
 
 ### Consequences

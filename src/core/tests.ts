@@ -5947,7 +5947,9 @@ async function runContext({
       const retryReason = await classifyContextRetry(probeDrivers, {
         navigated: goToTargets.length > 0,
         aboutBlankIsInitial: !goToTargets.includes("about:blank"),
-        blankDocumentIsTarget: goToTargets.some(isInitialBlankDocument),
+        // Only when the context's last goTo asked for `data:,`: a later goTo
+        // to a real page that never took still earns the retry.
+        blankDocumentIsTarget: isInitialBlankDocument(goToTargets[goToTargets.length - 1]),
       });
       if (retryReason) {
         sessionDiedMidRun = true;
