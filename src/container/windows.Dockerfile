@@ -65,11 +65,12 @@ RUN Set-ExecutionPolicy Bypass -Scope Process -Force; \
     if ($localPkg.Count -gt 0) { \
       $pkgPath = $localPkg[0].FullName; \
       Write-Host "[build] installing the locally packed $($localPkg[0].Name) instead of doc-detective@$env:PACKAGE_VERSION"; \
-      npm install -g $pkgPath \
+      npm install -g $pkgPath --prefix 'C:\Program Files\nodejs' \
     } else { \
-      npm install -g doc-detective@$env:PACKAGE_VERSION \
+      npm install -g doc-detective@$env:PACKAGE_VERSION --prefix 'C:\Program Files\nodejs' \
     }; \
     if ($LASTEXITCODE -ne 0) { throw ('npm install -g doc-detective failed with exit code ' + $LASTEXITCODE) }; \
+    if (-not (Test-Path 'C:\Program Files\nodejs\doc-detective.cmd')) { throw 'npm install -g did not put doc-detective.cmd in C:\Program Files\nodejs, which the ENTRYPOINT names' }; \
     $help = (doc-detective --help 2>&1 | Out-String); \
     if ($help -match '(?m)^\s*(doc-detective(\.js)?\s+)?install\s') { \
       doc-detective install all --yes; \
@@ -96,8 +97,8 @@ RUN $help = (doc-detective install --help 2>&1 | Out-String); \
 
 WORKDIR /app
 
-# The global install's shim (npm's Windows global prefix is the Node directory),
-# not `npx`, which would prefer a mounted repo's own node_modules/.bin copy
+# The global install's shim, pinned there by `--prefix` above (the Node MSI's
+# builtin npmrc can move the default to %APPDATA%\npm), not `npx`, which would prefer a mounted repo's own node_modules/.bin copy
 # over the image's version (#1287).
 ENTRYPOINT ["C:\\Program Files\\nodejs\\doc-detective.cmd"]
 CMD []

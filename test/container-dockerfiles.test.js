@@ -39,6 +39,17 @@ describe("container Dockerfiles", function () {
     ]);
   });
 
+  // The Node MSI may ship a builtin npmrc that moves the global prefix to
+  // %APPDATA%\npm, so the install pins the prefix the entrypoint names, and
+  // the build fails if the shim isn't there.
+  it("windows install pins the global prefix the entrypoint names, and checks the shim", function () {
+    const text = read("windows.Dockerfile");
+    const installs = text.match(/^\s*npm install -g [^\r\n;]*/gm) ?? [];
+    assert.equal(installs.length, 2, "expected the local and registry installs");
+    for (const line of installs) assert.match(line, /--prefix 'C:\\Program Files\\nodejs'/, line);
+    assert.match(text, /Test-Path 'C:\\Program Files\\nodejs\\doc-detective\.cmd'/);
+  });
+
   // A failed download leaves its job `Completed` and replays the error from
   // `Receive-Job`, so the tool-naming throw has to see the collected errors,
   // not just the job state (#1288). Runs the Dockerfile's own job loop.

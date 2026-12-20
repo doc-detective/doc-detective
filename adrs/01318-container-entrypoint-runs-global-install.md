@@ -33,7 +33,9 @@ native modules built for the host OS. Which version should `docker run <image>` 
 
 Chosen option: the absolute path of the global install. Nothing in the mounted project or on `PATH`
 can shadow it. It's exactly where `npm install -g` puts the bin in each base image: the
-`node:24-slim` prefix is `/usr/local`, and on Windows npm's global prefix is the Node directory.
+`node:24-slim` prefix is `/usr/local`. On Windows the install passes `--prefix` with the Node
+directory, because the Node MSI's builtin npmrc can move the default to `%APPDATA%\npm`. The build
+fails if the shim isn't there.
 
 ### Consequences
 
@@ -41,6 +43,9 @@ can shadow it. It's exactly where `npm install -g` puts the bin in each base ima
 - Good, because flags still pass straight through, so no documented `docker run` command changes.
 - Bad, because a user who relied on the image running their project's own `doc-detective` now gets
   the image's version. They can run their copy with `--entrypoint npx ... doc-detective`.
+- Bad, because `npx` also put the project's `node_modules/.bin` on `PATH`, and `runShell` steps
+  inherited it. A step that calls a project-local bin by its bare name, such as `markdownlint`, now
+  fails with "command not found". Call such bins through `npx`, as in `npx markdownlint`.
 - Neutral, because the doc-detective.com platform overrides the entrypoint and is unaffected.
 
 ### Confirmation
