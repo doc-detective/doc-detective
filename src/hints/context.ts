@@ -563,8 +563,10 @@ export function walkResults(results: any): WalkData {
           if (typeof browserName === "string" && browserName.length > 0) {
             data.usedBrowserContexts.add(browserName);
           }
-          // Mobile contexts record the resolved device on the context report.
-          const devicePlatform = context?.device?.platform;
+          // A mobile context's report carries `platform: "android" | "ios"`.
+          // Its `device` is stored as authored, so a name string or a
+          // descriptor without `platform` is normal there.
+          const devicePlatform = context?.platform ?? context?.device?.platform;
           // iOS-only, powers `prebuildWebDriverAgent`.
           if (devicePlatform === "ios") {
             data.ranIosContexts = true;

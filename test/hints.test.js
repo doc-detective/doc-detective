@@ -473,6 +473,24 @@ describe("hints/context", function () {
       expect(walkResults({ specs: [] }).ranIosContexts).to.equal(false);
     });
 
+    it("detects native mobile contexts from the context platform when the authored device has none", function () {
+      // The runner reports the authored device as written: a name string, or
+      // a descriptor whose platform the context implies.
+      const walk = (context) =>
+        walkResults({ specs: [{ tests: [{ contexts: [{ steps: [], ...context }] }] }] });
+      const iosString = walk({ platform: "ios", device: "iPhone 16" });
+      expect(iosString.ranIosContexts).to.equal(true);
+      expect(iosString.ranMobileContexts).to.equal(true);
+      const iosDescriptor = walk({ platform: "ios", device: { name: "iPhone 16" } });
+      expect(iosDescriptor.ranIosContexts).to.equal(true);
+      expect(iosDescriptor.ranMobileContexts).to.equal(true);
+      const android = walk({ platform: "android", device: "pixel7" });
+      expect(android.ranIosContexts).to.equal(false);
+      expect(android.ranMobileContexts).to.equal(true);
+      const desktop = walk({ platform: "windows", browser: { name: "chrome" } });
+      expect(desktop.ranMobileContexts).to.equal(false);
+    });
+
     it("sets hasStaleRecordings when a step report carries outputs.stale (phantom span)", function () {
       const stale = walkResults({
         specs: [
