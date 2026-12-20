@@ -79,6 +79,16 @@ const staleInstall: Rule = (data) => {
 // cacheDir not writable → lazy installs and recordings have nowhere to go.
 const cacheNotWritable: Rule = (data) => {
   const entry = (data.cache?.entries || []).find((e) => e.label === "cacheDir");
+  // Resolving the cacheDir is the probe's first step, so no entry plus an
+  // error means it couldn't be created (EACCES, unsafe path, ...).
+  if (!entry && data.cache?.error) {
+    return {
+      severity: "error",
+      title: "Cache directory couldn't be created",
+      detail: `Couldn't create the cache directory: ${data.cache.error}`,
+      fix: "set DOC_DETECTIVE_CACHE_DIR to a writable path",
+    };
+  }
   if (!entry || entry.writable !== false) return null;
   return {
     severity: "error",

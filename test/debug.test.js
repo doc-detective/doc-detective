@@ -1455,6 +1455,17 @@ describe("debug/findings", function () {
     expect(finding.fix).to.match(/DOC_DETECTIVE_CACHE_DIR/);
   });
 
+  it("flags a cacheDir that couldn't be created (#1291)", function () {
+    const error = "EACCES: permission denied, mkdir '/ro/.doc-detective'";
+    const findings = computeFindings(baseData({ cache: { entries: [], error } }));
+    const finding = findings.find((f) => /cache directory/i.test(f.title));
+    expect(finding).to.not.equal(undefined);
+    expect(finding.severity).to.equal("error");
+    expect(finding.detail).to.match(/^Couldn't create the cache directory/);
+    expect(finding.detail).to.include(error);
+    expect(finding.fix).to.match(/DOC_DETECTIVE_CACHE_DIR/);
+  });
+
   it("returns no findings for clean data", function () {
     const findings = computeFindings(
       baseData({

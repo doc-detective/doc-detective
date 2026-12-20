@@ -213,6 +213,8 @@ Doc Detective installs browsers and runtime packages into its cache directory on
     writable: false
 ```
 
+If Doc Detective can't create the cache directory at all, for example because a parent directory denies access, the **Findings** section reports **Cache directory couldn't be created** with the underlying error.
+
 Point Doc Detective at a writable cache location with the `DOC_DETECTIVE_CACHE_DIR` environment variable:
 
 ```bash
