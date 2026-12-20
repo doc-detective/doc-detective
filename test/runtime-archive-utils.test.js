@@ -49,23 +49,37 @@ describe("runtime archiveUtils tar resolution", function () {
 describe("runtime archiveUtils run timeout", function () {
   this.timeout(20000);
 
-  it("kills an extractor that hangs, and rejects only once it has exited", async function () {
+  // The timeout error carries the child's pid, so the test needs no startup
+  // handshake: whatever the child got to run, it must be gone afterward.
+  async function rejectsAndIsGone(script, timeoutMs) {
     const { runExtractor } = await import("../dist/runtime/archiveUtils.js");
-    const fs = await import("node:fs");
-    const os = await import("node:os");
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-extractor-"));
-    const pidFile = path.join(dir, "pid");
+    let error;
     try {
-      const script = `require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setTimeout(() => {}, 60000)`;
-      // A generous deadline so a slow runner's Node startup still writes the pid
-      // before the kill.
-      await assert.rejects(runExtractor(process.execPath, ["-e", script], 3000), /timed out after 3000 ms/);
-      const pid = Number(fs.readFileSync(pidFile, "utf8"));
-      // The next extractor reuses the same folder, so the hung one must be gone.
-      assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      await runExtractor(process.execPath, ["-e", script], timeoutMs);
+    } catch (e) {
+      error = e;
     }
+    assert.ok(error, "runExtractor must reject");
+    assert.match(error.message, new RegExp(`timed out after ${timeoutMs} ms`));
+    assert.equal(typeof error.pid, "number");
+    // The next extractor reuses the same folder, so the hung one must be gone.
+    assert.throws(() => process.kill(error.pid, 0), { code: "ESRCH" });
+  }
+
+  it("kills an extractor that hangs, and rejects only once it has exited", async function () {
+    await rejectsAndIsGone("setTimeout(() => {}, 60000)", 300);
+  });
+
+  it("force-kills an extractor that ignores SIGTERM", async function () {
+    await rejectsAndIsGone("process.on('SIGTERM', () => {}); setTimeout(() => {}, 60000)", 300);
+  });
+});
+
+describe("runtime archiveUtils extractZip fallback", function () {
+  it("doesn't fall through to the next extractor when one couldn't be stopped", async function () {
+    const { isStuckExtractorError } = await import("../dist/runtime/archiveUtils.js");
+    assert.equal(isStuckExtractorError(Object.assign(new Error("x"), { code: "EXTRACTOR_STUCK" })), true);
+    assert.equal(isStuckExtractorError(new Error("tar exited with code 1")), false);
   });
 });
 

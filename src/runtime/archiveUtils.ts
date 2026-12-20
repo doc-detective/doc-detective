@@ -126,22 +126,45 @@ export async function runExtractor(
     let stderr = "";
     let timedOut = false;
     let grace: ReturnType<typeof setTimeout> | undefined;
-    const timeoutError = () => new Error(`${cmd} timed out after ${timeoutMs} ms`);
+    let stuck: ReturnType<typeof setTimeout> | undefined;
     const child = spawn(cmd, args, { windowsHide: true });
+    const withPid = (error: any) => Object.assign(error, { pid: child.pid });
+    const timeoutError = () => withPid(new Error(`${cmd} timed out after ${timeoutMs} ms`));
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill();
-      grace = setTimeout(() => child.kill("SIGKILL"), 5_000);
+      grace = setTimeout(() => {
+        child.kill("SIGKILL");
+        // Even SIGKILL didn't end it. Fail in a way extractZip won't retry,
+        // since the next extractor would share the folder with a live one.
+        stuck = setTimeout(
+          () =>
+            reject(
+              withPid(
+                Object.assign(new Error(`${cmd} didn't exit after it was killed`), {
+                  code: "EXTRACTOR_STUCK",
+                })
+              )
+            ),
+          5_000
+        );
+      }, 5_000);
     }, timeoutMs);
-    child.stderr?.on("data", (d: any) => (stderr += d.toString()));
-    child.on("error", (error) => {
+    const clearTimers = () => {
       clearTimeout(timer);
       clearTimeout(grace);
+      clearTimeout(stuck);
+    };
+    child.stderr?.on("data", (d: any) => (stderr += d.toString()));
+    child.on("error", (error) => {
+      // After a timeout, an error is a failed kill: keep waiting for close or
+      // the stuck deadline rather than freeing the folder early.
+      if (timedOut) return;
+      clearTimers();
       reject(error);
     });
     child.on("close", (code) => {
-      clearTimeout(timer);
-      clearTimeout(grace);
+      clearTimers();
       if (timedOut) reject(timeoutError());
       else if (code === 0) resolve();
       else
@@ -150,6 +173,12 @@ export async function runExtractor(
         );
     });
   });
+}
+
+// An extractor that couldn't be stopped may still be writing to the folder,
+// so the next one mustn't start there.
+export function isStuckExtractorError(error: any): boolean {
+  return error?.code === "EXTRACTOR_STUCK";
 }
 
 // Extract a .zip cross-platform, trying each of zipExtractors in turn.
@@ -163,6 +192,7 @@ export async function extractZip(
       await runExtractor(cmd, args, extractorTimeoutMs(cmd));
       return;
     } catch (error) {
+      if (isStuckExtractorError(error)) throw error;
       lastError = error;
     }
   }
