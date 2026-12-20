@@ -64,6 +64,7 @@ import {
   isRetryableSessionError,
   classifyStepFailure,
   classifyContextRetry,
+  isInitialBlankDocument,
   goToTargetOf,
   guardBlankDocumentNavigation,
   applyBrowserSize,
@@ -5946,6 +5947,7 @@ async function runContext({
       const retryReason = await classifyContextRetry(probeDrivers, {
         navigated: goToTargets.length > 0,
         aboutBlankIsInitial: !goToTargets.includes("about:blank"),
+        blankDocumentIsTarget: goToTargets.some(isInitialBlankDocument),
       });
       if (retryReason) {
         sessionDiedMidRun = true;

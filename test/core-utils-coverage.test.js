@@ -1558,6 +1558,20 @@ describe("core/utils coverage", function () {
       );
     });
 
+    it("does NOT retry a primary on `data:,` when a goTo targeted it (ADR 01314)", async function () {
+      // `{"goTo": "data:,"}` then a genuinely failing step leaves the tab on
+      // `data:,` on purpose, so the FAIL must stand rather than rerun.
+      assert.equal(
+        await classifyContextRetry([alive("data:,")], { blankDocumentIsTarget: true }),
+        null
+      );
+      // Broken sessions still retry.
+      assert.equal(
+        await classifyContextRetry([dead()], { blankDocumentIsTarget: true }),
+        "session-died"
+      );
+    });
+
     it("retries a session whose navigation timed out without probing it", async function () {
       // A goTo whose navigation outlived its `timeout` marks the session
       // (ADR 01252). Its probes would queue behind the stuck navigate command,

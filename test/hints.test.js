@@ -697,6 +697,13 @@ describe("hints/context", function () {
       expect(data.hasRelativeUrls).to.equal(true);
     });
 
+    it("does NOT flag hasRelativeUrls for about: and data: URLs (ADR 01314)", function () {
+      const data = walkResults({
+        specs: [{ tests: [{ contexts: [{ steps: [{ goTo: "about:blank" }, { goTo: "data:," }] }] }] }],
+      });
+      expect(data.hasRelativeUrls).to.equal(false);
+    });
+
     it("does NOT flag hasRelativeUrls for fully-qualified https URLs", function () {
       const data = walkResults({
         specs: [

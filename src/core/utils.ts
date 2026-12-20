@@ -1307,7 +1307,10 @@ async function classifyContextRetry(
   {
     navigated = true,
     aboutBlankIsInitial = false,
-  }: { navigated?: boolean; aboutBlankIsInitial?: boolean } = {}
+    // A goTo asked for `data:,` itself (ADR 01314), so a tab left there
+    // isn't evidence of a navigation that never took.
+    blankDocumentIsTarget = false,
+  }: { navigated?: boolean; aboutBlankIsInitial?: boolean; blankDocumentIsTarget?: boolean } = {}
 ): Promise<ContextRetryReason | null> {
   // A goTo whose navigation outlived its `timeout` (ADR 01252). Its probes
   // would queue behind the stuck navigate command, so none run.
@@ -1316,7 +1319,11 @@ async function classifyContextRetry(
     if (!(await isSessionAlive(probeDriver))) return "session-died";
     if (await isPageBroken(probeDriver)) return "page-broken";
   }
-  if (navigated && (await isPageUnnavigated(probeDrivers[0], { aboutBlankIsInitial })))
+  if (
+    navigated &&
+    !blankDocumentIsTarget &&
+    (await isPageUnnavigated(probeDrivers[0], { aboutBlankIsInitial }))
+  )
     return "unnavigated";
   return null;
 }

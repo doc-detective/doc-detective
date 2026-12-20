@@ -795,7 +795,7 @@ function inspectUrl(field: any, data: WalkData): void {
     url = field.url;
   }
   if (!url) return;
-  if (!/^(https?:\/\/|file:\/\/|data:)/i.test(url)) {
+  if (!/^(https?:\/\/|file:\/\/|data:|about:)/i.test(url)) {
     data.hasRelativeUrls = true;
   }
 }
