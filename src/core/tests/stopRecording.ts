@@ -37,6 +37,12 @@ import {
 } from "./recordingCheckpoints.js";
 import type { CheckpointsConfig } from "./recordingCheckpoints.js";
 
+// The browser engine's output frame rate (ADR 01317). Chrome's MediaRecorder
+// writes a variable-frame-rate WebM on a 1 ms timebase with no declared rate;
+// a burst of frames (a checkpoint screenshot per step) leaves ffmpeg nothing
+// to infer from but that timebase, and the mp4 would be 1000 fps.
+const BROWSER_RECORDING_FPS = 30;
+
 export {
   stopRecording,
   saveBrowserRecording,
@@ -45,12 +51,6 @@ export {
   transcodeArgs,
   BROWSER_RECORDING_FPS,
 };
-
-// The browser engine's output frame rate (ADR 01317). Chrome's MediaRecorder
-// writes a variable-frame-rate WebM on a 1 ms timebase with no declared rate;
-// a burst of frames (a checkpoint screenshot per step) leaves ffmpeg nothing
-// to infer from but that timebase, and the mp4 would be 1000 fps.
-const BROWSER_RECORDING_FPS = 30;
 
 // The skip for a recording autoRecord added while unset that couldn't be saved,
 // from the failure's own description (ADR 01177).
