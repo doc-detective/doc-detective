@@ -45,11 +45,11 @@ Chosen option: a third `crop` shape, `{ x, y, width, height }`, exclusive with e
   `Box can't fit in viewport.` and the sizes involved.
 * The box is scaled by `devicePixelRatio` and rounded. Its width and height stay at least 1 image
   pixel, so a sub-pixel box such as `width: 0.25` still saves an image.
-* A box is never shifted. The scaled box is checked against the captured image too, because the
-  window can change size between the viewport check and the capture. If the box ends more than 1
-  pixel past the image, the step FAILs with `Couldn't crop to the box`. The 1 pixel of slack covers
-  rounding at a fractional pixel density, and `clampCropRect` takes it up. Element crops keep the
-  shifting clamp.
+* A box is never shifted. The scaled box is checked against the captured image too. The window can
+  change size between the viewport check and the capture. If the box ends past the image, even by
+  1 pixel, the step FAILs with `Couldn't crop to the box`. The box's edges are rounded, not its
+  size. A fractional pixel density then can't push a box that's flush with the edge past it.
+  Element crops keep the shifting clamp.
 * Like element crops, a box crop skips the resize-to-reference retake (ADR 01144). Its image size
   comes from the box, not the window.
 

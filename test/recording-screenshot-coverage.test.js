@@ -688,6 +688,42 @@ describeIfSharp("saveScreenshot: extra branches", function () {
     assert.ok(!fs.existsSync(target));
   });
 
+  it("box crop after a 1px window shrink -> FAIL, not shifted by a rounding allowance", async function () {
+    const target = path.join(tmpDir, "crop-box-shrunk-1px.png");
+    // The check sees an 800px viewport; the capture is 799px wide. A box ending
+    // at 800 must not be shifted to x=599.
+    const buf = await makePngBuffer(799, 200);
+    const result = await saveScreenshot({
+      config,
+      step: {
+        stepId: "cropboxshrunk1",
+        screenshot: { path: target, crop: { x: 600, y: 0, width: 200, height: 50 } },
+      },
+      driver: boxDriver(buf, { viewport: { width: 800, height: 200 } }),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.match(result.description, /Couldn't crop to the box/);
+    assert.ok(!fs.existsSync(target));
+  });
+
+  it("box crop flush with the edge at a fractional density -> PASS at the edge", async function () {
+    const target = path.join(tmpDir, "crop-box-fractional.png");
+    // At 1.5x, x 199 is 298.5 and width 1 is 1.5. Rounding each separately
+    // ends the box at 301 in a 300 px capture; its true right edge is 300.
+    const buf = await makePngBuffer(300, 300);
+    const result = await saveScreenshot({
+      config,
+      step: {
+        stepId: "cropboxfrac",
+        screenshot: { path: target, crop: { x: 199, y: 0, width: 1, height: 50 } },
+      },
+      driver: boxDriver(buf, { viewport: { width: 200, height: 200 }, dpr: 1.5 }),
+    });
+    assert.equal(result.status, "PASS", result.description);
+    const meta = await sharp(target).metadata();
+    assert.equal(meta.width, 1);
+  });
+
   it("box crop smaller than an image pixel -> keeps at least 1 pixel each way", async function () {
     const target = path.join(tmpDir, "crop-box-tiny.png");
     const buf = await makePngBuffer(300, 200);

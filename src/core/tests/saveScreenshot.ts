@@ -1445,16 +1445,19 @@ async function captureScreenshot({
     const imgMeta = await sharp(captureBuffer).metadata();
     if (cropBox) {
       // A box is never shifted (ADR 01316): if the window changed size after
-      // the viewport check, the capture no longer holds it. 1px of slack
-      // absorbs rounding at a fractional pixel density; the clamp below
-      // takes that. A sub-pixel box still keeps 1 image pixel each way.
-      rect.width = Math.max(1, rect.width);
-      rect.height = Math.max(1, rect.height);
-      if (rect.x + rect.width > imgMeta.width! + 1 || rect.y + rect.height > imgMeta.height! + 1) {
+      // the viewport check, the capture no longer holds it. Round the box's
+      // edges, not its size, so a fractional pixel density can't push a box
+      // flush with the edge past it. A sub-pixel box still keeps 1 image
+      // pixel each way.
+      const right = Math.round((cropBox.x + cropBox.width) * pixelDensity);
+      const bottom = Math.round((cropBox.y + cropBox.height) * pixelDensity);
+      if (right > imgMeta.width! || bottom > imgMeta.height!) {
         result.status = "FAIL";
-        result.description = `Couldn't crop to the box: it ends at ${rect.x + rect.width}×${rect.y + rect.height} image pixels, but the capture is ${imgMeta.width}×${imgMeta.height}. The window may have changed size after the viewport check.`;
+        result.description = `Couldn't crop to the box: it ends at ${right}×${bottom} image pixels, but the capture is ${imgMeta.width}×${imgMeta.height}. The window may have changed size after the viewport check.`;
         return result;
       }
+      rect.width = Math.max(1, right - rect.x);
+      rect.height = Math.max(1, bottom - rect.y);
     }
     const clamped = clampCropRect(rect, imgMeta.width!, imgMeta.height!);
     rect.x = clamped.x;
