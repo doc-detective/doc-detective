@@ -7,6 +7,7 @@ import type {
   InstallOptions,
   InstallReport,
   InstallState,
+  ProbeOptions,
   Scope,
 } from "../types.js";
 import { PROBE_TIMEOUT_MS, safeSpawn, type SpawnOptions } from "../spawn-helper.js";
@@ -66,13 +67,13 @@ export class QwenCodeAdapter implements AgentAdapter {
     return ["global"];
   }
 
-  async detect(): Promise<DetectionResult> {
+  async detect(probe: ProbeOptions = {}): Promise<DetectionResult> {
     const qwenHome = path.join(this.deps.homedir(), ".qwen");
 
     let onPath = false;
     let version: string | undefined;
     try {
-      const result = await this.deps.run("qwen", ["--version"], { timeoutMs: PROBE_TIMEOUT_MS });
+      const result = await this.deps.run("qwen", ["--version"], { timeoutMs: probe.timeoutMs ?? PROBE_TIMEOUT_MS });
       if (result.exitCode === 0 && result.stdout.trim()) {
         onPath = true;
         version = result.stdout.trim();
@@ -98,9 +99,9 @@ export class QwenCodeAdapter implements AgentAdapter {
     };
   }
 
-  async getInstallState(_scope: Scope): Promise<InstallState> {
+  async getInstallState(_scope: Scope, probe: ProbeOptions = {}): Promise<InstallState> {
     const base = this.queryLocalInstallState();
-    if (!base.installed) return base;
+    if (!base.installed || probe.checkLatest === false) return base;
     return this.enrichWithLatest(base);
   }
 

@@ -7,6 +7,7 @@ import type {
   InstallOptions,
   InstallReport,
   InstallState,
+  ProbeOptions,
   Scope,
 } from "../types.js";
 import { PROBE_TIMEOUT_MS, safeSpawn, type SpawnOptions } from "../spawn-helper.js";
@@ -77,14 +78,14 @@ export class CodexAdapter implements AgentAdapter {
     return ["global", "project"];
   }
 
-  async detect(): Promise<DetectionResult> {
+  async detect(probe: ProbeOptions = {}): Promise<DetectionResult> {
     const codexHome = path.join(this.deps.homedir(), ".codex");
     const projectAgents = path.join(this.deps.cwd(), ".agents");
 
     let onPath = false;
     let version: string | undefined;
     try {
-      const result = await this.deps.run("codex", ["--version"], { timeoutMs: PROBE_TIMEOUT_MS });
+      const result = await this.deps.run("codex", ["--version"], { timeoutMs: probe.timeoutMs ?? PROBE_TIMEOUT_MS });
       if (result.exitCode === 0 && result.stdout.trim()) {
         onPath = true;
         version = result.stdout.trim();
@@ -111,9 +112,9 @@ export class CodexAdapter implements AgentAdapter {
     };
   }
 
-  async getInstallState(scope: Scope): Promise<InstallState> {
+  async getInstallState(scope: Scope, probe: ProbeOptions = {}): Promise<InstallState> {
     const base = this.queryLocalInstallState(scope);
-    if (!base.installed) return base;
+    if (!base.installed || probe.checkLatest === false) return base;
     return this.enrichWithLatest(base);
   }
 

@@ -7,6 +7,7 @@ import type {
   InstallOptions,
   InstallReport,
   InstallState,
+  ProbeOptions,
   Scope,
 } from "../types.js";
 import { PROBE_TIMEOUT_MS, safeSpawn, type SpawnOptions } from "../spawn-helper.js";
@@ -92,14 +93,14 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     return ["global", "project"];
   }
 
-  async detect(): Promise<DetectionResult> {
+  async detect(probe: ProbeOptions = {}): Promise<DetectionResult> {
     const homeClaude = path.join(this.deps.homedir(), ".claude");
     const projectClaude = path.join(this.deps.cwd(), ".claude");
 
     let onPath = false;
     let version: string | undefined;
     try {
-      const result = await this.deps.run("claude", ["--version"], { timeoutMs: PROBE_TIMEOUT_MS });
+      const result = await this.deps.run("claude", ["--version"], { timeoutMs: probe.timeoutMs ?? PROBE_TIMEOUT_MS });
       if (result.exitCode === 0 && result.stdout.trim()) {
         onPath = true;
         version = result.stdout.trim();
@@ -129,15 +130,15 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     };
   }
 
-  async getInstallState(scope: Scope): Promise<InstallState> {
-    const baseState = await this.queryLocalInstallState(scope);
-    if (!baseState.installed) return baseState;
+  async getInstallState(scope: Scope, probe: ProbeOptions = {}): Promise<InstallState> {
+    const baseState = await this.queryLocalInstallState(scope, probe.timeoutMs);
+    if (!baseState.installed || probe.checkLatest === false) return baseState;
     return this.enrichWithLatest(baseState);
   }
 
-  private async queryLocalInstallState(scope: Scope): Promise<InstallState> {
+  private async queryLocalInstallState(scope: Scope, timeoutMs = PROBE_TIMEOUT_MS): Promise<InstallState> {
     // Path A: talk to the `claude` CLI if we can.
-    const listed = await this.queryMarketplaceList(scope);
+    const listed = await this.queryMarketplaceList(scope, timeoutMs);
     if (listed.binaryAvailable) {
       if (listed.installed) {
         const version =
@@ -195,7 +196,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
    * not the installed plugins — a separate command (`plugin list`) is the
    * authoritative source for install state.
    */
-  private async queryMarketplaceList(scope: Scope): Promise<{
+  private async queryMarketplaceList(scope: Scope, timeoutMs = PROBE_TIMEOUT_MS): Promise<{
     binaryAvailable: boolean;
     installed: boolean;
     installedVersion?: string;
@@ -203,9 +204,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     const mappedScope = scope === "global" ? "user" : "project";
     let stdout: string;
     try {
-      const result = await this.deps.run("claude", ["plugin", "list", "--json"], {
-        timeoutMs: PROBE_TIMEOUT_MS,
-      });
+      const result = await this.deps.run("claude", ["plugin", "list", "--json"], { timeoutMs });
       // A non-zero exit here means the binary ran but the subcommand failed
       // (auth, transient error, corrupt config, etc.). Don't conflate that
       // with ENOENT/spawn failure — keep `binaryAvailable: true` so install()

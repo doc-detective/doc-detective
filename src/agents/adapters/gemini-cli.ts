@@ -7,6 +7,7 @@ import type {
   InstallOptions,
   InstallReport,
   InstallState,
+  ProbeOptions,
   Scope,
 } from "../types.js";
 import { PROBE_TIMEOUT_MS, safeSpawn, type SpawnOptions } from "../spawn-helper.js";
@@ -66,13 +67,13 @@ export class GeminiCliAdapter implements AgentAdapter {
     return ["global"];
   }
 
-  async detect(): Promise<DetectionResult> {
+  async detect(probe: ProbeOptions = {}): Promise<DetectionResult> {
     const geminiHome = path.join(this.deps.homedir(), ".gemini");
 
     let onPath = false;
     let version: string | undefined;
     try {
-      const result = await this.deps.run("gemini", ["--version"], { timeoutMs: PROBE_TIMEOUT_MS });
+      const result = await this.deps.run("gemini", ["--version"], { timeoutMs: probe.timeoutMs ?? PROBE_TIMEOUT_MS });
       if (result.exitCode === 0 && result.stdout.trim()) {
         onPath = true;
         version = result.stdout.trim();
@@ -98,9 +99,9 @@ export class GeminiCliAdapter implements AgentAdapter {
     };
   }
 
-  async getInstallState(_scope: Scope): Promise<InstallState> {
-    const base = await this.queryLocalInstallState();
-    if (!base.installed) return base;
+  async getInstallState(_scope: Scope, probe: ProbeOptions = {}): Promise<InstallState> {
+    const base = await this.queryLocalInstallState(probe.timeoutMs);
+    if (!base.installed || probe.checkLatest === false) return base;
     return this.enrichWithLatest(base);
   }
 
@@ -108,11 +109,11 @@ export class GeminiCliAdapter implements AgentAdapter {
     return path.join(this.deps.homedir(), ".gemini", "extensions", EXTENSION_NAME, "gemini-extension.json");
   }
 
-  private async queryLocalInstallState(): Promise<InstallState> {
+  private async queryLocalInstallState(timeoutMs = PROBE_TIMEOUT_MS): Promise<InstallState> {
     // Preferred: `gemini extensions list --output-format json`
     try {
       const result = await this.deps.run("gemini", ["extensions", "list", "--output-format", "json"], {
-        timeoutMs: PROBE_TIMEOUT_MS,
+        timeoutMs,
       });
       if (result.exitCode === 0 && result.stdout.trim()) {
         try {
