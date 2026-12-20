@@ -131,7 +131,9 @@ export class GeminiCliAdapter implements AgentAdapter {
           // Unparseable JSON — fall through.
         }
       }
-    } catch {
+    } catch (err: any) {
+      // A timed-out probe is unknown, not "CLI missing" (#1305).
+      if (err?.code === "ETIMEDOUT") throw err;
       // CLI not available — fall through.
     }
 

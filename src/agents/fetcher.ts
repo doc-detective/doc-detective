@@ -180,7 +180,8 @@ export async function fetchAgentToolsZip(
     try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
     if (phase === "download") {
       throw new Error(
-        `Couldn't download \`agent-tools@${ref}\` from GitHub: ${describeCause(err)}. Check your network connection.`
+        `Couldn't download \`agent-tools@${ref}\` from GitHub: ${describeCause(err)}.` +
+          ((err as any)?.response ? "" : " Check your network connection.")
       );
     }
     if (phase === "write") {

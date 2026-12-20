@@ -80,24 +80,29 @@ describe("safeSpawn", function () {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-spawn-timeout-"));
       const pidFile = path.join(dir, "pid");
       const started = Date.now();
+      try {
       await assert.rejects(
         safeSpawn(
           process.execPath,
           ["-e", "require('fs').writeFileSync(process.argv[1], String(process.pid)); setInterval(() => {}, 1000);", pidFile],
-          { timeoutMs: 1500 }
+          // Long enough for a cold Windows runner to start cmd.exe and node.
+          { timeoutMs: 5000 }
         ),
         (err) => {
-          assert.match(err.message, /^Couldn't finish `.+`: it didn't exit within 1\.5 seconds\.$/);
+          assert.match(err.message, /^Couldn't finish `.+`: it didn't exit within 5 seconds\.$/);
+          assert.equal(err.code, "ETIMEDOUT");
           return true;
         }
       );
-      assert.ok(Date.now() - started < 10000, "safeSpawn should settle soon after the timeout");
+      assert.ok(Date.now() - started < 15000, "safeSpawn should settle soon after the timeout");
       const pid = Number(fs.readFileSync(pidFile, "utf8"));
-      fs.rmSync(dir, { recursive: true, force: true });
       assert.ok(Number.isInteger(pid) && pid > 0, "expected the child to record its pid");
       const deadline = Date.now() + 5000;
       while (isAlive(pid) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
       assert.equal(isAlive(pid), false, `child ${pid} is still running`);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     });
 
     it("resolves normally when the child exits before the timeout", async function () {

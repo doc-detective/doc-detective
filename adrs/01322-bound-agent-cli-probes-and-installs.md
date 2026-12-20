@@ -60,7 +60,8 @@ Chosen option: **A**.
 ### Consequences
 
 - Good, because a stalled vendor CLI fails `install agents` with a named command instead of hanging it.
-- Good, because the post-run hints add at most about 500 ms and never hold the process open afterward.
+- Good, because the post-run hints add at most about 1 s per agent, one 500 ms window to detect it and one to
+  read its install state, and never hold the process open afterward.
 - Good, because users who already installed the adapter no longer get the `installAgents` hint on a
   slow network.
 - Bad, because an install that legitimately takes more than 10 minutes now fails. No known install

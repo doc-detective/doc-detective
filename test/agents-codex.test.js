@@ -111,7 +111,7 @@ describe("fetchAgentToolsZip", function () {
           get: async () => { throw Object.assign(new Error("Request failed"), { response: { status: 404 } }); },
           mkdtempSync: () => fs.mkdtempSync(path.join(base, "a-")),
         }),
-        { message: "Couldn't download `agent-tools@v2` from GitHub: GitHub answered with HTTP 404. Check your network connection." }
+        { message: "Couldn't download `agent-tools@v2` from GitHub: GitHub answered with HTTP 404." }
       );
     });
 

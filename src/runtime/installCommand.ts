@@ -5,6 +5,7 @@ import { clearSpinner, startSpinner } from "../cliOutput.js";
 import type { Logger, LogLevel } from "./loader.js";
 import { HEAVY_NPM_DEPS } from "./heavyDeps.js";
 import { setRunCacheDir } from "./cacheDir.js";
+import { isDebugRequested } from "../envFlag.js";
 
 // One `install <asset>` subcommand: what it's called, its extra arguments and
 // options, and the handler that receives its parsed options.
@@ -29,8 +30,8 @@ export interface InstallArgv {
   all?: boolean;
 }
 
-export function pickLogLevel(argv: InstallArgv): LogLevel {
-  if (argv.debug || argv.logLevel === "debug") return "debug";
+export function pickLogLevel(argv: InstallArgv, env: NodeJS.ProcessEnv = process.env): LogLevel {
+  if (argv.debug || argv.logLevel === "debug" || isDebugRequested(env)) return "debug";
   if (argv.quiet || argv.logLevel === "silent" || argv.logLevel === "error") return "error";
   if (argv.logLevel === "warning") return "warning";
   return "info";

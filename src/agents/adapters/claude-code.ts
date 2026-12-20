@@ -212,7 +212,10 @@ export class ClaudeCodeAdapter implements AgentAdapter {
       // instead of silently dropping into the settings.json fallback.
       if (result.exitCode !== 0) return { binaryAvailable: true, installed: false };
       stdout = result.stdout;
-    } catch {
+    } catch (err: any) {
+      // A timed-out probe is unknown, not "binary missing": rethrow so the
+      // hints drop the agent instead of trusting settings.json (#1305).
+      if (err?.code === "ETIMEDOUT") throw err;
       // Spawn failure (e.g., ENOENT — `claude` not on PATH). Fall back to
       // reading settings.json directly.
       return { binaryAvailable: false, installed: false };

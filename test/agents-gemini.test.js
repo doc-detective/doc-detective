@@ -131,6 +131,15 @@ describe("GeminiCliAdapter.getInstallState()", function () {
     });
   }
 
+  it("rethrows a probe timeout instead of answering from the manifest (#1305)", async function () {
+    const adapter = makeAdapter({
+      run: async () => { throw Object.assign(new Error("Couldn't finish `x`: it didn't exit within 0.5 seconds."), { code: "ETIMEDOUT" }); },
+      existsSync: (p) => p === MANIFEST_PATH,
+      readFileSync: () => JSON.stringify({ version: "1.0.0" }),
+    });
+    await assert.rejects(adapter.getInstallState("global"), (err) => err.code === "ETIMEDOUT");
+  });
+
   it("reports not-installed when extensions list is empty", async function () {
     const adapter = makeAdapter({
       run: async (cmd, args) => {

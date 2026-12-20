@@ -262,6 +262,13 @@ describe("ClaudeCodeAdapter — coverage top-up", function () {
     };
   }
 
+  it("rethrows a probe timeout instead of answering from settings.json (#1305)", async function () {
+    const adapter = new mod.ClaudeCodeAdapter(
+      baseDeps({ run: async () => { throw Object.assign(new Error("Couldn't finish `x`: it didn't exit within 0.5 seconds."), { code: "ETIMEDOUT" }); } })
+    );
+    await assert.rejects(adapter.getInstallState("global"), (err) => err.code === "ETIMEDOUT");
+  });
+
   it("defaultClaudeCodeDeps exposes working fs-backed closures", function () {
     const deps = mod.defaultClaudeCodeDeps();
     // rename closure is fs.renameSync; exercise it explicitly.

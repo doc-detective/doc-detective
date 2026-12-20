@@ -121,9 +121,13 @@ export function safeSpawn(
       timer = setTimeout(() => {
         killTree(child);
         const seconds = Number((timeoutMs / 1000).toFixed(1));
+        // `ETIMEDOUT` lets callers tell a stalled CLI from a missing one.
         finish(
-          new Error(
-            `Couldn't finish \`${[cmd, ...args].join(" ")}\`: it didn't exit within ${seconds} seconds.`
+          Object.assign(
+            new Error(
+              `Couldn't finish \`${[cmd, ...args].join(" ")}\`: it didn't exit within ${seconds} seconds.`
+            ),
+            { code: "ETIMEDOUT" }
           )
         );
       }, timeoutMs);
