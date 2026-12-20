@@ -226,6 +226,12 @@ export interface HintContext {
    */
   hasStaleRecordings: boolean;
   /**
+   * Words a recording's voice guessed from their spelling, collected from
+   * `stopRecord` outputs (`guessedWords`). Powers `addPronunciations`
+   * (ADR 01311).
+   */
+  guessedNarrationWords: Set<string>;
+  /**
    * True when the managed WebDriverAgent cache (`<cacheDir>/ios/wda/`)
    * contains at least one completed, VALID prebuild (same
    * `readProductsMarker` validity the session locator uses) — i.e. the user
@@ -243,6 +249,14 @@ export interface HintContext {
    * and the array form's `outputs.surfaces[].outputs.viewport`).
    */
   viewportFloored: boolean;
+  /**
+   * True if the comparison with an earlier run (ADR 01244) marked a context
+   * `failureStatus: "new"` in a test whose `testId` was generated
+   * (`<specId>~<hash>`, so it contains `~`). Editing such a test changes its
+   * ID, so its failure reads as new. Powers `setStableTestIds`. Sourced from
+   * the `walkResults` context pass.
+   */
+  newFailureWithGeneratedTestId: boolean;
   /**
    * True if any context in this run resolved to a mobile device
    * (`context.device.platform` of `android` or `ios`) — i.e. the user already

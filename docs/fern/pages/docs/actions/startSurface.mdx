@@ -10,6 +10,8 @@ The `startSurface` action opens (provisions) a surface and registers it by name 
 - **Browser** (`browser`): open a browser session explicitly, with per-session launch options. The session opens blank and ready. Navigate it with [`goTo`](goto).
 - **Process** (`process`): start a long-running background process. This is first-class sugar over [`runShell`](/docs/actions/runshell) with a `background` object, and both forms share one launcher.
 
+  Start a shell, such as `bash` or `powershell`, and `runShell` and `runCode` steps can run commands in it with `surface`. See [Run commands in one shell](/docs/test-docs/run-shell-and-code#run-commands-in-one-shell).
+
 Pass a single descriptor to open one surface, or an **array of descriptors to open several concurrently**. Browser and process descriptors launch in parallel, and app descriptors boot their devices in parallel (the sessions themselves open in authored order). One step can boot two emulators for a two-phone conversation instead of waiting out two serial boots.
 
 <Note>
@@ -53,6 +55,14 @@ On Windows and macOS, opening two app surfaces with the same `name` in one conte
 - `viewport`: (Optional) Page-content dimensions, which win over `size`. Doc Detective sizes the viewport by resizing the window, so the ~500px minimum window width applies (in headless mode too). A smaller requested viewport renders at the larger realized size. The step still passes, but Doc Detective logs a `warning` and reports both sizes in the step's `viewport` output as `{ requested, actual }`. Trust the rendered size over the request. To render content at true sub-500px widths, run the test on an `android` or `ios` platform, where the device's own screen sets the dimensions.
 - `driverOptions`: (Optional) Escape-hatch capability passthrough.
 
+A browser session also gets the context's [page emulation](/docs/test-docs/platforms-and-browsers#page-emulation) keys, such as `colorScheme`, `locale`, and `clock`, so every session in the context shows the same variant. A descriptor can't change them. If the descriptor names a browser that can't set one of the keys, the step fails instead of opening a session without it:
+
+```text
+Couldn't open `firefox`: `firefox` can't set `clock`.
+```
+
+To fix it, open a browser that sets every key the context uses. Or move the step to a test whose context doesn't set them.
+
 The browser descriptor deliberately has no `url`, because [`goTo`](goto) stays the navigation step. It has no `waitUntil` either, since a browser session is ready the moment it opens.
 
 ## Process descriptors
@@ -88,14 +98,16 @@ To target an app explicitly, name it in a `surface` object:
 Doc Detective locates elements on an app surface through the platform's accessibility layer. That's UI Automation on Windows, the accessibility (AX) tree on macOS, UiAutomator2 on Android, and XCUITest on iOS. The element criteria you already use in the browser map onto native controls:
 
 - `elementText` matches a control's visible text. On macOS and iOS this covers a control's title, label, or value, so it also matches the content of text views and value displays. On Android it matches a widget's `text` attribute.
-- `elementId` and `elementTestId` match a control's automation ID (its accessibility identifier on macOS and iOS, its resource ID on Android).
+- `elementId` and `elementTestId` match a control's automation ID (its accessibility identifier on macOS and iOS, its resource ID on Android). On Android, give the full resource ID (`com.example:id/save`) or its short name (`save`). Web content in an app, such as a page in Chrome or a WebView, exposes each HTML `id` as a bare resource ID. `elementId` takes it as-is.
 - `elementAria` matches a control's role, and its accessible name when you provide one. Pass the accessible name as a string; the `{ role, name }` object form isn't available yet. On Android the role maps to the widget's class (for example, `button` to `android.widget.Button`) and the accessible name matches its content description.
+
+Text matches the way it does in the browser. A `/pattern/` value in `elementText`, `elementId`, `elementTestId`, or `elementAria` is a regular expression, such as `"elementText": "/^Display is \\d+$/"`. Plain `elementText` and `elementAria` values treat a run of whitespace as one space. They also ignore invisible formatting characters, such as the bidirectional marks some apps put around numbers. Text you copy from the Recorder window's [element panel](/docs/get-started/record-a-test#add-steps-on-an-app) therefore matches even when the app adds characters you can't see. When an element has the `elementId` you gave but different text, the failure message shows the text it has.
 
 On Android, a control's `text` and its content description are two distinct attributes. `elementText` and `elementAria`'s name therefore target different things, and one control can carry both. On Windows, macOS, and iOS the two collapse to a single accessible name, so setting both `elementText` and `elementAria` on one step conflicts and fails. Specify one.
 
 For controls the semantic fields can't reach, `selector` accepts a native locator instead of a CSS selector:
 
-- An **XPath**. On Windows the element names are UIA control types, such as `//Button[@Name="Save"]`. On macOS and iOS they're XCUIElementType tags, such as `//XCUIElementTypeButton[@title="Add"]`. On Android they're widget classes, such as `//android.widget.Button[@text="Save"]`.
+- An **XPath**. On Windows the element names are UIA control types, such as `//Button[@Name="Save"]`. On macOS and iOS they're XCUIElementType tags, such as `//XCUIElementTypeButton[@title="Add"]`. On Android they're widget classes, such as `//android.widget.Button[@text="Save"]`. A selector starting with `/` or `(` counts as XPath, so absolute paths such as the `/*/…` ones `record` writes work too.
 - An **accessibility ID**, prefixed with `~`, such as `~SaveButton`. On Android this resolves to the control's content description, not its resource ID. A lone `elementId`/`elementTestId` already targets the resource ID for you.
 
 CSS selectors are browser-only and fail on app surfaces, as do the `elementClass` and `elementAttribute` fields. The error message names the supported alternatives.
@@ -301,6 +313,15 @@ Close an app surface with [`closeSurface`](/docs/actions/closesurface), referenc
 ```
 
 You don't have to close every app explicitly. Doc Detective closes any app surfaces that are still open when the run finishes.
+
+### Apps that were already running
+
+On Windows and macOS, the app driver can attach to an app that's already open instead of launching a new copy. On Windows 11, for example, Notepad runs every window in one process, so a `notepad.exe` surface can attach to a window you already had open. When Doc Detective detects this, it doesn't close or restart the app. If the check can't run, for example because PowerShell or `osascript` fails, the step launches the app as before.
+
+- On Windows, the surface might attach to a window that was open before the step. Closing the surface, or the end of the run, then leaves that window open.
+- On macOS, if the app is running when the step starts, Doc Detective attaches to it without relaunching it and leaves it running afterward. Because the app doesn't relaunch, it ignores `args` and `env`.
+
+In both cases the step still passes. Its description and the log carry a warning that the test attached to an app that was already running. The test then acts on that app's current state, such as an open document. For a clean, repeatable run, close the app before you run the test.
 
 ## Examples
 

@@ -17,6 +17,7 @@
 // value, such as "goTo": "$URL", never reaches the normalizer before
 // substitution (normalizeStep).
 import annotate from "./annotate.js";
+import checkFile from "./checkFile.js";
 import checkLink from "./checkLink.js";
 import click from "./click.js";
 import closeSurface from "./closeSurface.js";
@@ -25,6 +26,7 @@ import find from "./find.js";
 import goTo from "./goTo.js";
 import httpRequest from "./httpRequest.js";
 import loadCookie from "./loadCookie.js";
+import includeSteps from "./includeSteps.js";
 import loadState from "./loadState.js";
 import loadVariables from "./loadVariables.js";
 import mockRequest from "./mockRequest.js";
@@ -39,6 +41,7 @@ import startSurface from "./startSurface.js";
 import stopRecord from "./stopRecord.js";
 import swipe from "./swipe.js";
 import typeAction from "./type.js";
+import upload from "./upload.js";
 import wait from "./wait.js";
 
 import { isWholeVariable } from "./helpers.js";
@@ -49,6 +52,7 @@ export { NormalizeError } from "./helpers.js";
 // whole step, read-only: a capture names its file for `stepId`.
 export const normalizers: Record<string, (value: any, path: string, literal: boolean, step: any) => any> = {
   annotate,
+  checkFile,
   checkLink,
   click,
   closeSurface,
@@ -57,6 +61,7 @@ export const normalizers: Record<string, (value: any, path: string, literal: boo
   goTo,
   httpRequest,
   loadCookie,
+  includeSteps,
   loadState,
   loadVariables,
   mockRequest,
@@ -71,6 +76,7 @@ export const normalizers: Record<string, (value: any, path: string, literal: boo
   stopRecord,
   swipe,
   type: typeAction,
+  upload,
   wait,
 };
 

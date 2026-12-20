@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Iframe child</title>
+  </head>
+  <body>
+    <button id="pay">Pay in the frame</button>
+    <p id="pay-echo">Not paid</p>
+    <label for="card">Card</label>
+    <input id="card" type="text" />
+    <p id="card-echo">No card</p>
+    <label for="receipt">Receipt</label>
+    <input id="receipt" type="file" />
+    <p id="receipt-echo">No receipt</p>
+    <iframe name="inner" title="Inner" src="iframe-grandchild.html" width="400" height="120"></iframe>
+    <script>
+      const echo = (id, text) => (document.getElementById(id).textContent = text);
+      document.getElementById("pay").onclick = () => echo("pay-echo", "Paid in the frame");
+      document.getElementById("card").oninput = (event) => echo("card-echo", `Card ${event.target.value}`);
+      document.getElementById("receipt").onchange = (event) => echo("receipt-echo", `Got ${event.target.files[0].name}`);
+    </script>
+  </body>
+</html>

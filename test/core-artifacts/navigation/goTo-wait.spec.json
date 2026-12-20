@@ -114,6 +114,27 @@
           "goTo": "http://localhost:8092/waitUntil-test-static.html"
         }
       ]
+    },
+    {
+      "testId": "goto-waitUntil-page-fetches",
+      "description": "The page's own fetch() calls work while goTo waits for the network to go idle.",
+      "runOn": [
+        {
+          "platforms": ["windows", "mac", "linux"],
+          "browsers": ["chrome", "firefox"]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/waitUntil-test-fetch.html"
+        },
+        {
+          "find": {
+            "selector": "#result",
+            "elementText": "Every request worked."
+          }
+        }
+      ]
     }
   ]
 }

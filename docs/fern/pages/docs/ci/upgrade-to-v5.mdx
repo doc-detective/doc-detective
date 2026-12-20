@@ -408,7 +408,7 @@ Headless Firefox and Safari still skip recordings.
 | Version 4 | Version 5 |
 |---|---|
 | `autoScreenshot` unset took no screenshots. | It saves a screenshot after every step that drives a browser, a native app, or a device. |
-| `autoRecord` unset recorded nothing. | It records every context that drives a browser, a native app, or a device. Headless Firefox runs headed so it can be recorded, when the host can capture the screen. |
+| `autoRecord` unset recorded nothing. | Outside CI, it records every context that drives a browser, a native app, or a device. In CI, unset still records nothing. Headless Firefox runs headed so it can be recorded, when the host can capture the screen. |
 | The `runFolder` reporter ran only when `reporters` listed it. | It also runs whenever `autoScreenshot` or `autoRecord` is on, so `-r junit` writes a run folder too. |
 | A host that couldn't record failed `record` steps. | Doc Detective checks the host once per run. An automatic recording it can't make is left out, with one warning. A `record` step, or `autoRecord: true`, is SKIPPED with the fix. |
 | The automatic recording was two steps in the context's `steps`, one with a `stepId` ending in `~autorecord`, and both counted in `summary.steps`. | The automatic recording moved from the step list to the context's `autoRecording` field. `summary.steps` doesn't count it. |
@@ -507,7 +507,7 @@ doc-detective install agents --agent claude,copilot --scope project --yes
 
 ## Reporter names in config
 
-**What changed:** Config `reporters` accepts only `terminal`, `json`, `html`, `runFolder`, `junit`, and `markdown`, spelled exactly. `"JSON"` and internal names such as `"plainReporter"` used to pass. Now they exit `2` with an error that lists the allowed names.
+**What changed:** Config `reporters` accepts only `terminal`, `json`, `html`, `runFolder`, `junit`, `markdown`, and `cucumber`, spelled exactly. `"JSON"` and internal names such as `"plainReporter"` used to pass. Now they exit `2` with an error that lists the allowed names.
 
 An explicit `"reporters": []` now means no reporters. Version 4 fell back to the default reporters. The run still writes a run folder for its automatic screenshots and recordings, unless `autoScreenshot` and `autoRecord` are both `false`.
 

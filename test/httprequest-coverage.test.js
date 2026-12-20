@@ -1560,6 +1560,297 @@ describe("httpRequest coverage (stubbed axios)", function () {
       assert.match(result.description, /Response data matched the OpenAPI schema/);
     });
 
+    describe("OpenAPI 3.1 schema keywords (ADR 01303)", function () {
+      const run = async (schema, data, { request, validateAgainstSchema } = {}) => {
+        stubResponse({ status: 200, data });
+        const content = (schema) => ({ content: { "application/json": { schema } } });
+        const p = writeDefinition({
+          openapi: "3.1.0",
+          servers: [{ url: "https://api.example.com" }],
+          paths: { "/pay": { post: { operationId: "pay", ...(request && { requestBody: content(request.schema) }), responses: { 200: content(schema) } } } },
+        });
+        return httpRequest({
+          config,
+          step: { httpRequest: { openApi: { descriptionPath: p, operationId: "pay", ...(validateAgainstSchema && { validateAgainstSchema }) }, request: { body: request?.body ?? {} } } },
+        });
+      };
+
+      for (const [name, schema, good, bad] of [
+        ["dependentRequired", { dependentRequired: { card: ["cvc"] } }, { card: "4", cvc: "1" }, { card: "4" }],
+        ["dependentSchemas", { dependentSchemas: { a: { required: ["b"] } } }, { a: 1, b: 1 }, { a: 1 }],
+        ["prefixItems", { prefixItems: [{ type: "string" }] }, ["a"], [5]],
+        ["unevaluatedProperties", { allOf: [{ properties: { a: {} } }], unevaluatedProperties: false }, { a: 1 }, { b: 1 }],
+        ["unevaluatedItems", { allOf: [{ prefixItems: [{}] }], unevaluatedItems: false }, [1], [1, 2]],
+        ["minContains", { contains: { type: "string" }, minContains: 2 }, ["a", "b"], ["a"]],
+        ["maxContains", { contains: { type: "string" }, maxContains: 1 }, ["a"], ["a", "b"]],
+      ]) {
+        it(`checks a response against ${name}`, async function () {
+          assert.equal((await run(schema, good)).status, "PASS");
+          const result = await run(schema, bad);
+          assert.equal(result.status, "FAIL");
+          assert.equal(result.outputs.responseSchemaValid, false);
+          assert.match(result.description, /Response data didn't match the OpenAPI schema\. \[/);
+        });
+      }
+
+      it("checks a request body against them, and sends nothing on a mismatch", async function () {
+        const request = { schema: { dependentRequired: { card: ["cvc"] } }, body: { card: "4" } };
+        const result = await run({}, {}, { request });
+        assert.equal(result.status, "FAIL");
+        assert.match(result.description, /Request body didn't match the OpenAPI schema\./);
+        assert.equal(lastRequestConfig, undefined);
+      });
+
+      it("says that a request body is missing when the schema needs one", async function () {
+        stubResponse({ status: 200, data: {} });
+        const schema = { type: "object", properties: {} };
+        const p = writeDefinition({
+          openapi: "3.1.0",
+          servers: [{ url: "https://api.example.com" }],
+          paths: { "/pay": { post: { operationId: "pay", requestBody: { content: { "application/json": { schema } } }, responses: { 200: {} } } } },
+        });
+        const result = await httpRequest({ config, step: { httpRequest: { openApi: { descriptionPath: p, operationId: "pay" } } } });
+        assert.equal(result.status, "FAIL");
+        assert.match(result.description, /Request body didn't match the OpenAPI schema\. \[[^]*There's no body, and the schema needs one\./);
+        assert.equal(lastRequestConfig, undefined);
+      });
+
+      it("says what to change when a schema isn't valid", async function () {
+        const bad = { properties: { total: { minimum: "x" } } };
+        assert.ok(
+          (await run(bad, {})).description.includes(
+            "Couldn't check the response against the OpenAPI schema because the schema isn't valid JSON Schema: `/properties/total/minimum` has a value that isn't allowed there. Fix the response schema in the OpenAPI description."
+          )
+        );
+        assert.equal(
+          (await run({}, {}, { request: { schema: bad, body: {} } })).description,
+          "Couldn't check the request body against the OpenAPI schema, so the request wasn't sent: the schema isn't valid JSON Schema (`/properties/total/minimum` has a value that isn't allowed there). Fix the request schema in the OpenAPI description."
+        );
+      });
+
+      it("says what to change when a schema uses a keyword that can't be checked", async function () {
+        const dynamic = { $dynamicRef: "#node" };
+        const response = await run(dynamic, {});
+        assert.equal(response.status, "FAIL");
+        assert.ok(
+          response.description.includes(
+            "Couldn't check the response against the OpenAPI schema because it uses `$dynamicRef`, which Doc Detective can't check. Set `openApi.validateAgainstSchema` to `request` or `none`."
+          )
+        );
+        lastRequestConfig = undefined;
+        assert.equal(
+          (await run({}, {}, { request: { schema: dynamic, body: {} } })).description,
+          "Couldn't check the request body against the OpenAPI schema, so the request wasn't sent: it uses `$dynamicRef`, which Doc Detective can't check. Set `openApi.validateAgainstSchema` to `response` or `none`."
+        );
+        assert.equal(lastRequestConfig, undefined);
+        assert.equal((await run(dynamic, {}, { validateAgainstSchema: "none" })).status, "PASS");
+        stubResponse({ status: 200, data: {} });
+        const inline = await httpRequest({ config, step: { httpRequest: { url: "http://api.example.com/", response: { schema: dynamic } } } });
+        assert.ok(
+          inline.description.includes(
+            "Couldn't check the response against the response schema because it uses `$dynamicRef`, which Doc Detective can't check. Remove it from `response.schema`."
+          )
+        );
+      });
+    });
+
+    describe("response.schema (inline JSON Schema)", function () {
+      const UUID = "3f2b8c1e-9a4d-4e6f-8b1a-2c3d4e5f6a7b";
+      const inlineSchema = {
+        type: "object",
+        required: ["id", "email", "code"],
+        properties: {
+          id: { type: "string", format: "uuid" },
+          email: { type: "string", format: "email" },
+          code: { type: "string", pattern: "^INV-\\d+$" },
+        },
+      };
+      const plainStep = (schema) => ({
+        httpRequest: {
+          url: "http://api.example.com/",
+          method: "get",
+          statusCodes: [200],
+          response: { schema },
+        },
+      });
+
+      it("PASSes when the body matches the inline schema", async function () {
+        stubResponse({ status: 200, data: { id: UUID, email: "a@b.co", code: "INV-42" } });
+        const result = await httpRequest({ config, step: plainStep(inlineSchema) });
+        assert.equal(result.status, "PASS", result.description);
+        assert.equal(result.outputs.responseSchemaValid, true);
+        assert.match(result.description, /Response data matched the response schema/);
+      });
+
+      it("doesn't add schema defaults to the response (allowAdditionalFields: false)", async function () {
+        stubResponse({ status: 200, data: { id: 1 } });
+        const result = await httpRequest({
+          config,
+          step: {
+            httpRequest: {
+              url: "http://api.example.com/",
+              method: "get",
+              statusCodes: [200],
+              allowAdditionalFields: false,
+              response: {
+                body: { id: 1 },
+                schema: { type: "object", properties: { flag: { type: "boolean", default: false } } },
+              },
+            },
+          },
+        });
+        assert.equal(result.status, "PASS", result.description);
+        assert.deepEqual(result.outputs.response.body, { id: 1 });
+      });
+
+      it("doesn't let a schema default satisfy `required`", async function () {
+        stubResponse({ status: 200, data: {} });
+        const result = await httpRequest({
+          config,
+          step: plainStep({
+            type: "object",
+            required: ["id"],
+            properties: { id: { type: "string", default: "generated" } },
+          }),
+        });
+        assert.equal(result.status, "FAIL");
+        assert.equal(result.outputs.responseSchemaValid, false);
+      });
+
+      it("awaits an async (`$async`) schema instead of treating its promise as valid", async function () {
+        const asyncSchema = { $async: true, type: "object", required: ["id"] };
+        stubResponse({ status: 200, data: {} });
+        const bad = await httpRequest({ config, step: plainStep(asyncSchema) });
+        assert.equal(bad.status, "FAIL");
+        assert.equal(bad.outputs.responseSchemaValid, false);
+        assert.match(bad.description, /didn't match the response schema/);
+        stubResponse({ status: 200, data: { id: "x" } });
+        const good = await httpRequest({ config, step: plainStep(asyncSchema) });
+        assert.equal(good.status, "PASS", good.description);
+      });
+
+      it("PASSes a valid falsy body against an async schema", async function () {
+        stubResponse({ status: 200, data: 0 });
+        const result = await httpRequest({
+          config,
+          step: plainStep({ $async: true, type: "integer" }),
+        });
+        assert.equal(result.status, "PASS", result.description);
+        assert.equal(result.outputs.responseSchemaValid, true);
+      });
+
+      it("FAILs cleanly when the inline schema itself is invalid", async function () {
+        stubResponse({ status: 200, data: { id: UUID } });
+        const result = await httpRequest({
+          config,
+          step: plainStep({ type: "object", properties: { n: { minimum: "x" } } }),
+        });
+        assert.equal(result.status, "FAIL");
+        assert.equal(result.outputs.responseSchemaValid, false);
+        assert.match(result.description, /Couldn't check the response against the response schema/);
+      });
+
+      it("FAILs on a type mismatch and names the response schema", async function () {
+        stubResponse({ status: 200, data: { id: 7, email: "a@b.co", code: "INV-42" } });
+        const result = await httpRequest({ config, step: plainStep(inlineSchema) });
+        assert.equal(result.status, "FAIL");
+        assert.equal(result.outputs.responseSchemaValid, false);
+        assert.match(result.description, /Response data didn't match the response schema/);
+      });
+
+      it("FAILs when a format doesn't hold (uuid, email)", async function () {
+        stubResponse({ status: 200, data: { id: "not-a-uuid", email: "nope", code: "INV-42" } });
+        const result = await httpRequest({ config, step: plainStep(inlineSchema) });
+        assert.equal(result.status, "FAIL");
+        assert.match(result.description, /"instancePath": "\/id"[^}]*does not match format \\"uuid\\"/);
+        assert.match(result.description, /"instancePath": "\/email"[^}]*does not match format \\"email\\"/);
+      });
+
+      it("FAILs when a pattern doesn't match", async function () {
+        stubResponse({ status: 200, data: { id: UUID, email: "a@b.co", code: "42" } });
+        const result = await httpRequest({ config, step: plainStep(inlineSchema) });
+        assert.equal(result.status, "FAIL");
+        assert.match(result.description, /pattern/);
+      });
+
+      it("uses the inline schema instead of the OpenAPI response schema", async function () {
+        // OpenAPI says id is an integer; the inline schema says string. Inline wins.
+        stubResponse({ status: 201, data: { id: "abc" } });
+        const p = writeDefinition(sampleDefinition());
+        const result = await httpRequest({
+          config,
+          step: {
+            httpRequest: {
+              openApi: {
+                descriptionPath: p,
+                operationId: "createUser",
+                validateAgainstSchema: "response",
+                statusCode: 201,
+              },
+              request: { body: { name: "Jo" } },
+              response: { schema: { type: "object", properties: { id: { type: "string" } } } },
+            },
+          },
+        });
+        assert.equal(result.status, "PASS", result.description);
+        assert.equal(result.outputs.responseSchemaValid, true);
+        assert.match(result.description, /matched the response schema/);
+        assert.doesNotMatch(result.description, /OpenAPI schema/);
+      });
+
+      it("enforces formats in the OpenAPI response schema too", async function () {
+        const def = sampleDefinition();
+        def.paths["/users"].post.responses[201].content["application/json"].schema = {
+          type: "object",
+          properties: { id: { type: "string", format: "uuid" } },
+        };
+        stubResponse({ status: 201, data: { id: "not-a-uuid" } });
+        const p = writeDefinition(def);
+        const result = await httpRequest({
+          config,
+          step: {
+            httpRequest: {
+              openApi: {
+                descriptionPath: p,
+                operationId: "createUser",
+                validateAgainstSchema: "response",
+                statusCode: 201,
+              },
+              request: { body: { name: "Jo" } },
+            },
+          },
+        });
+        assert.equal(result.status, "FAIL");
+        assert.match(result.description, /didn't match the OpenAPI schema/);
+      });
+
+      it("enforces formats in the OpenAPI request schema too", async function () {
+        const def = sampleDefinition();
+        def.paths["/users"].post.requestBody.content["application/json"].schema = {
+          type: "object",
+          properties: { email: { type: "string", format: "email" } },
+        };
+        stubResponse({ status: 201, data: { id: 7 } });
+        const p = writeDefinition(def);
+        const result = await httpRequest({
+          config,
+          step: {
+            httpRequest: {
+              openApi: {
+                descriptionPath: p,
+                operationId: "createUser",
+                validateAgainstSchema: "request",
+                statusCode: 201,
+              },
+              request: { body: { email: "not-an-email" } },
+            },
+          },
+        });
+        assert.equal(result.status, "FAIL");
+        assert.match(result.description, /Request body didn't match the OpenAPI schema/);
+      });
+    });
+
     it("merges openApi.headers into request headers", async function () {
       stubResponse({ status: 201, data: { id: 7 } });
       const p = writeDefinition(sampleDefinition());

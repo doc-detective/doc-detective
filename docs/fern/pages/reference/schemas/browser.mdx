@@ -23,20 +23,30 @@ version | string | ReadOnly. The browser version the session reported, for examp
 headless | boolean | Optional. If `true`, runs the browser in headless mode. | `true`
 window | object([Browser Window](/reference/schemas/browser-window)) | Optional. Browser dimensions. | —
 viewport | object([Browser Viewport](/reference/schemas/browser-viewport)) | Optional. Viewport dimensions. | —
+colorScheme | one of:<br/>- string<br/>- string | Optional. The `prefers-color-scheme` value pages see. Without it, the system's setting applies. Safari can't set it, so its context is skipped. Also takes a `$$matrix.<key>` reference. | —
+locale | one of:<br/>- string<br/>- string | Optional. BCP 47 language tag, such as `de-DE`, that sets `navigator.language`, `Intl` formatting, and the `Accept-Language` header. Safari can't set it, so its context is skipped. Also takes a `$$matrix.<key>` reference. | —
+timezone | one of:<br/>- string<br/>- string | Optional. IANA time zone name, such as `Europe/Berlin`, that `Date` and `Intl` use. Only Chrome can set it; other browsers' contexts are skipped. Also takes a `$$matrix.<key>` reference. | —
+deviceScaleFactor | one of:<br/>- number<br/>- string | Optional. The `devicePixelRatio` pages see. Screenshots come out at that pixel density. Safari can't set it, so its context is skipped. Also takes a `$$matrix.<key>` reference. | —
+reducedMotion | one of:<br/>- string<br/>- string | Optional. The `prefers-reduced-motion` value pages see. Safari can't set it, so its context is skipped. Also takes a `$$matrix.<key>` reference. | —
+clock | one of:<br/>- string<br/>- string | Optional. ISO 8601 date-time, such as `2026-12-03T09:00:00Z`. `Date.now()` and `new Date()` stay at that instant on every page. Only Chrome can set it; other browsers' contexts are skipped. Also takes a `$$matrix.<key>` reference. | —
 
 ## Examples
 
 ```json
 {
   "name": "chrome",
-  "headless": true,
-  "window": {
-    "width": 42,
-    "height": 42
-  },
-  "viewport": {
-    "width": 42,
-    "height": 42
-  }
+  "headless": true
+}
+```
+
+```json
+{
+  "name": "chrome",
+  "colorScheme": "dark",
+  "locale": "de-DE",
+  "timezone": "Europe/Berlin",
+  "deviceScaleFactor": 2,
+  "reducedMotion": "reduce",
+  "clock": "2026-12-03T09:00:00Z"
 }
 ```

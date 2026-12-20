@@ -3,6 +3,7 @@ afterAll
 ALT
 Alphie
 APIs
+Arazzo
 ARIA
 args
 batchMatches
@@ -14,6 +15,7 @@ BOOL
 breakpoint
 callouts
 checkHyperlink
+checkFile
 checkLink
 CLA
 CLEAR
@@ -67,6 +69,7 @@ logLevel
 manni
 matchText
 maxVariation
+mockRequest
 mockResponse
 moveTo
 NULL
@@ -231,7 +234,7 @@ Geckodriver
 ChromeDriver
 Xvfb
 Xcode
-toolchain
+toolchains?
 widget
 Temurin
 XCUITest
@@ -262,3 +265,4 @@ Astro
 [Cc]onkeyrefs?
 [Kk]eyrefs?
 docutils
+Xray

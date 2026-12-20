@@ -230,6 +230,20 @@ describe("runArchivesArtifacts", function () {
     expect(runArchivesArtifacts({ reporters: ["junit"], ...OFF })).to.equal(false);
   });
 
+  // ADR 01231: downloads land in the run folder, so a test that checks one
+  // reserves the folder even when nothing else writes to it.
+  it("is true when a test checks a download, and false for a path check", function () {
+    const off = { reporters: ["terminal"], ...OFF };
+    const withStep = (checkFile) => [
+      { tests: [{ contexts: [{ steps: [{ checkFile }] }] }] },
+    ];
+    expect(runArchivesArtifacts(off, withStep({ download: "*.csv" }))).to.equal(true);
+    expect(runArchivesArtifacts(off, withStep({ path: "a.txt" }))).to.equal(false);
+    expect(
+      runArchivesArtifacts(off, [{ tests: [{ steps: [{ checkFile: { download: "*.csv" } }] }] }])
+    ).to.equal(true);
+  });
+
   it("is true when autoRecord is on even without the runFolder reporter", function () {
     // autoRecord videos land in the run folder, so it must be archived too.
     expect(
@@ -957,6 +971,28 @@ describe("a context's autoRecording", function () {
       expect(report.steps.map((s) => s.stepId)).to.deep.equal(["shell"]);
     });
 
+    // A context with no browser, app, or device session (shell and process
+    // surfaces only) has nothing to own a started capture. An existing target
+    // with checkpoints on hands back a handle without spawning ffmpeg, so the
+    // no-session branch runs the same on every host (the fixture covers ffmpeg).
+    for (const [label, markers] of [
+      ["unset", { __autoRecordDefaulted: true }],
+      ["strict", {}],
+    ]) {
+      it(`skips the automatic recording of a context with no session to record (${label})`, async function () {
+        fs.mkdirSync(path.dirname(video), { recursive: true });
+        fs.writeFileSync(video, "");
+        const report = await runWith({ path: video, overwrite: "false", checkpoints: true }, markers);
+        expect(report.result).to.equal("PASS");
+        expect(report.autoRecording).to.deep.equal({
+          result: "SKIPPED",
+          resultDescription:
+            "Skipped: the context has no browser, app, or device session to record. Set `autoRecord: false` to turn off automatic recording.",
+        });
+        expect(report.steps.map((s) => [s.stepId, s.result])).to.deep.equal([["shell", "PASS"]]);
+      });
+    }
+
     it("masks the start's description", async function () {
       registerEnvValue("DD_R2A_SECRET", "s3cr3t-value");
       const report = await runWith({ path: path.join(path.dirname(video), "s3cr3t-value", "$DD_R2A_UNSET", "c.mp4") });
@@ -1171,6 +1207,43 @@ describe("buildAutoRecordStep", function () {
     it("adds nothing to headless Chrome with an authored record: the author's recording wins", function () {
       const context = ctx({ name: "chrome", headless: true }, [goTo, { record: true }]);
       expect(buildAutoRecordStep({ config, spec, test, context })).to.equal(null);
+    });
+
+    // macOS gives frames to the first of two screen captures only, and the
+    // automatic one starts first (ADR 01253).
+    describe("beside an authored screen recording", function () {
+      const firefox = { name: "firefox", headless: false };
+      const chrome = { name: "chrome", headless: false };
+      const on = (platform, browser, ...records) => ({ ...ctx(browser, [goTo, ...records]), platform });
+      const build = (context, extra) =>
+        buildAutoRecordStep({ config: { ...config, ...extra }, spec, test, context });
+
+      it("adds nothing on macOS: the author's recording wins", function () {
+        for (const extra of [{}, { autoRecord: true }]) {
+          expect(build(on("mac", firefox, { record: true }), extra)).to.equal(null);
+          expect(build(on("mac", chrome, { record: { engine: "ffmpeg" } }), extra)).to.equal(null);
+          // The second of two overlapping browser recordings falls back to ffmpeg.
+          expect(build(on("mac", chrome, { record: true }, { record: true }), extra)).to.equal(null);
+        }
+      });
+
+      it("still records on macOS when the authored recording doesn't capture the screen", function () {
+        expect(build(on("mac", firefox)).record.engine).to.equal("ffmpeg");
+        expect(build(on("mac", firefox, { record: false })).record.engine).to.equal("ffmpeg");
+        expect(build(on("mac", chrome, { record: true })).record.engine).to.equal("ffmpeg");
+      });
+
+      it("ignores the synthetic step of an earlier preparation", function () {
+        const context = on("mac", firefox);
+        context.steps = [build(context), ...context.steps];
+        expect(build(context).record.engine).to.equal("ffmpeg");
+      });
+
+      it("records beside it on Windows and Linux", function () {
+        for (const platform of ["windows", "linux"]) {
+          expect(build(on(platform, firefox, { record: true })).record.engine, platform).to.equal("ffmpeg");
+        }
+      });
     });
 
     it("records headed Chrome, Firefox, and Safari with ffmpeg", function () {

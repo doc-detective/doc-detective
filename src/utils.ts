@@ -15,13 +15,13 @@ import {
 } from "./core/utils.js";
 import { checkEnvAliases, envFlag, isDebugRequested, setEnvWarningSink, warnOnce } from "./envFlag.js";
 import { REPORTER_NAMES, splitList } from "./cliOptions.js";
-import { environmentLine, nonPassItems, writeReport } from "./reporters/model.js";
+import { FAILURE_TAGS, comparisonLine, environmentLine, fixedPaths, nonPassItems, writeReport, WRITE_CAUSES } from "./reporters/model.js";
 import path from "node:path";
 import fs from "node:fs";
 import { spawn } from "node:child_process";
 import os from "node:os";
 import { ownVersion, readShimPackageJson } from "./runtime/heavyDeps.js";
-import { registerEnvFile, registerEnvValue } from "./core/masking.js";
+import { maskDeep, registerEnvFile, registerEnvValue } from "./core/masking.js";
 
 export {
   loadProjectEnv,
@@ -233,15 +233,17 @@ async function readLegacyEnvConfig() {
 
 // A relative path resolves against the source that set it: a config file's
 // folder, or the working directory for the environment and flags (ADR 01165,
-// ADR 01192). `output` and `cacheDir` resolve here, with `path.join`, so `-`
+// ADR 01192). `output`, `cacheDir`, and `compareTo` resolve here, with `path.join`, so `-`
 // stays stdout and `output: "x/"` still reads as a folder. resolvePaths does
 // the rest, nested keys such as a credential file included. Returns a copy;
 // the input is left as it was.
 async function anchorPaths(config: any, base: string) {
   const anchored = structuredClone(config);
-  for (const key of ["output", "cacheDir"]) {
+  for (const key of ["output", "cacheDir", "compareTo"]) {
     const value = anchored[key];
-    if (typeof value === "string" && value !== "-" && !path.isAbsolute(value) && !/^https?:\/\//.test(value)) {
+    // `-` is stdout for `output`; `previous` is a keyword for `compareTo`.
+    const keyword = key === "compareTo" ? value === "previous" : value === "-";
+    if (typeof value === "string" && !keyword && !path.isAbsolute(value) && !/^https?:\/\//.test(value)) {
       anchored[key] = path.join(base, value);
     }
   }
@@ -561,6 +563,22 @@ async function setConfig({
     const other = modes.find(([on]) => on)?.[1];
     if (other) throw new Error(`set \`${other}\` or \`--plain\`, not both.`);
   }
+  // Comparison with an earlier run (ADR 01244). The flag resolves against the
+  // working directory; `previous` stays a keyword.
+  if (args.compareToConflict) throw new Error("set `--compare-to` or `--no-compare-to`, not both.");
+  if (typeof args.compareTo === "string") {
+    const target = args.compareTo.trim();
+    if (!target) throw new Error("`--compare-to` needs a path or `previous`.");
+    if (config.dryRun) throw new Error("set `--dry-run` or `--compare-to`, not both.");
+    config.compareTo = target === "previous" ? target : path.resolve(target);
+  } else if (args.compareTo === false) {
+    config.compareTo = false;
+  }
+  // ADR 01245.
+  if (typeof args.failOn === "string") config.failOn = args.failOn;
+  if (config.failOn === "new" && config.compareTo === false) {
+    throw new Error("`failOn: new` needs a comparison. Remove `compareTo: false` or `--no-compare-to`.");
+  }
   // The CLI's list flags are one comma-separated value each (ADR 01166).
   for (const [flag, key] of [
     ["reporters", "reporters"],
@@ -570,6 +588,9 @@ async function setConfig({
     const list = typeof args[flag] === "string" ? splitList(args[flag]) : [];
     if (list.length > 0) config[key] = list;
   }
+  // Like --input, --ignore patterns resolve against the working directory (ADR 01278).
+  const ignore = typeof args.ignore === "string" ? splitList(args.ignore) : [];
+  if (ignore.length > 0) config.ignore = ignore.map((pattern) => path.resolve(pattern));
   if (typeof args.hints === "boolean") {
     config.hints = config.hints || { enabled: true };
     config.hints.enabled = args.hints;
@@ -602,6 +623,7 @@ async function setConfig({
   }
   if (typeof args.browserFallback === "string") config.browserFallback = args.browserFallback;
   if (typeof args.shell === "string") config.shell = args.shell;
+  if (typeof args.overwriteScreenshots === "string") config.overwriteScreenshots = args.overwriteScreenshots;
   // `auto` and `true` both mean one runner per CPU core, as in config.
   if (typeof args.concurrentRunners === "string") {
     config.concurrentRunners =
@@ -609,6 +631,12 @@ async function setConfig({
   } else if (config.concurrentRunners === "auto") {
     config.concurrentRunners = true;
   }
+  // The flag's parser already checked the value (ADR 01275).
+  if (typeof args.shard === "string") config.shard = args.shard;
+  // Bare, each is `true` (ADR 01295).
+  if (args.changed === true || typeof args.changed === "string") config.changed = args.changed;
+  if (args.related === true) config.related = true;
+  else if (typeof args.related === "string" && splitList(args.related).length > 0) config.related = splitList(args.related);
   // Modes that replace the terminal summary on stdout.
   const stdoutReporters: string[] = [];
   if (jsonOnStdout || args.plain || args.quiet || config.logLevel === "silent") {
@@ -633,6 +661,15 @@ async function setConfig({
   // along unenumerated, out of the runner's validation. Non-enumerable on
   // purpose: the runner's JSON clone drops it, and only outputResults reads it.
   Object.defineProperty(config, "_stdoutReporters", { value: stdoutReporters, configurable: true });
+  // The config file this run loaded: a change to it runs every spec (ADR 01295).
+  if (typeof configPath === "string" && !/^https?:\/\//.test(configPath)) {
+    Object.defineProperty(config, "_configFile", { value: path.resolve(configPath), configurable: true });
+  }
+  // So does a change to the project `.env` the CLI loads (ADR 01146), even
+  // deleting it, so the path counts whether or not the file is there.
+  if (args?.envFile !== false) {
+    Object.defineProperty(config, "_envFile", { value: path.resolve(".env"), configurable: true });
+  }
 
   return config;
 }
@@ -658,6 +695,12 @@ const reporters: Record<string, (config: any, outputPath: any, results: any, opt
   markdownReporter: async (config: any, outputPath: any, results: any, options: any = {}) => {
     const { markdownReporter } = await import("./reporters/markdownReporter.js");
     return markdownReporter(config, outputPath, results, options);
+  },
+
+  // Cucumber reporter: writes `cucumber.json` for Xray, Allure, and other Cucumber JSON consumers
+  cucumberReporter: async (config: any, outputPath: any, results: any, options: any = {}) => {
+    const { cucumberReporter } = await import("./reporters/cucumberReporter.js");
+    return cucumberReporter(config, outputPath, results, options);
   },
 
   // JSON reporter: outputs results to a JSON file
@@ -777,13 +820,22 @@ const reporters: Record<string, (config: any, outputPath: any, results: any, opt
     // keeps the large inlined CSS/JS off the hot path, matching htmlReporter.
     const htmlFile = path.resolve(runDir, `${reportType}.html`);
     const { buildHtml } = await import("./reporters/htmlReporter.js");
-    writeReport("Run report", htmlFile, () => buildHtml(persistedResults, htmlFile), config);
+    // Each write it completes, for `files` (ADR 01307): a failed JSON write
+    // doesn't hide the HTML and Markdown beside it.
+    const record = (key: string, file: string | null) => {
+      if (!file || !options.runFolderFiles) return;
+      options.runFolderFiles.runDir = runDir;
+      options.runFolderFiles[key] = file;
+    };
+    record("runReport", writeReport("Run report", htmlFile, () => buildHtml(persistedResults, htmlFile), config));
     // The Markdown summary too, which the GitHub Action reads for its job
     // summary (ADR 01180, DR9). Like the HTML, a failure here leaves the JSON.
     const mdFile = path.resolve(runDir, `${reportType}.md`);
     const { buildMarkdown } = await import("./reporters/markdownReporter.js");
-    writeReport("Run summary", mdFile, () => buildMarkdown(persistedResults, mdFile), config);
-    return writeReport("Run results", outputFile, renderJson, config);
+    record("runSummary", writeReport("Run summary", mdFile, () => buildMarkdown(persistedResults, mdFile), config));
+    const written = writeReport("Run results", outputFile, renderJson, config);
+    record("runResults", written);
+    return written;
   },
 
   // Terminal reporter: outputs a summary to the terminal
@@ -802,7 +854,10 @@ const reporters: Record<string, (config: any, outputPath: any, results: any, opt
       console.log(
         `\n${colors.yellow}${warningMark}No tests were run.${colors.reset}`
       );
-      if (specFilterActive || testFilterActive) {
+      if (results?.affected?.specs === 0 && results.affected.runSpecs > 0) {
+        // ADR 01295: the selection, not the inputs, emptied the run.
+        console.log(`${colors.yellow}This is because the change affected none of the specs.${colors.reset}`);
+      } else if (specFilterActive || testFilterActive) {
         console.log(
           `${colors.yellow}This may be because the configured filters excluded every spec/test. Filters: specFilter=${JSON.stringify(
             config?.specFilter ?? null
@@ -859,16 +914,20 @@ const reporters: Record<string, (config: any, outputPath: any, results: any, opt
 
       // The same items, in the same order, as every other reporter (ADR 01180).
       const items = nonPassItems(results);
-      for (const [status, heading, color] of [
-        ["FAIL", "Failed", colors.red],
-        ["WARNING", "Warnings", colors.yellow],
-        ["SKIPPED", "Skipped", colors.yellow],
-      ]) {
-        const listed = items.filter((item) => item.status === status);
+      const withStatus = (status: string) => items.filter((item) => item.status === status);
+      // What an earlier run failed and this one passed (ADR 01244).
+      const fixed = fixedPaths(results).map((idPath) => ({ idPath }));
+      for (const [listed, heading, color] of [
+        [withStatus("FAIL"), "Failed", colors.red],
+        [fixed, "Fixed", colors.green],
+        [withStatus("WARNING"), "Warnings", colors.yellow],
+        [withStatus("SKIPPED"), "Skipped", colors.yellow],
+      ] as [any[], string, string][]) {
         if (listed.length === 0) continue;
         console.log(`\n${colors.bold}${color}${heading} (${listed.length}):${colors.reset}`);
         listed.forEach((item, index) => {
-          console.log(`${color}${index + 1}. ${item.idPath}${item.description ? ` — ${item.description}` : ""}${colors.reset}`);
+          const tag = item.failureStatus ? `[${FAILURE_TAGS[item.failureStatus]}] ` : "";
+          console.log(`${color}${index + 1}. ${tag}${item.idPath}${item.description ? ` — ${item.description}` : ""}${colors.reset}`);
           const details = [
             item.reason,
             item.hint && `Hint: ${item.hint}`,
@@ -880,6 +939,8 @@ const reporters: Record<string, (config: any, outputPath: any, results: any, opt
         });
       }
 
+      const compared = comparisonLine(results);
+      if (compared) console.log(`\n${compared}`);
       const footer = environmentLine(results);
       if (footer) console.log(`\n${footer}`);
     } else {
@@ -972,6 +1033,7 @@ function reporterKey(reporter: string): string {
     terminal: "terminalReporter",
     junit: "junitReporter",
     markdown: "markdownReporter",
+    cucumber: "cucumberReporter",
   };
   return shorthand[reporter.toLowerCase()] ?? reporter;
 }
@@ -1026,12 +1088,14 @@ async function outputResults(config: any = {}, outputPath: any, results: any, op
   const writesJson =
     activeReporters.includes("jsonReporter") ||
     activeReporters.includes("runFolderReporter");
+  const runFolderFiles: Record<string, string> = {};
   const reporterOptions = writesJson
-    ? { ...options, resultsJson: JSON.stringify(results, null, 2) }
-    : options;
+    ? { ...options, resultsJson: JSON.stringify(results, null, 2), runFolderFiles }
+    : { ...options, runFolderFiles };
 
-  // Execute each reporter
-  const reporterPromises = activeReporters.map((reporter: any) => {
+  // File reporters first, so `files` names what they wrote before `--json`
+  // prints the results and the caller writes the `--output` file (ADR 01307).
+  const runReporter = (reporter: any) => {
     if (typeof reporter === "function") {
       // Direct function reference
       return reporter(config, outputPath, results, reporterOptions);
@@ -1045,10 +1109,75 @@ async function outputResults(config: any = {}, outputPath: any, results: any, op
       log(`Couldn't use reporter \`${String(reporter)}\`: it isn't a name or a function.`, "error", config);
       return Promise.resolve();
     }
-  });
+  };
+  const isStdout = (reporter: any) => reporter === "jsonStdoutReporter" || reporter === "plainReporter";
+  const fileReporters = activeReporters.filter((reporter: any) => !isStdout(reporter));
+  // Settled, so a failed file reporter doesn't cost `--json` or `--plain` their
+  // output. Its error still rejects, after stdout.
+  const settled = await Promise.allSettled(fileReporters.map(async (reporter: any) => runReporter(reporter)));
+  const written = settled.map((outcome) => (outcome.status === "fulfilled" ? outcome.value : undefined));
+  // The `--output` file is written here, before stdout, so `files` names it
+  // only once it exists. It replaces a reporter's file at the same path.
+  const files = { ...writtenFiles(fileReporters, written), ...runFolderFiles };
+  const output = typeof config?.output === "string" && config.output.length > 0 ? path.resolve(config.output) : "";
+  const publish = () => {
+    if (!results || typeof results !== "object") return;
+    if (Object.keys(files).length > 0) results.files = maskDeep(files);
+    else delete results.files;
+  };
+  if (output) {
+    // The same file, even by another case or link (ADR 01307).
+    for (const key of Object.keys(files)) if (files[key] === output || sameFile(files[key], output)) delete files[key];
+    files.output = output;
+  }
+  publish();
+  let outputError: unknown;
+  if (output) {
+    try {
+      writeResultsFile(output, results);
+    } catch (error: any) {
+      const cause = WRITE_CAUSES[error?.code] ?? String(error?.message ?? error).replace(/\.$/, "");
+      outputError = new Error(`Couldn't write the results to ${output}: ${cause}. Check \`--output\`.`);
+      delete files.output;
+      publish();
+    }
+  }
+  const printed = await Promise.all(activeReporters.filter(isStdout).map(runReporter));
+  const failed = settled.find((outcome): outcome is PromiseRejectedResult => outcome.status === "rejected");
+  // The --output error first: it's the one the user can fix from the command.
+  if (outputError) throw outputError;
+  if (failed) throw failed.reason;
+  return [...written, ...printed];
+}
 
-  // Wait for all reporters to complete
-  return Promise.all(reporterPromises);
+// Whether two paths name one file on disk.
+function sameFile(a: string, b: string): boolean {
+  try {
+    const [x, y] = [fs.statSync(a, { bigint: true }), fs.statSync(b, { bigint: true })];
+    return x.dev === y.dev && x.ino === y.ino;
+  } catch {
+    return false;
+  }
+}
+
+// What each standalone file reporter wrote, keyed as `files` names it (ADR 01307).
+// A reporter returns its path, or null when the write failed. The run folder
+// reporter records its own files.
+function writtenFiles(reporterNames: any[], written: any[]): Record<string, string> {
+  const keys: Record<string, string> = {
+    jsonReporter: "json",
+    htmlReporter: "html",
+    junitReporter: "junit",
+    markdownReporter: "markdown",
+    cucumberReporter: "cucumber",
+  };
+  const files: Record<string, string> = {};
+  reporterNames.forEach((name, index) => {
+    const file = written[index];
+    if (typeof file !== "string") return;
+    if (keys[name]) files[keys[name]] = file;
+  });
+  return files;
 }
 
 // Perform a native command in the current working directory.

@@ -87,10 +87,13 @@ async function startSurfaceStep({
   surfaceTracker,
   serverDeps,
   deps,
+  env,
 }: {
   config: any;
   step: any;
   platform: string;
+  // Internal: the test's toolchain env, from `requires` (ADR 01260).
+  env?: Record<string, string>;
   driver?: any;
   processRegistry?: Map<string, any>;
   appSession?: AppSessionState;
@@ -260,6 +263,7 @@ async function startSurfaceStep({
         tty: d.tty,
         waitUntil: d.waitUntil,
         timeout: d.timeout,
+        env,
       },
       processRegistry,
       driver,

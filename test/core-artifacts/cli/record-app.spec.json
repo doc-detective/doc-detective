@@ -1,0 +1,113 @@
+{
+  "specId": "cli-record-app",
+  "description": "`doc-detective inspect --app` (ADR 01272, 01282). Each test runs one case of cli/record-app.cjs, which runs the real CLI in .tmp/rec-app/<case>/. Windows records Character Map while cli/record-app.ps1 clicks and types in it. macOS records TextEdit while cli/record-app-act.swift clicks and types; it needs Accessibility and Input Monitoring for the app that runs the fixtures, which GitHub-hosted runners can't grant, so it runs only where DD_FIXTURES_RECORD_GRANTED is set. Linux asserts the usage error. Android and iOS recording have their own specs in apps-android/ and apps-ios/.",
+  "tests": [
+    {
+      "testId": "record-app-windows",
+      "description": "With --yes, record Character Map while a script clicks Select, types in its field, and presses Enter, then check the saved steps' locators and keys (ADR 01285) and replay them under `run`. Then `--input` with `--app` (ADR 01284), in the terminal with --yes and in the Inspector window (cli/inspect-window.cjs): no startSurface step is added, the opened test's steps run on the app, and the whole spec is saved back over the file. All three run in one test, one after the other, so two Character Maps never run at once.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows"
+          ],
+          "requires": {
+            "files": [
+              "C:\\Windows\\System32\\charmap.exe"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/record-app.cjs windows",
+            "workingDirectory": "../../..",
+            "timeout": 900000
+          }
+        },
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/record-app.cjs inputWindows",
+            "workingDirectory": "../../..",
+            "timeout": 900000
+          }
+        },
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect-window.cjs app",
+            "workingDirectory": "../../..",
+            "timeout": 900000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "record-app-macos",
+      "description": "With --yes, record TextEdit while a script clicks its text view, types, and presses Return, then check the saved steps and keys (ADR 01285) and replay them under `run`. Set DD_FIXTURES_RECORD_GRANTED on a Mac whose terminal has Accessibility and Input Monitoring. Then `--input` with `--app` and --yes (ADR 01284): no startSurface step is added, the opened test runs to the end before recording starts, and Enter saves the whole spec back over the file. Both run in one test, one after the other, so two sessions never share TextEdit.",
+      "runOn": [
+        {
+          "platforms": [
+            "mac"
+          ],
+          "requires": {
+            "env": [
+              "DD_FIXTURES_RECORD_GRANTED"
+            ],
+            "files": [
+              "/System/Applications/TextEdit.app/Contents/Info.plist"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/record-app.cjs macos",
+            "workingDirectory": "../../..",
+            "timeout": 900000
+          }
+        },
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/record-app.cjs inputMacos",
+            "workingDirectory": "../../..",
+            "timeout": 900000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "record-app-unsupported-host",
+      "description": "On Linux, `--app` without `--platform android` exits 2 and says which hosts record apps.",
+      "runOn": [
+        {
+          "platforms": [
+            "linux"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/record-app.cjs unsupported",
+            "workingDirectory": "../../..",
+            "timeout": 120000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "record-app-usage",
+      "description": "Every host: bare `inspect`, `--device` without `--app`, `--platform ios` (except on macOS, where it records), an invalid `--platform`, and `inspect --stdio --device` without `--app` each exit 2 with their message.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/record-app.cjs usage",
+            "workingDirectory": "../../..",
+            "timeout": 300000
+          }
+        }
+      ]
+    }
+  ]
+}

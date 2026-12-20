@@ -1,0 +1,74 @@
+{
+  "specId": "runCode-csharp",
+  "description": "Runs `csharp` code: output and `args`, a non-zero exit code, the short name `cs`, and a compiled background process (ADR 01259). Runs on every OS. CI installs the toolchain.",
+  "tests": [
+    {
+      "testId": "runCode-csharp-output",
+      "steps": [
+        {
+          "runCode": {
+            "language": "csharp",
+            "code": "System.Console.WriteLine(\"hello \" + args[0]);\n",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-csharp-exit-code",
+      "steps": [
+        {
+          "runCode": {
+            "language": "csharp",
+            "code": "System.Environment.Exit(3);\n",
+            "exitCodes": [
+              3
+            ],
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-csharp-short-name",
+      "steps": [
+        {
+          "runCode": {
+            "language": "cs",
+            "code": "System.Console.WriteLine(\"hello \" + args[0]);\n",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-csharp-background",
+      "steps": [
+        {
+          "runCode": {
+            "language": "csharp",
+            "code": "System.Console.WriteLine(\"ready\");\nSystem.Threading.Thread.Sleep(60000);\n",
+            "timeout": 180000,
+            "background": {
+              "name": "runcode-csharp-bg",
+              "waitUntil": {
+                "stdio": "ready"
+              }
+            }
+          }
+        },
+        {
+          "closeSurface": "runcode-csharp-bg"
+        }
+      ]
+    }
+  ]
+}

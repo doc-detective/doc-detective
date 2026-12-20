@@ -22,6 +22,7 @@ result | unknown | Optional. No description provided. | —
 resultDescription | unknown | Optional. No description provided. | —
 resultCode | unknown | Optional. No description provided. | —
 resultHint | unknown | Optional. No description provided. | —
+caption | unknown | Optional. No description provided. | —
 stepId | unknown | Optional. No description provided. | —
 description | unknown | Optional. No description provided. | —
 unsafe | unknown | Optional. No description provided. | —
@@ -39,6 +40,7 @@ attempts | unknown | Optional. No description provided. | —
 visit | unknown | Optional. No description provided. | —
 durationMs | unknown | Optional. No description provided. | —
 startedAt | unknown | Optional. No description provided. | —
+checkFile | unknown | Optional. No description provided. | —
 checkLink | unknown | Optional. No description provided. | —
 click | unknown | Optional. No description provided. | —
 find | unknown | Optional. No description provided. | —
@@ -63,6 +65,8 @@ wait | unknown | Optional. No description provided. | —
 annotate | unknown | Optional. No description provided. | —
 saveState | unknown | Optional. No description provided. | —
 loadState | unknown | Optional. No description provided. | —
+upload | unknown | Optional. No description provided. | —
+includeSteps | unknown | Optional. No description provided. | —
 
 ## Examples
 
@@ -87,6 +91,20 @@ loadState | unknown | Optional. No description provided. | —
 {
   "stepId": "path-only",
   "checkLink": "/search"
+}
+```
+
+```json
+{
+  "checkFile": "out/report.txt"
+}
+```
+
+```json
+{
+  "checkFile": {
+    "download": "*.csv"
+  }
 }
 ```
 
@@ -321,7 +339,35 @@ loadState | unknown | Optional. No description provided. | —
 
 ```json
 {
+  "upload": {
+    "selector": "#avatar",
+    "path": "avatar.png"
+  }
+}
+```
+
+```json
+{
   "saveState": "auth.json"
+}
+```
+
+```json
+{
+  "includeSteps": "shared/sign-in.spec.yaml"
+}
+```
+
+```json
+{
+  "description": "Sign in as an admin.",
+  "includeSteps": {
+    "path": "shared/auth.spec.yaml",
+    "testId": "sign-in",
+    "with": {
+      "user": "admin"
+    }
+  }
 }
 ```
 

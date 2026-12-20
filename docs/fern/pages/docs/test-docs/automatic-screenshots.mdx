@@ -63,6 +63,7 @@ Each reporter points at the images its own way:
 | `terminal` | A `Screenshot:` line with the absolute path, on a step that failed or warned. |
 | `markdown`, and the run folder's `testResults.md` | A `Screenshot:` path, relative to the summary file, on a step that failed or warned. |
 | `junit` | A `[[ATTACHMENT…]]` line holding the path, relative to `junit.xml`, for the first step in a test case that failed or warned. |
+| `cucumber` | The image, embedded in `cucumber.json` as base64 PNG, on every step that took one. |
 | `json`, and the run folder's `testResults.json` | The step's `autoScreenshotPath` field, relative to the run folder, which the report names in `runDir`. |
 
 Like `screenshot` steps, automatic browser screenshots blur elements whose text or form value holds a secret environment variable value. The blur appears in the saved image. Text inside iframes, shadow DOM, or a canvas isn't blurred, and neither are native app and device screenshots. See [Screenshots and recordings](/docs/ci/secrets#screenshots-and-recordings).
@@ -122,6 +123,6 @@ The flag sets the config level, so a spec or test that sets `autoScreenshot` to 
 
 - [Capture screenshots](/docs/test-docs/capture-screenshots-guide) of the full viewport, a cropped element, or an element with padding.
 - [Detect visual regressions](/docs/test-docs/screenshot-visual-regression) by comparing a capture against a reference image.
-- [Record video automatically](/docs/test-docs/automatic-recording), which is also on by default.
+- [Record video automatically](/docs/test-docs/automatic-recording), which is also on by default outside CI.
 - Look up `autoScreenshot` in the [`config`](/reference/schemas/config) schema.
 - [Run in CI and at scale](/docs/ci/reporters-and-artifacts) to see where artifacts land.

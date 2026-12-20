@@ -20,6 +20,12 @@
           "description": {
             "$ref": "#/components/schemas/description"
           },
+          "caption": {
+            "type": "string",
+            "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
           "unsafe": {
             "$ref": "#/components/schemas/unsafe"
           },
@@ -266,6 +272,7 @@
     "resultDescription": {},
     "resultCode": {},
     "resultHint": {},
+    "caption": {},
     "stepId": {},
     "description": {},
     "unsafe": {},
@@ -283,6 +290,7 @@
     "visit": {},
     "durationMs": {},
     "startedAt": {},
+    "checkFile": {},
     "checkLink": {},
     "click": {},
     "find": {},
@@ -306,10 +314,47 @@
     "wait": {},
     "annotate": {},
     "saveState": {},
-    "loadState": {}
+    "loadState": {},
+    "upload": {},
+    "includeSteps": {}
   },
   "additionalProperties": false,
+  "if": {
+    "required": [
+      "includeSteps"
+    ]
+  },
+  "then": {
+    "properties": {
+      "stepId": false,
+      "variables": false,
+      "assertions": false,
+      "onPass": false,
+      "onFail": false,
+      "onWarning": false,
+      "onSkip": false
+    }
+  },
   "oneOf": [
+    {
+      "allOf": [
+        {
+          "$ref": "#/components/schemas/common"
+        },
+        {
+          "type": "object",
+          "required": [
+            "checkFile"
+          ],
+          "properties": {
+            "checkFile": {
+              "$ref": "checkFile_v3.schema.json#"
+            }
+          },
+          "title": "checkFile"
+        }
+      ]
+    },
     {
       "allOf": [
         {
@@ -734,6 +779,25 @@
           "$ref": "#/components/schemas/common"
         },
         {
+          "title": "upload",
+          "type": "object",
+          "required": [
+            "upload"
+          ],
+          "properties": {
+            "upload": {
+              "$ref": "upload_v3.schema.json#"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/components/schemas/common"
+        },
+        {
           "title": "saveState",
           "type": "object",
           "required": [
@@ -742,6 +806,25 @@
           "properties": {
             "saveState": {
               "$ref": "saveState_v3.schema.json#"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/components/schemas/common"
+        },
+        {
+          "title": "includeSteps",
+          "type": "object",
+          "required": [
+            "includeSteps"
+          ],
+          "properties": {
+            "includeSteps": {
+              "$ref": "includeSteps_v3.schema.json#"
             }
           }
         }
@@ -782,6 +865,16 @@
     {
       "stepId": "path-only",
       "checkLink": "/search"
+    },
+    {
+      "checkFile": {
+        "$ref": "checkFile_v3.schema.json#/examples/0"
+      }
+    },
+    {
+      "checkFile": {
+        "$ref": "checkFile_v3.schema.json#/examples/2"
+      }
     },
     {
       "stepId": "status-code",
@@ -935,7 +1028,26 @@
       "loadCookie": "session_token"
     },
     {
+      "upload": {
+        "selector": "#avatar",
+        "path": "avatar.png"
+      }
+    },
+    {
       "saveState": "auth.json"
+    },
+    {
+      "includeSteps": "shared/sign-in.spec.yaml"
+    },
+    {
+      "description": "Sign in as an admin.",
+      "includeSteps": {
+        "path": "shared/auth.spec.yaml",
+        "testId": "sign-in",
+        "with": {
+          "user": "admin"
+        }
+      }
     },
     {
       "loadState": {
