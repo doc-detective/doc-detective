@@ -93,11 +93,29 @@ contribute no line from detection.
 
 ### Rebuilds
 
-- `aboveVariation`: the span is CHANGED when the stored `cues.json`'s `narrationHash` differs from this run's, in
-  addition to the checkpoint verdict. A changed line re-records the video, since line lengths move every later cue.
-- Phantom spans compare the stored hash and WARN `stale` when it differs.
-- A span whose voice was skipped, or where a step FAILed, can't be judged on its words. Under `aboveVariation` it
-  keeps the existing recording, as a span with a FAILed step already does for checkpoints.
+The stored `cues.json`'s `narrationHash` against this run's is evidence beside the checkpoints. The words are one of:
+
+- **none**: the span has no narration.
+- **unchanged** or **changed**: the hashes match, or they don't. A changed line counts, since it moves every later cue.
+- **voice skipped**: a voice was asked for but couldn't load. The words can't be judged, and a recorded span mustn't
+  replace a voiced video with a captions-only one.
+- **step failed**: a step FAILed in the span, so its lines and its checkpoints are both incomplete.
+
+`stopRecord` judges a span by the first row that applies. A skipped span (ADR 01079) writes nothing. A recorded span
+uses `overwrite: "aboveVariation"` over an existing video. With no existing video, a recorded span always promotes.
+
+| Words | Checkpoints | Skipped span | Recorded span |
+| --- | --- | --- | --- |
+| step failed | any | SKIPPED, no outputs | keeps the video |
+| voice skipped | any | judged as **none** | keeps the video |
+| changed | any | WARNING, only `stale: true` | replaces the video |
+| unchanged or none | drifted | WARNING, `stale: true`, checkpoint outputs | replaces the video |
+| unchanged or none | match | SKIPPED, `stale: false`, checkpoint outputs | keeps the video |
+| unchanged | none taken | SKIPPED, only `stale: false` | keeps the video |
+| none | none taken | SKIPPED, no outputs | keeps the video |
+
+A table-driven test in `test/recording-above-variation.test.js` runs every cell.
+
 - A pending device recording restarts the narration clock when its capture starts. Lines spoken before then aren't
   in the video.
 - Clips are cached in `<cacheDir>/narration/`, keyed by a hash of text, voice, speed, quality, pronunciations and the

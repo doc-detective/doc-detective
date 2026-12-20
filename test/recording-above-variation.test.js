@@ -9,7 +9,7 @@ import {
   resolveCheckpointsConfig,
 } from "../dist/core/tests/recordingCheckpoints.js";
 import { stopRecording } from "../dist/core/tests/stopRecording.js";
-import { startNarration, finishNarrationHash, sidecarPaths } from "../dist/core/narration.js";
+import { startNarration, finishNarrationHash, sidecarPaths, markNarrationsDirty } from "../dist/core/narration.js";
 
 // ---------------------------------------------------------------------------
 // ADR 01078: record overwrite "aboveVariation" — span verdict + promote.
@@ -810,6 +810,101 @@ describe("stopRecording: phantom indeterminate spans", function () {
       assert.equal(result.outputs?.stale, stale, stored);
     }
   });
+});
+
+// The stopRecord narration matrix (ADR 01311, "Outcomes"): every kind of
+// words crossed with every kind of checkpoint evidence, for a skipped
+// (phantom) span and a recorded aboveVariation span over an existing video.
+describe("stopRecording: the narration outcome matrix (ADR 01311)", function () {
+  this.timeout(60000);
+  let tmpDir;
+  beforeEach(function () {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-narration-matrix-"));
+  });
+  afterEach(function () {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  const WORDS = ["none", "unchanged", "changed", "voiceSkipped", "stepFailed"];
+  const CHECKPOINTS = ["none", "match", "drift"];
+
+  function build(type, words, cp) {
+    const targetPath = path.join(tmpDir, `${type}-${words}-${cp}.mp4`);
+    fs.writeFileSync(targetPath, "old-video");
+    const baselineDir = `${targetPath}.checkpoints`;
+    const stagingDir = path.join(tmpDir, `staging-${type}-${words}-${cp}`);
+    const entries = [];
+    if (cp !== "none") {
+      fs.mkdirSync(baselineDir, { recursive: true });
+      fs.mkdirSync(stagingDir, { recursive: true });
+      const baselinePath = path.join(baselineDir, "01-a.png");
+      const stagingPath = path.join(stagingDir, "01-a.png");
+      fs.writeFileSync(baselinePath, "committed");
+      fs.writeFileSync(stagingPath, "fresh");
+      entries.push({ fileName: "01-a.png", stagingPath, baselinePath, variation: cp === "drift" ? 0.9 : 0.001 });
+    }
+    const handle = {
+      targetPath,
+      checkpoints: { maxVariation: 0.05, baselineDir, stagingDir, entries },
+      ...(type === "phantom"
+        ? { type: "phantom" }
+        : {
+            type: "appium",
+            overwrite: "aboveVariation",
+            driver: { stopRecordingScreen: async () => Buffer.from("fresh-video").toString("base64") },
+          }),
+    };
+    const host = { state: { recordings: [handle] } };
+    if (words !== "none") {
+      const narration = startNarration(
+        { captions: { format: "vtt", embed: false, burn: false }, voiceover: null, warnings: [], ...(words === "voiceSkipped" ? { voiceSkipped: true } : {}) },
+        type === "phantom",
+      );
+      narration.lines.push("Click Save.");
+      const hash = words === "changed" ? "0".repeat(64) : finishNarrationHash(narration);
+      fs.writeFileSync(sidecarPaths(targetPath, "vtt").cues, JSON.stringify({ narrationHash: hash }));
+      handle.narration = narration;
+      if (words === "stepFailed") markNarrationsDirty([host], { result: "FAIL" });
+    }
+    return { handle, host };
+  }
+
+  // [status, stale] for a skipped span; `undefined` stale means no outputs.
+  function phantomExpected(words, cp) {
+    if (words === "stepFailed") return ["SKIPPED", undefined];
+    if (words === "changed") return ["WARNING", true];
+    if (cp === "drift") return ["WARNING", true];
+    if (cp === "match" || words === "unchanged") return ["SKIPPED", false];
+    return ["SKIPPED", undefined];
+  }
+  // Whether a recorded span replaces the existing video.
+  function recordedReplaces(words, cp) {
+    if (words === "stepFailed" || words === "voiceSkipped") return false;
+    return words === "changed" || cp === "drift";
+  }
+
+  for (const words of WORDS) {
+    for (const cp of CHECKPOINTS) {
+      const [status, stale] = phantomExpected(words, cp);
+      it(`skipped span, words ${words}, checkpoints ${cp}: ${status}, stale ${stale}`, async function () {
+        const { host } = build("phantom", words, cp);
+        const result = await stopRecording({ config: {}, step: { stepId: "x", stopRecord: true }, driver: host });
+        assert.equal(result.status, status);
+        assert.equal(result.outputs?.stale, stale);
+        // Changed words stop the judgment there: no checkpoint outputs.
+        if (words === "changed") assert.deepEqual(result.outputs, { stale: true });
+      });
+      const replaces = recordedReplaces(words, cp);
+      it(`recorded span, words ${words}, checkpoints ${cp}: ${replaces ? "replaces" : "keeps"} the video`, async function () {
+        const { handle, host } = build("recorded", words, cp);
+        const result = await stopRecording({ config: {}, step: { stepId: "x", stopRecord: true }, driver: host });
+        // A drift refresh WARNs by design (ADR 01078); it never FAILs.
+        assert.notEqual(result.status, "FAIL", result.description);
+        assert.equal(result.outputs.changed, replaces);
+        assert.equal(fs.readFileSync(handle.targetPath, "utf8"), replaces ? "fresh-video" : "old-video");
+      });
+    }
+  }
 });
 
 // Review findings on #651: a promote that can't commit must never read as a

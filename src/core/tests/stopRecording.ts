@@ -187,6 +187,9 @@ async function endRecording({
     const phantomCheckpoints: CheckpointsConfig | undefined =
       recording.checkpoints;
     const entries = phantomCheckpoints?.entries ?? [];
+    // A FAILed step leaves the checkpoint set incomplete. The checkpoint hook
+    // marks that only where it has a driver; narration marks it everywhere.
+    const spanDirty = Boolean(phantomCheckpoints?.spanDirty || recording.narration?.stepFailed);
     discardCheckpointStaging();
     const screenInUse = recording.skipReason === "screenInUse";
     if (screenInUse && !phantomCheckpoints) {
@@ -212,13 +215,13 @@ async function endRecording({
         : `Recording is skipped in headless mode; re-run headed to refresh it.`;
     // Narration (ADR 01311): changed words make the recording stale, whatever
     // the checkpoints say.
-    if (!phantomCheckpoints?.spanDirty && narrationChanged(recording, recording.targetPath)) {
+    if (!spanDirty && narrationChanged(recording, recording.targetPath)) {
       result.status = "WARNING";
       result.outputs = { stale: true };
       result.description = `The recording at ${recording.targetPath} appears stale — the narration changed. ${refreshRemedy}`;
       return result;
     }
-    if (!phantomCheckpoints?.spanDirty && entries.length === 0 && narrationChanged(recording, recording.targetPath) === false) {
+    if (!spanDirty && entries.length === 0 && narrationChanged(recording, recording.targetPath) === false) {
       result.status = "SKIPPED";
       result.outputs = { stale: false };
       result.description = `${skipCause}; its narration is unchanged, so the recording appears current.`;
@@ -226,7 +229,7 @@ async function endRecording({
     }
     // A dirty span (a step FAILed mid-span) or a span that captured nothing
     // has no evidence either way — report neither stale nor current.
-    if (phantomCheckpoints?.spanDirty || entries.length === 0) {
+    if (spanDirty || entries.length === 0) {
       result.status = "SKIPPED";
       result.description = `${skipCause}; the span didn't produce a complete checkpoint set, so staleness couldn't be determined.`;
       return result;

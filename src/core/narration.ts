@@ -65,6 +65,8 @@ export interface NarrationState {
   hash?: string;
   /** The voice was skipped, or a step in the span failed: the words can't be judged. */
   dirty?: boolean;
+  /** A step in the span failed, so the span's checkpoints are incomplete too. */
+  stepFailed?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -492,7 +494,7 @@ export function restartNarration(state: NarrationState): void {
  */
 export function markNarrationsDirty(hosts: any[], report: any): void {
   if (report?.result !== "FAIL") return;
-  for (const s of liveNarrations(hosts)) s.dirty = true;
+  for (const s of liveNarrations(hosts)) s.dirty = s.stepFailed = true;
 }
 
 /**
