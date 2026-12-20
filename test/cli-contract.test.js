@@ -1427,7 +1427,7 @@ describe("CLI contract", function () {
 
       it("prints the summary with the skip warning, not the raw errors, with --no-exit-on-fail", function () {
         const r = run(["-i", "merged.spec.json", "--no-exit-on-fail"]);
-        expect(r.stderr).to.match(/isn't a valid test specification\. Skipping\.\ntests\[0\]\.steps: must NOT have fewer than 1 items\./);
+        expect(r.stderr).to.match(/isn't a valid test specification once its `before` and `after` steps are added\.\ntests\[0\]\.steps: must NOT have fewer than 1 items\./);
         expect(r.stderr).to.not.match(RAW);
       });
 
@@ -1484,7 +1484,7 @@ describe("CLI contract", function () {
       expect(r.status).to.equal(2);
       expect(r.stderr).to.equal(
         [
-          "Error: Invalid test specifications, so nothing ran:",
+          "Error: Couldn't run tests: these test specifications aren't valid:",
           "bp.spec.json",
           "tests[0].steps[0]: unknown key `breakpoint`.",
           "Fix them, or skip them with `--no-exit-on-fail` or `exitOnFail: false`.",
@@ -1575,7 +1575,7 @@ describe("CLI contract", function () {
       expect(r.status).to.equal(2);
       expect(r.stderr).to.equal(
         [
-          "Error: Invalid test specifications, so nothing ran:",
+          "Error: Couldn't run tests: these test specifications aren't valid:",
           "enum.spec.json",
           "tests[0]: unknown key `stepz`. Did you mean `steps`?",
           'tests[0].steps[0].click.button: must be one of left, right, middle (got "middle-ish").',

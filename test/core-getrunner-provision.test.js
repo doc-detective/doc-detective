@@ -122,7 +122,7 @@ describe("ensureChromeAvailable", function () {
           invalidate: () => {},
         }
       ),
-      /Chrome browser is not available/
+      /Couldn't find Chrome\./
     );
     assert.equal(provisionCalls, 1, "should attempt provisioning once before throwing");
   });
@@ -151,7 +151,7 @@ describe("ensureChromeAvailable", function () {
           log: (_config, level, msg) => logs.push({ level, msg }),
         }
       ),
-      /Chrome browser is not available/
+      /Couldn't find Chrome\./
     );
     assert.equal(detectCalls, 2, "should still re-detect after a failed provision");
     assert.equal(

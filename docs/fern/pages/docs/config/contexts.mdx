@@ -391,11 +391,11 @@ A `screenshot`, `record`, `saveState`, or `saveCookie` path must reference every
 A `matrix` mistake stops the run before any test runs, and the CLI exits `2`. With `exitOnFail: false`, Doc Detective skips the spec and warns instead. The messages:
 
 ```text
-tests[0]: `$$matrix.foo` names no `matrix` key in context `linux-firefox`.
-tests[0]: `$$matrix.variant.size` names no field of `matrix` key `variant`.
-tests[0]: `matrix` key `theme` isn't used. Reference it as `$$matrix.theme` or remove it.
-tests[0]: step 3's `path` `/docs/login.png` is the same for every `matrix` combination. Add `$$matrix.variant` to it.
-tests[0]: `matrix` values `a/b` and `a-b` give the same context ID.
+tests[0]: Couldn't resolve `$$matrix.foo`: it names no `matrix` key in context `linux-firefox`.
+tests[0]: Couldn't resolve `$$matrix.variant.size`: it names no field of `matrix` key `variant`.
+tests[0]: Couldn't expand the `matrix`: key `theme` isn't used. Reference it as `$$matrix.theme` or remove it.
+tests[0]: Couldn't expand the `matrix`: step 3's `path` `/docs/login.png` is the same for every combination. Add `$$matrix.variant` to it.
+tests[0]: Couldn't expand the `matrix`: values `a/b` and `a-b` give the same context ID.
 ```
 
 To take a screenshot of each variant, see [Screenshot every variant from one test](/docs/test-docs/capture-screenshots-guide#screenshot-every-variant-from-one-test).

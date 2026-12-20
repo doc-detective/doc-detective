@@ -514,7 +514,7 @@ export function transformToSchemaKey({
     }
     const result = validateObject({ schemaKey: "step_v3", object: transformedObject }, false);
     if (!result.valid) {
-      throw new Error(`Failed to transform object to step.\nErrors: ${result.errors}`);
+      throw new Error(`Couldn't transform the object to a step.\nErrors: ${result.errors}`);
     }
     return result.object;
   } else if (targetSchema === "config_v3") {

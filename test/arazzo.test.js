@@ -699,7 +699,7 @@ describe("Arazzo input files (CLI)", function () {
       assert.deepEqual(ran, ["a", "c"]);
       assert.equal(invalid.length, 1);
       assert.equal(invalid[0].path, b);
-      assert.equal(invalid[0].reason, `The input \`${VAR}\` has a different default in \`${a}\`. Set the \`${VAR}\` variable to choose the value for both.`);
+      assert.equal(invalid[0].reason, `Couldn't set the default for the input \`${VAR}\`: \`${a}\` gives it a different default. Set the \`${VAR}\` variable to choose the value for both.`);
       assert.equal(process.env[VAR], "red");
     });
 

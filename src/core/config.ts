@@ -2,7 +2,7 @@ import os from "node:os";
 import fs from "node:fs";
 import { validate } from "../common/src/validate.js";
 import { defaultFileTypes } from "../common/src/fileTypes.js";
-import { log, spawnCommand, loadEnvs, replaceEnvs, configErrorMessage, allSchemas } from "./utils.js";
+import { log, spawnCommand, loadEnvs, replaceEnvs, configErrorMessage, allSchemas, redactUrlForOutput } from "./utils.js";
 import { clearPendingEnvWarnings, isCI, setEnvWarningSink } from "../envFlag.js";
 import path from "node:path";
 import { spawn as spawnChild } from "node:child_process";
@@ -354,7 +354,7 @@ async function loadDescriptions(config: any) {
         log(
           config,
           "error",
-          `Failed to load OpenAPI description from ${openApiConfig.descriptionPath}: ${error.message}`
+          `Couldn't load the OpenAPI description from ${redactUrlForOutput(String(openApiConfig.descriptionPath))}: ${error.message}`
         );
         failed.push(openApiConfig);
         // Affected selection still needs the path (ADR 01295).

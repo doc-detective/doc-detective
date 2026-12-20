@@ -83,7 +83,7 @@ describe("JS API contract", function () {
 
     it("rejects, and runs nothing", async function () {
       await assert.rejects(runTests({ ...base(), input: inputs() }), {
-        message: /^Invalid test specifications, so nothing ran:\n/,
+        message: /^Couldn't run tests: these test specifications aren't valid:\n/,
       });
     });
 

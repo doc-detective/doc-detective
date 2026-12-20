@@ -166,11 +166,11 @@ class HerettoUploader {
               });
 
               if (!fileId) {
-                result.description = `File exists in folder but could not get its ID: ${filename}`;
+                result.description = `Couldn't get the ID of \`${filename}\` in Heretto: the file exists in the folder.`;
                 return result;
               }
             } else {
-              result.description = `Failed to create document in Heretto: ${filename}`;
+              result.description = `Couldn't create document \`${filename}\` in Heretto.`;
               return result;
             }
           }
@@ -186,7 +186,7 @@ class HerettoUploader {
           });
 
           if (!fileId) {
-            result.description = `Could not find file or parent folder in Heretto: ${sourceIntegration.filePath}`;
+            result.description = `Couldn't find the file or its parent folder in Heretto: \`${sourceIntegration.filePath}\`.`;
             return result;
           }
         }
@@ -198,7 +198,7 @@ class HerettoUploader {
 
     // Read the local file
     if (!fs.existsSync(localFilePath)) {
-      result.description = `Local file not found: ${localFilePath}`;
+      result.description = `Couldn't upload ${path.resolve(localFilePath)}: the file doesn't exist.`;
       return result;
     }
 
@@ -220,7 +220,7 @@ class HerettoUploader {
       result.status = "PASS";
       result.description = `Successfully uploaded to Heretto (document ID: ${fileId})`;
     } catch (error: any) {
-      result.description = `Upload failed: ${error.message}`;
+      result.description = `Couldn't upload to Heretto: ${error.message}`;
     }
 
     return result;
@@ -479,18 +479,18 @@ class HerettoUploader {
                 log("debug", `Document created successfully with ID: ${idMatch[1]}`);
                 resolve({ created: true, documentId: idMatch[1] });
               } else {
-                log("warning", `Document created but could not parse ID from response: ${data}`);
-                reject(new Error("Could not parse document ID from create response"));
+                log("warning", `Couldn't parse the document ID from the response, though the document was created: ${data}`);
+                reject(new Error("Couldn't parse the document ID from the create response."));
               }
             } catch (parseError: any) {
-              reject(new Error(`Failed to parse create response: ${parseError.message}`));
+              reject(new Error(`Couldn't parse the create response: ${parseError.message}`));
             }
           } else if (res.statusCode === 400 && data.includes("already exists")) {
             // File already exists in this folder - we need to find its ID
             log("debug", `Document already exists in folder, will search for existing file`);
             resolve({ created: false, existsInFolder: true, parentFolderId });
           } else {
-            reject(new Error(`Create document failed with status ${res.statusCode}: ${data}`));
+            reject(new Error(`Couldn't create the document: Heretto answered HTTP ${res.statusCode}: ${data}`));
           }
         });
       });
@@ -667,10 +667,10 @@ class HerettoUploader {
                 resolve(null);
               }
             } catch (parseError: any) {
-              reject(new Error(`Failed to parse folder search response: ${parseError.message}`));
+              reject(new Error(`Couldn't parse the folder search response: ${parseError.message}`));
             }
           } else {
-            reject(new Error(`Folder search request failed with status ${res.statusCode}: ${data}`));
+            reject(new Error(`Couldn't search Heretto folders: Heretto answered HTTP ${res.statusCode}: ${data}`));
           }
         });
       });
@@ -752,10 +752,10 @@ class HerettoUploader {
                 resolve(null);
               }
             } catch (parseError: any) {
-              reject(new Error(`Failed to parse search response: ${parseError.message}`));
+              reject(new Error(`Couldn't parse the search response: ${parseError.message}`));
             }
           } else {
-            reject(new Error(`Search request failed with status ${res.statusCode}: ${data}`));
+            reject(new Error(`Couldn't search Heretto: Heretto answered HTTP ${res.statusCode}: ${data}`));
           }
         });
       });
@@ -812,7 +812,7 @@ class HerettoUploader {
             log("debug", `Upload successful: ${res.statusCode}`);
             resolve();
           } else {
-            reject(new Error(`Upload failed with status ${res.statusCode}: ${data}`));
+            reject(new Error(`Couldn't upload to Heretto: Heretto answered HTTP ${res.statusCode}: ${data}`));
           }
         });
       });
@@ -897,10 +897,10 @@ class HerettoUploader {
                 rawXml: data,
               });
             } catch (parseError: any) {
-              reject(new Error(`Failed to parse document info: ${parseError.message}`));
+              reject(new Error(`Couldn't parse the document info: ${parseError.message}`));
             }
           } else {
-            reject(new Error(`Get document info failed with status ${res.statusCode}: ${data}`));
+            reject(new Error(`Couldn't get the document info: Heretto answered HTTP ${res.statusCode}: ${data}`));
           }
         });
       });
@@ -953,7 +953,7 @@ class HerettoUploader {
           if (res.statusCode === 200) {
             resolve(Buffer.concat(chunks));
           } else {
-            reject(new Error(`Get document content failed with status ${res.statusCode}`));
+            reject(new Error(`Couldn't get the document content: Heretto answered HTTP ${res.statusCode}.`));
           }
         });
       });
@@ -1092,7 +1092,7 @@ export async function findScenario(
     const scenarioParameters = paramsResp.data;
 
     if (!scenarioParameters) {
-      log(config, "error", `Failed to retrieve scenario details for ID: ${foundScenario.id}`);
+      log(config, "error", `Couldn't retrieve details for scenario \`${foundScenario.id}\`.`);
       return null;
     }
 
@@ -1128,7 +1128,7 @@ export async function findScenario(
       fileId: fileUuidPickerParam.value,
     };
   } catch (error: any) {
-    log(config, "error", `Failed to find publishing scenario: ${error.message}`);
+    log(config, "error", `Couldn't find the publishing scenario: ${error.message}`);
     return null;
   }
 }
@@ -1234,7 +1234,7 @@ export async function pollJobStatus(
           log(config, "warning", `Publishing job ${jobId} completed but no .ditamap file found in ot-output/dita/`);
           return null;
         } catch (assetError: any) {
-          log(config, "warning", `Failed to validate job assets: ${assetError.message}`);
+          log(config, "warning", `Couldn't validate job assets: ${assetError.message}`);
           return null;
         }
       }
@@ -1340,7 +1340,7 @@ export async function downloadAndExtractOutput(
         fsModule.rmSync(cleanupOutputDir, { recursive: true, force: true });
       }
     } catch { /* best-effort cleanup */ }
-    log(config, "warning", `Failed to download or extract output: ${error.message}`);
+    log(config, "warning", `Couldn't download or extract the output: ${error.message}`);
     return null;
   }
 }
@@ -1393,7 +1393,7 @@ export async function getResourceDependencies(
       pathToUuidMap._ditamapParentFolderId = ditamapParentFolder;
     }
   } catch (ditamapError: any) {
-    log(config, "warning", `Could not get ditamap info: ${ditamapError.message}`);
+    log(config, "warning", `Couldn't get ditamap info: ${ditamapError.message}`);
   }
 
   // Get dependencies
@@ -1482,7 +1482,7 @@ export async function loadHerettoContent(
     const scenarioName = herettoConfig.scenarioName || DEFAULT_SCENARIO_NAME;
     const scenario = await findScenario(client, log, config, scenarioName);
     if (!scenario) {
-      log(config, "warning", `Skipping Heretto "${herettoConfig.name}" - could not find publishing scenario`);
+      log(config, "warning", `Skipped: Heretto integration \`${herettoConfig.name}\`: couldn't find its publishing scenario.`);
       return null;
     }
 
@@ -1509,7 +1509,7 @@ export async function loadHerettoContent(
     log(config, "info", `Waiting for publishing job to complete...`);
     const completedJob = await pollJobStatus(client, scenario.fileId, job.jobId, log, config);
     if (!completedJob) {
-      log(config, "warning", `Skipping Heretto "${herettoConfig.name}" - publishing job failed or timed out`);
+      log(config, "warning", `Skipped: Heretto integration \`${herettoConfig.name}\`: its publishing job failed or timed out.`);
       return null;
     }
 
@@ -1524,7 +1524,7 @@ export async function loadHerettoContent(
 
     return outputPath;
   } catch (error: any) {
-    log(config, "warning", `Failed to load Heretto "${herettoConfig.name}": ${error.message}`);
+    log(config, "warning", `Couldn't load Heretto integration \`${herettoConfig.name}\`: ${error.message}`);
     return null;
   }
 }

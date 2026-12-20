@@ -382,7 +382,7 @@ describe("HerettoUploader (hermetic HTTP)", function () {
       const u = new HerettoUploader();
       await assert.rejects(
         u.createDocument({ apiBaseUrl, apiToken, username, parentFolderId: "pf", filename: "b.png", mimeType: "image/png", log: silentLog }),
-        /Could not parse document ID/
+        /Couldn't parse the document ID/
       );
     });
     it("resolves existsInFolder on 400 with 'already exists'", async function () {
@@ -398,7 +398,7 @@ describe("HerettoUploader (hermetic HTTP)", function () {
       const u = new HerettoUploader();
       await assert.rejects(
         u.createDocument({ apiBaseUrl, apiToken, username, parentFolderId: "pf", filename: "b.png", mimeType: "image/png", log: silentLog }),
-        /status 403/
+        /HTTP 403/
       );
     });
     it("rejects on request error", async function () {
@@ -503,7 +503,7 @@ describe("HerettoUploader (hermetic HTTP)", function () {
       const u = new HerettoUploader();
       await assert.rejects(
         u.searchFolderByName({ apiBaseUrl, apiToken, username, folderName: "images", log: silentLog }),
-        /Failed to parse folder search response/
+        /Couldn't parse the folder search response/
       );
     });
     it("rejects on non-2xx status", async function () {
@@ -512,7 +512,7 @@ describe("HerettoUploader (hermetic HTTP)", function () {
       const u = new HerettoUploader();
       await assert.rejects(
         u.searchFolderByName({ apiBaseUrl, apiToken, username, folderName: "images", log: silentLog }),
-        /Folder search request failed with status 500/
+        /Couldn't search Heretto folders: Heretto answered HTTP 500/
       );
     });
     it("rejects on request error", async function () {
@@ -571,7 +571,7 @@ describe("HerettoUploader (hermetic HTTP)", function () {
       const u = new HerettoUploader();
       await assert.rejects(
         u.searchFileByName({ apiBaseUrl, apiToken, username, filename: "b.png", log: silentLog }),
-        /Failed to parse search response/
+        /Couldn't parse the search response/
       );
     });
     it("rejects on non-2xx status", async function () {
@@ -580,7 +580,7 @@ describe("HerettoUploader (hermetic HTTP)", function () {
       const u = new HerettoUploader();
       await assert.rejects(
         u.searchFileByName({ apiBaseUrl, apiToken, username, filename: "b.png", log: silentLog }),
-        /Search request failed with status 502/
+        /Couldn't search Heretto: Heretto answered HTTP 502/
       );
     });
     it("rejects on request error", async function () {
@@ -618,7 +618,7 @@ describe("HerettoUploader (hermetic HTTP)", function () {
       const u = new HerettoUploader();
       await assert.rejects(
         u.uploadFile({ apiBaseUrl, apiToken, username, documentId: "d", content: Buffer.from("data"), contentType: "image/png", log: silentLog }),
-        /Upload failed with status 500/
+        /Couldn't upload to Heretto: Heretto answered HTTP 500/
       );
     });
     it("rejects on request error", async function () {
@@ -673,7 +673,7 @@ describe("HerettoUploader (hermetic HTTP)", function () {
       const u = new HerettoUploader();
       await assert.rejects(
         u.getDocumentInfo({ apiBaseUrl, apiToken, username, documentId: "doc-1", log: silentLog }),
-        /Get document info failed with status 404/
+        /Couldn't get the document info: Heretto answered HTTP 404/
       );
     });
     it("rejects on request error", async function () {
@@ -712,7 +712,7 @@ describe("HerettoUploader (hermetic HTTP)", function () {
       const u = new HerettoUploader();
       await assert.rejects(
         u.getDocumentContent({ apiBaseUrl, apiToken, username, documentId: "doc-1", log: silentLog }),
-        /Get document content failed with status 500/
+        /Couldn't get the document content: Heretto answered HTTP 500/
       );
     });
     it("rejects on request error", async function () {
@@ -837,7 +837,7 @@ describe("HerettoUploader (hermetic HTTP)", function () {
         sourceIntegration: { filePath: "images/b.png" },
       }));
       assert.equal(res.status, "FAIL");
-      assert.match(res.description, /Could not find file or parent folder/);
+      assert.match(res.description, /Couldn't find the file or its parent folder/);
       // getChildFolderByName was invoked against the ditamap's parent folder.
       assert.equal(state.calls[0].path, "/rest/all-files/dmp-parent");
     });
@@ -890,7 +890,7 @@ describe("HerettoUploader (hermetic HTTP)", function () {
         },
       }));
       assert.equal(res.status, "FAIL");
-      assert.match(res.description, /could not get its ID/);
+      assert.match(res.description, /Couldn't get the ID of/);
     });
 
     it("fails when createDocument neither creates nor reports existsInFolder", async function () {
@@ -956,7 +956,7 @@ describe("HerettoUploader (hermetic HTTP)", function () {
       const u = new HerettoUploader();
       const res = await u.upload(baseArgs({ sourceIntegration: { filePath: "root.png" } }));
       assert.equal(res.status, "FAIL");
-      assert.match(res.description, /Could not find file or parent folder/);
+      assert.match(res.description, /Couldn't find the file or its parent folder/);
     });
 
     it("fails when the local file does not exist", async function () {
@@ -972,7 +972,7 @@ describe("HerettoUploader (hermetic HTTP)", function () {
         log: silentLog,
       });
       assert.equal(res.status, "FAIL");
-      assert.match(res.description, /Local file not found/);
+      assert.match(res.description, /Couldn't upload .*: the file doesn't exist\./);
     });
 
     it("reports upload failure when the PUT rejects", async function () {
@@ -981,7 +981,7 @@ describe("HerettoUploader (hermetic HTTP)", function () {
       const u = new HerettoUploader();
       const res = await u.upload(baseArgs({ sourceIntegration: { filePath: "images/b.png", fileId: "known-id" } }));
       assert.equal(res.status, "FAIL");
-      assert.match(res.description, /Upload failed:/);
+      assert.match(res.description, /Couldn't upload to Heretto:/);
     });
 
     it("catches errors thrown during search (searchFolderByName rejects)", async function () {

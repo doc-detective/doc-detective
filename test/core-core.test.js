@@ -177,8 +177,8 @@ describe("Run tests successfully", function () {
     fs.writeFileSync(tempFilePath, JSON.stringify(spec, null, 2));
     try {
       await assert.rejects(runTests({ input: tempFilePath, logLevel: "error" }), (error) => {
-        assert.match(error.message, /^Invalid test specifications, so nothing ran:/);
-        assert.match(error.message, /tests\[0\]: `matrix` key `theme` isn't used\. Reference it as `\$\$matrix\.theme` or remove it\./);
+        assert.match(error.message, /^Couldn't run tests: these test specifications aren't valid:/);
+        assert.match(error.message, /tests\[0\]: Couldn't expand the `matrix`: key `theme` isn't used\. Reference it as `\$\$matrix\.theme` or remove it\./);
         return true;
       });
     } finally {
@@ -3315,7 +3315,7 @@ describe("getRunner() function", function () {
     const config = { input: tempFilePath, logLevel: "silent" };
     try {
       // The API rejects an invalid spec (ADR 01199); the CLI exits 2 (test/routing-scope.test.js).
-      await assert.rejects(runTests(config), /^Error: Invalid test specifications, so nothing ran:/);
+      await assert.rejects(runTests(config), /^Error: Couldn't run tests: these test specifications aren't valid:/);
     } finally {
       fs.unlinkSync(tempFilePath);
     }

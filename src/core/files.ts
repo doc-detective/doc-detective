@@ -31,13 +31,13 @@ async function readFile({
   onUrl?: (url: string) => void;
 }) {
   if (!fileURLOrPath) {
-    throw new Error("fileURLOrPath is required");
+    throw new Error("Couldn't read the file: `fileURLOrPath` is required.");
   }
   if (typeof fileURLOrPath !== "string") {
-    throw new Error("fileURLOrPath must be a string");
+    throw new Error("Couldn't read the file: `fileURLOrPath` must be a string.");
   }
   if (fileURLOrPath.trim() === "") {
-    throw new Error("fileURLOrPath cannot be an empty string");
+    throw new Error("Couldn't read the file: `fileURLOrPath` is empty.");
   }
 
   let content: any;
@@ -118,7 +118,7 @@ function parseFileContent(
         `Couldn't read ${locationOf(fileURLOrPath)}: it isn't valid ${format} (${cause}).`
       );
     }
-    log({}, "warning", `Failed to parse ${format}: ${error.message}`);
+    log({}, "warning", `Couldn't parse ${locationOf(fileURLOrPath)} as ${format}, so Doc Detective reads it as plain text: ${error.message}`);
     return content;
   };
 
@@ -283,17 +283,17 @@ async function resolvePaths({
         pathProperties = specPaths;
         objectType = "spec";
       } else {
-        throw new Error("Object isn't a valid config or spec.");
+        throw new Error("Couldn't resolve paths: the object isn't a valid config or spec.");
       }
     }
   } else if (nested && !objectType) {
-    throw new Error("Object type is required for nested objects.");
+    throw new Error("Couldn't resolve paths: `objectType` is required for nested objects.");
   } else if (objectType === "config") {
     pathProperties = configPaths;
   } else if (objectType === "spec") {
     pathProperties = specPaths;
   } else {
-    throw new Error("Invalid objectType");
+    throw new Error("Couldn't resolve paths: `objectType` must be `config` or `spec`.");
   }
 
   // If the object is null or empty, return it as is

@@ -101,14 +101,14 @@ afterEach(function () {
 // ===========================================================================
 describe("core/files.ts — readFile / resolvePaths edge branches", function () {
   it("readFile throws for missing / non-string / empty fileURLOrPath", async function () {
-    await assert.rejects(() => readFile({}), /fileURLOrPath is required/);
+    await assert.rejects(() => readFile({}), /`fileURLOrPath` is required\./);
     await assert.rejects(
       () => readFile({ fileURLOrPath: 123 }),
       /must be a string/
     );
     await assert.rejects(
       () => readFile({ fileURLOrPath: "   " }),
-      /cannot be an empty string/
+      /`fileURLOrPath` is empty\./
     );
   });
 
@@ -423,7 +423,7 @@ describe("core/files.ts — readFile / resolvePaths edge branches", function () 
           filePath: "/tmp/x.json",
           nested: true,
         }),
-      /Object type is required/
+      /`objectType` is required for nested objects\./
     );
   });
 
@@ -436,7 +436,7 @@ describe("core/files.ts — readFile / resolvePaths edge branches", function () 
           filePath: "/tmp/x.json",
           objectType: "bogus",
         }),
-      /Invalid objectType/
+      /`objectType` must be `config` or `spec`\./
     );
   });
 

@@ -32,7 +32,7 @@ Repo-wide rules (TDD, fixtures, commit conventions) live in [../CLAUDE.md](../CL
   shows the pattern.
 - **Browserless worktrees fail the browser-dependent tests.** Consider a worktree with no Chrome,
   Firefox, or Appium installed, and no network to lazy-provision them. Browser-dependent tests fail
-  with "Chrome browser is not available", or with step-count assertions (`0 !== 1`,
+  with "Couldn't find Chrome", or with step-count assertions (`0 !== 1`,
   `undefined (reading 'result')`), because browser contexts skip. These are environmental, not regressions. Verify three things.
   First, the failing test files are browser- or driver-dependent and untouched by your change.
   Second, the core fixture pass ("All core specs pass under concurrentRunners=2") still passes.

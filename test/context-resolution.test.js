@@ -558,7 +558,7 @@ describe("getDriverCapabilities", function () {
           name: undefined,
           options,
         }),
-      /unknown or missing browser name/i
+      /is missing or unknown/i
     );
   });
 
@@ -570,7 +570,7 @@ describe("getDriverCapabilities", function () {
           name: "edge",
           options,
         }),
-      /unknown or missing browser name/i
+      /is missing or unknown/i
     );
   });
 

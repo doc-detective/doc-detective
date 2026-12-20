@@ -270,7 +270,7 @@ const appiumServerCache = createServerCache({
     log(
       lastReuseConfig ?? {},
       "debug",
-      `Failed to close idle Appium server on port ${server.port}: ${(err as Error)?.message ?? err}`
+      `Couldn't close the idle Appium server on port ${server.port}: ${(err as Error)?.message ?? err}`
     ),
   idleMs: 60000,
   maxIdle: 4,
@@ -469,11 +469,11 @@ function getDriverCapabilities({ runnerDetails, name, options }: { runnerDetails
 
   // Fail loudly on an unknown or missing browser name instead of silently
   // returning empty capabilities. Empty caps used to surface downstream as the
-  // cryptic "Failed to start context 'undefined'" driver error, hiding the real
+  // cryptic "Couldn't start context `undefined`" driver error, hiding the real
   // problem (no browser was ever resolved for the context).
   if (!name || !KNOWN_BROWSERS.includes(name)) {
     throw new Error(
-      `Cannot build driver capabilities: unknown or missing browser name '${name}'. ` +
+      `Couldn't build driver capabilities: the browser name \`${name}\` is missing or unknown. ` +
         `Expected one of: ${KNOWN_BROWSERS.join(", ")}.`
     );
   }
@@ -823,7 +823,7 @@ function isSupportedContext({ context, apps, platform }: { context: any; apps: a
   } else if (Array.isArray(context?.steps) && isDriverRequired({ test: context })) {
     // A context that needs a browser driver but has no resolvable browser name
     // can't run. Treat it as unsupported so it's cleanly skipped rather than
-    // failing later with "Failed to start context 'undefined'". The
+    // failing later with "Couldn't start context `undefined`". The
     // Array.isArray(steps) guard keeps isDriverRequired (which iterates steps)
     // from throwing on a steps-less context; such a context does no driver work
     // anyway, so leaving it supported here is harmless.
@@ -1485,7 +1485,7 @@ function shouldRepairBeforeFallback({
  * The diagnostic message recorded when no engine could start a session. Names
  * the requested engine and whether a cross-engine fallback was even attempted,
  * so a present-but-broken driver reads as actionable rather than a generic
- * "Failed to start context" skip.
+ * "Couldn't start context" skip.
  */
 function driverSkipDiagnostic({
   requestedName,
@@ -2300,7 +2300,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
     });
     if (!appiumEntry) {
       throw new Error(
-        "appium is not installed. The runtime pre-flight should have installed it; check DOC_DETECTIVE_CACHE_DIR / config.cacheDir or run `doc-detective install runtime appium`."
+        "Couldn't find Appium, which Doc Detective installs before the run. Check `DOC_DETECTIVE_CACHE_DIR` or `cacheDir`, or run `doc-detective install runtime appium`."
       );
     }
     const serverCount = Math.min(limit, browserPoolJobCount);
@@ -2642,7 +2642,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
           browser: job.context.browser,
           ...(job.context.matrix && { matrix: job.context.matrix }),
           result: "FAIL",
-          resultDescription: `Unexpected error: ${detail}`,
+          resultDescription: `Couldn't run the context: ${detail}`,
           steps: [],
         };
       } finally {
@@ -2879,7 +2879,7 @@ export async function uploadChangedFilesIfEnabled({
   try {
     return await upload({ config, report, log: logFn });
   } catch (error: any) {
-    logFn(config, "warning", `Failed to upload changed files: ${error.message}`);
+    logFn(config, "warning", `Couldn't upload changed files: ${error.message}`);
     return {
       total: 0,
       successful: 0,
@@ -3169,7 +3169,7 @@ async function runRoutedSpec({
           browser: job.context.browser,
           ...(job.context.matrix && { matrix: job.context.matrix }),
           result: "FAIL",
-          resultDescription: `Unexpected error: ${detail}`,
+          resultDescription: `Couldn't run the context: ${detail}`,
           steps: [],
         };
       } finally {
@@ -5038,7 +5038,7 @@ async function runContext({
   // If a driver is required but no browser could be resolved (e.g.
   // getDefaultBrowser found nothing installed, or the context supplied a
   // browser object with no name), skip with an explicit reason instead of
-  // letting it fail later as "Failed to start context 'undefined'".
+  // letting it fail later as "Couldn't start context `undefined`".
   if (isBrowserRequired({ test: context }) && !context.browser?.name) {
     const errorMessage = `Skipped: no supported browser is available on \`${context.platform}\`.`;
     clog("warning", errorMessage);
@@ -5211,7 +5211,7 @@ async function runContext({
   };
   if (driverRequired && !appiumPool) {
     throw new Error(
-      "Browser driver requested but no Appium server pool was created; " +
+      "Couldn't start the browser driver: no Appium server pool was created; " +
         "the pool sizing (browserJobCount) and this context's isBrowserRequired " +
         "predicate disagreed; this is a bug."
     );
@@ -5354,7 +5354,7 @@ async function runContext({
       browserSessions = createSessionRegistry({
         open: async () => {
           throw new Error(
-            "Additional browser sessions aren't supported on a managed device; the device browser is the context's only browser surface."
+            "Couldn't open another browser session: on a managed device, the device browser is the context's only browser surface."
           );
         },
         isNameTaken: (name: string) => !!processRegistry?.has(name),
@@ -5450,7 +5450,7 @@ async function runContext({
           return caps;
         };
         const startFailure = () => {
-          let error = `Failed to start context '${browserName}' on '${platform}'.`;
+          let error = `Couldn't start context \`${browserName}\` on \`${platform}\`.`;
           if (browserName === "safari" || browserName === "webkit") {
             error +=
               " Make sure you've run `safaridriver --enable` in a terminal and enabled 'Allow Remote Automation' in Safari's Develop menu.";
@@ -5470,7 +5470,7 @@ async function runContext({
           try {
             clog(
               "warning",
-              `Failed to start context '${browserName}' on '${platform}'. Retrying as headless.`
+              `Couldn't start context \`${browserName}\` on \`${platform}\`. Retrying as headless.`
             );
             const d = await driverStart(buildCaps(true), appiumPort!, 4, {
               cacheDir: config?.cacheDir,
@@ -5494,7 +5494,7 @@ async function runContext({
           browser: { name: candidateName },
         });
         if (warmUpDecision(warmUpResults.get(candidateCombo)) === "skip") {
-          lastError = `context combination '${candidateName}' on '${platform}' could not start a driver earlier in this run.`;
+          lastError = `Couldn't start a driver for context combination \`${candidateName}\` on \`${platform}\` earlier in this run.`;
           continue;
         }
         let res = await startDriverForBrowser(candidateName);
@@ -6014,7 +6014,7 @@ async function runContext({
         });
       }
     } catch (error: any) {
-      clog("error", `Failed to stop recordings during cleanup: ${error?.message ?? error}`);
+      clog("error", `Couldn't stop recordings during cleanup: ${error?.message ?? error}`);
     }
     // The test is over: restore its request mocks (ADR 01225). Best-effort.
     for (const d of sessionDrivers(browserSessions, driver)) await restoreMocks(d);
@@ -6034,7 +6034,7 @@ async function runContext({
         await driver.deleteSession();
       } catch (error: any) {
         sessionsClosed = false;
-        clog("error", `Failed to delete driver session: ${error.message}`);
+        clog("error", `Couldn't delete the driver session: ${error.message}`);
       }
     }
     if (appSession && !sessionsClosed) appSession.sessionLeftOpen = true;
@@ -6057,7 +6057,7 @@ async function runContext({
             })
         );
       } catch (error: any) {
-        clog("error", `Failed to tear down app surfaces: ${error?.message ?? error}`);
+        clog("error", `Couldn't tear down app surfaces: ${error?.message ?? error}`);
       }
     }
     // Return the Appium server to the pool for the next queued context. Always
@@ -6708,7 +6708,7 @@ async function runStep({
   } else {
     actionResult = {
       status: "FAIL",
-      description: `Unknown step action: ${JSON.stringify(step)}`,
+      description: `Couldn't run step \`${JSON.stringify(step)}\`: it has no known action.`,
     };
   }
   // Re-inject anything we've drawn into the page after a navigation wiped it.
@@ -7207,7 +7207,7 @@ async function ensureChromeAvailable(
   availableApps = await deps.detect(config);
   if (!availableApps.some((app: any) => app.name === "chrome")) {
     throw new Error(
-      "Chrome browser is not available. Please ensure Chrome is installed and accessible."
+      "Couldn't find Chrome. Install it with `doc-detective install browsers chrome`."
     );
   }
   return availableApps;
@@ -7318,7 +7318,7 @@ async function getRunner(options: any = {}) {
   const appiumEntry = resolveHeavyDepPath("appium", { cacheDir: config?.cacheDir });
   if (!appiumEntry) {
     throw new Error(
-      "appium is not installed. Run `doc-detective install runtime appium` to install it."
+      "Couldn't find Appium. Install it with `doc-detective install runtime appium`."
     );
   }
   const server = await startAppiumServer(
@@ -7356,14 +7356,14 @@ async function getRunner(options: any = {}) {
       log(
         config,
         "warning",
-        "Failed to start Chrome runner. Retrying as headless."
+        "Couldn't start the Chrome runner. Retrying as headless."
       );
       caps["goog:chromeOptions"].args.push("--headless", "--disable-gpu");
       runner = await driverStart(caps, appiumPort, 4, { cacheDir: config?.cacheDir });
     } catch (error: any) {
       // If runner fails, clean up Appium and rethrow
       kill(appium.pid!);
-      throw new Error(`Failed to start Chrome runner: ${error.message}`);
+      throw new Error(`Couldn't start the Chrome runner: ${error.message}`);
     }
   }
 
@@ -7381,7 +7381,7 @@ async function getRunner(options: any = {}) {
   try {
     await runner.setWindowSize(width, height);
   } catch (error: any) {
-    log(config, "warning", `Failed to set window size: ${error.message}`);
+    log(config, "warning", `Couldn't set the window size: ${error.message}`);
   }
 
   // Create cleanup function
@@ -7391,7 +7391,7 @@ async function getRunner(options: any = {}) {
         await runner.deleteSession();
       }
     } catch (error: any) {
-      log(config, "error", `Failed to delete runner session: ${error.message}`);
+      log(config, "error", `Couldn't end the runner session: ${error.message}`);
     }
     if (appium) {
       kill(appium.pid!);

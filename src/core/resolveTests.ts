@@ -6,7 +6,7 @@
 
 import crypto from "node:crypto";
 import path from "node:path";
-import { andList, log, logLevelEnabled } from "./utils.js";
+import { andList, log, logLevelEnabled, redactUrlForOutput } from "./utils.js";
 import { generateSpecId, noteInvalidSpec } from "./detectTests.js";
 import { contentHash } from "../common/src/textUtils.js";
 import { loadDescription } from "./openapi.js";
@@ -64,11 +64,11 @@ function expandMatrix({ staticContext, matrix, test, authoredOnTest }: { staticC
   const referenced = new Set([...ownReferences, ...stepReferences]);
   const keys = Object.keys(matrix ?? {});
   for (const key of referenced) {
-    if (!keys.includes(key)) throw new Error(`\`$$matrix.${key}\` names no \`matrix\` key in context \`${name}\`.`);
+    if (!keys.includes(key)) throw new Error(`Couldn't resolve \`$$matrix.${key}\`: it names no \`matrix\` key in context \`${name}\`.`);
   }
   if (authoredOnTest) {
     const unused = keys.find((key) => !referenced.has(key));
-    if (unused) throw new Error(`\`matrix\` key \`${unused}\` isn't used. Reference it as \`$$matrix.${unused}\` or remove it.`);
+    if (unused) throw new Error(`Couldn't expand the \`matrix\`: key \`${unused}\` isn't used. Reference it as \`$$matrix.${unused}\` or remove it.`);
   }
   if (referenced.size === 0) return [fields];
   const expanding = keys.filter((key) => referenced.has(key));
@@ -82,7 +82,7 @@ function expandMatrix({ staticContext, matrix, test, authoredOnTest }: { staticC
     if (clash) {
       const differing = expanding.find((key) => JSON.stringify(clash[key]) !== JSON.stringify(combination[key]))!;
       const show = (value: any) => (typeof value === "object" ? JSON.stringify(value) : String(value));
-      throw new Error(`\`matrix\` values \`${show(clash[differing])}\` and \`${show(combination[differing])}\` give the same context ID.`);
+      throw new Error(`Couldn't expand the \`matrix\`: values \`${show(clash[differing])}\` and \`${show(combination[differing])}\` give the same context ID.`);
     }
     seen.set(suffix, combination);
     return {
@@ -277,7 +277,7 @@ async function fetchOpenApiDocuments({ config, documentArray }: { config: any; d
         log(
           config,
           "error",
-          `Failed to load OpenAPI definition from ${definition.descriptionPath}: ${error.message}`
+          `Couldn't load the OpenAPI description from ${redactUrlForOutput(String(definition.descriptionPath))}: ${error.message}`
         );
         // Affected selection still needs the path (ADR 01295).
         (config._failedDescriptions ??= []).push(definition.descriptionPath);
