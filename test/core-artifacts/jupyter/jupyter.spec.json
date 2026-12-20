@@ -1,0 +1,178 @@
+{
+  "specId": "jupyter",
+  "description": "Jupyter notebooks as specs (ADR 01313), through the real CLI. Each test runs one case of run-notebook.cjs, which copies a notebook to .tmp/fixture-jupyter/<case>/, runs doc-detective on it, and checks each step's result. Cells run in IPython where it's installed, else in plain Python. The group's own run also picks up tour.ipynb, where its code steps are SKIPPED because the group config doesn't allow unsafe steps.",
+  "tests": [
+    {
+      "testId": "jupyter-unsafe-off",
+      "description": "Without `allowUnsafeSteps`, every code step is SKIPPED, and the safe steps from a Markdown comment, cell metadata, and a raw cell still run.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/jupyter/run-notebook.cjs unsafe-off",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ],
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "jupyter-untranslatable",
+      "description": "A cell that calls `input()` stops translation: the notebook is an invalid spec, the reason names the cell, and nothing runs.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/jupyter/run-notebook.cjs asks-input",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ],
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "jupyter-pass",
+      "description": "Every code cell runs in one process (IPython if installed, else Python), saved stdout and results check, a saved error expects exit code 1, nbval tags are honored, and the rich output is listed.",
+      "steps": [
+        {
+          "stepId": "python",
+          "description": "Whether a Python runs here. GitHub's runners all have one.",
+          "runShell": {
+            "command": "node -e \"const {spawnSync}=require('child_process');process.exit(['python3','python'].some((c)=>spawnSync(c,['--version'],{shell:true}).status===0)?0:3)\"",
+            "exitCodes": [
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "if": "$$steps.python.outputs.exitCode == 0",
+          "runShell": {
+            "command": "node test/core-artifacts/jupyter/run-notebook.cjs pass",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ],
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "jupyter-pass-plain-python",
+      "description": "The same notebook with IPython hidden from PATH: the cells run in plain Python, which prints a last expression's repr as a kernel does.",
+      "steps": [
+        {
+          "stepId": "python",
+          "description": "Whether a Python runs here. GitHub's runners all have one.",
+          "runShell": {
+            "command": "node -e \"const {spawnSync}=require('child_process');process.exit(['python3','python'].some((c)=>spawnSync(c,['--version'],{shell:true}).status===0)?0:3)\"",
+            "exitCodes": [
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "if": "$$steps.python.outputs.exitCode == 0",
+          "runShell": {
+            "command": "node test/core-artifacts/jupyter/run-notebook.cjs pass-plain",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ],
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "jupyter-stale-output",
+      "description": "One stale saved output fails at its cell, and only that step fails.",
+      "steps": [
+        {
+          "stepId": "python",
+          "description": "Whether a Python runs here. GitHub's runners all have one.",
+          "runShell": {
+            "command": "node -e \"const {spawnSync}=require('child_process');process.exit(['python3','python'].some((c)=>spawnSync(c,['--version'],{shell:true}).status===0)?0:3)\"",
+            "exitCodes": [
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "if": "$$steps.python.outputs.exitCode == 0",
+          "runShell": {
+            "command": "node test/core-artifacts/jupyter/run-notebook.cjs stale",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ],
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "jupyter-magics-plain-python",
+      "description": "On plain Python, a `%` magic fails its cell with a message that it needs IPython, rather than being skipped.",
+      "steps": [
+        {
+          "stepId": "python",
+          "description": "Whether a Python runs here. GitHub's runners all have one.",
+          "runShell": {
+            "command": "node -e \"const {spawnSync}=require('child_process');process.exit(['python3','python'].some((c)=>spawnSync(c,['--version'],{shell:true}).status===0)?0:3)\"",
+            "exitCodes": [
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "if": "$$steps.python.outputs.exitCode == 0",
+          "runShell": {
+            "command": "node test/core-artifacts/jupyter/run-notebook.cjs magics-plain",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ],
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "jupyter-magics-ipython",
+      "description": "In IPython, `%` magics and `!` commands run.",
+      "steps": [
+        {
+          "stepId": "ipython",
+          "description": "Whether IPython runs here. CI doesn't install it, so the cases that need it are SKIPPED there.",
+          "runShell": {
+            "command": "node -e \"const {spawnSync}=require('child_process');process.exit(['ipython'].some((c)=>spawnSync(c,['--version'],{shell:true}).status===0)?0:3)\"",
+            "exitCodes": [
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "if": "$$steps.ipython.outputs.exitCode == 0",
+          "runShell": {
+            "command": "node test/core-artifacts/jupyter/run-notebook.cjs magics-ipython",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ],
+            "timeout": 300000
+          }
+        }
+      ]
+    }
+  ]
+}

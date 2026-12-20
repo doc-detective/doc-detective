@@ -85,6 +85,12 @@ async function runShell({
       result.description = live.message;
       return result;
     }
+    // Only runCode hands IPython or Python python code (ADR 01313).
+    if ((live.kind === "ipython" || live.kind === "python") && !liveScript) {
+      result.status = "FAIL";
+      result.description = `Couldn't run the command in \`${live.name}\`, because ${live.kind === "ipython" ? "an IPython" : "a Python"} surface runs only \`runCode\` steps whose \`language\` is \`python\`.`;
+      return result;
+    }
     const ran = await runInLiveShell({
       entry: live.entry,
       kind: live.kind,
