@@ -59,7 +59,7 @@ When a span uses `checkpoints` or `"aboveVariation"`, its checkpoints still run 
 3. A span that took no checkpoint screenshots returns SKIPPED. With captions or a voiceover whose narration is unchanged, it reports only `$$stale`, set to `false`. Otherwise it reports none of the outputs below.
 4. For any other span, `stopRecord` compares the checkpoints against the committed baselines. Because nothing seeds baselines here, `stopRecord` omits `$$seededBaselines`. It reports the other checkpoint outputs above (`$$checkpoints`, `$$maxCheckpointVariation`, `$$checkpointErrors`) plus:
 
-- `$$stale`: whether the committed recording appears stale, meaning its baselines no longer match the current content, or its narration changed. `true` also returns WARNING and fires a post-run hint that names the fix. For a headless skip, re-run headed. For an existing target, set `overwrite` to `"true"` or `"aboveVariation"`, or remove the file. See [Detecting staleness without re-recording](record#detecting-staleness-without-re-recording).
+- `$$stale`: whether the committed recording appears stale, meaning its baselines no longer match the current content. `true` also returns WARNING and fires a post-run hint that names the fix. For a headless skip, re-run headed. For an existing target, set `overwrite` to `"true"` or `"aboveVariation"`, or remove the file. See [Detecting staleness without re-recording](record#detecting-staleness-without-re-recording).
 
 A skipped `stopRecord` (no active recording, or a recording that never started) reports no outputs.
 
