@@ -3403,7 +3403,7 @@ describe("safeRegExp (compiled-pattern cache)", function () {
   });
 });
 
-// ADR 01319: detectTests reports each inline v2 shape it upgrades.
+// ADR 01320: detectTests reports each inline v2 shape it upgrades.
 describe("detectTests onUpgrade", function () {
   const fileType = defaultFileTypes.markdown;
   const detect = (content, onUpgrade) =>

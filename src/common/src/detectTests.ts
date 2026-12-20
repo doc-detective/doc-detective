@@ -64,7 +64,7 @@ export interface DetectTestsInput {
   onInvalid?: InvalidHandler;
   /**
    * Called with the v2 schema key, such as `test_v2` or `goTo_v2`, each time an
-   * inline test or step written in a v2 shape is upgraded to v3. ADR 01319.
+   * inline test or step written in a v2 shape is upgraded to v3. ADR 01320.
    */
   onUpgrade?: (upgradedFrom: string) => void;
 }

@@ -117,7 +117,7 @@ export interface ValidateResult {
   errorObjects?: ErrorObject[];
   /**
    * The v2 schema key the object was upgraded from, such as `spec_v2` or
-   * `goTo_v2`. Absent for v3 input and for input no v2 schema matches. ADR 01319.
+   * `goTo_v2`. Absent for v3 input and for input no v2 schema matches. ADR 01320.
    */
   upgradedFrom?: string;
 }
@@ -146,7 +146,7 @@ const v2Warnings: Record<string, string> = {
  * The deprecation warning for a v2 shape, naming the v3 form to use, without
  * the `Warning: ` prefix. `upgradedFrom` is a `ValidateResult.upgradedFrom`.
  * Common only builds the message: the runner decides where and how often it
- * prints. ADR 01319.
+ * prints. ADR 01320.
  */
 export function v2DeprecationWarning(upgradedFrom: string): string {
   if (v2Warnings[upgradedFrom]) return v2Warnings[upgradedFrom];
