@@ -52,7 +52,8 @@ Chosen option: a third `crop` shape, `{ x, y, width, height }`, exclusive with e
 Element crops and box crops are mutually exclusive rather than composable. No one has asked for a
 box relative to an element. It also raises questions the absolute box doesn't, such as whether the
 element scrolls first and how padding combines with offsets. Authors who need a
-region near an element can scroll to it with `find` and `moveTo`, then crop a box. A relative form
+region lower on the page can scroll first with `runBrowserScript` (`find` and `moveTo` don't
+scroll), then crop a box. A relative form
 can be added later as new keys on the element shape without breaking this one.
 
 ### Consequences

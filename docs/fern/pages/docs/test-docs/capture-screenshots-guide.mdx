@@ -104,7 +104,7 @@ When the region you want isn't one element, such as a corner of a page, crop to 
 }
 ```
 
-The box is part of the viewport, so it doesn't scroll the page. To capture something lower down, scroll to it first, for example with [`find`](/docs/actions/find) and `moveTo`. The box must fit inside the viewport, or the step fails. On a high-density display, the saved image has more pixels than the box. A 200×200 box on a 2× display saves a 400×400 image. A box can't also name an element or take `padding`.
+The box is part of the viewport, so it doesn't scroll the page. To capture something lower down, scroll the page first with [`runBrowserScript`](/docs/actions/runbrowserscript), such as `window.scrollTo(0, 600)`. The box must fit inside the viewport, or the step fails. On a high-density display, the saved image has more pixels than the box. A 200×200 box on a 2× display saves a 400×400 image. A box can't also name an element or take `padding`.
 
 ## Capture a whole page
 
