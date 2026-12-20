@@ -202,6 +202,7 @@ export async function runAudit(args: Record<string, any>): Promise<void> {
   const qualified: string[] = config._qualifiedFiles ?? [];
   const index = buildIndex(specs, config.origin, config.outputDir);
   const testsByFile = new Map<string, any[]>();
+  const stepsByFile = new Map<string, any[]>();
   for (const spec of specs) {
     for (const test of spec.tests ?? []) {
       // A test with no source file has no located steps to credit.
@@ -210,6 +211,16 @@ export async function runAudit(args: Record<string, any>): Promise<void> {
       const file = path.resolve(source);
       if (!testsByFile.has(file)) testsByFile.set(file, []);
       testsByFile.get(file)!.push(test);
+      // An included step counts where its `includeSteps` statement is (ADR 01267).
+      // A step whose location is in another file has no place on this page. A
+      // location without a `file` is in the spec's own file, which isn't the
+      // page when `contentPath` names one.
+      for (const step of test.steps ?? []) {
+        const location = step._includedAt ?? step.location;
+        const owner = location?.file ?? spec._specFile;
+        if (!stepsByFile.has(file)) stepsByFile.set(file, []);
+        stepsByFile.get(file)!.push({ ...step, location: owner && path.resolve(owner) !== file ? undefined : location });
+      }
     }
   }
 
@@ -230,15 +241,7 @@ export async function runAudit(args: Record<string, any>): Promise<void> {
       content,
       fileType,
       filePath: file,
-      // An included step counts where its `includeSteps` statement is (ADR 01267).
-      // One without a statement on this page has no place on it: its offsets
-      // are another file's.
-      steps: (testsByFile.get(file) ?? []).flatMap((test) =>
-        (test.steps ?? []).map((step: any) => {
-          const location = step._includedAt ?? step.location;
-          return { ...step, location: location?.file && path.resolve(location.file) !== file ? undefined : location };
-        })
-      ),
+      steps: stepsByFile.get(file) ?? [],
       tests: testsByFile.get(file) ?? [],
       index,
       origin: config.origin,
