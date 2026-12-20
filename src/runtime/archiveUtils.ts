@@ -5,7 +5,55 @@
 
 import fs from "node:fs";
 import https from "node:https";
+import path from "node:path";
 import { spawn } from "node:child_process";
+
+// The tar to spawn. On Windows, name System32 bsdtar by absolute path: Git for
+// Windows' GNU tar is usually first on PATH and reads the `C:` in an absolute
+// archive path as an rsh `host:path` remote ("Cannot connect to C: resolve
+// failed"). bsdtar ships with Windows 10 1803+; if it's missing, fall back to
+// PATH tar. Elsewhere, PATH tar. (Issue #591, ADR 01315.)
+export function tarBinary({
+  platform = process.platform,
+  env = process.env,
+  exists = fs.existsSync,
+}: {
+  platform?: NodeJS.Platform;
+  env?: NodeJS.ProcessEnv;
+  exists?: (p: string) => boolean;
+} = {}): string {
+  if (platform !== "win32") return "tar";
+  const sys32 = path.join(env.SystemRoot || "C:\\Windows", "System32", "tar.exe");
+  return exists(sys32) ? sys32 : "tar";
+}
+
+// The extractors extractZip tries, in order: bsdtar / PowerShell
+// Expand-Archive on Windows, unzip / tar on POSIX.
+export function zipExtractors(
+  zipPath: string,
+  destDir: string,
+  { platform = process.platform, tar = tarBinary() }: { platform?: NodeJS.Platform; tar?: string } = {}
+): [string, string[]][] {
+  return platform === "win32"
+    ? [
+        [tar, ["-xf", zipPath, "-C", destDir]],
+        [
+          "powershell",
+          [
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            // Escape apostrophes for PS single-quoted literals (doubling)
+            // so a path containing `'` can't break the command parse.
+            `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${destDir.replace(/'/g, "''")}' -Force`,
+          ],
+        ],
+      ]
+    : [
+        ["unzip", ["-q", "-o", zipPath, "-d", destDir]],
+        [tar, ["-xf", zipPath, "-C", destDir]],
+      ];
+}
 
 /* c8 ignore start — real network downloads and archive-extractor spawns; the
    callers' orchestration around these helpers is what unit tests exercise
@@ -73,34 +121,13 @@ async function run(cmd: string, args: string[]): Promise<void> {
   });
 }
 
-// Extract a .zip cross-platform, trying the extractors likely to be present:
-// unzip / bsdtar on POSIX, bsdtar / PowerShell Expand-Archive on Windows.
+// Extract a .zip cross-platform, trying each of zipExtractors in turn.
 export async function extractZip(
   zipPath: string,
   destDir: string
 ): Promise<void> {
-  const attempts: [string, string[]][] =
-    process.platform === "win32"
-      ? [
-          ["tar", ["-xf", zipPath, "-C", destDir]],
-          [
-            "powershell",
-            [
-              "-NoProfile",
-              "-NonInteractive",
-              "-Command",
-              // Escape apostrophes for PS single-quoted literals (doubling)
-              // so a path containing `'` can't break the command parse.
-              `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${destDir.replace(/'/g, "''")}' -Force`,
-            ],
-          ],
-        ]
-      : [
-          ["unzip", ["-q", "-o", zipPath, "-d", destDir]],
-          ["tar", ["-xf", zipPath, "-C", destDir]],
-        ];
   let lastError: any;
-  for (const [cmd, args] of attempts) {
+  for (const [cmd, args] of zipExtractors(zipPath, destDir)) {
     try {
       await run(cmd, args);
       return;
