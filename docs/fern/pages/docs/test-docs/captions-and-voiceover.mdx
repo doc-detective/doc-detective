@@ -54,7 +54,7 @@ Each step inside the recording contributes one line:
 2. Otherwise, for a step detected from your docs, the sentence it came from, with links, emphasis, and code marks removed. A step written as an inline comment takes the sentence just before the comment.
 3. Otherwise, no line. The step runs at full speed, silently.
 
-`record`, `stopRecord`, `wait`, and `annotate` steps never take a sentence from your docs. They speak only their `caption`.
+`record` and `stopRecord` steps contribute no line. `wait` and `annotate` steps never take a sentence from your docs. They speak only their `caption`.
 
 Doc Detective reads the sentence from the source line the step sits on. A sentence hard-wrapped across several lines speaks only the part on the step's line. Keep a narrated sentence on one line, or give the step a `caption`.
 

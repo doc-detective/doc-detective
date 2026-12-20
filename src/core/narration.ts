@@ -486,8 +486,12 @@ export function restartNarration(state: NarrationState): void {
   state.holdUntil = 0;
 }
 
-/** After a step FAILs: every live span is missing its later lines, so none can be judged on its words. */
-export function markNarrationsDirty(hosts: any[]): void {
+/**
+ * After each step, with the step loop's report: a FAILed step leaves every
+ * live span missing its later lines, so none can be judged on its words.
+ */
+export function markNarrationsDirty(hosts: any[], report: any): void {
+  if (report?.result !== "FAIL") return;
   for (const s of liveNarrations(hosts)) s.dirty = true;
 }
 
@@ -604,28 +608,28 @@ export async function finalizeNarration(input: { config: any; recording: any; vi
   let next = 1;
   let audioIn = -1;
   let subsIn = -1;
-  if (audio) {
-    fs.writeFileSync(wav, narrationWav(cues, cues.find((c) => c.sampleRate)?.sampleRate ?? 24_000));
-    args.push("-i", path.basename(wav));
-    audioIn = next++;
-  }
-  if (embed) {
-    args.push("-i", path.basename(files.captions));
-    subsIn = next++;
-  }
-  args.push("-map", "0:v");
-  if (audioIn >= 0) args.push("-map", `${audioIn}:a`);
-  if (subsIn >= 0) args.push("-map", `${subsIn}:s`);
-  if (burn) {
-    fs.copyFileSync(files.captions, burnFile);
-    args.push("-vf", `subtitles=${path.basename(burnFile)}`, "-pix_fmt", "yuv420p");
-  } else {
-    args.push("-c:v", "copy");
-  }
-  if (audioIn >= 0) args.push("-c:a", ext === ".webm" ? "libopus" : "aac");
-  if (subsIn >= 0) args.push("-c:s", ext === ".webm" ? "webvtt" : "mov_text", "-metadata:s:s:0", "language=eng");
-  args.push(path.basename(temp));
   try {
+    if (audio) {
+      fs.writeFileSync(wav, narrationWav(cues, cues.find((c) => c.sampleRate)?.sampleRate ?? 24_000));
+      args.push("-i", path.basename(wav));
+      audioIn = next++;
+    }
+    if (embed) {
+      args.push("-i", path.basename(files.captions));
+      subsIn = next++;
+    }
+    args.push("-map", "0:v");
+    if (audioIn >= 0) args.push("-map", `${audioIn}:a`);
+    if (subsIn >= 0) args.push("-map", `${subsIn}:s`);
+    if (burn) {
+      fs.copyFileSync(files.captions, burnFile);
+      args.push("-vf", `subtitles=${path.basename(burnFile)}`, "-pix_fmt", "yuv420p");
+    } else {
+      args.push("-c:v", "copy");
+    }
+    if (audioIn >= 0) args.push("-c:a", ext === ".webm" ? "libopus" : "aac");
+    if (subsIn >= 0) args.push("-c:s", ext === ".webm" ? "webvtt" : "mov_text", "-metadata:s:s:0", "language=eng");
+    args.push(path.basename(temp));
     await run(await getFfmpegPath({ cacheDir: input.config?.cacheDir }), args, dir);
     fs.renameSync(temp, video);
   } finally {

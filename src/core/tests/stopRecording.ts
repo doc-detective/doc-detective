@@ -220,6 +220,7 @@ async function endRecording({
     }
     if (!phantomCheckpoints?.spanDirty && entries.length === 0 && narrationChanged(recording, recording.targetPath) === false) {
       result.status = "SKIPPED";
+      result.outputs = { stale: false };
       result.description = `${skipCause}; its narration is unchanged, so the recording appears current.`;
       return result;
     }

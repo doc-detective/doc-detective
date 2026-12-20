@@ -4,6 +4,7 @@
 // test/core-artifacts/recording/narration*.spec.json.
 import { expect } from "chai";
 import fs from "node:fs";
+import { runStepLoop } from "../dist/core/portable/loop.js";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -355,12 +356,23 @@ describe("narration: spans that can't be judged", function () {
     expect(narrationChanged({ narration: state }, video)).to.equal(undefined);
   });
 
-  it("can't judge a span where a step failed", function () {
+  it("can't judge a span where a step failed, from the step loop's own report", async function () {
     const video = path.join(dir, "a.mp4");
     fs.writeFileSync(sidecarPaths(video, "vtt").cues, JSON.stringify({ narrationHash: "x" }));
     const recording = { narration: startNarration(settings(), false) };
+    const hosts = [{ state: { recordings: [recording] } }];
+    const loop = (status) =>
+      runStepLoop([{ wait: 1 }], {
+        allowUnsafe: true,
+        unsafeDescription: "",
+        push: () => {},
+        failRouted: () => {},
+        runStep: async () => ({ status, description: "" }),
+        afterRun: async (_step, _i, report) => markNarrationsDirty(hosts, report),
+      });
+    await loop("PASS");
     expect(narrationChanged(recording, video)).to.equal(true);
-    markNarrationsDirty([{ state: { recordings: [recording] } }]);
+    await loop("FAIL");
     expect(narrationChanged(recording, video)).to.equal(undefined);
   });
 

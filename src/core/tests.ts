@@ -5844,7 +5844,7 @@ async function runContext({
         // Hold until a narrated line has been spoken (ADR 01311). A FAILed
         // step leaves every live span short of its later lines.
         const narrationHosts = [...sessionDrivers(browserSessions, driver), appSession?.recordingHost];
-        if (stepReport?.status === "FAIL") markNarrationsDirty(narrationHosts);
+        markNarrationsDirty(narrationHosts, stepReport);
         await narrateAfterStep(narrationHosts);
         // A post-step screenshot for autoScreenshot runs (final attempt only),
         // from the surface the step drove (ADR 01177). Failed steps too: the
