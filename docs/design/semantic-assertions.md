@@ -149,6 +149,13 @@ A team that wants a different decision model adds a connection under `integratio
 | `apiKey`, `apiKeyFile` | no | The credential, as for `docDetectiveApi`. `apiKeyFile` keeps it out of config files and the environment. |
 | `models` | no | The model to use for each kind of work. An entry without it is a connection nothing uses yet. |
 
+A model value is whatever the provider accepts. For `llama-cpp` that's a curated alias such as
+`nemotron-3.5-decision-8b`, a Hugging Face file as `hf:<user>/<repo>/<file>.gguf`, or a path to a local
+`.gguf`, resolved against the config file's folder like other paths. For a server provider it's the
+server's model name. Doc Detective passes it through, and the library downloads `hf:` files into the
+models directory. Only GGUF files work: a Hugging Face repo of `safetensors` weights has to be converted
+first.
+
 An entry describes one connection, and `models` names one model per kind, because a provider such as
 OpenAI serves text, image, and speech models over the same key. A feature asks for a kind, not an
 entry: semantic matching uses the first entry with `models.decision`, and with none it uses the
@@ -212,9 +219,15 @@ not-a-failure: the model can't tell, and a person should look.
   directions like an NLI cross-encoder, and runs in the library's own `llama-cpp` worker. Training on
   entailment is also what makes a model notice negation ([Heros](https://arxiv.org/abs/2306.05083)),
   the case embeddings miss.
-- *A small NLI cross-encoder* (the DeBERTa-v3 xsmall class, about 90 MB) would be cheaper still, but
-  the library has no provider for one, and it reads only about 512 tokens. If the labeled set shows
-  it's accurate enough, it could become a lighter default later.
+- *A small NLI cross-encoder* is about 30 times smaller and runs in the same `llama-cpp` runtime.
+  Tested on 2026-12-20: [`tasksource/ModernBERT-base-nli`](https://huggingface.co/tasksource/ModernBERT-base-nli)
+  (Apache-2.0, three labels, 2,048-token context) converts with the llama.cpp that node-llama-cpp
+  3.22.4 bundles, to a 160 MB `q8_0` GGUF. Through node-llama-cpp, its probabilities matched PyTorch
+  within 0.0005 at `f16` and 0.02 at `q8_0`, about 15 ms a pair on CPU, identical across runs. Reading
+  all three labels uses node-llama-cpp internals today, because the public ranking API returns only
+  the first. On eight hand-written pairs it caught a negation, a wrong entity, and a refusal, but gave
+  install instructions only 0.44 `entails` against "tells the user how to install the CLI." The labeled
+  set decides between it and Nemotron as the default.
 
 **Long text.** The library reports each model's input limit through `stateLimit()`; Nemotron reads far
 more than a sentence pair. Text over the limit is split into overlapping windows of whole sentences,
