@@ -229,6 +229,28 @@ not-a-failure: the model can't tell, and a person should look.
   install instructions only 0.44 `entails` against "tells the user how to install the CLI." The labeled
   set decides between it and Nemotron as the default.
 
+  A wider screen on the same day ran seven current NLI models through PyTorch and through node-llama-cpp
+  at `q8_0`, on 200 ANLI round-3 test pairs (adversarial, so scores run low) and 24 hand-written pairs
+  shaped like LLM product output. At a 0.8 `entails` threshold:
+
+  | Model (Apache-2.0 unless noted) | GGUF size | CPU ms/pair | ANLI accuracy | ANLI false passes | Hand-set false passes |
+  |---|---|---|---|---|---|
+  | [`dleemiller/finecat-nli-v2-l`](https://huggingface.co/dleemiller/finecat-nli-v2-l) | 423 MB | 75 | 72% | 7% | 0 of 13 |
+  | `tasksource/ModernBERT-large-nli` | 423 MB | 76 | 68% | 6% | 0 of 13 |
+  | `dleemiller/finecat-nli-v2-m` | 161 MB | 28 | 66% | 10% | 0 of 13 |
+  | `dleemiller/finecat-nli-v2-s` | 75 MB | 14 | 66% | 10% | 0 of 13 |
+  | `tasksource/ModernBERT-base-nli` | 161 MB | 30 | 63% | 13% | 0 of 13 |
+  | `dleemiller/ModernCE-large-nli` (MIT) | 423 MB | 75 | 65% | 9% | 1 of 13 |
+  | `MoritzLaurer/ModernBERT-large-zeroshot-v2.0` | 423 MB | 77 | 70% | 13% | 0 of 13 |
+
+  In every row the GGUF's verdicts matched PyTorch's within a point. The finecat v2 models read 8K
+  tokens; the screen capped input at 2,048. Three kinds of model didn't run in `llama-cpp`: DeBERTa
+  models (the bundled converter has no DeBERTa support, which rules out FactCG and MiniCheck-DeBERTa),
+  T5-based checkers such as Vectara HHEM, and mmBERT-based models such as
+  `Horizon-Labs/hallucination-guard-base` and `SupersonicLabs/Julia-1`. node-llama-cpp 3.22.4's llama.cpp
+  rejects the mmBERT tokenizer, even in ggml-org's own Julia-1 GGUF. Julia-1 also judged poorly in
+  its own runtime, passing a negation and a wrong entity.
+
 **Long text.** The library reports each model's input limit through `stateLimit()`; Nemotron reads far
 more than a sentence pair. Text over the limit is split into overlapping windows of whole sentences,
 and each window is checked against the statement. The statement passes if any window entails it, and
