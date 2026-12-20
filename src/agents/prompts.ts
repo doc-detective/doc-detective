@@ -63,7 +63,7 @@ export function createPrompts() {
 function assertTTY(): void {
   if (!isInteractive()) {
     throw new Error(
-      "No TTY detected; run interactively or pass --agent and --scope with --yes."
+      "Couldn't prompt: this terminal isn't interactive. Run interactively, or pass `--agent` and `--scope` with `--yes`."
     );
   }
 }

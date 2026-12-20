@@ -1022,7 +1022,7 @@ describe("runtime/browsers", function () {
         { exec: async () => ({ code: null, stdout: "", stderr: "ENOENT" }) }
       );
       expect(res.ok).to.equal(false);
-      expect(res.error).to.match(/spawn failed/i);
+      expect(res.error).to.match(/^Couldn't start `geckodriver`/);
       expect(res.error).to.not.match(/code null/i);
     });
   });
@@ -1406,7 +1406,7 @@ describe("verifyDriverBinary — foreign-architecture images", function () {
       }
     );
     expect(res.ok).to.equal(false);
-    expect(res.error).to.match(/spawn failed/i);
+    expect(res.error).to.match(/^Couldn't start `chromedriver`/);
   });
 });
 

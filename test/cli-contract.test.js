@@ -1338,7 +1338,7 @@ describe("CLI contract", function () {
     it("names the choices for `install` with no asset", function () {
       const r = run(["install"]);
       expect(r.status).to.equal(2);
-      expect(r.stderr).to.match(/Specify an asset: .*browsers/);
+      expect(r.stderr).to.match(/Couldn't tell which asset to install. Specify one of .*`browsers`/);
     });
 
     it("summarizes an unknown action, without a wall of schema errors", function () {

@@ -275,7 +275,7 @@ describe("runtime/toolchains", function () {
     assert.equal(calls.download.length, 1);
     assert.equal(fs.readFileSync(go.commands.go, "utf8"), "");
     assert.ok(fs.readdirSync(path.join(cacheDir, "tools", "go")).some((f) => f.startsWith("1.27.4.broken-")));
-    assert.ok(calls.logs.some(([level, msg]) => level === "warning" && /doesn't run, so Doc Detective set it aside at `.+1\.27\.4\.broken-\d+`/.test(msg)));
+    assert.ok(calls.logs.some(([level, msg]) => level === "warning" && /^Couldn't run Go 1\.27\.4 from the cache, so Doc Detective set it aside at `.+1\.27\.4\.broken-\d+`/.test(msg)));
   });
 
   it("sets aside a fresh install that doesn't run", async function () {

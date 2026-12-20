@@ -201,7 +201,7 @@ describe("elementImage matching", function () {
       const fresh = await import(`../dist/core/tests/imageMatch.js?retry=${Date.now()}`);
       // An unsafe cache path fails the install before anything downloads.
       const failure = await fresh.loadOpenCv({ cacheDir: path.join(tmp, "bad;dir") }).catch((error) => error);
-      expect(failure.message).to.include("shell-metacharacter");
+      expect(failure.message).to.include("shell metacharacter");
       const cv = await fresh.loadOpenCv();
       expect(cv.getBuildInformation).to.be.a("function");
     });

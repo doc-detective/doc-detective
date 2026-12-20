@@ -60,12 +60,12 @@ describe("runtime/heavyDeps", function () {
 
   it("getDeclaredVersion throws for an unknown package", function () {
     expect(() => getDeclaredVersion("definitely-not-a-real-package")).to.throw(
-      /not declared/i
+      /Couldn't find a version for/
     );
   });
 
   it("getDeclaredVersion is case-sensitive", function () {
-    expect(() => getDeclaredVersion("WebDriverIO")).to.throw(/not declared/i);
+    expect(() => getDeclaredVersion("WebDriverIO")).to.throw(/Couldn't find a version for/);
   });
 
   describe("withPeerCompanions", function () {
@@ -151,7 +151,7 @@ describe("runtime/heavyDeps", function () {
     });
 
     it("throws when no field declares the package", function () {
-      expect(() => resolveDeclaredVersion({}, "sharp")).to.throw(/not declared/i);
+      expect(() => resolveDeclaredVersion({}, "sharp")).to.throw(/Couldn't find a version for/);
     });
   });
 });

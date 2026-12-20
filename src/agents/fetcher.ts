@@ -108,7 +108,7 @@ export async function fetchAgentToolsZip(
         /^[a-zA-Z]:[\\/]/.test(rel)
       ) {
         throw new Error(
-          `Refusing to extract zip entry with traversal path: ${entry.entryName}`
+          `refused to extract the zip entry \`${entry.entryName}\`, which has a traversal path`
         );
       }
       const resolvedDest = path.resolve(resolvedBase, rel);
@@ -127,7 +127,7 @@ export async function fetchAgentToolsZip(
         path.isAbsolute(relativeFromBase)
       ) {
         throw new Error(
-          `Refusing to extract zip entry outside extraction root: ${entry.entryName}`
+          `refused to extract the zip entry \`${entry.entryName}\`, which is outside the extraction root`
         );
       }
       /* c8 ignore stop */
@@ -154,7 +154,7 @@ export async function fetchAgentToolsZip(
     try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
     const reason = err instanceof Error ? err.message : String(err);
     throw new Error(
-      `Failed to download agent-tools@${ref} from GitHub: ${reason}`
+      `Couldn't download \`agent-tools@${ref}\` from GitHub: ${reason.replace(/\.$/, "")}.`
     );
   }
 }

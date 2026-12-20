@@ -261,7 +261,7 @@ During `install all` and `install runtime`, Doc Detective writes the full npm ou
 If installation fails, the error message includes the log path:
 
 ```
-npm install exited with code 1 while installing webdriverio@…. See full npm output: /home/user/.cache/doc-detective/runtime/install.log
+Couldn't install `webdriverio@…`: `npm install` exited with code 1. See the full npm output in /home/user/.cache/doc-detective/runtime/install.log.
 ```
 
 Check this log to diagnose network issues, authentication problems, or native build failures that the filtered terminal output hides.
@@ -297,7 +297,7 @@ Test runs and `install` commands can safely share one cache at the same time, su
 The error starts with `Couldn't install` when the process waited so it could check the cache and install any missing packages. An `install` command always reports this form. So does a test run that waits during its cache check before its tests start, even if the cache already has every package:
 
 ```
-Couldn't install webdriverio: another Doc Detective process is still installing into /home/user/.cache/doc-detective/runtime. Wait for it to finish, then run again.
+Couldn't install `webdriverio`: another Doc Detective process is still installing into /home/user/.cache/doc-detective/runtime. Wait for it to finish, then run again.
 ```
 
 The error starts with `Couldn't load` when a test run finds the package already in the cache and waits only to load it:

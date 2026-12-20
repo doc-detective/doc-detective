@@ -321,7 +321,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
 
     if (opts.dryRun) {
       opts.logger(
-        `[dry-run] would merge extraKnownMarketplaces + enabledPlugins into ${settingsPath}`,
+        `[dry-run] would merge \`extraKnownMarketplaces\` and \`enabledPlugins\` into ${settingsPath}.`,
         "info"
       );
       return {
@@ -344,7 +344,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
 
     this.writeSettingsFile(settingsPath, merged);
     opts.logger(
-      `Wrote ${settingsPath}. Claude Code will prompt to install + trust on next launch.`,
+      `Wrote ${settingsPath}. Claude Code will prompt to install and trust the plugin on its next launch.`,
       "info"
     );
     return {
@@ -353,7 +353,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
       action: "fallback",
       installedVersion: local.installedVersion,
       notes: [
-        "Claude Code binary was not on PATH; updated settings.json directly.",
+        "Couldn't find the `claude` binary on your `PATH`, so Doc Detective updated `settings.json` directly.",
         "Start Claude Code to complete the install (you'll see a trust prompt).",
       ],
     };
@@ -367,7 +367,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
       return parsed && typeof parsed === "object" ? parsed : undefined;
     } catch (err) {
       throw new Error(
-        `Settings file at ${p} is not valid JSON. Fix or remove it, then re-run \`install agents\`. (${String(err)})`
+        `Couldn't read the settings file ${p}: it isn't valid JSON (${err instanceof Error ? err.message : String(err)}). Fix or remove it, then re-run \`install agents\`.`
       );
     }
   }
@@ -498,8 +498,9 @@ export class ClaudeCodeAdapter implements AgentAdapter {
           continue;
         }
         throw new Error(
-          `\`${cmd} ${args.join(" ")}\` exited with code ${result.exitCode}` +
-            (result.stderr ? `: ${result.stderr}` : "")
+          `Couldn't run \`${cmd} ${args.join(" ")}\`: it exited with code ${result.exitCode}` +
+            (result.stderr ? `: ${result.stderr.trim().replace(/\.$/, "")}` : "") +
+            "."
         );
       }
     }

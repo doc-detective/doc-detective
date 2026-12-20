@@ -87,7 +87,7 @@ export class QwenCodeAdapter implements AgentAdapter {
     const present = onPath || !!configPaths.global;
     const notes: string[] = [];
     if (!onPath && configPaths.global) {
-      notes.push("`qwen` not on PATH; install requires the binary — `npm install -g @qwen-code/qwen-code`.");
+      notes.push("`qwen` isn't on your `PATH`; the install needs it. Install it with `npm install -g @qwen-code/qwen-code`.");
     }
     return {
       present,
@@ -237,7 +237,7 @@ export class QwenCodeAdapter implements AgentAdapter {
         const code = (err as NodeJS.ErrnoException | undefined)?.code;
         if (code === "ENOENT") {
           throw new Error(
-            "Qwen Code is not installed or not on PATH. Run `npm install -g @qwen-code/qwen-code` and re-run `install agents`."
+            "Couldn't find Qwen Code: it isn't installed or isn't on your `PATH`. Run `npm install -g @qwen-code/qwen-code` and re-run `install agents`."
           );
         }
         throw err;
@@ -245,8 +245,9 @@ export class QwenCodeAdapter implements AgentAdapter {
       if (result.stdout) opts.logger(result.stdout, "debug");
       if (result.exitCode !== 0) {
         throw new Error(
-          `\`${cmd} ${args.join(" ")}\` exited with code ${result.exitCode}` +
-            (result.stderr ? `: ${result.stderr}` : "")
+          `Couldn't run \`${cmd} ${args.join(" ")}\`: it exited with code ${result.exitCode}` +
+            (result.stderr ? `: ${result.stderr.trim().replace(/\.$/, "")}` : "") +
+            "."
         );
       }
     }

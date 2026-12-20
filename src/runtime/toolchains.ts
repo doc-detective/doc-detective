@@ -442,7 +442,7 @@ async function cached(ctx: Context, extra: Toolchain | undefined): Promise<Toolc
   const complete = Object.values(l.commands).every((c) => fs.existsSync(executable(c)));
   if (complete && (await runs(ctx, l, extra))) return toolchainFrom(ctx, version, l);
   const broken = quarantine(dir);
-  ctx.deps.logger(`${DISPLAY_NAMES[ctx.tool]} ${version} in the cache doesn't run, so Doc Detective set it aside at \`${broken}\` and will download it again.`, "warning");
+  ctx.deps.logger(`Couldn't run ${DISPLAY_NAMES[ctx.tool]} ${version} from the cache, so Doc Detective set it aside at \`${broken}\` and will download it again.`, "warning");
   return undefined;
 }
 
@@ -566,7 +566,7 @@ async function extractArchive(archive: string, destDir: string): Promise<void> {
   const result = await runCommand(tar, [zip ? "-xf" : "-xzf", archive, "-C", destDir], process.env as Record<string, string>);
   if (result.code === 0) return;
   if (zip) return extractZip(archive, destDir);
-  throw new Error(`tar exited with code ${result.code}: ${result.stderr.slice(0, 500)}`);
+  throw new Error(`Couldn't extract ${archive}: \`tar\` exited with code ${result.code}: ${result.stderr.slice(0, 500).trim()}`);
 }
 
 // No shell, except for a Windows .bat/.cmd, which Node won't spawn without one.

@@ -376,8 +376,8 @@ export function buildAndroidInstallPlan(
       actions,
       systemImage: null,
       blocked: input.osVersion
-        ? `No Android ${input.osVersion} (${input.abi}) google_apis system image is installed or available to install.`
-        : `No ${input.abi} google_apis system image is installed or available to install.`,
+        ? `Couldn't find an Android ${input.osVersion} (${input.abi}) \`google_apis\` system image that's installed or available to install.`
+        : `Couldn't find a ${input.abi} \`google_apis\` system image that's installed or available to install.`,
     };
   }
 
@@ -468,7 +468,7 @@ export async function runSdkInstallWithRetry(
       const message = (error as Error)?.message ?? String(error);
       if (attempt >= maxAttempts || !isTransientSdkError(message)) throw error;
       logger(
-        `Transient Android SDK download error (attempt ${attempt}/${maxAttempts}); retrying: ${message}`,
+        `Couldn't download an Android SDK package (attempt ${attempt}/${maxAttempts}), so Doc Detective is retrying. ${message.replace(/\.$/, "")}.`,
         "warning"
       );
       await sleep(sdkRetryBackoffMs(attempt));
@@ -558,7 +558,7 @@ export async function ensureJava(deps: {
   }
 
   log(
-    `No Java runtime found for sdkmanager/avdmanager. Downloading a portable Temurin JRE ${JRE_FEATURE_VERSION} into the Doc Detective cache — this is a one-time download.`,
+    `Couldn't find a Java runtime for \`sdkmanager\` and \`avdmanager\`, so Doc Detective is downloading a portable Temurin JRE ${JRE_FEATURE_VERSION} into its cache. This happens once.`,
     "warning"
   );
   try {
@@ -642,7 +642,7 @@ export async function installAndroid({
     if (plan.blocked) logger(`  ! ${plan.blocked}`, "warning");
     if (needAvailable && !plan.systemImage) {
       logger(
-        "  (a matching system image may become available after `sdkmanager --list`; rerun with --yes to install)",
+        "  A matching system image may become available after `sdkmanager --list`. Rerun with `--yes` to install.",
         "info"
       );
     }
@@ -655,7 +655,7 @@ export async function installAndroid({
 
   if (!yes) {
     logger(
-      "Refusing to download the multi-GB Android toolchain without confirmation. Rerun with --yes to proceed, or --dry-run to preview.",
+      "Couldn't install the Android toolchain without confirmation, because it's a multi-GB download. Rerun with `--yes` to proceed, or `--dry-run` to preview.",
       "error"
     );
     logger(
@@ -681,7 +681,7 @@ export async function installAndroid({
   });
   if (!java.ok) {
     logger(
-      `Android setup needs a Java runtime and Doc Detective couldn't provision one automatically: ${java.reason}. Install a JRE 17+ (e.g. Temurin) and rerun.`,
+      `Couldn't set up a Java runtime, which Android setup needs: ${String(java.reason).replace(/\.$/, "")}. Install a JRE 17 or later, such as Temurin, and rerun.`,
       "error"
     );
     return [{ kind: "android", assetId: "java", action: "missing" }];
@@ -705,14 +705,14 @@ export async function installAndroid({
   //    Android" download: fetch + unzip + relocate into the cache).
   if (plan.bootstrapped) {
     logger(
-      `Downloading Android command-line tools into ${sdkRoot} (one-time)…`,
+      `Downloading the Android command-line tools into ${sdkRoot}. This happens once.`,
       "info"
     );
     try {
       await bootstrap(cmdlineToolsUrl(platform), sdkRoot);
     } catch (error: any) {
       logger(
-        `Failed to bootstrap the Android command-line tools: ${error?.message ?? error}`,
+        `Couldn't download the Android command-line tools: ${String(error?.message ?? error).replace(/\.$/, "")}.`,
         "error"
       );
       return [{ kind: "android", assetId: "cmdline-tools", action: "failed" }];
@@ -758,7 +758,7 @@ export async function installAndroid({
     systemImage = pickSystemImage(available, { osVersion, abi });
     if (!systemImage) {
       logger(
-        `No ${osVersion ? `Android ${osVersion} ` : ""}${abi} google_apis system image is available to install. Rerun with --os-version set to an available level.`,
+        `Couldn't find an ${osVersion ? `Android ${osVersion} ` : ""}${abi} \`google_apis\` system image to install. Rerun with \`--os-version\` set to an available level.`,
         "error"
       );
       return [...reports, { kind: "android", assetId: "system-image", action: "blocked" }];
@@ -769,14 +769,14 @@ export async function installAndroid({
     // it's STILL incomplete, abort before building an AVD from a bad image.
     if (!isSystemImageComplete(sdkRoot, systemImage, fsDeps)) {
       logger(
-        `Installed system image ${systemImage} looks incomplete; wiping and reinstalling…`,
+        `Couldn't verify the installed system image \`${systemImage}\`: it looks incomplete, so Doc Detective is reinstalling it.`,
         "warning"
       );
       wipeSystemImage(sdkRoot, systemImage, fsDeps);
       await runSdkInstallWithRetry(run, sdkmanager, [sdkArg, systemImage], {}, retryDeps);
       if (!isSystemImageComplete(sdkRoot, systemImage, fsDeps)) {
         logger(
-          `System image ${systemImage} is still incomplete after reinstalling; aborting before AVD creation.`,
+          `Couldn't install a complete system image \`${systemImage}\`: it's still incomplete after a reinstall, so Doc Detective didn't create the AVD. Rerun to download a clean copy.`,
           "error"
         );
         return [
@@ -878,7 +878,7 @@ export function winShellCommand(command: string, args: string[]): string {
   for (const token of tokens) {
     if (!SAFE_SHELL_TOKEN.test(token)) {
       throw new Error(
-        `Refusing to run an Android SDK command with an unsafe token: ${JSON.stringify(token)}`
+        `Couldn't run an Android SDK command: it has an unsafe token, ${JSON.stringify(token)}.`
       );
     }
   }
@@ -1114,7 +1114,7 @@ async function realRun(
     child.on("close", (code) =>
       code === 0
         ? resolve(out)
-        : reject(new Error(`${command} exited ${code}: ${err || out}`))
+        : reject(new Error(`${command} exited with code ${code}: ${(err || out).trim()}`))
     );
     if (opts.input) child.stdin?.write(opts.input);
     child.stdin?.end();
@@ -1151,7 +1151,7 @@ async function realBootstrapJava(cacheJreRoot: string): Promise<string> {
     await extractZip(archive, cacheJreRoot);
     const home = realDetectCachedJavaHome(cacheJreRoot);
     if (!home) {
-      throw new Error("extracted JRE has no runnable java binary");
+      throw new Error("Couldn't find a runnable `java` binary in the extracted JRE.");
     }
     return home;
   } finally {
@@ -1171,7 +1171,7 @@ async function realBootstrap(url: string, destSdkRoot: string): Promise<void> {
     const inner = path.join(extractDir, "cmdline-tools");
     if (!fs.existsSync(inner)) {
       throw new Error(
-        "unexpected command-line tools archive layout (no top-level cmdline-tools/)"
+        "Couldn't install the Android command-line tools: the archive has no top-level `cmdline-tools/` folder."
       );
     }
     const dest = path.join(destSdkRoot, "cmdline-tools", "latest");

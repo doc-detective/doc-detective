@@ -172,7 +172,7 @@ export function foreignExecutableImageReason(
     : (header[18] << 8) | header[19];
   if (machine === expected.machine) return undefined;
   const found = ELF_MACHINE_LABELS[machine] ?? `ELF machine 0x${machine.toString(16)}`;
-  return `the binary targets ${found} but this host is linux/${expected.label}; it cannot be executed here (upstream may publish no native build for this platform)`;
+  return `the binary targets ${found}, but this host is linux/${expected.label}, and upstream may publish no native build for this platform`;
 }
 
 /**
@@ -236,7 +236,7 @@ export async function verifyDriverBinary(
   } = {}
 ): Promise<DriverVerifyResult> {
   if (!binaryPath || typeof binaryPath !== "string") {
-    return { ok: false, error: "No driver binary path to verify." };
+    return { ok: false, error: "Couldn't verify the driver: no binary path was given" };
   }
   // Constrain the executable to a known WebDriver at an absolute path before it
   // reaches a child process. The path derives from the user-configurable cache
@@ -244,7 +244,7 @@ export async function verifyDriverBinary(
   if (!isAllowedDriverPath(binaryPath)) {
     return {
       ok: false,
-      error: `Refusing to execute '${binaryPath}': not a recognized driver binary path.`,
+      error: `Couldn't run ${binaryPath}: it isn't a recognized driver binary path`,
     };
   }
   // Identify the image BEFORE spawning. A foreign-architecture binary must
@@ -271,7 +271,7 @@ export async function verifyDriverBinary(
     if (foreign) {
       return {
         ok: false,
-        error: `${driverName} cannot run on this host: ${foreign}.`,
+        error: `Couldn't run \`${driverName}\` on this host: ${foreign}`,
       };
     }
   }
@@ -285,7 +285,7 @@ export async function verifyDriverBinary(
   try {
     res = await exec(binaryPath, args, timeoutMs);
   } catch (err) {
-    return { ok: false, error: `Failed to execute ${driverName}: ${String(err)}` };
+    return { ok: false, error: `Couldn't run \`${driverName}\`: ${errorText(err)}` };
   }
   if (res.code === null) {
     // No exit code means the process never ran (ENOENT, EACCES, timeout, …) —
@@ -294,21 +294,21 @@ export async function verifyDriverBinary(
     const detail = (res.stderr || res.stdout || "").trim();
     return {
       ok: false,
-      error: `${driverName} could not be executed (spawn failed)${detail ? `: ${detail}` : ""}`,
+      error: `Couldn't start \`${driverName}\`${detail ? `: ${detail}` : ""}`,
     };
   }
   if (res.code !== 0) {
     const detail = (res.stderr || res.stdout || "").trim();
     return {
       ok: false,
-      error: `${driverName} exited with code ${res.code}${detail ? `: ${detail}` : ""}`,
+      error: `Couldn't run \`${driverName}\`: it exited with code ${res.code}${detail ? `: ${detail}` : ""}`,
     };
   }
   const version = parseDriverVersion(`${res.stdout}\n${res.stderr}`);
   if (!version) {
     return {
       ok: false,
-      error: `${driverName} ran but did not report a parseable version (likely a partial or corrupt download).`,
+      error: `Couldn't read a version from \`${driverName}\`, so the download is likely partial or corrupt`,
     };
   }
   return { ok: true, version };
@@ -579,7 +579,7 @@ async function ensureBrowserInstalledImpl(
   // of the install flow.
   if (!platform) {
     throw new Error(
-      `Unable to determine browser platform on ${process.platform}/${process.arch}. @puppeteer/browsers does not recognize this OS; ${name} cannot be installed automatically. Set DOC_DETECTIVE_CACHE_DIR to a pre-warmed cache or skip browser-driven steps.`
+      `Couldn't install \`${name}\`: \`@puppeteer/browsers\` doesn't recognize ${process.platform}/${process.arch}. Set \`DOC_DETECTIVE_CACHE_DIR\` to a pre-warmed cache, or skip browser-driven steps.`
     );
   }
 
@@ -616,7 +616,7 @@ async function ensureBrowserInstalledImpl(
       let verify = await verifyDriverBinary(name, path, { exec: deps.verifyExec });
       if (!verify.ok) {
         logger(
-          `Installed ${name} ${latest} failed validation (${verify.error}); reinstalling once.`,
+          `Couldn't validate \`${name}\` ${latest} after installing it, so Doc Detective is reinstalling it once. ${verify.error}.`,
           "warning"
         );
         try {
@@ -630,7 +630,7 @@ async function ensureBrowserInstalledImpl(
       }
       if (!verify.ok) {
         throw new Error(
-          `${name} ${latest} is present but non-functional after a reinstall (${verify.error}). It may be a partial or corrupt download; delete ${path} or reinstall.`
+          `Couldn't validate \`${name}\` ${latest} after a reinstall. ${verify.error}. It may be a partial or corrupt download. Delete ${path}, or reinstall.`
         );
       }
     }
@@ -682,7 +682,7 @@ async function ensureBrowserInstalledImpl(
   } catch (err) {
     if (!existing) throw err;
     logger(
-      `Couldn't check for a newer \`${name}\` build: ${errorText(err)}. Using the installed ${existing.installedVersion}.`,
+      `Couldn't check for a newer \`${name}\` build: ${errorText(err).replace(/\.$/, "")}. Using the installed ${existing.installedVersion}.`,
       "warning"
     );
     // Mark the failure so a known-outdated record also waits out the TTL.
@@ -707,8 +707,8 @@ async function ensureBrowserInstalledImpl(
   try {
     logger(
       updating
-        ? `Updating ${name} ${existing.installedVersion} to ${latest} in ${cacheDir}`
-        : `Installing ${name} ${latest} into ${cacheDir}`,
+        ? `Updating \`${name}\` ${existing.installedVersion} to ${latest} in ${cacheDir}.`
+        : `Installing \`${name}\` ${latest} into ${cacheDir}.`,
       "info"
     );
     path = await installBuild(latest);
@@ -716,7 +716,7 @@ async function ensureBrowserInstalledImpl(
     if (!updating) throw err;
     // Keep the working build. Remove the failed one so it can't pile up.
     logger(
-      `Couldn't update \`${name}\` to ${latest}: ${errorText(err)}. Using the installed ${existing.installedVersion}.`,
+      `Couldn't update \`${name}\` to ${latest}: ${errorText(err).replace(/\.$/, "")}. Using the installed ${existing.installedVersion}.`,
       "warning"
     );
     try {
@@ -1059,7 +1059,7 @@ async function ensureGeckodriver(
   // Serialized so two installs for different cache dirs can't clobber the
   // process-wide env across the awaits below.
   async function downloadValidated(gecko: any): Promise<EnsureBrowserResult> {
-    logger(`Installing geckodriver into ${cacheDir}`, "info");
+    logger(`Installing \`geckodriver\` into ${cacheDir}.`, "info");
     let downloaded = await gecko.download();
     // Validate by execution, not just presence: a partial download (seen on
     // Windows) leaves a binary on disk that doesn't actually run. If the
@@ -1071,7 +1071,7 @@ async function ensureGeckodriver(
     });
     if (!verify.ok) {
       logger(
-        `Downloaded geckodriver failed validation (${verify.error}); re-downloading once.`,
+        `Couldn't validate the downloaded \`geckodriver\`, so Doc Detective is downloading it once more. ${verify.error}.`,
         "warning"
       );
       try {
@@ -1092,10 +1092,10 @@ async function ensureGeckodriver(
       // the install-gate caller record this asset as failed, and the runner
       // surface a diagnostic skip / fall back to another browser.
       throw new Error(
-        `geckodriver is present but non-functional after a re-download (${verify.error}). ${
+        `Couldn't validate \`geckodriver\` after a second download. ${verify.error}. ${
           binaryPath
-            ? `It may be a partial or corrupt download; delete ${binaryPath} or reinstall.`
-            : `No geckodriver binary could be located under ${cacheDir}; reinstall.`
+            ? `It may be a partial or corrupt download. Delete ${binaryPath}, or reinstall.`
+            : `No \`geckodriver\` binary is under ${cacheDir}. Reinstall it.`
         }`
       );
     }
@@ -1130,7 +1130,7 @@ async function ensureGeckodriver(
       // A fresh latestCheckedAt alone throttles geckodriver: its fast path
       // has no known-outdated branch, so it needs no updateFailedAt.
       logger(
-        `Couldn't update \`geckodriver\`: ${errorText(err)}. Using the installed ${existing.installedVersion}.`,
+        `Couldn't update \`geckodriver\`: ${errorText(err).replace(/\.$/, "")}. Using the installed ${existing.installedVersion}.`,
         "warning"
       );
       writeBrowserEntry("geckodriver", {

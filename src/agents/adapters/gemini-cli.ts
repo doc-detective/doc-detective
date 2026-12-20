@@ -87,7 +87,7 @@ export class GeminiCliAdapter implements AgentAdapter {
     const present = onPath || !!configPaths.global;
     const notes: string[] = [];
     if (!onPath && configPaths.global) {
-      notes.push("`gemini` not on PATH; install requires the binary — see https://github.com/google-gemini/gemini-cli for install options.");
+      notes.push("`gemini` isn't on your `PATH`; the install needs it. See https://github.com/google-gemini/gemini-cli for install options.");
     }
     return {
       present,
@@ -215,7 +215,7 @@ export class GeminiCliAdapter implements AgentAdapter {
         const code = (err as NodeJS.ErrnoException | undefined)?.code;
         if (code === "ENOENT") {
           throw new Error(
-            "Gemini CLI is not installed or not on PATH. Run `npm install -g @google/gemini-cli` and re-run `install agents`."
+            "Couldn't find Gemini CLI: it isn't installed or isn't on your `PATH`. Run `npm install -g @google/gemini-cli` and re-run `install agents`."
           );
         }
         throw err;
@@ -223,8 +223,9 @@ export class GeminiCliAdapter implements AgentAdapter {
       if (result.stdout) opts.logger(result.stdout, "debug");
       if (result.exitCode !== 0) {
         throw new Error(
-          `\`${cmd} ${args.join(" ")}\` exited with code ${result.exitCode}` +
-            (result.stderr ? `: ${result.stderr}` : "")
+          `Couldn't run \`${cmd} ${args.join(" ")}\`: it exited with code ${result.exitCode}` +
+            (result.stderr ? `: ${result.stderr.trim().replace(/\.$/, "")}` : "") +
+            "."
         );
       }
     }

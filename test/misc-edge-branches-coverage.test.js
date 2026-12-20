@@ -588,13 +588,13 @@ describe("runtime/cacheDir.ts — guard + fallback branches", function () {
   it("assertSafeRuntimePath throws on a shell metacharacter", function () {
     assert.throws(
       () => assertSafeRuntimePath("C:/tmp/dd$bad", "cacheDir"),
-      /shell-metacharacter/
+      /shell metacharacter/
     );
   });
 
   it("getCacheDir rejects a metacharacter-laden DOC_DETECTIVE_CACHE_DIR", function () {
     process.env.DOC_DETECTIVE_CACHE_DIR = "/tmp/bad;rm";
-    assert.throws(() => getCacheDir({}), /shell-metacharacter/);
+    assert.throws(() => getCacheDir({}), /shell metacharacter/);
   });
 
   it("getBrowsersDir ignores a legacy ./browser-snapshots dir, and uses the cache", function () {
