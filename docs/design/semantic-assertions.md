@@ -235,6 +235,7 @@ not-a-failure: the model can't tell, and a person should look.
 
   | Model (Apache-2.0 unless noted) | GGUF size | CPU ms/pair | ANLI accuracy | ANLI false passes | Hand-set false passes |
   |---|---|---|---|---|---|
+  | Nemotron 3.5 Decision 8B (OpenMDW-1.1), via `decide()`, for comparison | 5.2 GB | 1,710 (60 on an RTX 4090) | 82% | 6% | 0 of 13 |
   | [`dleemiller/finecat-nli-v2-l`](https://huggingface.co/dleemiller/finecat-nli-v2-l) | 423 MB | 75 | 72% | 7% | 0 of 13 |
   | `tasksource/ModernBERT-large-nli` | 423 MB | 76 | 68% | 6% | 0 of 13 |
   | `dleemiller/finecat-nli-v2-m` | 161 MB | 28 | 66% | 10% | 0 of 13 |
@@ -243,7 +244,12 @@ not-a-failure: the model can't tell, and a person should look.
   | `dleemiller/ModernCE-large-nli` (MIT) | 423 MB | 75 | 65% | 9% | 1 of 13 |
   | `MoritzLaurer/ModernBERT-large-zeroshot-v2.0` | 423 MB | 77 | 70% | 13% | 0 of 13 |
 
-  In every row the GGUF's verdicts matched PyTorch's within a point. The finecat v2 models read 8K
+  Nemotron is the most accurate by a wide margin: at 0.8 it misses 41% of ANLI's true entailments,
+  where the small models miss 60–80%. But on a CPU, where most CI runs, it's about 23 times slower
+  than finecat-nli-v2-l, so an `elementText` poll with 50 candidates would take over a minute. That's
+  the trade the labeled set has to settle. Possible answers are a small default with Nemotron as an
+  opt-in, or Nemotron only for output checks. For the small models, the GGUF's verdicts matched
+  PyTorch's within a point. The finecat v2 models read 8K
   tokens; the screen capped input at 2,048. Three kinds of model didn't run in `llama-cpp`: DeBERTa
   models (the bundled converter has no DeBERTa support, which rules out FactCG and MiniCheck-DeBERTa),
   T5-based checkers such as Vectara HHEM, and mmBERT-based models such as
