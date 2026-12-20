@@ -827,6 +827,14 @@
       "page": "/reference/docs-as-tests/http-code#allowunsafesteps-false"
     },
     {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
+    },
+    {
       "example": "http-run-code",
       "page": "/reference/docs-as-tests/http-code#run-code-blocks"
     },
@@ -1217,6 +1225,14 @@
       "page": "/reference/docs-as-tests/http-code#allowunsafesteps-false"
     },
     {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
+    },
+    {
       "example": "http-run-code",
       "page": "/reference/docs-as-tests/http-code#run-code-blocks"
     },
@@ -1561,6 +1577,14 @@
     {
       "example": "http-code-unsafe-blocked",
       "page": "/reference/docs-as-tests/http-code#allowunsafesteps-false"
+    },
+    {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
     },
     {
       "example": "http-run-code",
@@ -1919,6 +1943,14 @@
       "page": "/reference/docs-as-tests/http-code#allowunsafesteps-false"
     },
     {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
+    },
+    {
       "example": "http-run-code",
       "page": "/reference/docs-as-tests/http-code#run-code-blocks"
     },
@@ -2261,6 +2293,14 @@
     {
       "example": "http-code-unsafe-blocked",
       "page": "/reference/docs-as-tests/http-code#allowunsafesteps-false"
+    },
+    {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
     },
     {
       "example": "http-run-code",
@@ -5861,6 +5901,14 @@
       "page": "/reference/docs-as-tests/http-code#allowunsafesteps-false"
     },
     {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
+    },
+    {
       "example": "http-run-code",
       "page": "/reference/docs-as-tests/http-code#run-code-blocks"
     },
@@ -8439,6 +8487,14 @@
     {
       "example": "http-request-response-string",
       "page": "/reference/docs-as-tests/http-code#responsebody-as-a-string"
+    },
+    {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
     },
     {
       "example": "http-request-statuscodes-array",
@@ -11899,6 +11955,14 @@
       "page": "/reference/docs-as-tests/http-code#responsebody-as-a-string"
     },
     {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
+    },
+    {
       "example": "http-request-statuscodes-array",
       "page": "/reference/docs-as-tests/http-code#statuscodes-as-an-array"
     },
@@ -13759,6 +13823,14 @@
       "page": "/reference/docs-as-tests/http-code#responsebody-as-a-string"
     },
     {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
+    },
+    {
       "example": "http-request-statuscodes-array",
       "page": "/reference/docs-as-tests/http-code#statuscodes-as-an-array"
     },
@@ -15495,6 +15567,14 @@
       "page": "/reference/docs-as-tests/http-code#responsebody-as-a-string"
     },
     {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
+    },
+    {
       "example": "http-request-statuscodes-array",
       "page": "/reference/docs-as-tests/http-code#statuscodes-as-an-array"
     },
@@ -17167,6 +17247,14 @@
     {
       "example": "http-request-response-string",
       "page": "/reference/docs-as-tests/http-code#responsebody-as-a-string"
+    },
+    {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
     },
     {
       "example": "http-request-statuscodes-array",
@@ -18909,6 +18997,14 @@
     {
       "example": "http-request-response-string",
       "page": "/reference/docs-as-tests/http-code#responsebody-as-a-string"
+    },
+    {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
     },
     {
       "example": "http-request-statuscodes-array",
@@ -20775,6 +20871,14 @@
     {
       "example": "http-request-response-string",
       "page": "/reference/docs-as-tests/http-code#responsebody-as-a-string"
+    },
+    {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
     },
     {
       "example": "http-request-statuscodes-array",
@@ -22811,6 +22915,14 @@
       "page": "/reference/docs-as-tests/http-code#responsebody-as-a-string"
     },
     {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
+    },
+    {
       "example": "http-request-statuscodes-array",
       "page": "/reference/docs-as-tests/http-code#statuscodes-as-an-array"
     },
@@ -24255,6 +24367,14 @@
       "page": "/reference/docs-as-tests/http-code#responseschema"
     },
     {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
+    },
+    {
       "example": "structure-users",
       "page": "/reference/docs-as-tests/structure#create-and-look-up-users"
     }
@@ -24533,6 +24653,14 @@
       "page": "/reference/docs-as-tests/http-code#responseschema"
     },
     {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
+    },
+    {
       "example": "structure-users",
       "page": "/reference/docs-as-tests/structure#create-and-look-up-users"
     }
@@ -24679,6 +24807,14 @@
     {
       "example": "http-request-response-schema",
       "page": "/reference/docs-as-tests/http-code#responseschema"
+    },
+    {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
     },
     {
       "example": "structure-users",
@@ -24887,6 +25023,14 @@
       "page": "/reference/docs-as-tests/http-code#responsebody-as-a-string"
     },
     {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
+    },
+    {
       "example": "structure-users",
       "page": "/reference/docs-as-tests/structure#create-and-look-up-users"
     }
@@ -25045,6 +25189,18 @@
     {
       "example": "http-request-response-schema",
       "page": "/reference/docs-as-tests/http-code#responseschema"
+    }
+  ],
+  "httpRequest.response.semanticMatch (object)": [
+    {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    }
+  ],
+  "httpRequest.response.semanticMatch (string)": [
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
     }
   ],
   "httpRequest.statusCodes (array)": [
@@ -25365,6 +25521,14 @@
     {
       "example": "http-request-response-string",
       "page": "/reference/docs-as-tests/http-code#responsebody-as-a-string"
+    },
+    {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
     },
     {
       "example": "http-request-statuscodes-array",
@@ -31071,6 +31235,14 @@
       "page": "/reference/docs-as-tests/http-code#responsebody-as-a-string"
     },
     {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
+    },
+    {
       "example": "http-request-statuscodes-array",
       "page": "/reference/docs-as-tests/http-code#statuscodes-as-an-array"
     },
@@ -35769,6 +35941,14 @@
       "page": "/reference/docs-as-tests/http-code#responsebody-as-a-string"
     },
     {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
+    },
+    {
       "example": "http-request-statuscodes-array",
       "page": "/reference/docs-as-tests/http-code#statuscodes-as-an-array"
     },
@@ -39311,6 +39491,14 @@
       "page": "/reference/docs-as-tests/http-code#responsebody-as-a-string"
     },
     {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
+    },
+    {
       "example": "http-request-statuscodes-array",
       "page": "/reference/docs-as-tests/http-code#statuscodes-as-an-array"
     },
@@ -41683,6 +41871,14 @@
       "page": "/reference/docs-as-tests/http-code#responsebody-as-a-string"
     },
     {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
+    },
+    {
       "example": "http-request-statuscodes-array",
       "page": "/reference/docs-as-tests/http-code#statuscodes-as-an-array"
     },
@@ -43547,6 +43743,14 @@
     {
       "example": "http-request-response-string",
       "page": "/reference/docs-as-tests/http-code#responsebody-as-a-string"
+    },
+    {
+      "example": "http-request-semanticmatch-object",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-an-object"
+    },
+    {
+      "example": "http-request-semanticmatch-string",
+      "page": "/reference/docs-as-tests/http-code#responsesemanticmatch-as-a-string"
     },
     {
       "example": "http-request-statuscodes-array",

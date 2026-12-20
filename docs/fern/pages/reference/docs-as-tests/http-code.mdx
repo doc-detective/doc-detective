@@ -267,6 +267,18 @@ This procedure starts background processes with [`runCode`](/docs/actions/runcod
 
 <Markdown src="examples/http-request-response-required/_variants.mdx" />
 
+### `response.semanticMatch` as a string
+
+**Varies:** `httpRequest.response.semanticMatch` · **Value:** `"Says hello."` · **Effect:** passes when a decision model judges that the whole response body says the statement. The example's config points `integrations.inference` at the docs test server's decision endpoint, so it runs without model weights. See [Check an API response](/docs/test-docs/check-output-meaning#check-an-api-response).
+
+<Markdown src="examples/http-request-semanticmatch-string/_variants.mdx" />
+
+### `response.semanticMatch` as an object
+
+**Varies:** `httpRequest.response.semanticMatch` · **Value:** `{"answer":"Says hello."}` · **Effect:** passes when a decision model judges that the `answer` field says its statement. Each key is a field path, as in `response.required`.
+
+<Markdown src="examples/http-request-semanticmatch-object/_variants.mdx" />
+
 ### `response.schema`
 
 **Varies:** `httpRequest.response.schema` · **Value:** a JSON Schema with `format: uuid`, `format: date-time`, and a `pattern` · **Effect:** fails unless the response body matches the schema's types, formats, and patterns.

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic PUBLIC "-//OASIS//DTD DITA Topic//EN" "topic.dtd">
+<topic id="http-request-semanticmatch-object">
+  <title>Check what a response field means</title>
+  <body>
+    <p>Send a <codeph>POST</codeph> request to <codeph>http://localhost:8093/api/ask</codeph> with an answer. Its <codeph>answer</codeph> says hello.</p>
+  </body>
+</topic>
