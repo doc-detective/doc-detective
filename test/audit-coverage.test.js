@@ -564,6 +564,19 @@ describe("audit coverage", function () {
       assert.deepEqual(procedureSteps(result).map((item) => [item.source, item.line]), [["tagger", 3], ["tagger", 5], ["possible", 7], ["possible", 8]]);
     });
 
+    it("nests any other marker under the item above, as Asciidoctor does", async function () {
+      const content = ["1. Open the app.", ".. Click Save.", ".. Click Close.", '// (step {"find":"App"})', "2. Run the tests.", "", ". Open it.", "1. Click Save.", "", "1. Click Close.", ". Close it.", ""].join("\n");
+      const result = await audit(content, { file: "page.adoc", config: { detectSteps: false } });
+      // The step comment under the substeps belongs to step 1.
+      assert.deepEqual(procedureSteps(result).map((item) => [item.text, item.state]), [
+        ["Open the app.", "hasStep"],
+        ["Run the tests.", "untested"],
+        ["Open it.", "untested"],
+        ["Close it.", "untested"],
+      ]);
+      assert.deepEqual(result.lists, { explicit: 0, tagged: 2, possible: 0 });
+    });
+
     it("keeps an attached block in its item and skips items inside listings", async function () {
       const content = [". Run the command:", "+", "----", ". not an item", "----", ". Close it.", ""].join("\n");
       const result = await audit(content, { file: "page.adoc" });
