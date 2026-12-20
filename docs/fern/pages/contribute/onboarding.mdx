@@ -44,6 +44,13 @@ For a typo or a broken link, you don't need most of this. Use [Quick changes](/c
   ```
 
   This also installs the commit hook that checks your commit messages. Without it, commits that the hook would reject only fail later, in CI.
+- [ ] Build the repository. The local CLI and the tests run the compiled code in `dist/`, which `npm ci` doesn't create:
+
+  ```bash
+  npm run build
+  ```
+
+  Rebuild after you change source code, before you run the tests.
 - [ ] If you'll run browser tests or the docs tests, install the browsers and drivers:
 
   ```bash
@@ -56,7 +63,7 @@ For a typo or a broken link, you don't need most of this. Use [Quick changes](/c
 
 - [ ] Create a branch for your change. Don't work on `main`.
 - [ ] For a behavior change, add an Architecture Decision Record (ADR) in [`adrs/`](https://github.com/doc-detective/doc-detective/tree/main/adrs) first. Refactors, dependency bumps, and typo fixes don't need one.
-- [ ] For a behavior change, write a failing Mocha test next, then the code that makes it pass. Run the suite with `npm test`.
+- [ ] For a behavior change, write a failing Mocha test next, then the code that makes it pass. Run `npm run build`, then the suite with `npm test`.
 - [ ] For a user-facing feature, such as a new step type, option, flag, or engine, add Doc Detective fixtures in [`test/core-artifacts/`](https://github.com/doc-detective/doc-detective/tree/main/test/core-artifacts) that cover each permutation.
 - [ ] Decide whether the change affects users. If it does, update the docs in the same pull request. Use the [content templates](/contribute/contribute/content-templates/how-to) for new pages.
 - [ ] If you change a docs page, run Vale on it and fix every error. If the page has inline tests, run them. See [Testing the docs](/contribute/contribute/testing).
