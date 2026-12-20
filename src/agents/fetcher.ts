@@ -64,7 +64,17 @@ export async function fetchAgentToolsZip(
   const mkdtempSync =
     deps.mkdtempSync ?? ((prefix: string) => fs.mkdtempSync(prefix));
 
-  const tempDir = mkdtempSync(path.join(os.tmpdir(), "doc-detective-agent-tools-"));
+  let tempDir: string;
+  try {
+    tempDir = mkdtempSync(path.join(os.tmpdir(), "doc-detective-agent-tools-"));
+  } catch (err) {
+    throw new Error(
+      `Couldn't create a temporary folder for the agent tools in ${os.tmpdir()}: ${describeCause(err)}.`
+    );
+  }
+  // Each phase throws its own message, so a local disk problem isn't
+  // reported as a GitHub download failure.
+  let phase: "download" | "read" | "write" = "download";
   try {
     const response = await get(codeloadUrl(ref), {
       responseType: "arraybuffer",
@@ -75,8 +85,14 @@ export async function fetchAgentToolsZip(
       ? response.data
       : Buffer.from(response.data);
 
-    const zip = new AdmZip(buf);
-    const entries = zip.getEntries();
+    phase = "read";
+    const invalidZip = `Couldn't read the \`agent-tools@${ref}\` archive: it isn't a valid zip file.`;
+    let entries: AdmZip.IZipEntry[];
+    try {
+      entries = new AdmZip(buf).getEntries();
+    } catch {
+      throw new Error(invalidZip);
+    }
     // Detect the GitHub wrapper directory (e.g. "agent-tools-main/"). It's the
     // common prefix of every entry in a codeload zip.
     const prefix = commonTopLevelPrefix(entries.map((e) => e.entryName));
@@ -108,7 +124,7 @@ export async function fetchAgentToolsZip(
         /^[a-zA-Z]:[\\/]/.test(rel)
       ) {
         throw new Error(
-          `Refusing to extract zip entry with traversal path: ${entry.entryName}`
+          `Couldn't read the \`agent-tools@${ref}\` archive: entry \`${entry.entryName}\` points outside the extraction folder.`
         );
       }
       const resolvedDest = path.resolve(resolvedBase, rel);
@@ -127,16 +143,25 @@ export async function fetchAgentToolsZip(
         path.isAbsolute(relativeFromBase)
       ) {
         throw new Error(
-          `Refusing to extract zip entry outside extraction root: ${entry.entryName}`
+          `Couldn't read the \`agent-tools@${ref}\` archive: entry \`${entry.entryName}\` points outside the extraction folder.`
         );
       }
       /* c8 ignore stop */
 
-      if (entry.isDirectory) {
+      let data: Buffer | null = null;
+      if (!entry.isDirectory) {
+        try {
+          data = entry.getData();
+        } catch {
+          throw new Error(invalidZip);
+        }
+      }
+      phase = "write";
+      if (data === null) {
         fs.mkdirSync(resolvedDest, { recursive: true });
       } else {
         fs.mkdirSync(path.dirname(resolvedDest), { recursive: true });
-        fs.writeFileSync(resolvedDest, entry.getData());
+        fs.writeFileSync(resolvedDest, data);
         // Preserve the unix permission bits the zip carries. GitHub codeload
         // zips store file modes in the high 16 bits of the external-attributes
         // field (adm-zip exposes this as `entry.attr`). Without this, shell
@@ -147,16 +172,46 @@ export async function fetchAgentToolsZip(
           try { fs.chmodSync(resolvedDest, unixMode); } catch {}
         }
       }
+      phase = "read";
     }
     return { tempDir, ref, owned: true };
   } catch (err) {
     // Best-effort cleanup; propagate the original error.
     try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
-    const reason = err instanceof Error ? err.message : String(err);
-    throw new Error(
-      `Failed to download agent-tools@${ref} from GitHub: ${reason}`
-    );
+    if (phase === "download") {
+      throw new Error(
+        `Couldn't download \`agent-tools@${ref}\` from GitHub: ${describeCause(err)}. Check your network connection.`
+      );
+    }
+    if (phase === "write") {
+      throw new Error(`Couldn't write the agent tools to ${tempDir}: ${describeCause(err)}.`);
+    }
+    throw err;
   }
+}
+
+const CAUSES: Record<string, string> = {
+  ENOSPC: "the disk is full",
+  EACCES: "permission was denied",
+  EPERM: "permission was denied",
+  ENOTDIR: "part of the path isn't a folder",
+  EEXIST: "a file is in the way",
+  EROFS: "the file system is read-only",
+  ENOTFOUND: "the host couldn't be found",
+  EAI_AGAIN: "the host couldn't be found",
+  ECONNREFUSED: "the connection was refused",
+  ECONNRESET: "the connection was reset",
+  ETIMEDOUT: "the request timed out",
+  ECONNABORTED: "the request timed out",
+};
+
+/** An error's cause in words, for messages that mustn't echo a raw error. */
+function describeCause(err: any): string {
+  const status = err?.response?.status;
+  if (status) return `GitHub answered with HTTP ${status}`;
+  const code = err?.code;
+  if (code && CAUSES[code]) return CAUSES[code];
+  return code ? `error \`${code}\`` : "an unexpected error";
 }
 
 /**

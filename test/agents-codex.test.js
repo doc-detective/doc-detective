@@ -86,6 +86,73 @@ describe("fetchAgentToolsZip", function () {
     );
   });
 
+  describe("names the phase that failed (#1262)", function () {
+    let base;
+    beforeEach(function () {
+      base = fs.mkdtempSync(path.join(os.tmpdir(), "dd-fetch-phase-"));
+    });
+    afterEach(function () {
+      fs.rmSync(base, { recursive: true, force: true });
+    });
+
+    it("reports a network failure as a download failure, with the cause in words", async function () {
+      await assert.rejects(
+        fetchAgentToolsZip("v2", {
+          get: async () => { throw Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" }); },
+          mkdtempSync: () => fs.mkdtempSync(path.join(base, "a-")),
+        }),
+        { message: "Couldn't download `agent-tools@v2` from GitHub: the host couldn't be found. Check your network connection." }
+      );
+    });
+
+    it("reports an HTTP error status in words", async function () {
+      await assert.rejects(
+        fetchAgentToolsZip("v2", {
+          get: async () => { throw Object.assign(new Error("Request failed"), { response: { status: 404 } }); },
+          mkdtempSync: () => fs.mkdtempSync(path.join(base, "a-")),
+        }),
+        { message: "Couldn't download `agent-tools@v2` from GitHub: GitHub answered with HTTP 404. Check your network connection." }
+      );
+    });
+
+    it("reports a corrupt archive as a read failure, not a download failure", async function () {
+      await assert.rejects(
+        fetchAgentToolsZip("v2", {
+          get: async () => ({ data: Buffer.from("not a zip") }),
+          mkdtempSync: () => fs.mkdtempSync(path.join(base, "a-")),
+        }),
+        { message: "Couldn't read the `agent-tools@v2` archive: it isn't a valid zip file." }
+      );
+    });
+
+    it("reports a local write failure against the folder it was writing to", async function () {
+      const blocker = path.join(base, "file-not-dir");
+      fs.writeFileSync(blocker, "");
+      await assert.rejects(
+        fetchAgentToolsZip("v2", {
+          get: async () => ({ data: buildFakeZipBuffer("v2") }),
+          mkdtempSync: () => blocker,
+        }),
+        (err) => {
+          assert.match(err.message, /^Couldn't write the agent tools to /);
+          assert.ok(err.message.includes(blocker), err.message);
+          assert.doesNotMatch(err.message, /download|GitHub/);
+          return true;
+        }
+      );
+    });
+
+    it("reports a temp-folder creation failure with context", async function () {
+      await assert.rejects(
+        fetchAgentToolsZip("v2", {
+          get: async () => ({ data: buildFakeZipBuffer("v2") }),
+          mkdtempSync: () => { throw Object.assign(new Error("EACCES: permission denied, mkdtemp"), { code: "EACCES" }); },
+        }),
+        { message: `Couldn't create a temporary folder for the agent tools in ${os.tmpdir()}: permission was denied.` }
+      );
+    });
+  });
+
   it("accepts an ArrayBuffer response body (the non-Buffer branch of Buffer.isBuffer)", async function () {
     // axios can hand back an ArrayBuffer for responseType:"arraybuffer"
     // depending on the adapter; fetchAgentToolsZip must wrap it with
@@ -122,7 +189,7 @@ describe("fetchAgentToolsZip", function () {
         fetchAgentToolsZip("main", {
           get: async () => { throw new Error("simulated download failure"); },
         }),
-        /simulated download failure/
+        /Couldn't download `agent-tools@main` from GitHub/
       );
     } finally {
       fs.rmSync = originalRmSync;
