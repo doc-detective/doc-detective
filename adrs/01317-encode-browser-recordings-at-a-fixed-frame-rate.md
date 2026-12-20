@@ -16,11 +16,12 @@ probes now reports 30 for every browser-engine recording.
 The `browser` engine records with Chrome's MediaRecorder. Its WebM is variable frame rate, on a 1 ms timebase, with no
 declared rate. `stopRecord` transcodes it with no output rate, so ffmpeg picks one from the stream. That usually works.
 But `aboveVariation` takes a checkpoint screenshot at each step inside the span, and each screenshot leaves a burst of
-frames 10 to 35 ms apart. ffmpeg can then infer no rate, falls back to the 1 ms timebase (`1k tbr`), and the mp4 muxer
+frames 10 to 35 ms apart. ffmpeg then can't infer a rate and falls back to the 1 ms timebase (`1k tbr`). The mp4 muxer
 duplicates frames up to a constant 1000 fps ([#718](https://github.com/doc-detective/doc-detective/issues/718)).
 
-Measured on headed Chrome, a 4.5 s recording with `wait`, `runShell`, `wait`, `runShell`, `wait` inside the span:
-`overwrite: "true"` gave 8.92 fps, 39 frames, 187 KB; `aboveVariation` gave 1000 fps, 4,712 frames, 1.39 MB. Users
+One measurement on headed Chrome used a 4.5 s recording with `wait`, `runShell`, `wait`, `runShell`, `wait` inside
+the span. `overwrite: "true"` gave 8.92 fps, 39 frames and 187 KB. `aboveVariation` gave 1000 fps, 4,712 frames and
+1.39 MB. Users
 had to choose between a quiet nightly run (`aboveVariation`) and a video several times larger.
 
 ## Decision Drivers
@@ -56,10 +57,10 @@ Re-encoding the same raw WebM: no rate gave 1000 fps and 1.30 MB; `fps=30` gave 
 
 ### Confirmation
 
-- `test/recording-transcode.test.js` asserts `transcodeArgs` puts `fps=30` first for the browser path (with and
-  without a probed size, mp4 and gif), and no rate filter on the crop and plain paths. It also transcodes a generated
-  1 ms-timebase WebM with frame bursts (which the unpinned transcode wrote at 1000 fps) and asserts about 30 fps and
-  about duration × 30 frames.
+- `test/recording-transcode.test.js` asserts that `transcodeArgs` puts `fps=30` first for the browser path. It
+  covers mp4 and gif, with and without a probed size. The crop and plain paths get no rate filter. The test also
+  transcodes a generated 1 ms-timebase WebM with frame bursts, which the unpinned transcode wrote at 1000 fps. It
+  asserts about 30 fps and about duration × 30 frames.
 - The `test/core-artifacts/recording/browser-frame-rate.spec.json` fixture records an `aboveVariation` span with five
   steps inside it in headed Chrome, and asserts the probed `fps` is at most 30. Locally on Windows: 4.73 s, 30 fps,
   142 frames, 127 KB.
