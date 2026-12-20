@@ -42,9 +42,9 @@ tests could still try to dispatch, and `debug` reported the setting as not set.
 Chosen option: **1**.
 
 - `checkDeprecatedEnv()` in `src/envFlag.ts` lists the two variables. Core `setConfig` calls it after it
-  wires the environment-warning sink, so the CLI and JS API callers both see it. Each variable set to a
-  non-blank value warns once per process through `warnOnce`, which prints through `log()` at the
-  configured level:
+  wires the environment-warning sink, so the CLI and JS API callers both see it. A variable set to a
+  non-blank value warns once per process through `warnOnce`. The warning prints through `log()` at
+  the configured level:
   ``Warning: `NAME` is deprecated and will be removed in the next major version.``
   Behavior doesn't change: both variables work exactly as before.
 - `apiEnvSet()` in `src/envFlag.ts` is true when `DOC_DETECTIVE_API` or `DOC_DETECTIVE_API_FILE` is
