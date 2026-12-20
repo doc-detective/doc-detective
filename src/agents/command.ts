@@ -14,12 +14,14 @@ async function installAgentsHandler(argv: any): Promise<void> {
   // Lazy-load so unrelated subcommands don't pay the import cost.
   const { runInstallAgents } = await import("./runner.js");
   const { createPrompts } = await import("./prompts.js");
+  const { makeLogger, pickLogLevel } = await import("../runtime/installCommand.js");
   let reports;
   try {
     reports = await runInstallAgents(argv, {
       prompts: createPrompts(),
+      // Honor --quiet/--log-level/--debug like the other install subcommands.
       // With --json, stdout holds the JSON document and nothing else.
-      ...(argv.json ? { logger: (message: string) => console.error(message) } : {}),
+      logger: makeLogger(pickLogLevel(argv), Boolean(argv.json)),
     });
   } catch (err: any) {
     // A partial failure still carries the reports of the installs that

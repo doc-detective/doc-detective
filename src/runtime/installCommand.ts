@@ -29,14 +29,16 @@ export interface InstallArgv {
   all?: boolean;
 }
 
-function pickLogLevel(argv: InstallArgv): LogLevel {
+export function pickLogLevel(argv: InstallArgv): LogLevel {
   if (argv.debug || argv.logLevel === "debug") return "debug";
   if (argv.quiet || argv.logLevel === "silent" || argv.logLevel === "error") return "error";
   if (argv.logLevel === "warning") return "warning";
   return "info";
 }
 
-function makeLogger(level: LogLevel): Logger {
+// `toStderr` sends every line to stderr, for callers that print their own
+// --json document rather than collecting into `jsonReports`.
+export function makeLogger(level: LogLevel, toStderr = false): Logger {
   const order: Record<LogLevel, number> = {
     debug: 0,
     info: 1,
@@ -48,7 +50,7 @@ function makeLogger(level: LogLevel): Logger {
     if (order[lvl] < threshold) return;
     clearSpinner();
     // With --json, stdout holds the JSON document and nothing else.
-    if (lvl === "error" || jsonReports) console.error(msg);
+    if (lvl === "error" || jsonReports || toStderr) console.error(msg);
     else console.log(msg);
   };
 }

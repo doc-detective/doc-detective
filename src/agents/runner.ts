@@ -13,7 +13,9 @@ export interface RunnerDeps {
   isTTY?: () => boolean;
 }
 
+// The CLI passes a level-aware logger; this fallback just keeps debug lines out.
 const defaultLogger = (msg: string, level: LogLevel = "info") => {
+  if (level === "debug") return;
   if (level === "error") console.error(msg);
   else console.log(msg);
 };

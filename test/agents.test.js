@@ -1392,6 +1392,27 @@ describe("install-agents end-to-end (compiled CLI, settings-file fallback)", fun
     assert.deepEqual(reports.map((r) => r.adapterId), ["claude"]);
     assert.match(stderr, /Agent install failed for: Gemini CLI/);
   });
+
+  it("--quiet prints nothing to stdout (#1260)", async function () {
+    this.timeout(15000);
+    const { code, stdout, stderr } = await runCli([
+      "--agent", "claude",
+      "--scope", "project",
+      "--yes",
+      "--quiet",
+    ]);
+    assert.equal(code, 0, `stderr=${stderr}`);
+    assert.equal(stdout, "");
+  });
+
+  it("hides debug lines unless --debug is set (#1260)", async function () {
+    this.timeout(15000);
+    const args = ["--agent", "gemini", "--scope", "global", "--yes"];
+    const plain = await runCli(args);
+    assert.doesNotMatch(plain.stdout + plain.stderr, /Running: gemini/);
+    const debug = await runCli([...args, "--debug"]);
+    assert.match(debug.stdout + debug.stderr, /Running: gemini/);
+  });
 });
 
 describe("prompts module", function () {
