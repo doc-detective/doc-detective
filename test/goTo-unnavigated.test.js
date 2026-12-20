@@ -183,13 +183,22 @@ describe("goTo: browser never left its initial blank document", function () {
     //
     // This asserts the PREDICATE, not URL handling: the step navigates to a
     // normal URL and the session reports about:blank, which must not trigger
-    // the retry or the guard. (goTo mangles a literal `about:blank` URL into
-    // `https://about:blank` before validation — a real pre-existing bug, but a
-    // separate one: the prefix is what makes bare `localhost:8092/x` pass the
-    // schema, so fixing it needs a coordinated goTo_v3 change.)
+    // the retry or the guard. (A literal `about:blank` target is covered in
+    // goTo.test.js, ADR 01314.)
     const { driver, record } = makeDriver({ urls: ["about:blank"] });
     const result = await goTo({ config: {}, step: step(), driver });
     assert.equal(result.status, "PASS");
     assert.equal(record.navigations.length, 1, "must not retry on about:blank");
+  });
+
+  it("PASSes when the step itself asks for the empty data URL (ADR 01314)", async function () {
+    // Landing on `data:,` is the requested page here, not a navigation that
+    // didn't take, so there is nothing to retry and nothing to fail.
+    const { driver, record } = makeDriver({ urls: ["data:,"] });
+    const s = step();
+    s.goTo.url = "data:,";
+    const result = await goTo({ config: {}, step: s, driver });
+    assert.equal(result.status, "PASS", result.description);
+    assert.deepEqual(record.navigations, ["data:,"], "must not retry the requested page");
   });
 });

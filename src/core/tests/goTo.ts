@@ -74,8 +74,14 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
   }
   step.goTo.url = appendQueryParams(step.goTo.url, step.goTo.params);
 
-  // Make sure there's a protocol
-  if (step.goTo.url && !step.goTo.url.includes("://"))
+  // Make sure there's a protocol. about: and data: URLs have no `//` but are
+  // complete as written (ADR 01314). An allow-list, not a generic scheme test,
+  // because a bare `localhost:8092` looks like a scheme too.
+  if (
+    step.goTo.url &&
+    !step.goTo.url.includes("://") &&
+    !/^(about|data):/.test(step.goTo.url)
+  )
     step.goTo.url = "https://" + step.goTo.url;
 
   // Validate step payload

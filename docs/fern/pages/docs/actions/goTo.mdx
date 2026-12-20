@@ -133,6 +133,34 @@ An absolute path only works on machines that have the file at that path. Take th
 }
 ```
 
+### Open a blank page or inline content
+
+`goTo` opens `about:` and `data:` URLs as written. Use `about:blank` to clear a tab between steps, or a `data:` URL to load a small page without a server. `checkLink` and `httpRequest` don't take these URLs.
+
+```json
+{
+  "tests": [
+    {
+      "steps": [
+        {
+          "description": "Clear the tab.",
+          "goTo": "about:blank"
+        },
+        {
+          "description": "Load a one-line page.",
+          "goTo": "data:text/html,<h1>Welcome</h1>"
+        },
+        {
+          "find": "Welcome"
+        }
+      ]
+    }
+  ]
+}
+```
+
+Other schemes without `//`, such as `blob:`, `view-source:`, and `javascript:`, aren't valid `goTo` URLs.
+
 ## Query parameters
 
 You can append query parameters to a URL using the `params` option. This is useful for authentication tokens or tracking parameters.

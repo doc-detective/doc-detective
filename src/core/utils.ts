@@ -1178,6 +1178,8 @@ function isInitialBlankDocument(url: unknown): boolean {
 // proves nothing by being re-read, so the healthy path pays no extra round trip.
 async function issueNavigation(driver: any, url: string): Promise<boolean> {
   await driver.url(url);
+  // A step that asks for `data:,` is already where it meant to be (ADR 01314).
+  if (isInitialBlankDocument(url)) return false;
   if (!(await isPageUnnavigated(driver))) return false;
   await driver.url(url);
   return true;

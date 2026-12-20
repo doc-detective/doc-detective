@@ -1793,7 +1793,30 @@ import { schemas } from "../dist/index.js";
         expect(step({ httpRequest: { url } }).valid).to.be.false;
       });
 
-      for (const url of ["file:docs/page.html", "file:/docs/page.html", "//example.com", "example.com"]) {
+      for (const url of ["about:blank", "data:,", "data:text/html,<h1>Hi</h1>"]) {
+        it(`goTo accepts ${url} as a string and as the object's url (ADR 01314)`, function () {
+          expect(step({ goTo: url }).valid, step({ goTo: url }).errors).to.be.true;
+          const result = step({ goTo: { url } });
+          expect(result.valid, result.errors).to.be.true;
+          expect(result.object.goTo.url).to.equal(url);
+        });
+
+        it(`checkLink and httpRequest refuse ${url} (ADR 01314)`, function () {
+          expect(step({ checkLink: url }).valid).to.be.false;
+          expect(step({ httpRequest: { url } }).valid).to.be.false;
+        });
+      }
+
+      for (const url of [
+        "file:docs/page.html",
+        "file:/docs/page.html",
+        "//example.com",
+        "example.com",
+        "about",
+        "javascript:alert(1)",
+        "blob:https://example.com/1",
+        "view-source:https://example.com",
+      ]) {
         it(`goTo refuses ${url}`, function () {
           expect(step({ goTo: url }).valid).to.be.false;
           expect(step({ goTo: { url } }).valid).to.be.false;
@@ -2097,8 +2120,8 @@ import { schemas } from "../dist/index.js";
           for (const object of [{ goTo: url }, { checkLink: { url } }, { httpRequest: url }, { httpRequest: { url } }]) {
             const result = step(object);
             expect(result.valid, `expected invalid: ${JSON.stringify(object)}`).to.be.false;
-            // goTo's pattern also takes file:// (ADR 01286).
-            const pattern = object.goTo ? "^(https?://|file://|/(?!/)" : "^(https?://|/(?!/)";
+            // goTo's pattern also takes file:// (ADR 01286), about: and data: (ADR 01314).
+            const pattern = object.goTo ? "^(https?://|file://|about:|data:|/(?!/)" : "^(https?://|/(?!/)";
             expect(result.errors).to.include(`must match pattern "${pattern}|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)"`);
           }
         }
