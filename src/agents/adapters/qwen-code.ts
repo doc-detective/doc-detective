@@ -9,7 +9,7 @@ import type {
   InstallState,
   Scope,
 } from "../types.js";
-import { safeSpawn } from "../spawn-helper.js";
+import { PROBE_TIMEOUT_MS, safeSpawn, type SpawnOptions } from "../spawn-helper.js";
 import { parseMetadataVersion } from "./codex.js";
 import { AGENT_TOOLS_REF, agentToolsRawUrl } from "../fetcher.js";
 
@@ -20,7 +20,7 @@ export interface RunResult {
 }
 
 export interface QwenCodeDeps {
-  run: (cmd: string, args: string[]) => Promise<RunResult>;
+  run: (cmd: string, args: string[], opts?: SpawnOptions) => Promise<RunResult>;
   existsSync: (p: string) => boolean;
   readFileSync: (p: string, encoding?: BufferEncoding) => string;
   homedir: () => string;
@@ -33,7 +33,7 @@ const LATEST_SKILL_URL = agentToolsRawUrl("skills/doc-detective-init/SKILL.md");
 
 export function defaultQwenCodeDeps(): QwenCodeDeps {
   return {
-    run: (cmd, args) => safeSpawn(cmd, args),
+    run: (cmd, args, opts) => safeSpawn(cmd, args, opts),
     existsSync: fs.existsSync,
     readFileSync: (p, enc = "utf8") => fs.readFileSync(p, enc),
     homedir: os.homedir,
@@ -72,7 +72,7 @@ export class QwenCodeAdapter implements AgentAdapter {
     let onPath = false;
     let version: string | undefined;
     try {
-      const result = await this.deps.run("qwen", ["--version"]);
+      const result = await this.deps.run("qwen", ["--version"], { timeoutMs: PROBE_TIMEOUT_MS });
       if (result.exitCode === 0 && result.stdout.trim()) {
         onPath = true;
         version = result.stdout.trim();

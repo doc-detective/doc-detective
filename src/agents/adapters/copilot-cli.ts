@@ -9,7 +9,7 @@ import type {
   InstallState,
   Scope,
 } from "../types.js";
-import { safeSpawn } from "../spawn-helper.js";
+import { PROBE_TIMEOUT_MS, safeSpawn, type SpawnOptions } from "../spawn-helper.js";
 import { AGENT_TOOLS_REF, agentToolsRawUrl } from "../fetcher.js";
 
 export interface RunResult {
@@ -19,7 +19,7 @@ export interface RunResult {
 }
 
 export interface CopilotCliDeps {
-  run: (cmd: string, args: string[]) => Promise<RunResult>;
+  run: (cmd: string, args: string[], opts?: SpawnOptions) => Promise<RunResult>;
   existsSync: (p: string) => boolean;
   readFileSync: (p: string, encoding?: BufferEncoding) => string;
   homedir: () => string;
@@ -34,7 +34,7 @@ const LATEST_PLUGIN_JSON_URL = agentToolsRawUrl("plugins/doc-detective/.claude-p
 
 export function defaultCopilotCliDeps(): CopilotCliDeps {
   return {
-    run: (cmd, args) => safeSpawn(cmd, args),
+    run: (cmd, args, opts) => safeSpawn(cmd, args, opts),
     existsSync: fs.existsSync,
     readFileSync: (p, enc = "utf8") => fs.readFileSync(p, enc),
     homedir: os.homedir,
@@ -74,7 +74,7 @@ export class CopilotCliAdapter implements AgentAdapter {
     let onPath = false;
     let version: string | undefined;
     try {
-      const result = await this.deps.run("copilot", ["--version"]);
+      const result = await this.deps.run("copilot", ["--version"], { timeoutMs: PROBE_TIMEOUT_MS });
       if (result.exitCode === 0 && result.stdout.trim()) {
         onPath = true;
         version = result.stdout.trim();

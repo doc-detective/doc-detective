@@ -1,4 +1,18 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
+
+export interface SpawnOptions {
+  /** Kill the child and reject once it has run this long. */
+  timeoutMs?: number;
+}
+
+/**
+ * Ceiling for any agent CLI call. Installs clone from GitHub, so it's generous;
+ * it only exists so a stalled child can't hang `install agents` forever.
+ */
+export const DEFAULT_SPAWN_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** Ceiling for read-only probes such as `<cli> --version`. */
+export const PROBE_TIMEOUT_MS = 15 * 1000;
 
 export interface SpawnResult {
   stdout: string;
@@ -41,11 +55,16 @@ export function winCommandLine(cmd: string, args: string[]): string {
  * instead of crashing the process. That matters for adapters that probe for
  * optional binaries (`copilot`, `gemini`, `codex`).
  */
-export function safeSpawn(cmd: string, args: string[] = []): Promise<SpawnResult> {
+export function safeSpawn(
+  cmd: string,
+  args: string[] = [],
+  { timeoutMs = DEFAULT_SPAWN_TIMEOUT_MS }: SpawnOptions = {}
+): Promise<SpawnResult> {
   return new Promise((resolve, reject) => {
     let stdout = "";
     let stderr = "";
     let settled = false;
+    let timer: NodeJS.Timeout | undefined;
 
     const finish = (err: Error | null, result?: SpawnResult) => {
       // c8 ignore justification (next line): dedup guard against a genuine
@@ -58,6 +77,7 @@ export function safeSpawn(cmd: string, args: string[] = []): Promise<SpawnResult
       /* c8 ignore next */
       if (settled) return;
       settled = true;
+      clearTimeout(timer);
       if (err) reject(err);
       else resolve(result!);
     };
@@ -98,6 +118,15 @@ export function safeSpawn(cmd: string, args: string[] = []): Promise<SpawnResult
         shell: onWindows,
       });
       child.on("error", (err) => finish(err));
+      timer = setTimeout(() => {
+        killTree(child);
+        const seconds = Number((timeoutMs / 1000).toFixed(1));
+        finish(
+          new Error(
+            `Couldn't finish \`${[cmd, ...args].join(" ")}\`: it didn't exit within ${seconds} seconds.`
+          )
+        );
+      }, timeoutMs);
       child.stdout?.on("data", (chunk) => { stdout += chunk.toString(); });
       child.stderr?.on("data", (chunk) => { stderr += chunk.toString(); });
       child.on("close", (code, signal) => {
@@ -136,4 +165,26 @@ export function safeSpawn(cmd: string, args: string[] = []): Promise<SpawnResult
       finish(err instanceof Error ? err : /* c8 ignore next */ new Error(String(err)));
     }
   });
+}
+
+/**
+ * Kill a timed-out child and let go of its pipes, so a grandchild that still
+ * holds them can't keep this process alive. On Windows the child is cmd.exe,
+ * so only `taskkill /T` reaches the agent CLI under it.
+ */
+function killTree(child: ChildProcess): void {
+  // c8 ignore justification: the non-Windows arm runs on the macOS/Linux
+  // legs of the cross-platform coverage union (ADR 01015), like the
+  // spawnCmd/spawnArgs branches above.
+  if (process.platform === "win32" && child.pid !== undefined) {
+    spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true })
+      .on("error", () => {});
+  } else /* c8 ignore next */ {
+    // ponytail: POSIX kills only the direct child (no shell there); a
+    // grandchild it forked outlives it. Spawn detached and kill the process
+    // group if that ever matters.
+    child.kill("SIGKILL");
+  }
+  child.stdout?.destroy();
+  child.stderr?.destroy();
 }

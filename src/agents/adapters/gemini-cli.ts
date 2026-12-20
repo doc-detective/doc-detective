@@ -9,7 +9,7 @@ import type {
   InstallState,
   Scope,
 } from "../types.js";
-import { safeSpawn } from "../spawn-helper.js";
+import { PROBE_TIMEOUT_MS, safeSpawn, type SpawnOptions } from "../spawn-helper.js";
 import { AGENT_TOOLS_REF, agentToolsRawUrl } from "../fetcher.js";
 
 export interface RunResult {
@@ -19,7 +19,7 @@ export interface RunResult {
 }
 
 export interface GeminiCliDeps {
-  run: (cmd: string, args: string[]) => Promise<RunResult>;
+  run: (cmd: string, args: string[], opts?: SpawnOptions) => Promise<RunResult>;
   existsSync: (p: string) => boolean;
   readFileSync: (p: string, encoding?: BufferEncoding) => string;
   homedir: () => string;
@@ -32,7 +32,7 @@ const LATEST_MANIFEST_URL = agentToolsRawUrl("gemini-extension.json");
 
 export function defaultGeminiCliDeps(): GeminiCliDeps {
   return {
-    run: (cmd, args) => safeSpawn(cmd, args),
+    run: (cmd, args, opts) => safeSpawn(cmd, args, opts),
     existsSync: fs.existsSync,
     readFileSync: (p, enc = "utf8") => fs.readFileSync(p, enc),
     homedir: os.homedir,
@@ -72,7 +72,7 @@ export class GeminiCliAdapter implements AgentAdapter {
     let onPath = false;
     let version: string | undefined;
     try {
-      const result = await this.deps.run("gemini", ["--version"]);
+      const result = await this.deps.run("gemini", ["--version"], { timeoutMs: PROBE_TIMEOUT_MS });
       if (result.exitCode === 0 && result.stdout.trim()) {
         onPath = true;
         version = result.stdout.trim();
@@ -111,7 +111,9 @@ export class GeminiCliAdapter implements AgentAdapter {
   private async queryLocalInstallState(): Promise<InstallState> {
     // Preferred: `gemini extensions list --output-format json`
     try {
-      const result = await this.deps.run("gemini", ["extensions", "list", "--output-format", "json"]);
+      const result = await this.deps.run("gemini", ["extensions", "list", "--output-format", "json"], {
+        timeoutMs: PROBE_TIMEOUT_MS,
+      });
       if (result.exitCode === 0 && result.stdout.trim()) {
         try {
           const parsed = JSON.parse(result.stdout);

@@ -9,7 +9,7 @@ import type {
   InstallState,
   Scope,
 } from "../types.js";
-import { safeSpawn } from "../spawn-helper.js";
+import { PROBE_TIMEOUT_MS, safeSpawn, type SpawnOptions } from "../spawn-helper.js";
 import { AGENT_TOOLS_REF, agentToolsRawUrl } from "../fetcher.js";
 
 export interface RunResult {
@@ -26,7 +26,7 @@ export interface RunResult {
  */
 export interface ClaudeCodeDeps {
   /** Run a command and resolve with stdout/stderr/exitCode. Rejects on spawn failures (e.g., ENOENT). */
-  run: (cmd: string, args: string[]) => Promise<RunResult>;
+  run: (cmd: string, args: string[], opts?: SpawnOptions) => Promise<RunResult>;
   existsSync: (p: string) => boolean;
   readFileSync: (p: string, encoding?: BufferEncoding) => string;
   readdirSync: (p: string) => string[];
@@ -49,7 +49,7 @@ const LATEST_PLUGIN_JSON_URL = agentToolsRawUrl("plugins/doc-detective/.claude-p
 
 export function defaultClaudeCodeDeps(): ClaudeCodeDeps {
   return {
-    run: (cmd, args) => safeSpawn(cmd, args),
+    run: (cmd, args, opts) => safeSpawn(cmd, args, opts),
     existsSync: fs.existsSync,
     readFileSync: (p, encoding = "utf8") => fs.readFileSync(p, encoding),
     readdirSync: (p) => fs.readdirSync(p),
@@ -99,7 +99,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     let onPath = false;
     let version: string | undefined;
     try {
-      const result = await this.deps.run("claude", ["--version"]);
+      const result = await this.deps.run("claude", ["--version"], { timeoutMs: PROBE_TIMEOUT_MS });
       if (result.exitCode === 0 && result.stdout.trim()) {
         onPath = true;
         version = result.stdout.trim();
@@ -203,11 +203,9 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     const mappedScope = scope === "global" ? "user" : "project";
     let stdout: string;
     try {
-      const result = await this.deps.run("claude", [
-        "plugin",
-        "list",
-        "--json",
-      ]);
+      const result = await this.deps.run("claude", ["plugin", "list", "--json"], {
+        timeoutMs: PROBE_TIMEOUT_MS,
+      });
       // A non-zero exit here means the binary ran but the subcommand failed
       // (auth, transient error, corrupt config, etc.). Don't conflate that
       // with ENOENT/spawn failure — keep `binaryAvailable: true` so install()
@@ -528,7 +526,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
 
   private async isClaudeAvailable(): Promise<boolean> {
     try {
-      const result = await this.deps.run("claude", ["--version"]);
+      const result = await this.deps.run("claude", ["--version"], { timeoutMs: PROBE_TIMEOUT_MS });
       return result.exitCode === 0;
     } catch {
       return false;
