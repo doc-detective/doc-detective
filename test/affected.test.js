@@ -16,6 +16,7 @@ import {
   selectAffected,
   findChanges,
   uncitedSpecs,
+  configDependencies,
 } from "../dist/core/affected.js";
 import { deriveStepIds } from "../dist/core/portable/loop.js";
 import { schemas } from "../dist/common/src/index.js";
@@ -1713,5 +1714,17 @@ describe("affected: record voiceover pronunciations", function () {
   it("ignores inline pronunciations", function () {
     const spec = { tests: [{ steps: [{ record: { path: "a.mp4", voiceover: { pronunciations: { k: "cube" } } } }] }] };
     assert.ok(!specDependencies(spec).some((dep) => dep.endsWith("cube")));
+  });
+
+  it("tracks the config's pronunciation file against the config file's folder", function () {
+    const dir = path.resolve("project");
+    const config = { configPath: path.join(dir, ".doc-detective.json"), voiceover: { pronunciations: "say.json" } };
+    assert.deepEqual(configDependencies(config), [path.join(dir, "say.json")]);
+  });
+
+  it("tracks nothing for a voice name or inline config pronunciations", function () {
+    assert.deepEqual(configDependencies({ voiceover: "michael" }), []);
+    assert.deepEqual(configDependencies({ voiceover: { pronunciations: { k: "cube" } } }), []);
+    assert.deepEqual(configDependencies({}), []);
   });
 });

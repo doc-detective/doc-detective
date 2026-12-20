@@ -96,6 +96,10 @@ contribute no line from detection.
 - `aboveVariation`: the span is CHANGED when the stored `cues.json`'s `narrationHash` differs from this run's, in
   addition to the checkpoint verdict. A changed line re-records the video, since line lengths move every later cue.
 - Phantom spans compare the stored hash and WARN `stale` when it differs.
+- A span whose voice was skipped, or where a step FAILed, can't be judged on its words: under `aboveVariation` it
+  keeps the existing recording, as a span with a FAILed step already does for checkpoints.
+- A pending device recording restarts the narration clock when its capture starts. Lines spoken before then aren't
+  in the video.
 - Clips are cached in `<cacheDir>/narration/`, keyed by a hash of text, voice, speed, quality, pronunciations and the
   library version.
 
@@ -104,13 +108,13 @@ contribute no line from detection.
 - `voiceover` on a `.gif` target: WARNING, captions sidecar only.
 - `voiceover` in a context whose `locale` isn't English: WARNING, captions only.
 - `@hawkeyexl/inference` or its models unavailable (no network, `INFERENCE_NO_AUTO_INSTALL`): the `record` step
-  WARNs once and the span records with captions only.
+  WARNs once and the span records with captions only. Under `aboveVariation` the existing recording is kept.
 - Headless and other skipped recordings keep their existing phantom behavior.
 
 ### Guessed words
 
 `cues.json` lists the words the voice guessed, per cue. A post-run hint names them and points to
-`voice.pronunciations`. Guessing never fails a step.
+`voiceover.pronunciations`. Guessing never fails a step.
 
 ### Consequences
 

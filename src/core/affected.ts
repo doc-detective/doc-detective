@@ -266,6 +266,15 @@ function touched(dep: string, changed: Set<string>): boolean {
 // The pages whose citations pin a spec: the pages it tests, or, for a spec
 // file with no page, the spec file itself, cited in a manni manifest keyed by
 // its path.
+/** Files the config itself depends on: its pronunciation file (ADR 01311), resolved as the run resolves it. */
+export function configDependencies(config: any): string[] {
+  const file = config?.voiceover?.pronunciations;
+  if (typeof file !== "string") return [];
+  const configPath = config?.configPath;
+  const dir = typeof configPath === "string" && !/^https?:/.test(configPath) ? path.dirname(path.resolve(configPath)) : process.cwd();
+  return [path.resolve(dir, file)];
+}
+
 export function pagesOf(spec: any): string[] {
   const pages = [...new Set([spec?.contentPath, ...(spec?.tests ?? []).map((t: any) => t?.contentPath)].filter((p) => typeof p === "string"))];
   return pages.length > 0 ? pages : typeof spec?._specFile === "string" ? [spec._specFile] : [];

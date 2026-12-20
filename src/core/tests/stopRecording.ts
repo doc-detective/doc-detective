@@ -218,7 +218,7 @@ async function endRecording({
       result.description = `The recording at ${recording.targetPath} appears stale — the narration changed. ${refreshRemedy}`;
       return result;
     }
-    if (!phantomCheckpoints?.spanDirty && entries.length === 0 && recording.narration) {
+    if (!phantomCheckpoints?.spanDirty && entries.length === 0 && narrationChanged(recording, recording.targetPath) === false) {
       result.status = "SKIPPED";
       result.description = `${skipCause}; its narration is unchanged, so the recording appears current.`;
       return result;
@@ -555,12 +555,14 @@ async function endRecording({
     discardCheckpointStaging();
     if (isAboveVariation) {
       // A failed transcode can leave a partial staging file beside the
-      // user's recording — remove it (the target itself was never touched).
+      // user's recording — remove it (the target itself was never touched),
+      // and the narration sidecars staged beside it.
       try {
         fs.rmSync(writeTargetPath, { force: true });
       } catch {
         /* best-effort */
       }
+      settleNarrationSidecars(recording, writeTargetPath, finalTargetPath, false);
     }
     return result;
   }
@@ -597,16 +599,21 @@ async function endRecording({
     };
     // The words are evidence too (ADR 01311): with narration, a span with no
     // checkpoints is judged on whether its lines changed.
+    // A span whose voice was skipped, or where a step failed, can't be judged
+    // on its words either (narration `dirty`).
     const wordsChanged = narrationChanged(recording, finalTargetPath);
+    const narrationDirty = Boolean(recording.narration?.dirty);
     const indeterminate =
-      checkpoints?.spanDirty || (entries.length === 0 && wordsChanged === undefined);
+      checkpoints?.spanDirty || narrationDirty || (entries.length === 0 && wordsChanged === undefined);
     if (indeterminate && targetExists) {
       discardStagedVideo();
       result.outputs.changed = false;
       log(
         config,
         "warning",
-        checkpoints?.spanDirty
+        recording.narration?.settings?.voiceSkipped
+          ? `Recording kept unchanged (${finalTargetPath}): the voice couldn't load, so the narration couldn't be judged.`
+          : checkpoints?.spanDirty || narrationDirty
           ? `Recording kept unchanged (${finalTargetPath}): a step failed during the span, so drift couldn't be judged.`
           : `Recording kept unchanged (${finalTargetPath}): no checkpoints were captured this run, so drift couldn't be judged.`
       );

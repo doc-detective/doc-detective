@@ -19,6 +19,11 @@ import {
   storedNarrationHash,
   speechUnavailable,
   kokoroVoice,
+  subtitlesFilter,
+  startNarration,
+  narrationChanged,
+  markNarrationsDirty,
+  restartNarration,
 } from "../dist/core/narration.js";
 
 describe("narration: lines from prose", function () {
@@ -63,6 +68,12 @@ describe("narration: lines from prose", function () {
     const page = 'Open the page. Then click **Save**.\n<!-- step {"click":"Save"} -->\n';
     const i = page.indexOf("<!--");
     expect(proseLine(page, { line: 2, startIndex: i, endIndex: page.length - 1 })).to.equal("Then click Save.");
+  });
+
+  it("ignores a sentence break inside a step comment", function () {
+    const page = 'Open the page. <!-- step {"type":"Hi. There"} -->';
+    const i = page.indexOf("<!--");
+    expect(proseLine(page, { line: 1, startIndex: i, endIndex: page.length })).to.equal("Open the page.");
   });
 
   it("returns null without a usable location", function () {
@@ -320,5 +331,54 @@ describe("narration: voice names", function () {
   it("maps each name to its Kokoro voice", function () {
     expect(kokoroVoice("heart")).to.equal("af_heart");
     expect(kokoroVoice("michael")).to.equal("am_michael");
+  });
+});
+
+describe("narration: burned captions", function () {
+  it("escapes the file name for both of ffmpeg's parsers", function () {
+    expect(subtitlesFilter("plain.vtt")).to.equal("subtitles=plain.vtt");
+    expect(subtitlesFilter("what's-new.vtt")).to.equal("subtitles=what\\\\\\'s-new.vtt");
+    expect(subtitlesFilter("a:b.vtt")).to.equal("subtitles=a\\\\:b.vtt");
+    expect(subtitlesFilter("a,b.vtt")).to.equal("subtitles=a\\,b.vtt");
+  });
+});
+
+describe("narration: spans that can't be judged", function () {
+  const settings = (extra = {}) => ({ captions: { format: "vtt", embed: true, burn: false }, voiceover: null, warnings: [], ...extra });
+  let dir;
+  beforeEach(function () {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-narration-"));
+  });
+  afterEach(function () {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("can't judge a span whose voice was skipped", function () {
+    const video = path.join(dir, "a.mp4");
+    fs.writeFileSync(sidecarPaths(video, "vtt").cues, JSON.stringify({ narrationHash: "x" }));
+    const state = startNarration(settings({ voiceSkipped: true }), false);
+    expect(narrationChanged({ narration: state }, video)).to.equal(undefined);
+  });
+
+  it("can't judge a span where a step failed", function () {
+    const video = path.join(dir, "a.mp4");
+    fs.writeFileSync(sidecarPaths(video, "vtt").cues, JSON.stringify({ narrationHash: "x" }));
+    const recording = { narration: startNarration(settings(), false) };
+    expect(narrationChanged(recording, video)).to.equal(true);
+    markNarrationsDirty([{ state: { recordings: [recording] } }]);
+    expect(narrationChanged(recording, video)).to.equal(undefined);
+  });
+
+  it("restarts the clock and drops cues when a late capture starts", function () {
+    const state = startNarration(settings(), false);
+    state.startedAt -= 10_000;
+    state.lines.push("One.");
+    state.cues.push({ startMs: 9_000, text: "One." });
+    state.holdUntil = Date.now() + 5_000;
+    restartNarration(state);
+    expect(Date.now() - state.startedAt).to.be.below(100);
+    expect(state.cues).to.deep.equal([]);
+    expect(state.lines).to.deep.equal(["One."]);
+    expect(state.holdUntil).to.equal(0);
   });
 });

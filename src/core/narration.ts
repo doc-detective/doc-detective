@@ -38,6 +38,8 @@ export interface NarrationSettings {
   captions: CaptionSettings;
   voiceover: VoiceSettings | null;
   warnings: string[];
+  /** A voice was asked for but couldn't load, so the span can't be judged on its words. */
+  voiceSkipped?: boolean;
 }
 
 export interface Cue {
@@ -61,6 +63,8 @@ export interface NarrationState {
   /** No audio, no hold: the recording itself was skipped (ADR 01079). */
   phantom: boolean;
   hash?: string;
+  /** The voice was skipped, or a step in the span failed: the words can't be judged. */
+  dirty?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -95,7 +99,9 @@ export function proseLine(content: string, location: any): string | null {
   // A list marker or heading hashes aren't part of the sentence.
   const marker = content.slice(blockStart, blockEnd).match(/^\s*(?:\d+[.)]|[-*+]|#{1,6})\s+/);
   if (marker && blockStart + marker[0].length <= start) blockStart += marker[0].length;
-  const block = content.slice(blockStart, blockEnd);
+  // Blank out comments, keeping offsets, so a sentence break inside a step
+  // comment's JSON doesn't split the prose.
+  const block = content.slice(blockStart, blockEnd).replace(/<!--[\s\S]*?-->/g, (m) => " ".repeat(m.length));
   const rel = start - blockStart;
   const sentences = [...block.matchAll(/[^]+?(?:[.!?](?=\s|$)|$)/g)];
   const at = sentences.findIndex((m) => m.index! <= rel && rel < m.index! + m[0].length);
@@ -436,6 +442,7 @@ export async function prepareNarration(input: {
   const skipVoice = (why: string) => {
     settings.warnings.push(`The voice couldn't load, so this recording has captions only: ${why}`);
     settings.voiceover = null;
+    settings.voiceSkipped = true;
     return settings;
   };
   let inf: any;
@@ -468,7 +475,19 @@ export function speechUnavailable(mod: any): string | undefined {
 
 /** Start a handle's narration once its recording is running. */
 export function startNarration(settings: NarrationSettings, phantom: boolean): NarrationState {
-  return { settings, startedAt: Date.now(), lines: [], cues: [], holdUntil: 0, phantom };
+  return { settings, startedAt: Date.now(), lines: [], cues: [], holdUntil: 0, phantom, dirty: settings.voiceSkipped };
+}
+
+/** A late-starting capture (a pending device recording) starts the clock again: earlier lines aren't in the video. */
+export function restartNarration(state: NarrationState): void {
+  state.startedAt = Date.now();
+  state.cues = [];
+  state.holdUntil = 0;
+}
+
+/** After a step FAILs: every live span is missing its later lines, so none can be judged on its words. */
+export function markNarrationsDirty(hosts: any[]): void {
+  for (const s of liveNarrations(hosts)) s.dirty = true;
 }
 
 /**
@@ -525,8 +544,18 @@ export function finishNarrationHash(state: NarrationState): string {
 /** Did the words change since the recording at `finalPath` was made? `undefined` with no narration. */
 export function narrationChanged(recording: any, finalPath: string): boolean | undefined {
   const state: NarrationState | undefined = recording?.narration;
-  if (!state) return undefined;
+  if (!state || state.dirty) return undefined;
   return storedNarrationHash(finalPath) !== finishNarrationHash(state);
+}
+
+/**
+ * The `subtitles` filter for a caption file in the cwd, so a Windows drive
+ * colon never reaches the parsers. ffmpeg unescapes `-vf` twice: the option
+ * parser, then the filtergraph parser, so escape for each.
+ */
+export function subtitlesFilter(name: string): string {
+  const option = name.replace(/[\\':]/g, "\\$&");
+  return `subtitles=${option.replace(/[\\'\[\],;]/g, "\\$&")}`;
 }
 
 function run(ffmpeg: string, args: string[], cwd: string): Promise<void> {
@@ -594,9 +623,7 @@ export async function finalizeNarration(input: { config: any; recording: any; vi
   if (audioIn >= 0) args.push("-map", `${audioIn}:a`);
   if (subsIn >= 0) args.push("-map", `${subsIn}:s`);
   if (burn) {
-    // Relative to cwd, so a Windows drive colon never reaches the filter parser.
-    const name = path.basename(files.captions).replace(/([\\':,\[\]])/g, "\\$1");
-    args.push("-vf", `subtitles=${name}`, "-pix_fmt", "yuv420p");
+    args.push("-vf", subtitlesFilter(path.basename(files.captions)), "-pix_fmt", "yuv420p");
   } else {
     args.push("-c:v", "copy");
   }

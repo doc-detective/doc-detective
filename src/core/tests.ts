@@ -93,6 +93,7 @@ import {
   captureRecordingCheckpoints,
 } from "./tests/recordingCheckpoints.js";
 import {
+  markNarrationsDirty,
   narrateAfterStep,
   narrateBeforeStep,
   prepareNarration,
@@ -5840,8 +5841,11 @@ async function runContext({
       // whatever the routing said, so the context retries on a fresh session.
       forceStop: navigationStuck,
       afterRun: async (step, stepIndex, stepReport) => {
-        // Hold until a narrated line has been spoken (ADR 01311).
-        await narrateAfterStep([...sessionDrivers(browserSessions, driver), appSession?.recordingHost]);
+        // Hold until a narrated line has been spoken (ADR 01311). A FAILed
+        // step leaves every live span short of its later lines.
+        const narrationHosts = [...sessionDrivers(browserSessions, driver), appSession?.recordingHost];
+        if (stepReport?.status === "FAIL") markNarrationsDirty(narrationHosts);
+        await narrateAfterStep(narrationHosts);
         // A post-step screenshot for autoScreenshot runs (final attempt only),
         // from the surface the step drove (ADR 01177). Failed steps too: the
         // failure frame is often the most useful. A capture failure only warns.

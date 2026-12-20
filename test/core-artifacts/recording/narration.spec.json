@@ -625,11 +625,17 @@
           "caption": "Click the label."
         },
         {
-          "stopRecord": true
+          "stopRecord": true,
+          "variables": {
+            "N_STALE": "$$stale"
+          }
         },
         {
-          "description": "Assert nothing was written.",
-          "runShell": "node -e \"process.exit(require('fs').existsSync('narration-phantom.vtt')?1:0)\""
+          "description": "Assert stopRecord reported the span stale, and nothing was written beside the spec.",
+          "runShell": {
+            "command": "node -e \"const fs=require('fs');const none=['narration-phantom.mp4','narration-phantom.vtt','narration-phantom.cues.json'].every(f=>!fs.existsSync(f));process.exit(process.env.N_STALE==='true'&&none?0:1)\"",
+            "workingDirectory": "."
+          }
         }
       ]
     }
