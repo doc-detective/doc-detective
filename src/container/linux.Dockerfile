@@ -142,7 +142,11 @@ WORKDIR /app
 # users get the existing behavior. The doc-detective.com platform
 # overrides this to `doc-detective runner` via the Fly
 # Machine `init.entrypoint` field.
-ENTRYPOINT [ "npx", "doc-detective" ]
+#
+# The absolute path to the global install, not `npx`: `npx` prefers a
+# `node_modules/.bin/doc-detective` under the cwd, so a repo mounted at /app
+# with its own doc-detective would silently replace the image's version (#1287).
+ENTRYPOINT [ "/usr/local/bin/doc-detective" ]
 
 # Set default command
 CMD []

@@ -96,5 +96,8 @@ RUN $help = (doc-detective install --help 2>&1 | Out-String); \
 
 WORKDIR /app
 
-ENTRYPOINT ["C:\\Program Files\\nodejs\\npx.cmd", "doc-detective"]
+# The global install's shim (npm's Windows global prefix is the Node directory),
+# not `npx`, which would prefer a mounted repo's own node_modules/.bin copy
+# over the image's version (#1287).
+ENTRYPOINT ["C:\\Program Files\\nodejs\\doc-detective.cmd"]
 CMD []
