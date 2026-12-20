@@ -370,7 +370,14 @@ async function findInBrowser({ config, step, driver, scope, timeout, click, near
 
     // moveTo() works in page coordinates, which an element in a frame lacks.
     if (step.find.frame !== undefined) await element.moveTo();
-    else await moveTo({ config, step: moveToStep, driver, element });
+    else {
+      const moved = await moveTo({ config, step: moveToStep, driver, element });
+      if (moved.status === "FAIL") {
+        result.status = "FAIL";
+        result.description += ` ${moved.description}`;
+        return result;
+      }
+    }
     result.description = result.description + " Moved to element.";
   }
 

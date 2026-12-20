@@ -1,3 +1,5 @@
+import { isVisualMatch, visualRect } from "./visualMatch.js";
+
 export { moveTo, instantiateCursor };
 
 // The nearest coordinate to `value` on a viewport axis `size` px long.
@@ -143,15 +145,18 @@ async function moveTo({config, step, driver, element}: {config: any; step: any; 
     return result;
   }
 
-  // Calculate target coordinates based on selector, alignments, and offsets
-  const size = await element.getSize();
-  const location = await element.getLocation();
-  const dimensions = {
-    width: size.width,
-    height: size.height,
-    x: location.x,
-    y: location.y,
-  };
+  // Pointer moves are relative to the viewport. A visual match's rect already
+  // is; a DOM element's getLocation is relative to the document, so scroll an
+  // element that isn't fully in view to the center, then read where it sits.
+  const dimensions = isVisualMatch(element)
+    ? visualRect(element)
+    : await driver.execute((el: any) => {
+        const inView = (r: DOMRect) =>
+          r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth;
+        if (!inView(el.getBoundingClientRect())) el.scrollIntoView({ block: "center", inline: "center" });
+        const r = el.getBoundingClientRect();
+        return { x: r.left, y: r.top, width: r.width, height: r.height };
+      }, element);
 
   const coordinates: any = {};
   switch (step.alignment) {

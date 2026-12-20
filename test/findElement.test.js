@@ -298,6 +298,34 @@ describe("findElement unified assertion model", function () {
     assert.ok(/Couldn't click/.test(result.description));
   });
 
+  // A refused pointer move used to be swallowed: the step still said "Moved to
+  // element." Like a failed click, it's an EXECUTION failure.
+  it("found but the moveTo sub-effect fails → status FAIL, no 'Moved to element.'", async () => {
+    const element = makeElement();
+    const driver = makeDriver({ candidates: [element] });
+    driver.state = {};
+    driver.execute = async () => ({ x: 0, y: 0, width: 10, height: 10 });
+    driver.action = () => {
+      const chain = {
+        move: () => chain,
+        perform: async () => {
+          throw new Error("move target out of bounds");
+        },
+      };
+      return chain;
+    };
+    const result = await findElement({
+      config,
+      step: { find: { selector: "button", moveTo: true } },
+      driver,
+    });
+    assert.equal(result.status, "FAIL");
+    assert.equal(result.outputs.found, true);
+    assert.equal(result.assertions.length, 1);
+    assert.match(result.description, /Couldn't move mouse/);
+    assert.doesNotMatch(result.description, /Moved to element\./);
+  });
+
   // ADR 01161: coercion used to turn `click: false` into the string "false",
   // which is truthy, so the find clicked anyway.
   it("find.click: false finds the element without clicking it", async () => {
