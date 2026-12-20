@@ -43515,7 +43515,7 @@
                                                         "title": "Crop by box",
                                                         "type": "object",
                                                         "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
-                                                        "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01315.",
+                                                        "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01316.",
                                                         "additionalProperties": false,
                                                         "required": [
                                                           "x",
@@ -47711,7 +47711,7 @@
                                                           "title": "Crop by box",
                                                           "type": "object",
                                                           "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
-                                                          "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01315.",
+                                                          "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01316.",
                                                           "additionalProperties": false,
                                                           "required": [
                                                             "x",
@@ -51891,7 +51891,7 @@
                                                       "title": "Crop by box",
                                                       "type": "object",
                                                       "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
-                                                      "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01315.",
+                                                      "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01316.",
                                                       "additionalProperties": false,
                                                       "required": [
                                                         "x",
@@ -55732,7 +55732,7 @@
                                               "title": "Crop by box",
                                               "type": "object",
                                               "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
-                                              "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01315.",
+                                              "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01316.",
                                               "additionalProperties": false,
                                               "required": [
                                                 "x",
@@ -116075,7 +116075,7 @@
                                                               "title": "Crop by box",
                                                               "type": "object",
                                                               "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
-                                                              "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01315.",
+                                                              "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01316.",
                                                               "additionalProperties": false,
                                                               "required": [
                                                                 "x",
@@ -120271,7 +120271,7 @@
                                                                 "title": "Crop by box",
                                                                 "type": "object",
                                                                 "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
-                                                                "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01315.",
+                                                                "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01316.",
                                                                 "additionalProperties": false,
                                                                 "required": [
                                                                   "x",
@@ -124451,7 +124451,7 @@
                                                             "title": "Crop by box",
                                                             "type": "object",
                                                             "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
-                                                            "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01315.",
+                                                            "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01316.",
                                                             "additionalProperties": false,
                                                             "required": [
                                                               "x",
@@ -128292,7 +128292,7 @@
                                                     "title": "Crop by box",
                                                     "type": "object",
                                                     "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
-                                                    "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01315.",
+                                                    "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01316.",
                                                     "additionalProperties": false,
                                                     "required": [
                                                       "x",

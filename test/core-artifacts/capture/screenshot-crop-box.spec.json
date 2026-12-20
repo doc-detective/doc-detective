@@ -1,6 +1,6 @@
 {
   "specId": "screenshot-crop-box",
-  "description": "`screenshot.crop` as a fixed box of the viewport, in CSS pixels (#106, ADR 01315), through the real runner in headless Chrome and Firefox. The out-of-viewport FAIL, the element/box exclusivity, and the `fullPage` conflict are pinned in test/recording-screenshot-coverage.test.js and src/common/test/validate.test.js.",
+  "description": "`screenshot.crop` as a fixed box of the viewport, in CSS pixels (#106, ADR 01316), through the real runner in headless Chrome and Firefox. The out-of-viewport FAIL, the element/box exclusivity, and the `fullPage` conflict are pinned in test/recording-screenshot-coverage.test.js and src/common/test/validate.test.js.",
   "tests": [
     {
       "testId": "crop-box-origin-chrome",

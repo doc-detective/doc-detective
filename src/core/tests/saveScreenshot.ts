@@ -1098,7 +1098,7 @@ async function captureScreenshot({
     }
   }
 
-  // A box crop (#106, ADR 01315) is a fixed region of the viewport, in CSS
+  // A box crop (#106, ADR 01316) is a fixed region of the viewport, in CSS
   // pixels. There's no element to find or scroll to; it only has to fit.
   const cropBox = typeof step.screenshot.crop?.width === "number" ? step.screenshot.crop : null;
   if (cropBox) {
