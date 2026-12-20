@@ -196,7 +196,7 @@ async function runTestsHandler(args: any) {
       console.log(JSON.stringify(results, null, 2));
     } else if (config.exitOnFail !== false) {
       // Dry runs silence logs to keep stdout clean, so say why there's no plan.
-      console.error("No tests found, so there's no test plan to print.");
+      console.error("Couldn't print a test plan: no tests found.");
       process.exitCode = 2;
     }
     return;

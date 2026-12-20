@@ -78,7 +78,7 @@ To keep the defaults, leave `reporters` out of your config. An empty list, `"rep
 Each name must match one of the seven built-in reporters exactly, in your config or in `--reporters`. Any other name, such as `"JSON"` or `"htm"`, stops the run with exit code `2` and an error that lists the allowed names. In a config file, the error looks like this:
 
 ```text
-Error: Invalid config in .doc-detective.json:
+Error: Couldn't load the config in .doc-detective.json: it isn't valid.
 reporters[0]: must be one of terminal, json, html, runFolder, junit, markdown, cucumber (got "htm").
 See https://docs.doc-detective.com/reference/schemas/config
 ```
@@ -583,7 +583,7 @@ No new failures: 2 failures were already failing, so the run exits 0 (`failOn: n
 
 When there's no earlier run to compare with, every failure counts as new, so the run exits `1` as usual. The report still lists every failure, and `summary` still counts them. `--fail-on any`, the default, fails on any failure, and beats a config `failOn` of `new`. `--no-exit-on-fail` or `exitOnFail: false` still exits `0`.
 
-`failOn: new` needs a comparison. With `--no-compare-to` or `compareTo: false`, the run exits `2` with ``Error: `failOn: new` needs a comparison. Remove `compareTo: false` or `--no-compare-to`.``
+`failOn: new` needs a comparison. With `--no-compare-to` or `compareTo: false`, the run exits `2` with ``Error: Couldn't use `failOn: new`: it needs a comparison. Remove `compareTo: false` or `--no-compare-to`.``
 
 ## Step 6: Fail CI when tests fail
 

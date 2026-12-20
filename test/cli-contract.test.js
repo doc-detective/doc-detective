@@ -316,7 +316,7 @@ describe("CLI contract", function () {
 
     // ADR 01244.
     for (const { name, args, line } of [
-      { name: '--compare-to ""', args: ["--compare-to", ""], line: "`--compare-to` needs a path or `previous`." },
+      { name: '--compare-to ""', args: ["--compare-to", ""], line: "Couldn't compare runs: `--compare-to` needs a path or `previous`." },
       {
         name: "--compare-to x --no-compare-to",
         args: ["--compare-to", "x", "--no-compare-to"],
@@ -346,7 +346,7 @@ describe("CLI contract", function () {
     }
 
     // ADR 01245.
-    const failOnNeedsComparison = "`failOn: new` needs a comparison. Remove `compareTo: false` or `--no-compare-to`.";
+    const failOnNeedsComparison = "Couldn't use `failOn: new`: it needs a comparison. Remove `compareTo: false` or `--no-compare-to`.";
     for (const { name, args, config } of [
       { name: "--fail-on new --no-compare-to", args: ["--fail-on", "new", "--no-compare-to"] },
       { name: "config `failOn: new` with --no-compare-to", args: ["--no-compare-to"], config: { failOn: "new" } },
@@ -1391,7 +1391,7 @@ describe("CLI contract", function () {
       fs.writeFileSync(path.join(cwd, "empty.md"), "# Nothing to test\n");
       const r = run(["-n", "-i", "empty.md"]);
       expect(r.status).to.equal(2);
-      expect(r.stderr).to.include("No tests found");
+      expect(r.stderr).to.include("Couldn't print a test plan: no tests found.");
       expect(r.stdout).to.equal("");
     });
 
@@ -1453,7 +1453,7 @@ describe("CLI contract", function () {
       expect(r.status).to.equal(2);
       expect(r.stderr).to.equal(
         [
-          "Error: Invalid config in bad.json:",
+          "Error: Couldn't load the config in bad.json: it isn't valid.",
           "unknown key `logLevl`. Did you mean `logLevel`?",
           'concurrentRunners: must be auto (got "lots").',
           'shell: must be one of bash, cmd, powershell (got "zsh").',
@@ -1470,7 +1470,7 @@ describe("CLI contract", function () {
       expect(r.status).to.equal(2);
       expect(r.stderr).to.equal(
         [
-          "Error: Invalid config in bad.json:",
+          "Error: Couldn't load the config in bad.json: it isn't valid.",
           "unknown key `crawl`.",
           "See https://docs.doc-detective.com/reference/schemas/config",
           "",
@@ -1497,7 +1497,7 @@ describe("CLI contract", function () {
       fs.writeFileSync(path.join(cwd, "bad.json"), JSON.stringify({ logLevl: "info" }));
       const r = run(["-d", "-c", "bad.json"]);
       expect(r.status).to.equal(2);
-      expect(r.stderr).to.include("Invalid config in bad.json:");
+      expect(r.stderr).to.include("Couldn't load the config in bad.json: it isn't valid.");
       expect(r.stderr).to.match(/ \(DEBUG\) CLI:CONFIG ERRORS: must NOT have additional properties/);
       expect(r.stderr).to.not.match(/^ /m);
     });
@@ -1507,7 +1507,7 @@ describe("CLI contract", function () {
       expect(r.status).to.equal(2);
       expect(r.stderr).to.equal(
         [
-          "Error: Invalid config in DOC_DETECTIVE_CONFIG:",
+          "Error: Couldn't load the config in `DOC_DETECTIVE_CONFIG`: it isn't valid.",
           "unknown key `logLevl`. Did you mean `logLevel`?",
           "See https://docs.doc-detective.com/reference/schemas/config",
           "",
@@ -1520,7 +1520,7 @@ describe("CLI contract", function () {
       expect(r.status).to.equal(2);
       expect(r.stderr).to.include(
         [
-          "Error: Invalid config in DOC_DETECTIVE:",
+          "Error: Couldn't load the config in `DOC_DETECTIVE`: it isn't valid.",
           "unknown key `logLevl`. Did you mean `logLevel`?",
           "See https://docs.doc-detective.com/reference/schemas/config",
         ].join("\n")
@@ -1534,7 +1534,7 @@ describe("CLI contract", function () {
       fs.writeFileSync(file, JSON.stringify({ shell: "zsh" }));
       const r = run(["-i", "pass.spec.json"], { env: { XDG_CONFIG_HOME: home, APPDATA: home } });
       expect(r.status).to.equal(2);
-      expect(r.stderr).to.include(`Error: Invalid config in user config ${file}:\nshell: must be one of`);
+      expect(r.stderr).to.include(`Error: Couldn't load the config in user config ${file}: it isn't valid.\nshell: must be one of`);
     });
 
     it("merges a v2 project config as v3, beside a user config", function () {
@@ -1548,14 +1548,14 @@ describe("CLI contract", function () {
         JSON.stringify({ envVariables: "", input: ".", runTests: { detectSteps: false }, telemetry: { send: false } })
       );
       const r = run(["-c", "v2.json", "-i", "pass.spec.json"], { env: { XDG_CONFIG_HOME: home, APPDATA: home } });
-      expect(r.stderr).to.not.include("Invalid config");
+      expect(r.stderr).to.not.include("Couldn't load the config");
       expect(r.status, r.stderr).to.equal(0);
     });
 
     it("prints a config error once, even when the runner finds it", function () {
       const r = run(["-i", "pass.spec.json"], { env: { DOC_DETECTIVE: JSON.stringify({ config: { shell: "zsh" } }) } });
       expect(r.status).to.equal(2);
-      expect(r.stderr.split("Invalid config").length - 1).to.equal(1);
+      expect(r.stderr.split("Couldn't load the config").length - 1).to.equal(1);
       expect(r.stderr).to.include('shell: must be one of bash, cmd, powershell (got "zsh").');
     });
 
@@ -1683,7 +1683,7 @@ describe("CLI contract", function () {
       expect(r.status).to.equal(2);
       expect(r.stderr).to.equal(
         [
-          "Error: Invalid config in DOC_DETECTIVE_CONFIG:",
+          "Error: Couldn't load the config in `DOC_DETECTIVE_CONFIG`: it isn't valid.",
           'reporters[0]: must be one of terminal, json, html, runFolder, junit, markdown, cucumber (got "htm").',
           "See https://docs.doc-detective.com/reference/schemas/config",
           "",
@@ -1965,7 +1965,7 @@ describe("CLI contract", function () {
       const result = run(["-i", "mask.spec.json"], { env: config({ publicVariables: "BASE_URL" }) });
       expect(result.status).to.equal(2);
       expect(result.stderr).to.include(
-        'Error: Invalid config in DOC_DETECTIVE_CONFIG:\npublicVariables: must be array (got "BASE_URL").'
+        "Error: Couldn't load the config in `DOC_DETECTIVE_CONFIG`: it isn't valid.\npublicVariables: must be array (got \"BASE_URL\")."
       );
     });
   });

@@ -69,7 +69,7 @@ export function finishRun(config: any, results: any, { noInputHint = false }: { 
     if (process.exitCode === 2 && results?.summary?.specs?.skipped > 0 && logLevelEnabled("error", config)) {
       const reason = firstSkipReason(results);
       diag(
-        `Nothing was tested: every test was skipped.${reason ? ` First reason: ${reason.replace(/^Skipped: /, "")}` : ""} Run where these tests apply, or pass --no-exit-on-fail.`
+        `Couldn't test anything: every test was skipped.${reason ? ` First reason: ${reason.replace(/^Skipped: /, "")}` : ""} Run where these tests apply, or pass \`--no-exit-on-fail\`.`
       );
     }
   }

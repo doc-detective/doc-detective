@@ -35,7 +35,7 @@ function renameDeprecatedConfigKeys(
       // The schema's own message; config-coverage's "ends the both-set error"
       // test keeps the two aligned. No fallback on purpose: if the schema moves
       // the message, that test should fail, so no stale text ever ships.
-      throw new Error(`Invalid config. beforeAll: ${allSchemas().config_v3.errorMessage.not}`);
+      throw new Error(`Couldn't load the config: ${allSchemas().config_v3.errorMessage.not}`);
     }
     config.beforeAll = config.beforeAny;
     delete config.beforeAny;

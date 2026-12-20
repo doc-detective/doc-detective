@@ -75,7 +75,7 @@ Review the output before sharing. Secrets are redacted by name (like `TOKEN`, `S
 An invalid config stops the run with exit code `2`. The error names where the config came from: the file, `DOC_DETECTIVE_CONFIG`, or your user config. It then gives one line per problem, as `<key path>: <problem>`, and links to the [configuration reference](/reference/schemas/config):
 
 ```
-Error: Invalid config in .doc-detective.json:
+Error: Couldn't load the config in .doc-detective.json: it isn't valid.
 unknown key `logLevl`. Did you mean `logLevel`?
 concurrentRunners: must be auto (got "lots").
 shell: must be one of bash, cmd, powershell (got "zsh").
@@ -89,7 +89,7 @@ If your configuration file has validation errors, the dump still runs and shows 
 ```
 -- Config -----------------------------------------------------------
   === CONFIG INVALID ===
-  Invalid config in .doc-detective.json:
+  Couldn't load the config in .doc-detective.json: it isn't valid.
   runOn[0].browsers[0]: must be one of chrome, firefox, safari, webkit (got 123).
   See https://docs.doc-detective.com/reference/schemas/config
 

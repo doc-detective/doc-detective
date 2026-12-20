@@ -615,7 +615,7 @@ describe("config.ts — setConfig", function () {
         setConfig({
           config: { logLevel: "silent", concurrentRunners: "not-a-number-or-bool-or-int" },
         }),
-      /Invalid config:\nconcurrentRunners: must be auto/
+      /Couldn't load the config: it isn't valid\.\nconcurrentRunners: must be auto/
     );
   });
 
@@ -708,7 +708,7 @@ describe("config.ts — setConfig", function () {
   it("rejects an unknown fileType keyword string at the schema layer", async function () {
     // AJV's config_v3 enum guard fires before setConfig's own
     // defaultFileTypes[fileType] undefined check, so an unknown fileType
-    // string surfaces as an "Invalid config:" schema error.
+    // string surfaces as a "Couldn't load the config" schema error.
     await assert.rejects(
       () =>
         setConfig({
@@ -719,7 +719,7 @@ describe("config.ts — setConfig", function () {
             fileTypes: ["totally-not-a-filetype"],
           },
         }),
-      /Invalid config:\nfileTypes\[0\]: must be one of markdown, asciidoc, html, dita/
+      /Couldn't load the config: it isn't valid\.\nfileTypes\[0\]: must be one of markdown, asciidoc, html, dita/
     );
   });
 
@@ -839,7 +839,7 @@ describe("config.ts — setConfig", function () {
       setConfig({
         config: { logLevel: "silent", dryRun: true, input: "./README.md", beforeAll: "./a.json", beforeAny: "./b.json" },
       }),
-      { message: "Invalid config. beforeAll: set `beforeAll` or `beforeAny`, not both." }
+      { message: "Couldn't load the config: set `beforeAll` or `beforeAny`, not both." }
     );
   });
 
@@ -850,7 +850,7 @@ describe("config.ts — setConfig", function () {
       setConfig({
         config: { logLevel: "silent", dryRun: true, input: "./README.md", beforeAll: "./a.json", beforeAny: "./b.json" },
       }),
-      (error) => error.message.endsWith(`beforeAll: ${schemaMessage}`)
+      (error) => error.message === `Couldn't load the config: ${schemaMessage}`
     );
   });
 

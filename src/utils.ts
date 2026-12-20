@@ -92,7 +92,7 @@ async function getResolvedTestsFromEnv(config: any = {}) {
     const missing = ["accountId", "url", "token", "contextIds"].filter((key) => !apiConfig[key]);
     if (missing.length) {
       log(
-        `Invalid DOC_DETECTIVE_API:\n${missing.map((key) => `missing required key '${key}'.`).join("\n")}`,
+        `Couldn't use \`DOC_DETECTIVE_API\`: it isn't valid.\n${missing.map((key) => `missing required key '${key}'.`).join("\n")}`,
         "error",
         config
       );
@@ -120,7 +120,7 @@ async function getResolvedTestsFromEnv(config: any = {}) {
 
     if (!validation.valid) {
       log(
-        `Invalid resolved tests from DOC_DETECTIVE_API:\n${summarizeSchemaErrors(
+        `Couldn't use the resolved tests from \`DOC_DETECTIVE_API\`: they aren't valid.\n${summarizeSchemaErrors(
           validation.errorObjects,
           resolvedTests,
           "resolvedTests_v3"
@@ -143,7 +143,7 @@ async function getResolvedTestsFromEnv(config: any = {}) {
     );
   } catch (error: any) {
     log(
-      `Error fetching resolved tests from DOC_DETECTIVE_API: ${error.message}`,
+      `Couldn't get resolved tests from \`DOC_DETECTIVE_API\`: ${error.message}`,
       "error",
       config
     );
@@ -166,9 +166,7 @@ async function getConfigFromEnv() {
     // validate() would then throw a generic "Object is required." that
     // doesn't point at the env var — give a targeted message instead.
     if (envConfig === null || typeof envConfig !== "object" || Array.isArray(envConfig)) {
-      throw new Error(
-        "DOC_DETECTIVE_CONFIG environment variable must be a JSON object."
-      );
+      throw new Error("Couldn't load `DOC_DETECTIVE_CONFIG`: it isn't a JSON object.");
     }
 
     // Rename, then validate, as a config file does: setting both gets the same
@@ -186,7 +184,7 @@ async function getConfigFromEnv() {
     });
 
     if (!envValidation.valid) {
-      throw new Error(configErrorMessage("DOC_DETECTIVE_CONFIG", envValidation.errorObjects, renamed), {
+      throw new Error(configErrorMessage("`DOC_DETECTIVE_CONFIG`", envValidation.errorObjects, renamed), {
         cause: envValidation.errors,
       });
     }
@@ -195,9 +193,7 @@ async function getConfigFromEnv() {
     log(`CLI:ENV_CONFIG:\n${JSON.stringify(renamed, null, 2)}`, "debug", renamed);
   } catch (error: any) {
     if (error instanceof SyntaxError) {
-      throw new Error(
-        `Error parsing DOC_DETECTIVE_CONFIG environment variable: ${error.message}`
-      );
+      throw new Error(`Couldn't parse \`DOC_DETECTIVE_CONFIG\`: it isn't valid JSON (${error.message}).`);
     }
     // Re-throw the rest on purpose: the shape error, the validation error, and
     // renameDeprecatedConfigKeys' both-set error. Don't swallow them here.
@@ -228,7 +224,7 @@ async function readLegacyEnvConfig() {
   const config = legacy?.config;
   if (config === null || typeof config !== "object" || Array.isArray(config)) return null;
   warnOnce("DOC_DETECTIVE", '`DOC_DETECTIVE` is deprecated. Move its "config" object to `DOC_DETECTIVE_CONFIG`.');
-  return await anchorPaths(assertValidConfig(config, "DOC_DETECTIVE"), process.cwd());
+  return await anchorPaths(assertValidConfig(config, "`DOC_DETECTIVE`"), process.cwd());
 }
 
 // A relative path resolves against the source that set it: a config file's
@@ -274,7 +270,7 @@ function resolveResultsFile(output: string): string {
   }
   if (isFolder) {
     throw new Error(
-      `--output is a results file, but '${output}' is a folder. Use --output-dir for a folder.`
+      `Couldn't write results to ${resolved}: it's a folder, and \`--output\` takes a file. Use \`--output-dir\` for a folder.`
     );
   }
   return resolved;
@@ -326,7 +322,7 @@ async function readUserConfig() {
   if (!fs.existsSync(file)) return null;
   const config = await readFile({ fileURLOrPath: file });
   if (config === null || typeof config !== "object") {
-    throw new Error(`Could not parse user config at ${file}: it isn't valid JSON.`);
+    throw new Error(`Couldn't parse the user config at ${file}: it isn't valid JSON.`);
   }
   const valid = assertValidConfig(config, `user config ${file}`);
   // Always its own folder, even with `relativePathBase: "cwd"`: this file
@@ -365,7 +361,7 @@ function readCredentialFiles(config: any) {
       owner[valueKey] = fs.readFileSync(path.resolve(owner[fileKey]), "utf8").trim();
       registerEnvValue(valueKey, owner[valueKey]);
     } catch (error: any) {
-      throw new Error(`Could not read ${fileKey} at ${owner[fileKey]}: ${error.message}`);
+      throw new Error(`Couldn't read \`${fileKey}\` at ${path.resolve(owner[fileKey])}: ${error.message}`);
     }
     delete owner[fileKey];
   };
@@ -427,23 +423,21 @@ async function setConfig({
   // under the CONFIG INVALID banner.
   let config: any = {};
   if (configPath) {
+    // A remote config's URL can carry a token in its query string; name it without.
+    const remote = /^https?:\/\//.test(configPath);
+    const shown = remote ? redactUrlForOutput(configPath) : path.resolve(configPath);
     try {
       config = await readFile({ fileURLOrPath: configPath });
     } catch (error: any) {
-      throw new Error(
-        `Error reading config file at ${configPath}: ${error?.message || error}`
-      );
+      throw new Error(`Couldn't read the config file at ${shown}: ${error?.message || error}`);
     }
     if (config === null || config === undefined) {
-      throw new Error(
-        `Could not read config file at ${configPath}. Check that the path exists and is readable.`
-      );
+      throw new Error(`Couldn't read the config file at ${shown}. Check that the path exists and is readable.`);
     }
     if (typeof config !== "object") {
-      throw new Error(`Could not parse config file at ${configPath}: it isn't valid JSON or YAML.`);
+      throw new Error(`Couldn't parse the config file at ${shown}: it isn't valid JSON or YAML.`);
     }
-    // A remote config's URL can carry a token in its query string; name it without.
-    config = assertValidConfig(config, /^https?:\/\//.test(configPath) ? redactUrlForOutput(configPath) : displayPath(path.resolve(configPath)));
+    config = assertValidConfig(config, remote ? shown : displayPath(shown));
     config = await anchorPaths(config, configFileBase(config, configPath));
   }
 
@@ -568,7 +562,7 @@ async function setConfig({
   if (args.compareToConflict) throw new Error("set `--compare-to` or `--no-compare-to`, not both.");
   if (typeof args.compareTo === "string") {
     const target = args.compareTo.trim();
-    if (!target) throw new Error("`--compare-to` needs a path or `previous`.");
+    if (!target) throw new Error("Couldn't compare runs: `--compare-to` needs a path or `previous`.");
     if (config.dryRun) throw new Error("set `--dry-run` or `--compare-to`, not both.");
     config.compareTo = target === "previous" ? target : path.resolve(target);
   } else if (args.compareTo === false) {
@@ -577,7 +571,7 @@ async function setConfig({
   // ADR 01245.
   if (typeof args.failOn === "string") config.failOn = args.failOn;
   if (config.failOn === "new" && config.compareTo === false) {
-    throw new Error("`failOn: new` needs a comparison. Remove `compareTo: false` or `--no-compare-to`.");
+    throw new Error("Couldn't use `failOn: new`: it needs a comparison. Remove `compareTo: false` or `--no-compare-to`.");
   }
   // The CLI's list flags are one comma-separated value each (ADR 01166).
   for (const [flag, key] of [
@@ -956,7 +950,7 @@ const reporters: Record<string, (config: any, outputPath: any, results: any, opt
 // Helper function to register custom reporters
 function registerReporter(name: string, reporterFunction: any) {
   if (typeof reporterFunction !== "function") {
-    throw new Error("Reporter must be a function");
+    throw new Error(`Couldn't register reporter \`${name}\`: it isn't a function.`);
   }
   reporters[name] = reporterFunction;
   return true;
@@ -989,7 +983,7 @@ async function reportResults({ apiConfig, results }: { apiConfig: any; results: 
                 status = "skipped";
               }
               if (!status) {
-                console.error(`Unknown context result status for context ID ${contextId}`);
+                console.error(`Couldn't report context \`${contextId}\`: its result status is unknown.`);
                 return;
               }
 
@@ -1019,7 +1013,7 @@ async function reportResults({ apiConfig, results }: { apiConfig: any; results: 
     console.log("Results reported successfully:", response.data);
   } catch (error: any) {
     console.error(
-      `Error reporting results to ${apiConfig.url}/contexts: ${error.message}`
+      `Couldn't report results to ${apiConfig.url}/contexts: ${error.message}`
     );
   }
 }
@@ -1226,7 +1220,7 @@ function parseMeta(value: string | undefined): any {
   try {
     return JSON.parse(value);
   } catch (error: any) {
-    throw new Error(`DOC_DETECTIVE_META isn't valid JSON: ${error.message}`);
+    throw new Error(`Couldn't parse \`DOC_DETECTIVE_META\`: it isn't valid JSON (${error.message}).`);
   }
 }
 

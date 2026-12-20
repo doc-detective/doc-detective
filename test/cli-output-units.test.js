@@ -607,7 +607,7 @@ describe("a remote config's error", function () {
       await setConfig({ configPath: `${base}?token=s3cret`, args: {} });
       expect.fail("setConfig accepted an invalid config");
     } catch (error) {
-      expect(error.message).to.include(`Invalid config in ${base}:`);
+      expect(error.message).to.include(`Couldn't load the config in ${base}: it isn't valid.`);
       expect(error.message).to.not.include("s3cret");
     } finally {
       server.close();
@@ -744,7 +744,7 @@ describe("beforeAll in the CLI config", function () {
     process.env.DOC_DETECTIVE_CONFIG = JSON.stringify({ beforeAll: "a.spec.json", beforeAny: "b.spec.json" });
     try {
       await assert.rejects(withConfig({}), {
-        message: "Invalid config. beforeAll: set `beforeAll` or `beforeAny`, not both.",
+        message: "Couldn't load the config: set `beforeAll` or `beforeAny`, not both.",
       });
     } finally {
       if (saved === undefined) delete process.env.DOC_DETECTIVE_CONFIG;
@@ -781,7 +781,7 @@ describe("beforeAll in the CLI config", function () {
 
   it("rejects a config that sets both", async function () {
     await assert.rejects(withConfig({ beforeAll: "a.spec.json", beforeAny: "b.spec.json" }), {
-      message: "Invalid config. beforeAll: set `beforeAll` or `beforeAny`, not both.",
+      message: "Couldn't load the config: set `beforeAll` or `beforeAny`, not both.",
     });
   });
 });

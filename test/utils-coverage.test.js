@@ -824,7 +824,7 @@ describe("utils.ts coverage", function () {
       }
     });
     it("throws when given a non-function", function () {
-      assert.throws(() => registerReporter("bad", 123), /Reporter must be a function/);
+      assert.throws(() => registerReporter("bad", 123), /Couldn't register reporter `bad`: it isn't a function\./);
     });
   });
 
@@ -926,7 +926,7 @@ describe("utils.ts coverage", function () {
       // One line per missing key, in the schema-error format.
       assert.match(
         output.log,
-        /Invalid DOC_DETECTIVE_API:\nmissing required key 'accountId'\.\nmissing required key 'token'\.\nmissing required key 'contextIds'\./
+        /Couldn't use `DOC_DETECTIVE_API`: it isn't valid\.\nmissing required key 'accountId'\.\nmissing required key 'token'\.\nmissing required key 'contextIds'\./
       );
     });
 
@@ -954,7 +954,7 @@ describe("utils.ts coverage", function () {
       assert.ok(axios.get.calledOnce);
       assert.ok(axios.get.firstCall.args[0].endsWith("/resolved-tests"));
       // The same formatter as config and spec errors, not AJV's raw string.
-      assert.match(output.log, /Invalid resolved tests from DOC_DETECTIVE_API:\nmissing required key 'specs'\./);
+      assert.match(output.log, /Couldn't use the resolved tests from `DOC_DETECTIVE_API`: they aren't valid\.\nmissing required key 'specs'\./);
       assert.doesNotMatch(output.log, /must have required property/);
     });
 
@@ -1088,24 +1088,24 @@ describe("utils.ts coverage", function () {
 
     it("throws a targeted error when DOC_DETECTIVE_CONFIG is not a JSON object", async function () {
       process.env.DOC_DETECTIVE_CONFIG = JSON.stringify([1, 2, 3]);
-      await assert.rejects(setConfig({ args: {} }), /must be a JSON object/);
+      await assert.rejects(setConfig({ args: {} }), /Couldn't load `DOC_DETECTIVE_CONFIG`: it isn't a JSON object\./);
     });
 
     it("throws a parse error when DOC_DETECTIVE_CONFIG is malformed JSON", async function () {
       process.env.DOC_DETECTIVE_CONFIG = "{nope";
-      await assert.rejects(setConfig({ args: {} }), /Error parsing DOC_DETECTIVE_CONFIG/);
+      await assert.rejects(setConfig({ args: {} }), /Couldn't parse `DOC_DETECTIVE_CONFIG`: it isn't valid JSON/);
     });
 
     it("throws when DOC_DETECTIVE_CONFIG fails schema validation", async function () {
       process.env.DOC_DETECTIVE_CONFIG = JSON.stringify({ logLevel: 12345 });
-      await assert.rejects(setConfig({ args: {} }), /Invalid config in DOC_DETECTIVE_CONFIG:\nlogLevel: must be one of/);
+      await assert.rejects(setConfig({ args: {} }), /Couldn't load the config in `DOC_DETECTIVE_CONFIG`: it isn't valid\.\nlogLevel: must be one of/);
     });
 
     it("throws a clear error when the config file path cannot be read", async function () {
       // readFile throws → wrapped error.
       await assert.rejects(
         setConfig({ args: { config: path.join(makeTmpDir(), "missing.json") } }),
-        /Error reading config file at|Could not read config file at/
+        /Couldn't read the config file at/
       );
     });
   });
@@ -1158,7 +1158,7 @@ describe("utils.ts coverage", function () {
         apiConfig: { url: "http://api.test", token: "tok" },
         results: { specs: [{ tests: [{ contexts: [{ contextId: "c1", result: "PASS" }] }] }] },
       });
-      assert.ok(cap.error.includes("Error reporting results"));
+      assert.ok(cap.error.includes("Couldn't report results"));
     });
 
     it("handles results with no specs gracefully (empty payload)", async function () {

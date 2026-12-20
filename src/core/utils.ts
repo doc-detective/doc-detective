@@ -1923,7 +1923,7 @@ function summarizeSchemaErrors(rawErrors: ErrorObject[] = [], object: any, rootS
 // An invalid config, from any source, as one message: the source, one line per
 // problem, and where to read about each key.
 function configErrorMessage(source: string, errorObjects: ErrorObject[] | undefined, object: any): string {
-  return `Invalid config${source ? ` in ${source}` : ""}:\n${summarizeSchemaErrors(
+  return `Couldn't load the config${source ? ` in ${source}` : ""}: it isn't valid.\n${summarizeSchemaErrors(
     errorObjects,
     object,
     "config_v3"
