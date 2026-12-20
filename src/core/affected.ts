@@ -204,8 +204,8 @@ export function specDependencies(spec: any, { outputDir, refs = new Map() }: { o
         if (target) add(directory ? path.resolve(path.dirname(target), directory) : `${target}.checkpoints`);
       }
       // A recording's pronunciation file changes what its voice says (ADR 01311).
-      if (key === "record" && typeof value?.voice?.pronunciations === "string") {
-        const file = value.voice.pronunciations;
+      if (key === "record" && typeof value?.voiceover?.pronunciations === "string") {
+        const file = value.voiceover.pronunciations;
         add(path.isAbsolute(file) || typeof spec?.contentPath !== "string" ? file : path.resolve(path.dirname(spec.contentPath), file));
       }
       if (key === "loadState") add(underOutput(value?.path ?? value, value?.directory));

@@ -72,30 +72,30 @@ Steps from the same sentence share its line, so it plays once. Steps in a spec f
 
 ## Narrate with a voice
 
-Set `voice` on the `record` step. It turns captions on too:
+Set `voiceover` on the `record` step. It turns captions on too:
 
 ```json title="record step"
-{ "record": { "path": "create-project.mp4", "voice": true } }
+{ "record": { "path": "create-project.mp4", "voiceover": true } }
 ```
 
-The voice speaks each line as its step runs, and the video holds on the result until the line ends. There are two voices, both American English: `heart` (the default) and `michael`. To choose one, give its name:
+The voice speaks each line as its step runs, and the video holds on the result until the line ends. There are two voices, both American English: `heart` (the default) and `michael`. To choose one, give its name as `voiceover`:
 
 ```json title="record step"
-{ "record": { "path": "create-project.mp4", "voice": "michael" } }
+{ "record": { "path": "create-project.mp4", "voiceover": "michael" } }
 ```
 
 For more control, pass an object:
 
-- `name`: `heart` or `michael`.
+- `voice`: `heart` or `michael`.
 - `speed`: `1` is normal, from `0.5` to `2`.
 - `quality`: `full` (default), or `int8`, a model a third the size to download. On a CPU, `int8` synthesizes about three times slower, though still faster than real time, and sounds slightly rougher.
 - `pronunciations`: see [Pronunciations](#pronunciations).
 
-To set these once for every recording, put a name or the same object at the top of your config file as `voice`. A `record` step's `voice: true` then uses it, and a name or object on the step overrides it field by field:
+To set these once for every recording, put a name or the same object at the top of your config file as `voiceover`. A `record` step's `voiceover: true` then uses it, and a name or object on the step overrides it field by field:
 
 ```json title=".doc-detective.json"
 {
-  "voice": { "name": "michael", "pronunciations": ".doc-detective/pronunciations.json" }
+  "voiceover": { "voice": "michael", "pronunciations": ".doc-detective/pronunciations.json" }
 }
 ```
 
@@ -119,7 +119,7 @@ A pronunciation file fixes them. Keys are words or phrases as written. A value i
 - Keys match whole words. When phrases overlap, the longest wins.
 - Phonemes use IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, sky, go, now, and toy, and `ˈ` before the stressed syllable. Prefer a respelling, which is easier to review.
 
-Set the file in `voice.pronunciations`, in the config or on a `record` step's `voice`. Entries can also go inline there. Config entries, then the step's, merge over a built-in list of common terms, such as JSON, SQL, `stdout`, and `kubectl`. Later entries win. Captions always keep the words as written.
+Set the file in `voiceover.pronunciations`, in the config or on a `record` step's `voiceover`. Entries can also go inline there. Config entries, then the step's, merge over a built-in list of common terms, such as JSON, SQL, `stdout`, and `kubectl`. Later entries win. Captions always keep the words as written.
 
 A file that isn't valid JSON, or has an entry the schema rejects, fails the `record` step and names the file.
 

@@ -704,11 +704,11 @@ export type HerettoCMSIntegrations = HerettoCMSIntegration[];
 /**
  * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
  */
-export type VoiceName = "heart" | "michael";
+export type Voice = "heart" | "michael";
 /**
  * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
  */
-export type VoiceName1 = "heart" | "michael";
+export type Voice1 = "heart" | "michael";
 /**
  * Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.
  */
@@ -873,9 +873,9 @@ export interface Config {
    */
   autoRecord?: boolean;
   /**
-   * Default voiceover settings for every `record` step with `voice` in the run: a voice name, such as `"michael"`, or an object. A `record` step's own `voice` overrides these field by field. Setting this alone narrates nothing: a recording speaks only when its `record` step sets `voice`.
+   * Default voiceover settings for every `record` step with `voiceover` in the run: a voice name, such as `"michael"`, or an object. A `record` step's own `voiceover` overrides these field by field. Setting this alone narrates nothing: a recording speaks only when its `record` step sets `voiceover`.
    */
-  voice?: VoiceName | Voice;
+  voiceover?: Voice | Voiceover;
   /**
    * If `true` (default), the CLI checks for a newer published `doc-detective` on startup and self-updates before running tests. Updates happen for global (`npm i -g`) and `npx` installs only — local installs (where `doc-detective` is a project dep) get an informational message instead, since auto-updating would mutate the user's lockfile. CI environments and the `DOC_DETECTIVE_SKIP_AUTO_UPDATE=1` env var also skip the check. Set to `false` to pin to the installed version. Equivalent to `--no-auto-update` on the CLI.
    */
@@ -2127,8 +2127,8 @@ export interface AnnotationTransition {
 /**
  * Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.
  */
-export interface Voice {
-  name?: VoiceName1;
+export interface Voiceover {
+  voice?: Voice1;
   /**
    * Speaking speed. `1` is normal.
    */

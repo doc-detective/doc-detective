@@ -28,7 +28,7 @@ export interface CaptionSettings {
 
 export interface VoiceSettings {
   /** A voice name from the schema: `heart` or `michael`. */
-  name: string;
+  voice: string;
   speed: number;
   quality: "full" | "int8";
   pronunciations: Pronunciations;
@@ -36,7 +36,7 @@ export interface VoiceSettings {
 
 export interface NarrationSettings {
   captions: CaptionSettings;
-  voice: VoiceSettings | null;
+  voiceover: VoiceSettings | null;
   warnings: string[];
 }
 
@@ -132,7 +132,7 @@ export function lineForStep(
 // ---------------------------------------------------------------------------
 // Settings
 
-const DEFAULT_VOICE: Omit<VoiceSettings, "pronunciations"> = { name: "heart", speed: 1, quality: "full" };
+const DEFAULT_VOICE: Omit<VoiceSettings, "pronunciations"> = { voice: "heart", speed: 1, quality: "full" };
 
 /** The Kokoro voice behind each name the schema offers. */
 const KOKORO_VOICES: Record<string, string> = { heart: "af_heart", michael: "am_michael" };
@@ -143,9 +143,9 @@ export function kokoroVoice(name: string): string {
   return id;
 }
 
-/** `voice` as written: `true`, a name, or an object. Always an object here. */
+/** `voiceover` as written: `true`, a name, or an object. Always an object here. */
 const voiceObject = (value: unknown): Record<string, any> =>
-  typeof value === "string" ? { name: value } : value && typeof value === "object" ? (value as Record<string, any>) : {};
+  typeof value === "string" ? { voice: value } : value && typeof value === "object" ? (value as Record<string, any>) : {};
 
 function loadPronunciations(value: unknown, baseDir: string): Pronunciations {
   if (value === undefined || value === null) return {};
@@ -167,7 +167,7 @@ function loadPronunciations(value: unknown, baseDir: string): Pronunciations {
       `The pronunciation file ${file} isn't valid JSON${line ? ` (line ${line})` : ""}: ${e?.message ?? e}`,
     );
   }
-  const check = validate({ schemaKey: "voice_v3", object: { pronunciations: parsed } });
+  const check = validate({ schemaKey: "voiceover_v3", object: { pronunciations: parsed } });
   if (!check.valid || typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error(`The pronunciation file ${file} has invalid entries: ${check.errors || "it must be an object"}`);
   }
@@ -181,14 +181,14 @@ function loadPronunciations(value: unknown, baseDir: string): Pronunciations {
 export function resolveNarration(input: {
   record: any;
   targetPath: string;
-  configVoice?: any;
+  configVoiceover?: any;
   configDir: string;
   specDir: string;
   locale?: string;
 }): NarrationSettings | null {
   const { record } = input;
   if (!record || typeof record !== "object") return null;
-  const wantsVoice = record.voice === true || typeof record.voice === "string" || (record.voice && typeof record.voice === "object");
+  const wantsVoice = record.voiceover === true || typeof record.voiceover === "string" || (record.voiceover && typeof record.voiceover === "object");
   if (!record.captions && !wantsVoice) return null;
 
   const captions: CaptionSettings = {
@@ -200,8 +200,8 @@ export function resolveNarration(input: {
   const warnings: string[] = [];
   let voice: VoiceSettings | null = null;
   if (wantsVoice) {
-    const cfg = voiceObject(input.configVoice);
-    const own = voiceObject(record.voice);
+    const cfg = voiceObject(input.configVoiceover);
+    const own = voiceObject(record.voiceover);
     const { pronunciations: cfgP, ...cfgRest } = cfg;
     const { pronunciations: ownP, ...ownRest } = own;
     voice = {
@@ -228,7 +228,7 @@ export function resolveNarration(input: {
     warnings.push(`The voice speaks English only, so it was skipped for locale ${locale}; captions are still written.`);
     voice = null;
   }
-  return { captions, voice, warnings };
+  return { captions, voiceover: voice, warnings };
 }
 
 // ---------------------------------------------------------------------------
@@ -298,10 +298,10 @@ const canonical = (v: unknown): unknown =>
       : v;
 
 /** What the words are, never when they were said: timing varies run to run. */
-export function narrationHash(lines: string[], settings: Pick<NarrationSettings, "captions" | "voice">): string {
+export function narrationHash(lines: string[], settings: Pick<NarrationSettings, "captions" | "voiceover">): string {
   return crypto
     .createHash("sha256")
-    .update(JSON.stringify(canonical({ lines, captions: settings.captions, voice: settings.voice })))
+    .update(JSON.stringify(canonical({ lines, captions: settings.captions, voiceover: settings.voiceover })))
     .digest("hex");
 }
 
@@ -394,7 +394,7 @@ async function clipFor(config: any, voice: VoiceSettings, text: string): Promise
   const inf = await loadInference(config);
   const r = await inf.synthesize({
     text,
-    voice: kokoroVoice(voice.name),
+    voice: kokoroVoice(voice.voice),
     speed: voice.speed,
     quality: voice.quality,
     pronunciations: voice.pronunciations,
@@ -427,15 +427,15 @@ export async function prepareNarration(input: {
   const settings = resolveNarration({
     record: input.step.record,
     targetPath: input.targetPath,
-    configVoice: input.config?.voice,
+    configVoiceover: input.config?.voiceover,
     configDir: typeof configPath === "string" && !/^https?:/.test(configPath) ? path.dirname(path.resolve(configPath)) : process.cwd(),
     specDir: contentPath && !/^https?:/.test(contentPath) ? path.dirname(path.resolve(contentPath)) : process.cwd(),
     locale: input.context?.locale ?? input.context?.browser?.locale,
   });
-  if (!settings?.voice) return settings;
+  if (!settings?.voiceover) return settings;
   const skipVoice = (why: string) => {
     settings.warnings.push(`The voice couldn't load, so this recording has captions only: ${why}`);
-    settings.voice = null;
+    settings.voiceover = null;
     return settings;
   };
   let inf: any;
@@ -447,9 +447,9 @@ export async function prepareNarration(input: {
   const missing = speechUnavailable(inf);
   if (missing) return skipVoice(missing);
   // An invalid table is the author's to fix, so it fails the step.
-  if (Object.keys(settings.voice.pronunciations).length) inf.validatePronunciations(settings.voice.pronunciations);
+  if (Object.keys(settings.voiceover.pronunciations).length) inf.validatePronunciations(settings.voiceover.pronunciations);
   try {
-    await clipFor(input.config, settings.voice, "Ready.");
+    await clipFor(input.config, settings.voiceover, "Ready.");
   } catch (e: any) {
     return skipVoice(String(e?.message ?? e));
   }
@@ -496,7 +496,7 @@ export async function narrateBeforeStep(input: {
     if (s.lines.at(-1) === line) continue;
     s.lines.push(line);
     if (s.phantom) continue;
-    const voice = s.settings.voice;
+    const voice = s.settings.voiceover;
     if (!voice) {
       s.cues.push({ startMs: Date.now() - s.startedAt, text: line });
       continue;
@@ -546,7 +546,7 @@ function run(ffmpeg: string, args: string[], cwd: string): Promise<void> {
 export async function finalizeNarration(input: { config: any; recording: any; videoPath: string }): Promise<string[]> {
   const state: NarrationState | undefined = input.recording?.narration;
   if (!state || state.phantom) return [];
-  const { captions, voice } = state.settings;
+  const { captions, voiceover: voice } = state.settings;
   const endMs = (state.stoppedAt ?? Date.now()) - state.startedAt;
   const cues = voice ? state.cues : closeCaptionCues(state.cues, endMs);
   const video = input.videoPath;
@@ -559,7 +559,7 @@ export async function finalizeNarration(input: { config: any; recording: any; vi
     JSON.stringify(
       {
         narrationHash: finishNarrationHash(state),
-        voice: voice ? { name: voice.name, speed: voice.speed, quality: voice.quality } : null,
+        voiceover: voice ? { voice: voice.voice, speed: voice.speed, quality: voice.quality } : null,
         cues: cues.map((c) => ({ start: c.startMs / 1000, end: (c.endMs ?? c.startMs) / 1000, text: c.text, ...(c.guessed?.length ? { guessed: c.guessed } : {}) })),
         guessed: [...guessed].map(([word, phonemes]) => ({ word, phonemes })),
       },

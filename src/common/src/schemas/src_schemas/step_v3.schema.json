@@ -22,7 +22,7 @@
           },
           "caption": {
             "type": "string",
-            "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+            "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
             "minLength": 1,
             "pattern": "\\S"
           },

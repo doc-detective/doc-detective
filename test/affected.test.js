@@ -1700,18 +1700,18 @@ describe("affected: thirteenth review round (ADR 01295)", function () {
 });
 
 // ADR 01311: a recording's pronunciation file is a dependency of its spec.
-describe("affected: record voice pronunciations", function () {
+describe("affected: record voiceover pronunciations", function () {
   it("tracks a relative pronunciation file against the spec's own file", function () {
     const dir = path.resolve("docs-src");
     const spec = {
       contentPath: path.join(dir, "guide.md"),
-      tests: [{ steps: [{ record: { path: "a.mp4", voice: { pronunciations: "say.json" } } }] }],
+      tests: [{ steps: [{ record: { path: "a.mp4", voiceover: { pronunciations: "say.json" } } }] }],
     };
     assert.ok(specDependencies(spec).includes(path.join(dir, "say.json")));
   });
 
   it("ignores inline pronunciations", function () {
-    const spec = { tests: [{ steps: [{ record: { path: "a.mp4", voice: { pronunciations: { k: "cube" } } } }] }] };
+    const spec = { tests: [{ steps: [{ record: { path: "a.mp4", voiceover: { pronunciations: { k: "cube" } } } }] }] };
     assert.ok(!specDependencies(spec).some((dep) => dep.endsWith("cube")));
   });
 });

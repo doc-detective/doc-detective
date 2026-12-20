@@ -101,7 +101,7 @@ export const HINTS: Hint[] = [
       const list =
         quoted.length <= 2 ? quoted.join(" and ") : `${quoted.slice(0, -1).join(", ")}, and ${quoted[quoted.length - 1]}`;
       return [
-        `A recording's voice guessed how to say ${list} from the spelling. To fix how ${words.length === 1 ? "it's" : "they're"} spoken, add entries to a pronunciation file and set it in \`voice.pronunciations\` in your config. A value is ordinary words that sound right, or exact phonemes:`,
+        `A recording's voice guessed how to say ${list} from the spelling. To fix how ${words.length === 1 ? "it's" : "they're"} spoken, add entries to a pronunciation file and set it in \`voiceover.pronunciations\` in your config. A value is ordinary words that sound right, or exact phonemes:`,
         "",
         "```json",
         "{",

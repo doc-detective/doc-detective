@@ -40,7 +40,7 @@ What should a user write, and what does a run produce?
 
 ## Considered Options
 
-1. `captions` and `voice` on `record`, a `caption` field on any step, a top-level `voice` default in config, and
+1. `captions` and `voiceover` on `record`, a `caption` field on any step, a top-level `voiceover` default in config, and
    pronunciation tables in config, on `record`, or in a file.
 2. A separate `narrate` step type that owns its own span.
 3. Captions only, no voice.
@@ -56,14 +56,16 @@ already are.
 - **`record.captions`**: `true`, or `{ format: "vtt" | "srt", embed: boolean, burn: boolean }`. Writes a sidecar
   (`<video>.vtt` or `.srt`) and, when `embed` (default `true`), a caption track in `.mp4` (`mov_text`) and `.webm`
   (`webvtt`). `burn` (default `false`) draws the captions into the frames. `.gif` gets the sidecar only.
-- **`record.voice`**: `true`, a voice name, or `{ name, speed, quality, pronunciations }`. Implies captions. The
-  name is `heart` (default) or `michael`, which map to Kokoro's `af_heart` and `am_michael`. `speed` defaults to 1,
-  and `quality` is `full` (default) or `int8`. The name form follows `record.engine`, which takes `"ffmpeg"` or
-  `{ name: "ffmpeg", … }`, and keeps the object free of a doubled `voice.voice`.
-- **Top-level config `voice`**: a name or the same object, the default for every `record` in the run. A
-  `record.voice` name or object overrides it field by field. `record.voice: true` takes the config's settings as is.
+- **`record.voiceover`**: `true`, a voice, or `{ voice, speed, quality, pronunciations }`. Implies captions. The
+  voice is `heart` (default) or `michael`, which map to Kokoro's `af_heart` and `am_michael`. `speed` defaults to 1,
+  and `quality` is `full` (default) or `int8`. The field is named for the feature, beside `captions`, which leaves
+  `voice` free to name the speaker without a doubled `voice.voice`. The string form follows `record.engine`, which
+  takes `"ffmpeg"` or `{ name: "ffmpeg", … }`.
+- **Top-level config `voiceover`**: a voice or the same object, the default for every `record` in the run. A
+  `record.voiceover` voice or object overrides it field by field. `record.voiceover: true` takes the config's
+  settings as is.
 - **`pronunciations`**: a path to a JSON file, or an inline object of word → respelling, `{ say }`, or
-  `{ phonemes }`. Relative paths resolve against the config file, or the spec file for a `record.voice` path.
+  `{ phonemes }`. Relative paths resolve against the config file, or the spec file for a `record.voiceover` path.
   Tables merge config, then `record`, over the library's built-in list; later wins.
 - **`caption`** on any step: a string. Inside a span it is that step's line. Outside a span it does nothing.
 
@@ -79,7 +81,7 @@ contribute no line from detection.
 
 ### During a run
 
-- Before each step in a span with `voice`, the runner synthesizes its line, or reads it from the clip cache. Its cue
+- Before each step in a span with `voiceover`, the runner synthesizes its line, or reads it from the clip cache. Its cue
   starts at the later of now and the end of the previous line. After the step, the runner holds until the line ends, plus
   350 ms.
 - With `captions` alone there is no synthesis and no hold. A cue runs from its first step's start to the next cue's
@@ -99,8 +101,8 @@ contribute no line from detection.
 
 ### Degradation
 
-- `voice` on a `.gif` target: WARNING, captions sidecar only.
-- `voice` in a context whose `locale` isn't English: WARNING, captions only.
+- `voiceover` on a `.gif` target: WARNING, captions sidecar only.
+- `voiceover` in a context whose `locale` isn't English: WARNING, captions only.
 - `@hawkeyexl/inference` or its models unavailable (no network, `INFERENCE_NO_AUTO_INSTALL`): the `record` step
   WARNs once and the span records with captions only.
 - Headless and other skipped recordings keep their existing phantom behavior.
@@ -116,7 +118,7 @@ contribute no line from detection.
 - Good, because the words are part of the rebuild verdict, so the video can't silently drift from the docs.
 - Bad, because a narrated video takes as long as its narration to record, so narrated specs belong off the fast PR
   gate.
-- Bad, because the first `voice` run downloads about 400 MB of models through `@hawkeyexl/inference`.
+- Bad, because the first `voiceover` run downloads about 400 MB of models through `@hawkeyexl/inference`.
 - Neutral: the `.gif` and non-English paths produce captions only.
 
 ### Confirmation
@@ -128,7 +130,7 @@ contribute no line from detection.
   with a pronunciation file and with inline entries. Others cover `caption` on steps, prose, and `.gif` and
   non-English voices. The last two judge `aboveVariation` and headless phantom spans on the words. They run on headed Chrome on Windows and macOS.
   Where `@hawkeyexl/inference` can't load, a voice permutation's `record` step WARNs, and its checks accept captions
-  only. The config-level `voice` default is covered by unit tests, since fixtures share one config.
+  only. The config-level `voiceover` default is covered by unit tests, since fixtures share one config.
 
 ## Pros and Cons of the Options
 

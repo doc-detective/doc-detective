@@ -7855,8 +7855,8 @@ describe("test_v3 inline before and after steps", function () {
   }
 });
 
-// ADR 01311: captions and voiceover on `record`, `caption` on steps, `voice` in config.
-describe("record captions and voice", function () {
+// ADR 01311: captions and voiceover on `record`, `caption` on steps, `voiceover` in config.
+describe("record captions and voiceover", function () {
   const step = (record) => validate({ schemaKey: "step_v3", object: { record } });
 
   it("accepts captions as true, and as each object form", function () {
@@ -7872,30 +7872,30 @@ describe("record captions and voice", function () {
     }
   });
 
-  it("accepts voice as true, false, and an object", function () {
-    for (const voice of [
+  it("accepts voiceover as true, false, and an object", function () {
+    for (const voiceover of [
       true,
       false,
       {},
       "heart",
       "michael",
-      { name: "michael", speed: 1.2, quality: "int8" },
+      { voice: "michael", speed: 1.2, quality: "int8" },
       { pronunciations: "pronunciations.json" },
       { pronunciations: { kubectl: "cube control", SQL: { say: "sequel" }, Grafana: { phonemes: "ɡɹəfˈɑnə" } } },
     ]) {
-      const r = step({ path: "out.mp4", voice });
-      expect(r.valid, `${JSON.stringify(voice)} -> ${r.errors}`).to.equal(true);
+      const r = step({ path: "out.mp4", voiceover });
+      expect(r.valid, `${JSON.stringify(voiceover)} -> ${r.errors}`).to.equal(true);
     }
   });
 
-  it("rejects a malformed voice", function () {
-    for (const voice of [
+  it("rejects a malformed voiceover", function () {
+    for (const voiceover of [
       "af_heart",
       "george",
       "",
-      { name: "af_heart" },
-      { name: "bella" },
-      { voice: "michael" },
+      { voice: "af_heart" },
+      { voice: "bella" },
+      { name: "michael" },
       { speed: 0 },
       { speed: 3 },
       { quality: "high" },
@@ -7906,7 +7906,7 @@ describe("record captions and voice", function () {
       { pronunciations: { k: {} } },
       { engine: "pocket" },
     ]) {
-      expect(step({ path: "out.mp4", voice }).valid, JSON.stringify(voice)).to.equal(false);
+      expect(step({ path: "out.mp4", voiceover }).valid, JSON.stringify(voiceover)).to.equal(false);
     }
   });
 
@@ -7920,11 +7920,11 @@ describe("record captions and voice", function () {
     expect(validate({ schemaKey: "step_v3", object: { click: "Save", caption: " " } }).valid).to.equal(false);
   });
 
-  it("accepts a top-level voice default in config", function () {
-    for (const voice of ["michael", { name: "heart" }, { pronunciations: ".doc-detective/pronunciations.json" }]) {
-      const r = validate({ schemaKey: "config_v3", object: { voice } });
+  it("accepts a top-level voiceover default in config", function () {
+    for (const voiceover of ["michael", { voice: "heart" }, { pronunciations: ".doc-detective/pronunciations.json" }]) {
+      const r = validate({ schemaKey: "config_v3", object: { voiceover } });
       expect(r.valid, r.errors).to.equal(true);
     }
-    expect(validate({ schemaKey: "config_v3", object: { voice: { speed: "fast" } } }).valid).to.equal(false);
+    expect(validate({ schemaKey: "config_v3", object: { voiceover: { speed: "fast" } } }).valid).to.equal(false);
   });
 });

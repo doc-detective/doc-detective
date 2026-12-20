@@ -130,13 +130,13 @@ describe("narration: resolving settings", function () {
     expect(resolveNarration(base("out.mp4"))).to.equal(null);
     expect(resolveNarration(base(true))).to.equal(null);
     expect(resolveNarration(base({ path: "out.mp4" }))).to.equal(null);
-    expect(resolveNarration(base({ path: "out.mp4", captions: false, voice: false }))).to.equal(null);
+    expect(resolveNarration(base({ path: "out.mp4", captions: false, voiceover: false }))).to.equal(null);
   });
 
   it("defaults captions to an embedded VTT track", function () {
     const n = resolveNarration(base({ captions: true }));
     expect(n.captions).to.deep.equal({ format: "vtt", embed: true, burn: false });
-    expect(n.voice).to.equal(null);
+    expect(n.voiceover).to.equal(null);
   });
 
   it("merges a captions object over the defaults", function () {
@@ -147,33 +147,33 @@ describe("narration: resolving settings", function () {
     });
   });
 
-  it("turns captions on when voice is set", function () {
-    const n = resolveNarration(base({ voice: true }));
+  it("turns captions on when voiceover is set", function () {
+    const n = resolveNarration(base({ voiceover: true }));
     expect(n.captions.format).to.equal("vtt");
-    expect(n.voice).to.deep.equal({ name: "heart", speed: 1, quality: "full", pronunciations: {} });
+    expect(n.voiceover).to.deep.equal({ voice: "heart", speed: 1, quality: "full", pronunciations: {} });
   });
 
-  it("takes the config's voice for voice: true, and overrides it field by field", function () {
-    const configVoice = { name: "michael", speed: 1.2 };
-    expect(resolveNarration(base({ voice: true }, { configVoice })).voice).to.include({ name: "michael", speed: 1.2 });
-    expect(resolveNarration(base({ voice: { speed: 0.9 } }, { configVoice })).voice).to.include({
-      name: "michael",
+  it("takes the config's voiceover for voiceover: true, and overrides it field by field", function () {
+    const configVoiceover = { voice: "michael", speed: 1.2 };
+    expect(resolveNarration(base({ voiceover: true }, { configVoiceover })).voiceover).to.include({ voice: "michael", speed: 1.2 });
+    expect(resolveNarration(base({ voiceover: { speed: 0.9 } }, { configVoiceover })).voiceover).to.include({
+      voice: "michael",
       speed: 0.9,
     });
   });
 
   it("reads a voice name as the string form, on record and in config", function () {
-    expect(resolveNarration(base({ voice: "michael" })).voice).to.include({ name: "michael", speed: 1 });
-    expect(resolveNarration(base({ voice: true }, { configVoice: "michael" })).voice).to.include({ name: "michael" });
+    expect(resolveNarration(base({ voiceover: "michael" })).voiceover).to.include({ voice: "michael", speed: 1 });
+    expect(resolveNarration(base({ voiceover: true }, { configVoiceover: "michael" })).voiceover).to.include({ voice: "michael" });
     expect(
-      resolveNarration(base({ voice: "heart" }, { configVoice: { name: "michael", speed: 1.2 } })).voice,
-    ).to.include({ name: "heart", speed: 1.2 });
+      resolveNarration(base({ voiceover: "heart" }, { configVoiceover: { voice: "michael", speed: 1.2 } })).voiceover,
+    ).to.include({ voice: "heart", speed: 1.2 });
   });
 
   it("merges pronunciations: config, then record, later winning", function () {
-    const configVoice = { pronunciations: { kubectl: "cube control", SQL: "sequel" } };
-    const n = resolveNarration(base({ voice: { pronunciations: { SQL: "S Q L" } } }, { configVoice }));
-    expect(n.voice.pronunciations).to.deep.equal({ kubectl: "cube control", SQL: "S Q L" });
+    const configVoiceover = { pronunciations: { kubectl: "cube control", SQL: "sequel" } };
+    const n = resolveNarration(base({ voiceover: { pronunciations: { SQL: "S Q L" } } }, { configVoiceover }));
+    expect(n.voiceover.pronunciations).to.deep.equal({ kubectl: "cube control", SQL: "S Q L" });
   });
 
   it("reads a pronunciation file relative to the config, and one on record relative to the spec", function () {
@@ -183,36 +183,36 @@ describe("narration: resolving settings", function () {
     fs.writeFileSync(path.join(dir, "spec", "p.json"), JSON.stringify({ nginx: "engine X" }));
     const n = resolveNarration(
       base(
-        { voice: { pronunciations: "p.json" } },
-        { configVoice: { pronunciations: "p.json" }, configDir: path.join(dir, "cfg"), specDir: path.join(dir, "spec") },
+        { voiceover: { pronunciations: "p.json" } },
+        { configVoiceover: { pronunciations: "p.json" }, configDir: path.join(dir, "cfg"), specDir: path.join(dir, "spec") },
       ),
     );
-    expect(n.voice.pronunciations).to.deep.equal({ kubectl: "cube control", nginx: "engine X" });
+    expect(n.voiceover.pronunciations).to.deep.equal({ kubectl: "cube control", nginx: "engine X" });
   });
 
   it("throws for a pronunciation file that's missing or isn't JSON, naming the file and line", function () {
-    expect(() => resolveNarration(base({ voice: { pronunciations: "nope.json" } }))).to.throw(/nope\.json/);
+    expect(() => resolveNarration(base({ voiceover: { pronunciations: "nope.json" } }))).to.throw(/nope\.json/);
     fs.writeFileSync(path.join(dir, "bad.json"), '{\n  "kubectl": "cube control",\n  oops\n}');
-    expect(() => resolveNarration(base({ voice: { pronunciations: "bad.json" } }))).to.throw(/bad\.json.*line 3/);
+    expect(() => resolveNarration(base({ voiceover: { pronunciations: "bad.json" } }))).to.throw(/bad\.json.*line 3/);
   });
 
   it("throws for a pronunciation file whose entries aren't valid", function () {
     fs.writeFileSync(path.join(dir, "p.json"), JSON.stringify({ k: { say: "a", phonemes: "b" } }));
-    expect(() => resolveNarration(base({ voice: { pronunciations: "p.json" } }))).to.throw(/p\.json/);
+    expect(() => resolveNarration(base({ voiceover: { pronunciations: "p.json" } }))).to.throw(/p\.json/);
   });
 
   it("warns and keeps captions only for a voice on a .gif", function () {
-    const n = resolveNarration(base({ voice: true }, { targetPath: path.join(dir, "out.gif") }));
-    expect(n.voice).to.equal(null);
+    const n = resolveNarration(base({ voiceover: true }, { targetPath: path.join(dir, "out.gif") }));
+    expect(n.voiceover).to.equal(null);
     expect(n.captions.embed).to.equal(false);
     expect(n.warnings.join(" ")).to.match(/GIF/i);
   });
 
   it("warns and keeps captions only for a voice in a non-English locale, but allows en-GB", function () {
-    const de = resolveNarration(base({ voice: true }, { locale: "de-DE" }));
-    expect(de.voice).to.equal(null);
+    const de = resolveNarration(base({ voiceover: true }, { locale: "de-DE" }));
+    expect(de.voiceover).to.equal(null);
     expect(de.warnings.join(" ")).to.match(/de-DE/);
-    expect(resolveNarration(base({ voice: true }, { locale: "en-GB" })).voice).to.not.equal(null);
+    expect(resolveNarration(base({ voiceover: true }, { locale: "en-GB" })).voiceover).to.not.equal(null);
   });
 });
 
@@ -277,16 +277,16 @@ describe("narration: the audio track", function () {
 describe("narration: the hash", function () {
   const settings = {
     captions: { format: "vtt", embed: true, burn: false },
-    voice: { voice: "af_heart", speed: 1, quality: "full", pronunciations: { b: "x", a: "y" } },
+    voiceover: { voice: "heart", speed: 1, quality: "full", pronunciations: { b: "x", a: "y" } },
   };
 
   it("depends on the lines and settings, not on timing or key order", function () {
     const h = narrationHash(["Go.", "Click."], settings);
-    const reordered = { ...settings, voice: { ...settings.voice, pronunciations: { a: "y", b: "x" } } };
+    const reordered = { ...settings, voiceover: { ...settings.voiceover, pronunciations: { a: "y", b: "x" } } };
     expect(narrationHash(["Go.", "Click."], reordered)).to.equal(h);
     expect(narrationHash(["Go.", "Click it."], settings)).to.not.equal(h);
-    expect(narrationHash(["Go.", "Click."], { ...settings, voice: { ...settings.voice, speed: 1.1 } })).to.not.equal(h);
-    expect(narrationHash(["Go.", "Click."], { ...settings, voice: null })).to.not.equal(h);
+    expect(narrationHash(["Go.", "Click."], { ...settings, voiceover: { ...settings.voiceover, speed: 1.1 } })).to.not.equal(h);
+    expect(narrationHash(["Go.", "Click."], { ...settings, voiceover: null })).to.not.equal(h);
   });
 
   it("reads the stored hash beside a video, or undefined when there's none", function () {

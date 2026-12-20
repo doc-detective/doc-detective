@@ -3072,7 +3072,7 @@ describe("addPronunciations hint", function () {
   it("names the words and shows the entries to add", function () {
     const md = findHint("addPronunciations").markdown(fakeCtx({ guessedNarrationWords: new Set(["kubectl", "Grafana"]) }));
     expect(md).to.include("`kubectl` and `Grafana`");
-    expect(md).to.include("voice.pronunciations");
+    expect(md).to.include("voiceover.pronunciations");
     expect(md).to.include('"kubectl": "');
   });
 

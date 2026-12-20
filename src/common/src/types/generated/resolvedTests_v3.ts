@@ -704,11 +704,11 @@ export type HerettoCMSIntegrations = HerettoCMSIntegration[];
 /**
  * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
  */
-export type VoiceName = "heart" | "michael";
+export type Voice = "heart" | "michael";
 /**
  * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
  */
-export type VoiceName1 = "heart" | "michael";
+export type Voice1 = "heart" | "michael";
 /**
  * Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.
  */
@@ -5483,26 +5483,26 @@ export type RecordingEngine = RecordingEngineSimple | RecordingEngineDetailed;
 export type RecordingEngineSimple = "browser" | "ffmpeg";
 export type VerifyResolutionBoolean = boolean;
 /**
- * Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voice` implies captions.
+ * Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voiceover` implies captions.
  */
 export type Captions = CaptionsBoolean | CaptionsDetailed;
 /**
- * If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voice` is set.
+ * If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voiceover` is set.
  */
 export type CaptionsBoolean = boolean;
 /**
- * Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `"michael"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.
+ * Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voiceover` settings, or the defaults. A voice name, such as `"michael"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.
  */
-export type Voiceover = VoiceoverBoolean | VoiceName2 | Voice1;
+export type Voiceover1 = VoiceoverBoolean | Voice2 | Voiceover2;
 export type VoiceoverBoolean = boolean;
 /**
  * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
  */
-export type VoiceName2 = "heart" | "michael";
+export type Voice2 = "heart" | "michael";
 /**
  * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
  */
-export type VoiceName3 = "heart" | "michael";
+export type Voice3 = "heart" | "michael";
 /**
  * Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.
  */
@@ -13893,26 +13893,26 @@ export type RecordingEngine1 = RecordingEngineSimple1 | RecordingEngineDetailed1
 export type RecordingEngineSimple1 = "browser" | "ffmpeg";
 export type VerifyResolutionBoolean1 = boolean;
 /**
- * Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voice` implies captions.
+ * Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voiceover` implies captions.
  */
 export type Captions1 = CaptionsBoolean1 | CaptionsDetailed1;
 /**
- * If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voice` is set.
+ * If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voiceover` is set.
  */
 export type CaptionsBoolean1 = boolean;
 /**
- * Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `"michael"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.
+ * Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voiceover` settings, or the defaults. A voice name, such as `"michael"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.
  */
-export type Voiceover1 = VoiceoverBoolean1 | VoiceName4 | Voice2;
+export type Voiceover3 = VoiceoverBoolean1 | Voice4 | Voiceover4;
 export type VoiceoverBoolean1 = boolean;
 /**
  * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
  */
-export type VoiceName4 = "heart" | "michael";
+export type Voice4 = "heart" | "michael";
 /**
  * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
  */
-export type VoiceName5 = "heart" | "michael";
+export type Voice5 = "heart" | "michael";
 /**
  * Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.
  */
@@ -18128,9 +18128,9 @@ export interface Config {
    */
   autoRecord?: boolean;
   /**
-   * Default voiceover settings for every `record` step with `voice` in the run: a voice name, such as `"michael"`, or an object. A `record` step's own `voice` overrides these field by field. Setting this alone narrates nothing: a recording speaks only when its `record` step sets `voice`.
+   * Default voiceover settings for every `record` step with `voiceover` in the run: a voice name, such as `"michael"`, or an object. A `record` step's own `voiceover` overrides these field by field. Setting this alone narrates nothing: a recording speaks only when its `record` step sets `voiceover`.
    */
-  voice?: VoiceName | Voice;
+  voiceover?: Voice | Voiceover;
   /**
    * If `true` (default), the CLI checks for a newer published `doc-detective` on startup and self-updates before running tests. Updates happen for global (`npm i -g`) and `npx` installs only — local installs (where `doc-detective` is a project dep) get an informational message instead, since auto-updating would mutate the user's lockfile. CI environments and the `DOC_DETECTIVE_SKIP_AUTO_UPDATE=1` env var also skip the check. Set to `false` to pin to the installed version. Equivalent to `--no-auto-update` on the CLI.
    */
@@ -19382,8 +19382,8 @@ export interface AnnotationTransition {
 /**
  * Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.
  */
-export interface Voice {
-  name?: VoiceName1;
+export interface Voiceover {
+  voice?: Voice1;
   /**
    * Speaking speed. `1` is normal.
    */
@@ -20702,7 +20702,7 @@ export interface Common {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -20921,7 +20921,7 @@ export interface Common1 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -21168,7 +21168,7 @@ export interface Common2 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -21456,7 +21456,7 @@ export interface Common3 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -21875,7 +21875,7 @@ export interface Common4 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -22151,7 +22151,7 @@ export interface Common5 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -22441,7 +22441,7 @@ export interface Common6 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -22762,7 +22762,7 @@ export interface Common7 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -23111,7 +23111,7 @@ export interface Common8 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -23417,7 +23417,7 @@ export interface Common9 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -23757,7 +23757,7 @@ export interface Common10 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -24659,7 +24659,7 @@ export interface Common11 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -24878,7 +24878,7 @@ export interface Common12 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -25107,7 +25107,7 @@ export interface RecordDetailed {
   engine?: RecordingEngine;
   verify?: RecordingVerifyGuards;
   captions?: Captions;
-  voice?: Voiceover;
+  voiceover?: Voiceover1;
   checkpoints?: RecordingCheckpoints;
 }
 export interface BrowserSurface7 {
@@ -25235,8 +25235,8 @@ export interface CaptionsDetailed {
 /**
  * Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.
  */
-export interface Voice1 {
-  name?: VoiceName3;
+export interface Voiceover2 {
+  voice?: Voice3;
   /**
    * Speaking speed. `1` is normal.
    */
@@ -25292,7 +25292,7 @@ export interface Common13 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -25517,7 +25517,7 @@ export interface Common14 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -25886,7 +25886,7 @@ export interface Common15 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -26475,7 +26475,7 @@ export interface Common16 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -26694,7 +26694,7 @@ export interface Common17 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -26982,7 +26982,7 @@ export interface Common18 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -27201,7 +27201,7 @@ export interface Common19 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -27420,7 +27420,7 @@ export interface Common20 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -27830,7 +27830,7 @@ export interface Common21 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -28049,7 +28049,7 @@ export interface Common22 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -29247,7 +29247,7 @@ export interface Common23 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -29535,7 +29535,7 @@ export interface Common24 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -29759,7 +29759,7 @@ export interface Common25 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -29991,7 +29991,7 @@ export interface Common26 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -30458,7 +30458,7 @@ export interface Common27 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -30677,7 +30677,7 @@ export interface Common28 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -30924,7 +30924,7 @@ export interface Common29 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -31212,7 +31212,7 @@ export interface Common30 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -31631,7 +31631,7 @@ export interface Common31 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -31907,7 +31907,7 @@ export interface Common32 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -32197,7 +32197,7 @@ export interface Common33 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -32518,7 +32518,7 @@ export interface Common34 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -32867,7 +32867,7 @@ export interface Common35 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -33173,7 +33173,7 @@ export interface Common36 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -33513,7 +33513,7 @@ export interface Common37 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -34415,7 +34415,7 @@ export interface Common38 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -34634,7 +34634,7 @@ export interface Common39 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -34863,7 +34863,7 @@ export interface RecordDetailed1 {
   engine?: RecordingEngine1;
   verify?: RecordingVerifyGuards1;
   captions?: Captions1;
-  voice?: Voiceover1;
+  voiceover?: Voiceover3;
   checkpoints?: RecordingCheckpoints1;
 }
 export interface BrowserSurface21 {
@@ -34991,8 +34991,8 @@ export interface CaptionsDetailed1 {
 /**
  * Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.
  */
-export interface Voice2 {
-  name?: VoiceName5;
+export interface Voiceover4 {
+  voice?: Voice5;
   /**
    * Speaking speed. `1` is normal.
    */
@@ -35048,7 +35048,7 @@ export interface Common40 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -35273,7 +35273,7 @@ export interface Common41 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -35642,7 +35642,7 @@ export interface Common42 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -36231,7 +36231,7 @@ export interface Common43 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -36450,7 +36450,7 @@ export interface Common44 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -36738,7 +36738,7 @@ export interface Common45 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -36957,7 +36957,7 @@ export interface Common46 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -37176,7 +37176,7 @@ export interface Common47 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -37586,7 +37586,7 @@ export interface Common48 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -37805,7 +37805,7 @@ export interface Common49 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -39003,7 +39003,7 @@ export interface Common50 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -39291,7 +39291,7 @@ export interface Common51 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -39515,7 +39515,7 @@ export interface Common52 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**
@@ -39747,7 +39747,7 @@ export interface Common53 {
    */
   description?: string;
   /**
-   * The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
    */
   caption?: string;
   /**

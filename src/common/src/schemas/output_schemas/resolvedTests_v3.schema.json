@@ -4225,12 +4225,12 @@
           "description": "Defaults to `true`, and to `false` in CI (when the `CI` environment variable is non-empty). Records a video of every context that drives a browser, native app, or device: headless Chrome with the `browser` engine, which captures its tab; headed browsers and desktop apps with the `ffmpeg` engine; and Android and iOS devices on the device. Headless Firefox runs headed so it can be recorded, when the host can capture the screen. The recording wraps the whole context, alongside any explicit `record` steps; in headless Chrome, an explicit `record` step replaces it, and on macOS so does an explicit `record` step that uses the `ffmpeg` engine. Left unset outside CI, a context the host can't record isn't recorded, and a recording that can't start is SKIPPED. `true` is strict: a recording the host can't make is SKIPPED, and one that fails to start fails. Videos are saved in the per-run artifact directory (`<outputDir>/.doc-detective/runs/<runId>/`) under the nested resource tree (for example, `specs/<specId>/tests/<testId>/contexts/<contextId>/recordings/<contextId>.mp4`), so the same context lands on the same relative path in every run's folder for run-over-run comparison. While this is on, the `runFolder` reporter runs even if `reporters` leaves it out. Set `false` to turn it off. Specs and tests can override this value with their own `autoRecord` fields (test level wins over spec level, which wins over config level). Equivalent to `--auto-record` and `--no-auto-record` on the CLI.",
           "type": "boolean"
         },
-        "voice": {
-          "description": "Default voiceover settings for every `record` step with `voice` in the run: a voice name, such as `\"michael\"`, or an object. A `record` step's own `voice` overrides these field by field. Setting this alone narrates nothing: a recording speaks only when its `record` step sets `voice`.",
+        "voiceover": {
+          "description": "Default voiceover settings for every `record` step with `voiceover` in the run: a voice name, such as `\"michael\"`, or an object. A `record` step's own `voiceover` overrides these field by field. Setting this alone narrates nothing: a recording speaks only when its `record` step sets `voiceover`.",
           "anyOf": [
             {
               "type": "string",
-              "title": "Voice name",
+              "title": "Voice",
               "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
               "enum": [
                 "heart",
@@ -4240,14 +4240,14 @@
             },
             {
               "$schema": "http://json-schema.org/draft-07/schema#",
-              "title": "voice",
+              "title": "voiceover",
               "description": "Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.",
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "name": {
+                "voice": {
                   "type": "string",
-                  "title": "Voice name",
+                  "title": "Voice",
                   "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
                   "enum": [
                     "heart",
@@ -4341,9 +4341,9 @@
               },
               "components": {
                 "schemas": {
-                  "name": {
+                  "voice": {
                     "type": "string",
-                    "title": "Voice name",
+                    "title": "Voice",
                     "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
                     "enum": [
                       "heart",
@@ -4408,7 +4408,7 @@
               "examples": [
                 {},
                 {
-                  "name": "michael",
+                  "voice": "michael",
                   "speed": 1.1
                 },
                 {
@@ -12130,7 +12130,7 @@
                                     },
                                     "caption": {
                                       "type": "string",
-                                      "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                      "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                       "minLength": 1,
                                       "pattern": "\\S"
                                     },
@@ -13733,7 +13733,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -14655,7 +14655,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -15681,7 +15681,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -17499,7 +17499,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -28680,7 +28680,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -30890,7 +30890,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -32912,7 +32912,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -34266,7 +34266,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -35609,7 +35609,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -36872,7 +36872,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -42203,7 +42203,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -55744,7 +55744,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -56775,7 +56775,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -57911,12 +57911,12 @@
                                               },
                                               "captions": {
                                                 "title": "Captions",
-                                                "description": "Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voice` implies captions.",
+                                                "description": "Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voiceover` implies captions.",
                                                 "anyOf": [
                                                   {
                                                     "type": "boolean",
                                                     "title": "Captions (boolean)",
-                                                    "description": "If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voice` is set."
+                                                    "description": "If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voiceover` is set."
                                                   },
                                                   {
                                                     "type": "object",
@@ -57946,9 +57946,9 @@
                                                   }
                                                 ]
                                               },
-                                              "voice": {
+                                              "voiceover": {
                                                 "title": "Voiceover",
-                                                "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                                "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voiceover` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                                 "anyOf": [
                                                   {
                                                     "type": "boolean",
@@ -57956,7 +57956,7 @@
                                                   },
                                                   {
                                                     "type": "string",
-                                                    "title": "Voice name",
+                                                    "title": "Voice",
                                                     "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
                                                     "enum": [
                                                       "heart",
@@ -57966,14 +57966,14 @@
                                                   },
                                                   {
                                                     "$schema": "http://json-schema.org/draft-07/schema#",
-                                                    "title": "voice",
+                                                    "title": "voiceover",
                                                     "description": "Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.",
                                                     "type": "object",
                                                     "additionalProperties": false,
                                                     "properties": {
-                                                      "name": {
+                                                      "voice": {
                                                         "type": "string",
-                                                        "title": "Voice name",
+                                                        "title": "Voice",
                                                         "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
                                                         "enum": [
                                                           "heart",
@@ -58067,9 +58067,9 @@
                                                     },
                                                     "components": {
                                                       "schemas": {
-                                                        "name": {
+                                                        "voice": {
                                                           "type": "string",
-                                                          "title": "Voice name",
+                                                          "title": "Voice",
                                                           "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
                                                           "enum": [
                                                             "heart",
@@ -58134,7 +58134,7 @@
                                                     "examples": [
                                                       {},
                                                       {
-                                                        "name": "michael",
+                                                        "voice": "michael",
                                                         "speed": 1.1
                                                       },
                                                       {
@@ -58561,12 +58561,12 @@
                                                 },
                                                 "captions": {
                                                   "title": "Captions",
-                                                  "description": "Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voice` implies captions.",
+                                                  "description": "Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voiceover` implies captions.",
                                                   "anyOf": [
                                                     {
                                                       "type": "boolean",
                                                       "title": "Captions (boolean)",
-                                                      "description": "If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voice` is set."
+                                                      "description": "If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voiceover` is set."
                                                     },
                                                     {
                                                       "type": "object",
@@ -58596,9 +58596,9 @@
                                                     }
                                                   ]
                                                 },
-                                                "voice": {
+                                                "voiceover": {
                                                   "title": "Voiceover",
-                                                  "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                                  "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voiceover` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                                   "anyOf": [
                                                     {
                                                       "type": "boolean",
@@ -58606,7 +58606,7 @@
                                                     },
                                                     {
                                                       "type": "string",
-                                                      "title": "Voice name",
+                                                      "title": "Voice",
                                                       "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
                                                       "enum": [
                                                         "heart",
@@ -58616,14 +58616,14 @@
                                                     },
                                                     {
                                                       "$schema": "http://json-schema.org/draft-07/schema#",
-                                                      "title": "voice",
+                                                      "title": "voiceover",
                                                       "description": "Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.",
                                                       "type": "object",
                                                       "additionalProperties": false,
                                                       "properties": {
-                                                        "name": {
+                                                        "voice": {
                                                           "type": "string",
-                                                          "title": "Voice name",
+                                                          "title": "Voice",
                                                           "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
                                                           "enum": [
                                                             "heart",
@@ -58717,9 +58717,9 @@
                                                       },
                                                       "components": {
                                                         "schemas": {
-                                                          "name": {
+                                                          "voice": {
                                                             "type": "string",
-                                                            "title": "Voice name",
+                                                            "title": "Voice",
                                                             "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
                                                             "enum": [
                                                               "heart",
@@ -58784,7 +58784,7 @@
                                                       "examples": [
                                                         {},
                                                         {
-                                                          "name": "michael",
+                                                          "voice": "michael",
                                                           "speed": 1.1
                                                         },
                                                         {
@@ -58898,7 +58898,7 @@
                                             "path": "create-project.mp4",
                                             "overwrite": "aboveVariation",
                                             "captions": true,
-                                            "voice": true
+                                            "voiceover": true
                                           },
                                           {
                                             "path": "create-project.mp4",
@@ -58909,8 +58909,8 @@
                                           },
                                           {
                                             "path": "create-project.mp4",
-                                            "voice": {
-                                              "name": "michael",
+                                            "voiceover": {
+                                              "voice": "michael",
                                               "pronunciations": {
                                                 "kubectl": "cube control"
                                               }
@@ -58994,7 +58994,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -59833,7 +59833,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -61904,7 +61904,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -64449,7 +64449,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -65246,7 +65246,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -67167,7 +67167,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -68181,7 +68181,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -69237,7 +69237,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -71387,7 +71387,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -72217,7 +72217,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -79557,7 +79557,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -80732,7 +80732,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -81647,7 +81647,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -82577,7 +82577,7 @@
                                       },
                                       "caption": {
                                         "type": "string",
-                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                         "minLength": 1,
                                         "pattern": "\\S"
                                       },
@@ -84541,7 +84541,7 @@
                                           },
                                           "caption": {
                                             "type": "string",
-                                            "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                            "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                             "minLength": 1,
                                             "pattern": "\\S"
                                           },
@@ -86144,7 +86144,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -87066,7 +87066,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -88092,7 +88092,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -89910,7 +89910,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -101091,7 +101091,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -103301,7 +103301,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -105323,7 +105323,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -106677,7 +106677,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -108020,7 +108020,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -109283,7 +109283,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -114614,7 +114614,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -128155,7 +128155,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -129186,7 +129186,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -130322,12 +130322,12 @@
                                                     },
                                                     "captions": {
                                                       "title": "Captions",
-                                                      "description": "Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voice` implies captions.",
+                                                      "description": "Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voiceover` implies captions.",
                                                       "anyOf": [
                                                         {
                                                           "type": "boolean",
                                                           "title": "Captions (boolean)",
-                                                          "description": "If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voice` is set."
+                                                          "description": "If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voiceover` is set."
                                                         },
                                                         {
                                                           "type": "object",
@@ -130357,9 +130357,9 @@
                                                         }
                                                       ]
                                                     },
-                                                    "voice": {
+                                                    "voiceover": {
                                                       "title": "Voiceover",
-                                                      "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                                      "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voiceover` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                                       "anyOf": [
                                                         {
                                                           "type": "boolean",
@@ -130367,7 +130367,7 @@
                                                         },
                                                         {
                                                           "type": "string",
-                                                          "title": "Voice name",
+                                                          "title": "Voice",
                                                           "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
                                                           "enum": [
                                                             "heart",
@@ -130377,14 +130377,14 @@
                                                         },
                                                         {
                                                           "$schema": "http://json-schema.org/draft-07/schema#",
-                                                          "title": "voice",
+                                                          "title": "voiceover",
                                                           "description": "Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.",
                                                           "type": "object",
                                                           "additionalProperties": false,
                                                           "properties": {
-                                                            "name": {
+                                                            "voice": {
                                                               "type": "string",
-                                                              "title": "Voice name",
+                                                              "title": "Voice",
                                                               "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
                                                               "enum": [
                                                                 "heart",
@@ -130478,9 +130478,9 @@
                                                           },
                                                           "components": {
                                                             "schemas": {
-                                                              "name": {
+                                                              "voice": {
                                                                 "type": "string",
-                                                                "title": "Voice name",
+                                                                "title": "Voice",
                                                                 "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
                                                                 "enum": [
                                                                   "heart",
@@ -130545,7 +130545,7 @@
                                                           "examples": [
                                                             {},
                                                             {
-                                                              "name": "michael",
+                                                              "voice": "michael",
                                                               "speed": 1.1
                                                             },
                                                             {
@@ -130972,12 +130972,12 @@
                                                       },
                                                       "captions": {
                                                         "title": "Captions",
-                                                        "description": "Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voice` implies captions.",
+                                                        "description": "Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voiceover` implies captions.",
                                                         "anyOf": [
                                                           {
                                                             "type": "boolean",
                                                             "title": "Captions (boolean)",
-                                                            "description": "If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voice` is set."
+                                                            "description": "If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voiceover` is set."
                                                           },
                                                           {
                                                             "type": "object",
@@ -131007,9 +131007,9 @@
                                                           }
                                                         ]
                                                       },
-                                                      "voice": {
+                                                      "voiceover": {
                                                         "title": "Voiceover",
-                                                        "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                                        "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voiceover` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                                         "anyOf": [
                                                           {
                                                             "type": "boolean",
@@ -131017,7 +131017,7 @@
                                                           },
                                                           {
                                                             "type": "string",
-                                                            "title": "Voice name",
+                                                            "title": "Voice",
                                                             "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
                                                             "enum": [
                                                               "heart",
@@ -131027,14 +131027,14 @@
                                                           },
                                                           {
                                                             "$schema": "http://json-schema.org/draft-07/schema#",
-                                                            "title": "voice",
+                                                            "title": "voiceover",
                                                             "description": "Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.",
                                                             "type": "object",
                                                             "additionalProperties": false,
                                                             "properties": {
-                                                              "name": {
+                                                              "voice": {
                                                                 "type": "string",
-                                                                "title": "Voice name",
+                                                                "title": "Voice",
                                                                 "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
                                                                 "enum": [
                                                                   "heart",
@@ -131128,9 +131128,9 @@
                                                             },
                                                             "components": {
                                                               "schemas": {
-                                                                "name": {
+                                                                "voice": {
                                                                   "type": "string",
-                                                                  "title": "Voice name",
+                                                                  "title": "Voice",
                                                                   "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
                                                                   "enum": [
                                                                     "heart",
@@ -131195,7 +131195,7 @@
                                                             "examples": [
                                                               {},
                                                               {
-                                                                "name": "michael",
+                                                                "voice": "michael",
                                                                 "speed": 1.1
                                                               },
                                                               {
@@ -131309,7 +131309,7 @@
                                                   "path": "create-project.mp4",
                                                   "overwrite": "aboveVariation",
                                                   "captions": true,
-                                                  "voice": true
+                                                  "voiceover": true
                                                 },
                                                 {
                                                   "path": "create-project.mp4",
@@ -131320,8 +131320,8 @@
                                                 },
                                                 {
                                                   "path": "create-project.mp4",
-                                                  "voice": {
-                                                    "name": "michael",
+                                                  "voiceover": {
+                                                    "voice": "michael",
                                                     "pronunciations": {
                                                       "kubectl": "cube control"
                                                     }
@@ -131405,7 +131405,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -132244,7 +132244,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -134315,7 +134315,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -136860,7 +136860,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -137657,7 +137657,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -139578,7 +139578,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -140592,7 +140592,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -141648,7 +141648,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -143798,7 +143798,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -144628,7 +144628,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -151968,7 +151968,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -153143,7 +153143,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -154058,7 +154058,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },
@@ -154988,7 +154988,7 @@
                                             },
                                             "caption": {
                                               "type": "string",
-                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
                                               "minLength": 1,
                                               "pattern": "\\S"
                                             },

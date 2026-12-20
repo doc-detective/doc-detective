@@ -6155,20 +6155,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -6419,20 +6419,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -6687,20 +6687,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -7093,20 +7093,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -7625,20 +7625,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -9209,20 +9209,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -9411,20 +9411,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -10065,20 +10065,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -10295,20 +10295,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -11083,20 +11083,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -12915,20 +12915,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -14639,20 +14639,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -16317,20 +16317,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -18067,20 +18067,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -19741,20 +19741,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -21771,20 +21771,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -26007,20 +26007,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -26145,20 +26145,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -26227,20 +26227,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -26327,26 +26327,26 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     }
   ],
-  "record.voice (boolean)": [
+  "record.voiceover (boolean)": [
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     }
   ],
-  "record.voice (object)": [
+  "record.voiceover (object)": [
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     }
   ],
-  "record.voice (string)": [
+  "record.voiceover (string)": [
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     }
   ],
   "routing.continue": [
@@ -30011,20 +30011,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -32069,20 +32069,20 @@
       "page": "/reference/docs-as-tests/recording-options#captions-true"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     }
   ],
   "step.checkFile (object)": [
@@ -32341,20 +32341,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -33281,20 +33281,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -33839,20 +33839,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -34635,20 +34635,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -36107,20 +36107,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -37045,20 +37045,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -37303,20 +37303,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -37549,20 +37549,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -37951,20 +37951,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -38251,20 +38251,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -40189,20 +40189,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -40611,20 +40611,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -42473,20 +42473,20 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
-      "example": "capture-record-voice-name",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+      "example": "capture-record-voiceover-name",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-a-name"
     },
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     },
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     },
     {
-      "example": "capture-record-voice-true",
-      "page": "/reference/docs-as-tests/recording-options#voice-true"
+      "example": "capture-record-voiceover-true",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-true"
     },
     {
       "example": "capture-recording",
@@ -44285,34 +44285,34 @@
       "page": "/reference/docs-as-tests/interaction-options#path-receipttxt"
     }
   ],
-  "voice.name": [
+  "voiceover.pronunciations (object)": [
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     }
   ],
-  "voice.pronunciations (object)": [
+  "voiceover.pronunciations (string)": [
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-pronunciations-file",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-with-a-pronunciation-file"
     }
   ],
-  "voice.pronunciations (string)": [
+  "voiceover.quality": [
     {
-      "example": "capture-record-voice-pronunciations-file",
-      "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     }
   ],
-  "voice.quality": [
+  "voiceover.speed": [
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     }
   ],
-  "voice.speed": [
+  "voiceover.voice": [
     {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+      "example": "capture-record-voiceover-object",
+      "page": "/reference/docs-as-tests/recording-options#voiceover-as-an-object"
     }
   ],
   "waitUntil#app.delayMs": [

@@ -150,29 +150,29 @@ The test's `runOn` runs it on headless Chrome only, where the video matches the 
 
 <Markdown src="examples/capture-record-captions-object/_variants.mdx" />
 
-### `voice: true`
+### `voiceover: true`
 
-**Varies:** `record.voice` · **Value:** `true` · **Effect:** speaks each line with the default voice and holds the video until the line ends. Where the voice can't load, the step warns and writes captions only.
+**Varies:** `record.voiceover` · **Value:** `true` · **Effect:** speaks each line with the default voice and holds the video until the line ends. Where the voice can't load, the step warns and writes captions only.
 
-<Markdown src="examples/capture-record-voice-true/_variants.mdx" />
+<Markdown src="examples/capture-record-voiceover-true/_variants.mdx" />
 
-### `voice` as a name
+### `voiceover` as a name
 
-**Varies:** `record.voice` · **Value:** `"michael"` · **Effect:** speaks each line with the `michael` voice and otherwise the defaults.
+**Varies:** `record.voiceover` · **Value:** `"michael"` · **Effect:** speaks each line with the `michael` voice and otherwise the defaults.
 
-<Markdown src="examples/capture-record-voice-name/_variants.mdx" />
+<Markdown src="examples/capture-record-voiceover-name/_variants.mdx" />
 
-### `voice` as an object
+### `voiceover` as an object
 
-**Varies:** `record.voice` · **Value:** `{ "name": "michael", "speed": 1.1, "quality": "int8", "pronunciations": { "Hello": "hello there" } }` · **Effect:** the `michael` voice, a little faster, from the smaller model, with an inline pronunciation entry.
+**Varies:** `record.voiceover` · **Value:** `{ "voice": "michael", "speed": 1.1, "quality": "int8", "pronunciations": { "Hello": "hello there" } }` · **Effect:** the `michael` voice, a little faster, from the smaller model, with an inline pronunciation entry.
 
-<Markdown src="examples/capture-record-voice-object/_variants.mdx" />
+<Markdown src="examples/capture-record-voiceover-object/_variants.mdx" />
 
-### `voice` with a pronunciation file
+### `voiceover` with a pronunciation file
 
-**Varies:** `record.voice.pronunciations` · **Value:** `".pronunciations.json"` · **Effect:** reads pronunciation entries from a file beside the spec.
+**Varies:** `record.voiceover.pronunciations` · **Value:** `".pronunciations.json"` · **Effect:** reads pronunciation entries from a file beside the spec.
 
-<Markdown src="examples/capture-record-voice-pronunciations-file/_variants.mdx" />
+<Markdown src="examples/capture-record-voiceover-pronunciations-file/_variants.mdx" />
 
 ### `stopRecord: true`
 

@@ -6481,17 +6481,17 @@
                   }
                 ]
               },
-              "voice": {
+              "voiceover": {
                 "anyOf": [
                   {
                     "type": "boolean"
                   },
                   {
-                    "$ref": "voice_v3.nodefaults.schema.json#/components/schemas/name",
+                    "$ref": "voiceover_v3.nodefaults.schema.json#/components/schemas/voice",
                     "default": "heart"
                   },
                   {
-                    "$ref": "voice_v3.nodefaults.schema.json#"
+                    "$ref": "voiceover_v3.nodefaults.schema.json#"
                   }
                 ]
               },
@@ -6566,13 +6566,13 @@
       },
       "$id": "record_v3.schema.json"
     },
-    "voice_v3": {
+    "voiceover_v3": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "name": {
-          "$ref": "#/components/schemas/name",
+        "voice": {
+          "$ref": "#/components/schemas/voice",
           "default": "heart"
         },
         "speed": {
@@ -6600,14 +6600,14 @@
               ]
             },
             {
-              "$ref": "voice_v3.nodefaults.schema.json#/components/schemas/pronunciations"
+              "$ref": "voiceover_v3.nodefaults.schema.json#/components/schemas/pronunciations"
             }
           ]
         }
       },
       "components": {
         "schemas": {
-          "name": {
+          "voice": {
             "type": "string",
             "enum": [
               "heart",
@@ -6661,7 +6661,7 @@
           }
         }
       },
-      "$id": "voice_v3.schema.json"
+      "$id": "voiceover_v3.schema.json"
     },
     "saveCookie_v3": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -9537,14 +9537,14 @@
         "autoRecord": {
           "type": "boolean"
         },
-        "voice": {
+        "voiceover": {
           "anyOf": [
             {
-              "$ref": "voice_v3.nodefaults.schema.json#/components/schemas/name",
+              "$ref": "voiceover_v3.nodefaults.schema.json#/components/schemas/voice",
               "default": "heart"
             },
             {
-              "$ref": "voice_v3.nodefaults.schema.json#"
+              "$ref": "voiceover_v3.nodefaults.schema.json#"
             }
           ]
         },
@@ -16455,16 +16455,16 @@
                   }
                 ]
               },
-              "voice": {
+              "voiceover": {
                 "anyOf": [
                   {
                     "type": "boolean"
                   },
                   {
-                    "$ref": "voice_v3.nodefaults.schema.json#/components/schemas/name"
+                    "$ref": "voiceover_v3.nodefaults.schema.json#/components/schemas/voice"
                   },
                   {
-                    "$ref": "voice_v3.nodefaults.schema.json#"
+                    "$ref": "voiceover_v3.nodefaults.schema.json#"
                   }
                 ]
               },
@@ -16542,8 +16542,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "name": {
-          "$ref": "voice_v3.nodefaults.schema.json#/components/schemas/name"
+        "voice": {
+          "$ref": "voiceover_v3.nodefaults.schema.json#/components/schemas/voice"
         },
         "speed": {
           "type": "number",
@@ -16568,14 +16568,14 @@
               ]
             },
             {
-              "$ref": "voice_v3.nodefaults.schema.json#/components/schemas/pronunciations"
+              "$ref": "voiceover_v3.nodefaults.schema.json#/components/schemas/pronunciations"
             }
           ]
         }
       },
       "components": {
         "schemas": {
-          "name": {
+          "voice": {
             "type": "string",
             "enum": [
               "heart",
@@ -16628,7 +16628,7 @@
           }
         }
       },
-      "$id": "voice_v3.nodefaults.schema.json"
+      "$id": "voiceover_v3.nodefaults.schema.json"
     },
     {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -19412,13 +19412,13 @@
         "autoRecord": {
           "type": "boolean"
         },
-        "voice": {
+        "voiceover": {
           "anyOf": [
             {
-              "$ref": "voice_v3.nodefaults.schema.json#/components/schemas/name"
+              "$ref": "voiceover_v3.nodefaults.schema.json#/components/schemas/voice"
             },
             {
-              "$ref": "voice_v3.nodefaults.schema.json#"
+              "$ref": "voiceover_v3.nodefaults.schema.json#"
             }
           ]
         },

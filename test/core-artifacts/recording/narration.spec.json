@@ -1,6 +1,6 @@
 {
   "specId": "narration",
-  "description": "Captions and voiceover on record (ADR 01311). Every permutation: captions as true and as each object form, on mp4 and gif; voice as true, as a name, and as an object with another voice, speed, int8, and pronunciations from a file and inline; voice on a gif and in a non-English locale (WARNING paths); aboveVariation judged on the words; and a skipped headless span, which WARNs stale. Voice permutations pass with or without @hawkeyexl/inference: where it can't load, the record step WARNs and the span keeps captions, which the checks accept. Headed Chrome on Windows and macOS, the browser engine; elsewhere SKIPPED.",
+  "description": "Captions and voiceover on record (ADR 01311). Every permutation: captions as true and as each object form, on mp4 and gif; voiceover as true, as a name, and as an object with another voice, speed, int8, and pronunciations from a file and inline; voiceover on a gif and in a non-English locale (WARNING paths); aboveVariation judged on the words; and a skipped headless span, which WARNs stale. Voiceover permutations pass with or without @hawkeyexl/inference: where it can't load, the record step WARNs and the span keeps captions, which the checks accept. Headed Chrome on Windows and macOS, the browser engine; elsewhere SKIPPED.",
   "tests": [
     {
       "testId": "narration-captions-vtt",
@@ -52,7 +52,7 @@
         },
         {
           "description": "Assert the sidecar holds the three span captions, not the one outside it, and cues.json has no voice.",
-          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));const ok=cap.startsWith('WEBVTT')&&cap.includes('Click the label to put the cursor in the text box.')&&cap.includes('The page echoes every keystroke.')&&!cap.includes('Never spoken')&&cues.cues.length===3&&cues.voice===null&&/^[0-9a-f]{64}$/.test(cues.narrationHash);if(!ok){console.error(cap,JSON.stringify(cues));process.exit(1)}\""
+          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));const ok=cap.startsWith('WEBVTT')&&cap.includes('Click the label to put the cursor in the text box.')&&cap.includes('The page echoes every keystroke.')&&!cap.includes('Never spoken')&&cues.cues.length===3&&cues.voiceover===null&&/^[0-9a-f]{64}$/.test(cues.narrationHash);if(!ok){console.error(cap,JSON.stringify(cues));process.exit(1)}\""
         }
       ]
     },
@@ -168,7 +168,7 @@
     },
     {
       "testId": "narration-voice-default",
-      "description": "voice: true speaks each caption with the heart voice and holds until it ends. Where @hawkeyexl/inference can't load, the record step WARNs and the span keeps captions only.",
+      "description": "voiceover: true speaks each caption with the heart voice and holds until it ends. Where @hawkeyexl/inference can't load, the record step WARNs and the span keeps captions only.",
       "runOn": [
         {
           "platforms": [
@@ -189,7 +189,7 @@
           "record": {
             "path": "narration-voice.mp4",
             "overwrite": "true",
-            "voice": true
+            "voiceover": true
           }
         },
         {
@@ -215,13 +215,13 @@
         },
         {
           "description": "Assert three cues, voiced by heart when the voice loaded.",
-          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));const ok=cues.cues.length===3&&(cues.voice===null||(cues.voice.name==='heart'&&cues.cues.every(c=>c.end>c.start)));if(!ok){console.error(JSON.stringify(cues));process.exit(1)}\""
+          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));const ok=cues.cues.length===3&&(cues.voiceover===null||(cues.voiceover.voice==='heart'&&cues.cues.every(c=>c.end>c.start)));if(!ok){console.error(JSON.stringify(cues));process.exit(1)}\""
         }
       ]
     },
     {
       "testId": "narration-voice-name",
-      "description": "voice as a name: \"michael\" speaks each caption with that voice. Where @hawkeyexl/inference can't load, the record step WARNs and the span keeps captions only.",
+      "description": "voiceover as a name: \"michael\" speaks each caption with that voice. Where @hawkeyexl/inference can't load, the record step WARNs and the span keeps captions only.",
       "runOn": [
         {
           "platforms": [
@@ -242,7 +242,7 @@
           "record": {
             "path": "narration-voice-name.mp4",
             "overwrite": "true",
-            "voice": "michael"
+            "voiceover": "michael"
           }
         },
         {
@@ -268,13 +268,13 @@
         },
         {
           "description": "Assert three cues, voiced by michael when the voice loaded.",
-          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));const ok=cues.cues.length===3&&(cues.voice===null||(cues.voice.name==='michael'&&cues.cues.every(c=>c.end>c.start)));if(!ok){console.error(JSON.stringify(cues));process.exit(1)}\""
+          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));const ok=cues.cues.length===3&&(cues.voiceover===null||(cues.voiceover.voice==='michael'&&cues.cues.every(c=>c.end>c.start)));if(!ok){console.error(JSON.stringify(cues));process.exit(1)}\""
         }
       ]
     },
     {
       "testId": "narration-voice-object",
-      "description": "voice as an object: the michael voice, speed, the int8 model, and a pronunciation file. kubectl comes from the file, so it isn't guessed.",
+      "description": "voiceover as an object: the michael voice, speed, the int8 model, and a pronunciation file. kubectl comes from the file, so it isn't guessed.",
       "runOn": [
         {
           "platforms": [
@@ -295,8 +295,8 @@
           "record": {
             "path": "narration-voice-object.mp4",
             "overwrite": "true",
-            "voice": {
-              "name": "michael",
+            "voiceover": {
+              "voice": "michael",
               "speed": 1.1,
               "quality": "int8",
               "pronunciations": "narration-pronunciations.json"
@@ -326,13 +326,13 @@
         },
         {
           "description": "Assert the voice settings, and that the pronunciation file's words weren't guessed.",
-          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));const g=(cues.guessed||[]).map(x=>x.word);const ok=cues.cues.length===3&&(cues.voice===null||(cues.voice.name==='michael'&&cues.voice.quality==='int8'&&!g.includes('kubectl')&&!g.includes('Grafana')));if(!ok){console.error(JSON.stringify(cues));process.exit(1)}\""
+          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));const g=(cues.guessed||[]).map(x=>x.word);const ok=cues.cues.length===3&&(cues.voiceover===null||(cues.voiceover.voice==='michael'&&cues.voiceover.quality==='int8'&&!g.includes('kubectl')&&!g.includes('Grafana')));if(!ok){console.error(JSON.stringify(cues));process.exit(1)}\""
         }
       ]
     },
     {
       "testId": "narration-voice-inline-pronunciations",
-      "description": "Inline pronunciation entries on record.voice.",
+      "description": "Inline pronunciation entries on record.voiceover.",
       "runOn": [
         {
           "platforms": [
@@ -353,7 +353,7 @@
           "record": {
             "path": "narration-voice-inline.mp4",
             "overwrite": "true",
-            "voice": {
+            "voiceover": {
               "quality": "int8",
               "pronunciations": {
                 "Zorblax": "zoo blocks"
@@ -382,7 +382,7 @@
     },
     {
       "testId": "narration-voice-gif",
-      "description": "voice on a .gif: the record step WARNs that GIF has no audio, and the span writes a caption sidecar only.",
+      "description": "voiceover on a .gif: the record step WARNs that GIF has no audio, and the span writes a caption sidecar only.",
       "runOn": [
         {
           "platforms": [
@@ -403,7 +403,7 @@
           "record": {
             "path": "narration-voice-gif.gif",
             "overwrite": "true",
-            "voice": true
+            "voiceover": true
           }
         },
         {
@@ -429,13 +429,13 @@
         },
         {
           "description": "Assert no voice, and a sidecar.",
-          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));process.exit(cues.voice===null&&cap.startsWith('WEBVTT')?0:1)\""
+          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));process.exit(cues.voiceover===null&&cap.startsWith('WEBVTT')?0:1)\""
         }
       ]
     },
     {
       "testId": "narration-voice-locale",
-      "description": "voice in a de-DE context: the record step WARNs that the voice speaks English only, and the span keeps captions.",
+      "description": "voiceover in a de-DE context: the record step WARNs that the voice speaks English only, and the span keeps captions.",
       "runOn": [
         {
           "platforms": [
@@ -457,7 +457,7 @@
           "record": {
             "path": "narration-voice-de.mp4",
             "overwrite": "true",
-            "voice": true
+            "voiceover": true
           }
         },
         {
@@ -483,7 +483,7 @@
         },
         {
           "description": "Assert captions without a voice.",
-          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));process.exit(cues.voice===null&&cues.cues.length===3?0:1)\""
+          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));process.exit(cues.voiceover===null&&cues.cues.length===3?0:1)\""
         }
       ]
     },

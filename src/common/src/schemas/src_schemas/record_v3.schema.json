@@ -134,12 +134,12 @@
           },
           "captions": {
             "title": "Captions",
-            "description": "Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voice` implies captions.",
+            "description": "Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voiceover` implies captions.",
             "anyOf": [
               {
                 "type": "boolean",
                 "title": "Captions (boolean)",
-                "description": "If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voice` is set."
+                "description": "If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voiceover` is set."
               },
               {
                 "type": "object",
@@ -166,19 +166,19 @@
               }
             ]
           },
-          "voice": {
+          "voiceover": {
             "title": "Voiceover",
-            "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+            "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voiceover` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
             "anyOf": [
               {
                 "type": "boolean",
                 "title": "Voiceover (boolean)"
               },
               {
-                "$ref": "voice_v3.schema.json#/components/schemas/name"
+                "$ref": "voiceover_v3.schema.json#/components/schemas/voice"
               },
               {
-                "$ref": "voice_v3.schema.json#"
+                "$ref": "voiceover_v3.schema.json#"
               }
             ]
           },
@@ -272,7 +272,7 @@
       "path": "create-project.mp4",
       "overwrite": "aboveVariation",
       "captions": true,
-      "voice": true
+      "voiceover": true
     },
     {
       "path": "create-project.mp4",
@@ -280,7 +280,7 @@
     },
     {
       "path": "create-project.mp4",
-      "voice": { "name": "michael", "pronunciations": { "kubectl": "cube control" } }
+      "voiceover": { "voice": "michael", "pronunciations": { "kubectl": "cube control" } }
     },
     true,
     false,
