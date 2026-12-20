@@ -406,18 +406,17 @@ The default above doesn't exist yet. As of 0.7.0 the library has the pieces, but
 in-process Nemotron unless the caller names it, and its defaults point elsewhere. These changes are
 part of this feature, not follow-ups, and go through the library's own ADR process:
 
-1. **`auto` routes to the built-in `llama-cpp`.** Today `auto` detects providers in the order
-   `anthropic`, `openai`, `claude-cli`, `llama-cpp`, so a stray API key in the environment picks a
-   hosted model. `auto` should resolve to the built-in `llama-cpp` provider; other providers are used
-   only by name.
-2. **`llama-cpp`'s `auto` model picks Nemotron for decisions.** Its `auto` and tier selectors choose
+Doc Detective asks for the `llama-cpp` provider by name, so the library's provider detection under
+`auto` stays as it is.
+
+1. **`llama-cpp`'s `auto` model picks Nemotron for decisions.** Its `auto` and tier selectors choose
    among general-purpose models, and `nemotron-3.5-decision-8b` is untiered, so they never pick it. A
    `decide()` request under `auto` should load Nemotron 3.5 Decision 8B.
-3. **The `decision` provider stops defaulting to Ollama.** Its default `baseUrl` is
+2. **The `decision` provider stops defaulting to Ollama.** Its default `baseUrl` is
    `http://127.0.0.1:11434`. Without a `baseUrl` it should run Nemotron in process through
    `llama-cpp`; with one, it calls that server. Ollama, llama-server, vLLM, and SGLang are each a
    `baseUrl` away, never a default.
-4. **Expose whether a model is a real decision model.** `canDecide()` is true for any `llama-cpp`
+3. **Expose whether a model is a real decision model.** `canDecide()` is true for any `llama-cpp`
    model, because it falls back to letter probabilities. Doc Detective needs to ask about the model,
    so it can reject a general-purpose LLM named under `models.decision`.
 
