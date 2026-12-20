@@ -18,9 +18,10 @@ async function installAgentsHandler(argv: any): Promise<void> {
   let reports;
   try {
     reports = await runInstallAgents(argv, {
-      prompts: createPrompts(),
+      // With --json, stdout holds the JSON document and nothing else, so
+      // prompts and log lines go to stderr.
+      prompts: createPrompts(argv.json ? { output: process.stderr } : {}),
       // Honor --quiet/--log-level/--debug like the other install subcommands.
-      // With --json, stdout holds the JSON document and nothing else.
       logger: makeLogger(pickLogLevel(argv), Boolean(argv.json)),
     });
   } catch (err: any) {

@@ -1413,6 +1413,45 @@ describe("install-agents end-to-end (compiled CLI, settings-file fallback)", fun
     const debug = await runCli([...args, "--debug"]);
     assert.match(debug.stdout + debug.stderr, /Running: gemini/);
   });
+
+  it("--json renders the scope prompt to stderr, so stdout stays JSON (#1261)", async function () {
+    this.timeout(15000);
+    const env = {
+      ...process.env,
+      PATH: [emptyBinDir, path.dirname(process.execPath)].join(path.delimiter),
+      HOME: workDir,
+      USERPROFILE: workDir,
+    };
+    delete env.DOC_DETECTIVE_NO_INPUT;
+    // Pretend stdin is a terminal so the runner prompts; inquirer reads the
+    // Enter keypress from the pipe.
+    const fakeTty =
+      "data:text/javascript,process.stdin.isTTY=true;process.stdin.setRawMode=()=>process.stdin;";
+    const { code, stdout, stderr } = await new Promise((resolve, reject) => {
+      const child = childSpawn(
+        process.execPath,
+        ["--import", fakeTty, cliPath, "install", "agents", "--agent", "claude,codex", "--json", "--dry-run"],
+        { cwd: workDir, env, stdio: ["pipe", "pipe", "pipe"] }
+      );
+      let out = "";
+      let err = "";
+      let answered = false;
+      const answer = () => {
+        if (!answered && /Install scope\?/.test(out + err)) {
+          answered = true;
+          child.stdin.write("\r");
+        }
+      };
+      child.stdout.on("data", (c) => { out += c.toString(); answer(); });
+      child.stderr.on("data", (c) => { err += c.toString(); answer(); });
+      child.on("close", (c) => resolve({ code: c, stdout: out, stderr: err }));
+      child.on("error", reject);
+    });
+    assert.equal(code, 0, `stderr=${stderr}`);
+    assert.match(stderr, /Install scope\?/);
+    const reports = JSON.parse(stdout);
+    assert.deepEqual(reports.map((r) => r.adapterId), ["claude", "codex"]);
+  });
 });
 
 describe("prompts module", function () {
