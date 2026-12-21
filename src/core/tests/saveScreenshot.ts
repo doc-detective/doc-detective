@@ -1451,6 +1451,8 @@ async function captureScreenshot({
       // pixel each way.
       const right = Math.round((cropBox.x + cropBox.width) * pixelDensity);
       const bottom = Math.round((cropBox.y + cropBox.height) * pixelDensity);
+      // Whether the 1px minimum, not the box, set an edge, for the message below.
+      const subPixel = right - rect.x < 1 || bottom - rect.y < 1;
       rect.width = Math.max(1, right - rect.x);
       rect.height = Math.max(1, bottom - rect.y);
       // The browser rounds innerWidth/innerHeight to whole CSS pixels, so at a
@@ -1471,7 +1473,11 @@ async function captureScreenshot({
       const endY = rect.y + rect.height;
       if (endX > imgMeta.width! || endY > imgMeta.height!) {
         result.status = "FAIL";
-        result.description = `Couldn't crop to the box: it ends at ${endX}×${endY} image pixels, but the capture is ${imgMeta.width}×${imgMeta.height}. The window may have changed size after the viewport check.`;
+        // A sub-pixel box at the edge can't grow inward: that would shift it.
+        result.description =
+          subPixel && endX <= imgMeta.width! + 1 && endY <= imgMeta.height! + 1
+            ? "Couldn't crop to the box: it's smaller than an image pixel at the edge of the capture, so the 1-pixel minimum would end past it. Make the box at least 1 pixel, or move it in from the edge."
+            : `Couldn't crop to the box: it ends at ${endX}×${endY} image pixels, but the capture is ${imgMeta.width}×${imgMeta.height}. The window may have changed size after the viewport check.`;
         return result;
       }
     }

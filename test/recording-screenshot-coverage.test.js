@@ -800,6 +800,22 @@ describeIfSharp("saveScreenshot: extra branches", function () {
     assert.ok(!fs.existsSync(target));
   });
 
+  it("sub-pixel box crop ending at the edge -> FAIL that names the edge, not a resize", async function () {
+    const target = path.join(tmpDir, "crop-box-subpixel-edge.png");
+    // Both edges round to 200 in a 200px capture, so the 1px minimum runs past it.
+    const buf = await makePngBuffer(200, 200);
+    const result = await saveScreenshot({
+      config,
+      step: { stepId: "cropboxsubedge", screenshot: { path: target, crop: { x: 199.5, y: 0, width: 0.5, height: 10 } } },
+      driver: boxDriver(buf, { viewport: { width: 200, height: 200 } }),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.equal(
+      result.description,
+      "Couldn't crop to the box: it's smaller than an image pixel at the edge of the capture, so the 1-pixel minimum would end past it. Make the box at least 1 pixel, or move it in from the edge."
+    );
+  });
+
   it("box crop smaller than an image pixel -> keeps at least 1 pixel each way", async function () {
     const target = path.join(tmpDir, "crop-box-tiny.png");
     const buf = await makePngBuffer(300, 200);

@@ -44,7 +44,9 @@ Chosen option: a third `crop` shape, `{ x, y, width, height }`, exclusive with e
   `$$fitsViewport` assertion. If it doesn't fit, the step FAILs before capture with
   `Couldn't fit the box in the viewport` and the sizes involved.
 * The box is scaled by `devicePixelRatio` and rounded. Its width and height stay at least 1 image
-  pixel, so a sub-pixel box such as `width: 0.25` still saves an image.
+  pixel, so a sub-pixel box such as `width: 0.25` still saves an image. A sub-pixel box at the
+  capture's right or bottom edge is the exception. Growing it inward would shift it, so the step
+  FAILs with its own message.
 * A box is never shifted. The scaled box is checked against the captured image too. The window can
   change size between the viewport check and the capture. The box's edges are rounded, not its
   size. The browser rounds `innerWidth` and `innerHeight` to whole CSS pixels. At a fractional
