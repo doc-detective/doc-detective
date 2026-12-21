@@ -2,9 +2,9 @@ docs/fern/pages/docs/troubleshooting/setup-issues.mdx:
   citations:
     - id: cache-dir-not-created
       claim:
-        integrity: sha256-1d0d7289e818123ca1b6e73813d3ab2ac355b31498502697cf15976bcdb2b35e
+        integrity: sha256-2224a798187bfc5658c84fb4a16f5fc727b1b176cf84cb9de0d65bc687534c37
       source:
         file: src/debug/findings.ts
-        lines: 91-97
-        integrity: sha256-d800e38f32d3f31de79c22f6c0ac6fefce9f2656710caf5b985b0cf1216c91fd
-        commit-sha: e94cc9750b3d4a2e3cd5a3e8fdf80d25d9d49c46
+        lines: 76-99
+        integrity: sha256-04c26fa4302fca613a38063ea4ec223c0d989744e650d4fcfe92b9ce4851fb20
+        commit-sha: 76c6a771e0a1847b47033aa3a47b8ffa65609c90
