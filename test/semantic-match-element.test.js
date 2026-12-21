@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import sinon from "sinon";
 import { findElementByCriteria } from "../dist/core/tests/findStrategies.js";
 import { getHost, setHost } from "../dist/core/portable/host.js";
 
@@ -18,6 +19,21 @@ const verdict = (v, p) => ({
 const byWord = (text) => (/embeddings/i.test(text) ? verdict("entailment", 0.96) : verdict("neutral", 0.91));
 
 const element = (text, i) => ({ elementId: `e${i}`, getText: async () => text, isExisting: async () => true });
+// Deadline tests run on a fake clock, so a runner freeze can't move the
+// deadline under them (test/AGENTS.md). Returns the result and the elapsed time.
+const onFakeClock = async (run, ms = 5000) => {
+  const clock = sinon.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  try {
+    const started = Date.now();
+    const pending = run().then((r) => ({ r, elapsed: Date.now() - started }));
+    await clock.tickAsync(ms);
+    return await pending;
+  } finally {
+    clock.restore();
+  }
+};
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 const fakeDriver = (texts) => {
   const driver = { polls: 0, $$: async () => (driver.polls++, (typeof texts === "function" ? texts(driver.polls) : texts).map(element)) };
   return driver;
@@ -93,10 +109,9 @@ describe("elementText.semanticMatch: the locator (ADR 01314)", function () {
 
   it("refuses elementImage beside it, at once and without asking", async function () {
     useHost();
-    const started = Date.now();
-    const r = await find(["It stores embeddings."], { elementImage: "button.png", timeout: 5000 });
+    const { r, elapsed } = await onFakeClock(() => find(["It stores embeddings."], { elementImage: "button.png", timeout: 5000 }), 0);
     assert.equal(r.error, "Couldn't find an element: `elementText.semanticMatch` can't be combined with `elementImage`.");
-    assert.ok(Date.now() - started < 1000, "didn't wait out the timeout");
+    assert.equal(elapsed, 0, "didn't wait out the timeout");
     assert.equal(asked.length, 0);
   });
 
@@ -104,31 +119,30 @@ describe("elementText.semanticMatch: the locator (ADR 01314)", function () {
     useHost();
     const slow = async ({ streams }) => {
       asked.push({ streams });
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await sleep(200);
       return verdict("neutral", 0.91);
     };
     setHost({ ...previous, semanticMatch: slow });
-    const started = Date.now();
-    const r = await find(["one", "two", "three", "four", "five", "six"], { timeout: 300 });
-    assert.ok(asked.length < 6, `judged ${asked.length} texts`);
-    assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
-    assert.match(r.error, /^Couldn't find an element whose text entails `semanticMatch` after 300 ms\. Checked [1-3] texts\./);
+    // Two 200 ms judgments pass the 300 ms deadline; the other four aren't asked.
+    const { r, elapsed } = await onFakeClock(() => find(["one", "two", "three", "four", "five", "six"], { timeout: 300 }));
+    assert.equal(asked.length, 2);
+    assert.equal(elapsed, 400);
+    assert.match(r.error, /^Couldn't find an element whose text entails `semanticMatch` after 300 ms\. Checked 2 texts\./);
   });
 
   it("with `all`, fails rather than return a partial set when the timeout cuts the judging short", async function () {
     useHost();
     const slow = async ({ streams }) => {
       asked.push({ streams });
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await sleep(200);
       return byWord(streams[0].text);
     };
     setHost({ ...previous, semanticMatch: slow });
-    const r = await find(["embeddings one", "two", "three", "embeddings four", "five", "six"], { timeout: 300, all: true });
+    const { r } = await onFakeClock(() => find(["embeddings one", "two", "three", "embeddings four", "five", "six"], { timeout: 300, all: true }));
     assert.equal(r.element, null);
     assert.deepEqual(r.elements, []);
-    const left = 6 - asked.length;
-    assert.ok(left > 0, `judged all ${asked.length} texts`);
-    assert.equal(r.error, `Couldn't find every element: \`elementText.semanticMatch\` ran out of time with ${left} texts left to judge. Raise \`timeout\`.`);
+    assert.equal(asked.length, 2);
+    assert.equal(r.error, "Couldn't find every element: `elementText.semanticMatch` ran out of time with 4 texts left to judge. Raise `timeout`.");
   });
 
   it("skips a match that's gone once the judge answers", async function () {
@@ -143,7 +157,6 @@ describe("elementText.semanticMatch: the locator (ADR 01314)", function () {
   // poll: a later candidate whose text has a cached verdict still matches.
   it("past the deadline, still matches a later candidate from the cache", async function () {
     useHost();
-    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     let polls = 0;
     const driver = {
       $$: async () => {
@@ -154,7 +167,7 @@ describe("elementText.semanticMatch: the locator (ADR 01314)", function () {
         return [{ ...element("Thinking…", 1), getText: async () => (await sleep(400), "Thinking…") }, element("It stores embeddings.", 2)];
       },
     };
-    const r = await findElementByCriteria({ selector: ".reply", elementText: { semanticMatch: STATEMENT }, driver, timeout: 300 });
+    const { r } = await onFakeClock(() => findElementByCriteria({ selector: ".reply", elementText: { semanticMatch: STATEMENT }, driver, timeout: 300 }));
     assert.equal(r.error, null);
     assert.equal(r.element.elementId, "e2");
     assert.deepEqual(asked.map((a) => a.streams[0].text), ["It stores embeddings."]);
