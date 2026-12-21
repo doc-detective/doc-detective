@@ -234,6 +234,9 @@ navigation:
                   - page: Narrate recordings
                     path: pages/docs/test-docs/narrate-recordings.mdx
                     slug: narrate-recordings
+                  - page: Captions and voiceover
+                    path: pages/docs/test-docs/captions-and-voiceover.mdx
+                    slug: captions-and-voiceover
                   - page: Recording example
                     path: pages/tutorials/record-video.mdx
                     slug: record-video
@@ -337,6 +340,9 @@ navigation:
           - page: GitHub Action
             path: pages/docs/ci/github-action.mdx
             slug: github-action
+          - page: GitLab CI/CD
+            path: pages/docs/ci/gitlab.mdx
+            slug: gitlab
           - page: Citations
             path: pages/docs/ci/citations.mdx
             slug: citations
@@ -501,6 +507,9 @@ navigation:
           - page: Contribute to the docs
             path: pages/contribute/index.mdx
             slug: index
+          - page: Onboarding checklist
+            path: pages/contribute/onboarding.mdx
+            slug: onboarding
           - page: Quick start
             path: pages/contribute/quick-start.mdx
             slug: quick-start
