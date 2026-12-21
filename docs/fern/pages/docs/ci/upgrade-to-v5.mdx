@@ -701,11 +701,12 @@ These still work, and each prints a warning on stderr. Replace them when you can
 
 ## Deprecated config keys
 
-These still work, and each prints a warning on stderr. Rename them when you can. A config that sets both the old and the new key exits `2`.
+A config that sets one of these still loads, and each key prints a warning on stderr. Rename or delete them when you can. A config that sets both `beforeAny` and `beforeAll` exits `2`.
 
 | Deprecated | Replacement |
 |---|---|
 | `beforeAny` | `beforeAll` |
+| `debug` | Nothing. Any value, including `false`, has no effect, so delete the key. For debug output, see [Debug environment variables](#debug-environment-variables). |
 
 ## GitHub Action
 
