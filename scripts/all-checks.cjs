@@ -40,10 +40,11 @@ function newestRuns(runs) {
   });
 }
 
-// Expected fixtures (ADR 01323). Once a PR is approved or labeled ci:full, its
-// fixtures run in a separate, approval-triggered run that may not have
-// reported yet, so "everything that reported passed" isn't enough. This
-// expects the fixture run itself on the head commit.
+// Fixtures (ADR 01323). Most PRs merge with `--admin`, which skips review and
+// the merge queue, so a green all-checks must PROVE the fixtures ran on this
+// head whenever the change set has code. A PR runs them once it's approved or
+// labeled ci:full, in a run that may not have reported yet, so "everything
+// that reported passed" isn't enough.
 const FIXTURE_PREFIX = "fixtures / ";
 const CHANGES_NAME = "Detect code changes";
 const CODE_TITLE = "fixtures-code";
@@ -51,10 +52,17 @@ const CODE_TITLE = "fixtures-code";
 // this gives up. Running fixture jobs wait as long as the job's timeout allows.
 const FIXTURE_WAIT_MS = 30 * 60_000;
 
-// `code` comes from the changes job's annotation: null when it can't be read,
-// which expects the fixtures, the same fail-safe as the fixtures job's own `if:`.
-function fixturesExpected({ full, code }) {
-  return full !== false && code !== false;
+// What all-checks needs from the fixtures on this head:
+//   none     nothing: not a PR event, or the change set has no code
+//   expect   a passing fixture run (approved or ci:full)
+//   held     they can't have run (code, but neither): fail fast
+//   deciding the changes job hasn't said yet whether there's code: wait
+// `code` is the changes job's annotation: true, false, null when unreadable
+// (which counts as code, failing safe), or "pending" while it runs.
+function fixturePlan({ prEvent, full, code }) {
+  if (!prEvent || code === false) return "none";
+  if (full) return "expect";
+  return code === "pending" ? "deciding" : "held";
 }
 
 function codeFromAnnotations(annotations) {
@@ -76,13 +84,18 @@ function fixtureWaitExpired(since, now) {
   return since != null && now - since >= FIXTURE_WAIT_MS;
 }
 
-function evaluate(checkRuns, statuses, { expectFixtures = false } = {}) {
+function evaluate(checkRuns, statuses, { fixtures = "none" } = {}) {
   const reported = checkRuns.filter((r) => !IGNORE.includes(r.name));
   const runs = newestRuns(reported);
   statuses = statuses.filter((s) => !IGNORE_STATUSES.includes(s.context));
   const failing = [];
   const pending = [];
-  let fixturesUnconfirmed = false;
+  // Nothing to wait for: these fixtures won't start until someone acts.
+  if (fixtures === "held")
+    return { state: "fail", failing: ["fixtures (held back: not approved, no ci:full)"], pending, held: true };
+  const expectFixtures = fixtures === "expect";
+  let fixturesUnconfirmed = fixtures === "deciding";
+  if (fixturesUnconfirmed) pending.push(`${CHANGES_NAME} (deciding whether fixtures must run)`);
   if (expectFixtures && !runs.some((r) => r.name.startsWith(FIXTURE_PREFIX))) {
     fixturesUnconfirmed = true;
     pending.push("fixtures (expected, not reported yet)");
@@ -110,12 +123,14 @@ function evaluate(checkRuns, statuses, { expectFixtures = false } = {}) {
 
 const gh = (path) =>
   JSON.parse(execFileSync("gh", ["api", "--paginate", "--slurp", path], { encoding: "utf8", maxBuffer: 1 << 28 }));
-// Are this head's fixtures expected (ADR 01323)? Only on a pull request or a
-// review of one; the merge queue doesn't run them. Every read that fails
-// expects them.
-function expectFixtures(repo, runs) {
+// The fixture plan for this head (ADR 01323), from live API reads. The merge
+// queue and other events get "none". A failed review-state read counts as
+// full, and an unreadable annotation as code, so a blip waits for fixtures
+// rather than passing without them.
+function planFixtures(repo, runs) {
   const event = process.env.EVENT;
-  if (event !== "pull_request" && event !== "pull_request_review") return false;
+  const prEvent = event === "pull_request" || event === "pull_request_review";
+  if (!prEvent) return "none";
   let pr = { reviewDecision: "", labels: [] };
   try {
     pr = JSON.parse(
@@ -127,11 +142,12 @@ function expectFixtures(repo, runs) {
     console.log(`Couldn't read the review state, expecting fixtures: ${err.message}`);
   }
   const full = fullRun({ event, labels: (pr.labels || []).map((l) => l.name), reviewDecision: pr.reviewDecision });
-  if (!full) return false;
   const changes = newestChanges(runs);
-  let code = null;
-  if (changes?.status === "completed") code = codeFromAnnotations(gh(`repos/${repo}/check-runs/${changes.id}/annotations?per_page=100`).flat());
-  return fixturesExpected({ full, code });
+  const code =
+    changes?.status === "completed"
+      ? codeFromAnnotations(gh(`repos/${repo}/check-runs/${changes.id}/annotations?per_page=100`).flat())
+      : "pending";
+  return fixturePlan({ prEvent, full, code });
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -163,7 +179,7 @@ async function main() {
         .flatMap((p) => p.check_runs)
         .map((r) => ({ ...r, workflow: workflows.get(r.check_suite?.id) }));
       const statuses = gh(`repos/${repo}/commits/${sha}/status?per_page=100`).flatMap((p) => p.statuses);
-      result = evaluate(runs, statuses, { expectFixtures: expectFixtures(repo, runs) });
+      result = evaluate(runs, statuses, { fixtures: planFixtures(repo, runs) });
     } catch (err) {
       console.log(`Couldn't read checks, retrying: ${err.message}`);
       result = { state: "pending", failing: [], pending: ["(API error)"] };
@@ -174,6 +190,11 @@ async function main() {
     if (result.state !== "fail" && fixtureWaitExpired(fixturesSince, Date.now())) {
       console.log(`Couldn't confirm the fixture run for ${sha}: ${result.pending.join(", ")}`);
       console.log("The PR is approved or labeled ci:full, so its fixtures must run here. Re-run the Test workflow, then this one.");
+      process.exit(1);
+    }
+    if (result.held) {
+      console.log(`Couldn't pass all-checks: fixtures haven't run on ${sha}.`);
+      console.log("Add the `ci:full` label, or approve the PR, to start them. This re-runs all-checks.");
       process.exit(1);
     }
     if (result.state === "fail") {
@@ -198,11 +219,11 @@ if (require.main === module) {
 module.exports = {
   evaluate,
   IGNORE,
-  fixturesExpected,
+  fixturePlan,
   codeFromAnnotations,
   newestChanges,
   fixtureWaitExpired,
   FIXTURE_WAIT_MS,
   CODE_TITLE,
-  expectFixtures,
+  planFixtures,
 };

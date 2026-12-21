@@ -82,6 +82,27 @@ describe("full-CI gate (ADR 01323)", function () {
     });
   });
 
+  describe("adding ci:full starts the fixtures and re-checks", function () {
+    it("re-runs both workflows, runs changes, and gates the fixtures open", function () {
+      const test = workflow("npm-test.yaml");
+      const all = workflow("all-checks.yml");
+      // Both re-run on a label change.
+      assert.ok(test.on.pull_request.types.includes("labeled"));
+      assert.ok(all.on.pull_request.types.includes("labeled"));
+      // A ci:* label keeps the main concurrency group and doesn't skip changes.
+      assert.match(String(test.concurrency.group), /startsWith\(github\.event\.label\.name, 'ci:'\)/);
+      assert.match(String(test.jobs.changes.if), /startsWith\(github\.event\.label\.name, 'ci:'\)/);
+      // The gate reads labels, and ci:full makes the run full, so fixtures run.
+      const gate = test.jobs.changes.steps.find((s) => s.id === "gate");
+      assert.match(String(gate.env.LABELS), /github\.event\.pull_request\.labels/);
+      assert.equal(fullRun({ event: "pull_request", labels: ["ci:full"], reviewDecision: "REVIEW_REQUIRED" }), true);
+      assert.match(String(test.jobs.fixtures.if), /needs\.changes\.outputs\.full != 'false'/);
+      // all-checks then expects the run instead of failing fast.
+      const { fixturePlan } = require(path.join(repoRoot, "scripts", "all-checks.cjs"));
+      assert.equal(fixturePlan({ prEvent: true, full: true, code: true }), "expect");
+    });
+  });
+
   describe("all-checks.yml wiring", function () {
     it("re-evaluates on every submitted or dismissed review, so it waits for the fixtures an approval starts", function () {
       const wf = workflow("all-checks.yml");

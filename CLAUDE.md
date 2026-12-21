@@ -351,6 +351,19 @@ Open your PRs and carry them through approval and merge.
 
 For how to merge past the `main` ruleset, see [release-operations.md](docs/maintenance/release-operations.md).
 
+### Merging pull requests
+
+A PR's fixture fan-out runs only after an approval or the `ci:full` label. Until then, a code PR's `all-checks`
+fails fast on purpose, saying the fixtures haven't run. A docs-only PR stays green without them.
+
+- To merge, especially with `gh pr merge --admin`: add `ci:full`, wait for a green `all-checks`, then merge.
+- Never admin-merge a code PR whose `all-checks` isn't green. That would ship code no fixture run tested.
+- Add `ci:full` only to a PR that's about to merge, not to every PR. A labeled PR runs the full fan-out on every
+  push, and that's what filled the runner queue.
+
+See [ADR 01323](adrs/01323-run-the-fixture-fan-out-on-approval-or-ci-full.md) and
+[release-operations.md](docs/maintenance/release-operations.md) for detail.
+
 ### Stacked pull requests
 
 Develop and merge any change that spans more than one pull request as a GitHub stacked pull request, through
