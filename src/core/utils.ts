@@ -160,6 +160,7 @@ export {
   isPageBroken,
   isPageUnnavigated,
   isInitialBlankDocument,
+  lastPrimaryGoToIsBlank,
   issueNavigation,
   probeStuckOnBlankDocument,
   guardBlankDocumentNavigation,
@@ -1295,6 +1296,14 @@ export type ContextRetryReason =
 function goToTargetOf(rep: any): string | null {
   if (rep?.goTo === undefined || rep.result === "SKIPPED") return null;
   return String(rep.goTo?.url ?? rep.goTo).trim().toLowerCase();
+}
+
+// Whether the last goTo that ran on the primary session asked for `data:,`
+// (ADR 01314). The retry probe reads only the primary, so a goTo on another
+// `surface` doesn't count.
+function lastPrimaryGoToIsBlank(reps: any[]): boolean {
+  const primary = reps.filter((rep) => goToTargetOf(rep) !== null && !rep.goTo?.surface);
+  return primary.length > 0 && isInitialBlankDocument(goToTargetOf(primary[primary.length - 1]));
 }
 
 //

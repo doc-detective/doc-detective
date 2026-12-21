@@ -40,6 +40,7 @@ import {
   probeStuckOnBlankDocument,
   guardBlankDocumentNavigation,
   classifyContextRetry,
+  lastPrimaryGoToIsBlank,
   goToTargetOf,
   isTransientProcessInitError,
   matchesFilter,
@@ -1474,6 +1475,22 @@ describe("core/utils coverage", function () {
       const runner = { url: async () => "navigated" };
       guardBlankDocumentNavigation(runner, {});
       assert.equal(await runner.url("http://localhost:8092/index.html"), "navigated");
+    });
+  });
+
+  describe("lastPrimaryGoToIsBlank (ADR 01314)", function () {
+    it("is true only when the last goTo on the primary session asked for `data:,`", function () {
+      assert.equal(lastPrimaryGoToIsBlank([{ goTo: "data:,", result: "PASS" }]), true);
+      // A later goTo to a real page that never took still earns the retry.
+      assert.equal(lastPrimaryGoToIsBlank([{ goTo: "data:,", result: "PASS" }, { goTo: "https://x", result: "FAIL" }]), false);
+      // A goTo on another surface doesn't move the primary.
+      assert.equal(
+        lastPrimaryGoToIsBlank([{ goTo: "data:,", result: "PASS" }, { goTo: { url: "https://x", surface: "firefox" }, result: "PASS" }]),
+        true
+      );
+      // A skipped goTo didn't navigate.
+      assert.equal(lastPrimaryGoToIsBlank([{ goTo: "data:,", result: "PASS" }, { goTo: "https://x", result: "SKIPPED" }]), true);
+      assert.equal(lastPrimaryGoToIsBlank([]), false);
     });
   });
 
