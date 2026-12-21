@@ -445,8 +445,17 @@ describe("semanticMatch: errors (ADR 01312)", function () {
     assert.deepEqual(r, { failed: "it's too old", integration: "s" });
   });
 
-  it("an error that isn't the library's is a bug: it rejects instead of skipping", async function () {
-    await assert.rejects(run(server(), { makeProvider: throwing(new TypeError("Cannot read properties of undefined (reading 'match')")) }), TypeError);
+  // A bug, not a model or config problem: it fails instead of skipping, names
+  // the entry like every other shape, and leaves the stack in the debug log.
+  it("an error that isn't the library's is a bug: it fails, naming the entry", async function () {
+    const lines = [];
+    const log = (_config, level, message) => lines.push([level, message]);
+    const r = await semanticMatch(
+      { statement: STATEMENT, streams: streams("hello"), config: server() },
+      { log, makeProvider: throwing(new TypeError("Cannot read properties of undefined (reading 'match')")) }
+    );
+    assert.deepEqual(r, { failed: "an unexpected error stopped the check", integration: "s" });
+    assert.ok(lines.some(([level, message]) => level === "debug" && message.includes("TypeError")), JSON.stringify(lines));
   });
 
   it("logs the loading line once per run, in process only", async function () {

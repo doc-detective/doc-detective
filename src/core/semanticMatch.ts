@@ -131,7 +131,9 @@ async function semanticMatch(
     }
   } catch (error: any) {
     if (error instanceof Outcome) return { ...error.result, ...named };
-    throw error;
+    // A bug, not a model or config problem: fail, and keep the detail in the debug log.
+    log(config, "debug", `semanticMatch error: ${error?.stack ?? error}`);
+    return { failed: "an unexpected error stopped the check", ...named };
   }
 }
 
