@@ -1454,13 +1454,16 @@ async function captureScreenshot({
       rect.width = Math.max(1, right - rect.x);
       rect.height = Math.max(1, bottom - rect.y);
       // The browser rounds innerWidth/innerHeight to whole CSS pixels, so at a
-      // fractional density a box flush with the edge can scale to 1 image
-      // pixel past a capture nothing resized. Trim that pixel; more is a
-      // resize. A whole-number density scales exactly, so there a 1px
-      // overshoot is a real resize and still fails.
+      // fractional density a box flush with the edge can scale past a capture
+      // nothing resized, by up to half a CSS pixel: round(dpr / 2) image
+      // pixels. Trim that much; more is a resize. A whole-number density
+      // scales exactly, so there any overshoot is a real resize and fails.
       if (!Number.isInteger(pixelDensity)) {
-        if (rect.x + rect.width === imgMeta.width! + 1 && rect.width > 1) rect.width -= 1;
-        if (rect.y + rect.height === imgMeta.height! + 1 && rect.height > 1) rect.height -= 1;
+        const allowance = Math.max(1, Math.round(pixelDensity / 2));
+        const overX = rect.x + rect.width - imgMeta.width!;
+        const overY = rect.y + rect.height - imgMeta.height!;
+        if (overX > 0 && overX <= allowance && rect.width > overX) rect.width -= overX;
+        if (overY > 0 && overY <= allowance && rect.height > overY) rect.height -= overY;
       }
       // Check the final rectangle, after the 1px minimum, so a sub-pixel box
       // at the edge can't slip past and then be shifted by the clamp.

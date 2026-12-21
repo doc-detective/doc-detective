@@ -760,6 +760,46 @@ describeIfSharp("saveScreenshot: extra branches", function () {
     assert.equal(meta.width, 1897);
   });
 
+  it("box crop flush with a rounded edge at 3.5x -> trims the 2px overshoot", async function () {
+    const target = path.join(tmpDir, "crop-box-rounded-3_5.png");
+    // 1080 device pixels at 3.5x reports innerWidth 309; 309 * 3.5 rounds to 1082.
+    const buf = await makePngBuffer(1080, 400);
+    const result = await saveScreenshot({
+      config,
+      step: { stepId: "cropbox35", screenshot: { path: target, crop: { x: 0, y: 0, width: 309, height: 50 } } },
+      driver: boxDriver(buf, { viewport: { width: 309, height: 114 }, dpr: 3.5 }),
+    });
+    assert.equal(result.status, "PASS", result.description);
+    assert.equal((await sharp(target).metadata()).width, 1080);
+  });
+
+  it("box crop flush with a rounded bottom edge -> trims the height too", async function () {
+    const target = path.join(tmpDir, "crop-box-rounded-bottom.png");
+    // 1897 device pixels tall at 1.5x reports innerHeight 1265; 1265 * 1.5 rounds to 1898.
+    const buf = await makePngBuffer(120, 1897);
+    const result = await saveScreenshot({
+      config,
+      step: { stepId: "cropboxbottom", screenshot: { path: target, crop: { x: 0, y: 0, width: 50, height: 1265 } } },
+      driver: boxDriver(buf, { viewport: { width: 80, height: 1265 }, dpr: 1.5 }),
+    });
+    assert.equal(result.status, "PASS", result.description);
+    assert.equal((await sharp(target).metadata()).height, 1897);
+  });
+
+  it("box crop past the capture at a fractional density by more than rounding -> FAIL", async function () {
+    const target = path.join(tmpDir, "crop-box-resized-frac.png");
+    // At 1.5x rounding moves an edge by at most 1 pixel; 3 pixels is a resize.
+    const buf = await makePngBuffer(1895, 120);
+    const result = await saveScreenshot({
+      config,
+      step: { stepId: "cropboxresizedfrac", screenshot: { path: target, crop: { x: 0, y: 0, width: 1265, height: 50 } } },
+      driver: boxDriver(buf, { viewport: { width: 1265, height: 80 }, dpr: 1.5 }),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.match(result.description, /Couldn't crop to the box/);
+    assert.ok(!fs.existsSync(target));
+  });
+
   it("box crop smaller than an image pixel -> keeps at least 1 pixel each way", async function () {
     const target = path.join(tmpDir, "crop-box-tiny.png");
     const buf = await makePngBuffer(300, 200);
