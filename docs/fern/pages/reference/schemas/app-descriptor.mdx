@@ -20,6 +20,7 @@ app | string | Required. The app identifier: an executable path (`C:\\Windows\\S
 name | string | Optional. Surface-registry name later steps use in `surface`. Default: the executable basename without extension, or the final dot-segment of an ID.<br/><br/>Minimum length: 1. Pattern: `\S` | —
 args | array of string | Optional. Launch arguments (desktop apps). On macOS they pass to the app as a real argument array. On Windows they join into a single shell-style argument string for the driver, so an argument with embedded spaces must carry its own quotes (e.g. "\"My File.txt\""). | —
 env | object | Optional. Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead). | —
+workingDirectory | string | Optional. Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance. | —
 install | string | Optional. Path to an installable artifact (`.apk`/`.app`/`.ipa`) to install on the device before launch. Supported on Android and iOS app surfaces.<br/><br/>Minimum length: 1 | —
 activity | string | Optional. Android main activity override (defaults to the package's launcher activity). Android-only.<br/><br/>Minimum length: 1 | —
 device | one of:<br/>- string<br/>- object([Device descriptor](/reference/schemas/device-descriptor)) | Optional. Device the app runs on. Omit for a host desktop app, or (in a mobile context) to use the context's default device. A string references a device by name; an object refines it. Supported on Android and iOS mobile targets. | —
@@ -34,6 +35,7 @@ timeout | integer | Optional. Startup ceiling in milliseconds (launch + install 
   "app": "example",
   "name": "example",
   "args": [],
+  "workingDirectory": "example",
   "install": "example",
   "activity": "example",
   "device": "example",

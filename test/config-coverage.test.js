@@ -808,6 +808,77 @@ describe("config.ts — setConfig", function () {
     assert.equal(warn.callCount, 1);
   });
 
+  // The deprecated `debug` key does nothing, so it's dropped with one warning (ADR 01308).
+  it("drops debug from every source that sets it, and warns once", function () {
+    const warn = sinon.spy();
+    const file = { debug: true };
+    const env = { debug: "stepThrough" };
+    renameDeprecatedConfigKeys([file, env], warn);
+    assert.deepEqual(file, {});
+    assert.deepEqual(env, {});
+    assert.equal(warn.callCount, 1);
+    assert.equal(warn.firstCall.args[0], "`debug` is deprecated and does nothing. Remove it.");
+  });
+
+  it("warns about debug: false too", function () {
+    const warn = sinon.spy();
+    const source = { debug: false };
+    renameDeprecatedConfigKeys([source], warn);
+    assert.deepEqual(source, {});
+    assert.equal(warn.callCount, 1);
+  });
+
+  // Validation coerces these to booleans, so they count as set.
+  it("drops and warns about values validation coerces to a boolean", function () {
+    for (const debug of ["true", "false", 1, 0]) {
+      const warn = sinon.spy();
+      const source = { debug };
+      renameDeprecatedConfigKeys([source], warn);
+      assert.deepEqual(source, {}, String(debug));
+      assert.equal(warn.callCount, 1, String(debug));
+    }
+  });
+
+  it("treats a null debug as absent, and drops it", function () {
+    const warn = sinon.spy();
+    const source = { debug: null };
+    renameDeprecatedConfigKeys([source], warn);
+    assert.deepEqual(source, {});
+    assert.equal(warn.callCount, 0);
+  });
+
+  // The schema allows only a boolean or "stepThrough", so a bad value still fails validation.
+  it("keeps an invalid debug value, so validation still rejects it", async function () {
+    const warn = sinon.spy();
+    for (const debug of [42, "banana"]) {
+      const source = { debug };
+      renameDeprecatedConfigKeys([source], warn);
+      assert.deepEqual(source, { debug });
+    }
+    assert.equal(warn.callCount, 0);
+    await assert.rejects(
+      setConfig({ config: { logLevel: "silent", dryRun: true, input: "./README.md", debug: 42 } }),
+      /debug/
+    );
+  });
+
+  it("warns about beforeAny and debug separately", function () {
+    const warn = sinon.spy();
+    renameDeprecatedConfigKeys([{ beforeAny: "./a.json", debug: true }], warn);
+    assert.equal(warn.callCount, 2);
+  });
+
+  it("warns once on stderr when the runner's config sets debug", async function () {
+    const { result: config, lines } = await captureConsoleError(() =>
+      setConfig({
+        config: { logLevel: "warning", dryRun: true, input: "./README.md", debug: true, beforeAny: "./a.json" },
+      })
+    );
+    assert.equal("debug" in config, false);
+    assert.equal(lines.filter((line) => /`debug` is deprecated/.test(line)).length, 1);
+    assert.equal(lines.filter((line) => /`beforeAny` is deprecated/.test(line)).length, 1);
+  });
+
   it("accepts beforeAll beside a null beforeAny", async function () {
     const config = await setConfig({
       config: { logLevel: "silent", dryRun: true, input: "./README.md", beforeAll: "./a.json", beforeAny: null },
