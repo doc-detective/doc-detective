@@ -58,9 +58,13 @@ surface the step fails: ``Couldn't find an element: `elementText.semanticMatch` 
   narrow the elements.`` `elementImage` can't narrow, because an image match has no text. Combined with
   `semanticMatch`, the step fails: ``Couldn't find an element: `elementText.semanticMatch` can't be combined with
   `elementImage`.``
-- The narrowing locators can fail with an error, such as an unreadable reference. Then the step fails with that error
-  at once, instead of waiting out the timeout.
-- Judging stops when the step's `timeout` passes, even partway through a poll's new texts.
+- When the narrowing locators return an error other than a plain miss, the step fails with it at once. It doesn't
+  wait out the timeout. No narrowing locator returns one today, so this branch is defensive.
+- Judging stops when the step's `timeout` passes, even partway through a poll's new texts. With `all`, a stop that
+  leaves texts unjudged fails the step rather than return part of the matches: ``Couldn't find every element:
+  `elementText.semanticMatch` ran out of time with <N> texts left to judge. Raise `timeout`.``
+- A match is checked again for its element after the verdict, as a literal match is (ADR 01131), since judging can
+  take a while.
 - Each candidate's text is the premise, judged by ADR 01312's rule. A candidate matches when its verdict is `PASS`.
 - Verdicts are cached by text for the step, so each poll asks only about text it hasn't seen. A poll with no new
   text asks nothing. Each new text is one call, since the engine takes one premise per call.
@@ -71,9 +75,10 @@ surface the step fails: ``Couldn't find an element: `elementText.semanticMatch` 
 
 ### When no model can run
 
-A preflight runs before the test starts. When any step in the test uses `elementText.semanticMatch`, it asks the
-host whether a decision model can run. The probe asks one short question, since a server can't be shown to answer
-without a request, and its answer is cached per run. The preflight scans step locators only, so an `elementText` key
+A preflight runs when the test starts, after `beforeAll`, so a decision server that `beforeAll` starts is up for it.
+When any step in the test uses `elementText.semanticMatch`, it asks the host whether a decision model can run. The
+probe asks one short question, since a server can't be shown to answer without a request, and its answer is cached
+per run. A probe from a `beforeAll` test isn't cached, since a later `beforeAll` spec may still start the server. The preflight scans step locators only, so an `elementText` key
 inside an `httpRequest` body doesn't count. When a test's guard waits for runtime variables, this skip wins: the
 test is `SKIPPED` either way. When it can't, every context of the test
 is recorded `SKIPPED`: ``Skipped: test `<testId>` locates an element by `elementText.semanticMatch`, and Doc
@@ -99,17 +104,19 @@ writes it.
 
 - Good, because a chat UI's answer can be located, and so asserted, by meaning.
 - Good, because narrowing and the text cache keep model calls to a few per step.
-- Bad, because the preflight loads the model before the test starts, even when the step that needs it comes late.
+- Bad, because the preflight loads the model when the test starts, even when the step that needs it comes late.
 - Bad, because `elementText` widens from a string to a string or an object in 9 source schemas, through one shared definition.
 
 ### Confirmation
 
-- Unit tests cover the narrowing requirement, the cache, the cap, empty text, and the preflight.
+- Unit tests cover the narrowing requirement, the cache, the cap, empty text, the `all` timeout failure, and the
+  preflight.
 - `test/core-artifacts/semantic/` fixtures run a headless browser against a test-server page with chat-style
   replies, through the test server's `/v1/systemone`. They cover a match, a click on the matched element, a
   preflight skip, and literal and regex `elementText` unchanged.
 - `test/semantic-match-element.test.js` asserts the no-match failure, the missing-locator failure, and the cap.
-  `test/core-core.test.js` asserts the preflight skip.
+  `test/core-core.test.js` asserts the preflight skip, and that a decision server `beforeAll` starts is up for the
+  probe, in flat and routed specs.
 
 ## Pros and Cons of the Options
 

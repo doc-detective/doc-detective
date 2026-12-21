@@ -1193,6 +1193,16 @@ describe("inspect session", function () {
       assert.ok(!fs.readFileSync(file, "utf8").includes("123456"));
     });
 
+    it("refuses an elementText.semanticMatch field in another tab with its own reason (ADR 01314)", async function () {
+      const surface = { browser: "chrome", tab: 1 };
+      assert.equal(
+        await fail({ op: "do", step: { type: { keys: "x", selector: "input", elementText: { semanticMatch: "Asks for a name." }, surface } } }),
+        "Couldn't run the step: the inspector can't check a field it would find by `elementText.semanticMatch` for a password."
+      );
+      assert.equal(engine.calls.inTab.length, 0);
+      assert.equal(engine.calls.run.length, 0);
+    });
+
     it("checks for a password field in the window and tab a step's `surface` picks, as the runner resolves them", async function () {
       const { find } = engine;
       try {

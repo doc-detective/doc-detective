@@ -1159,16 +1159,32 @@ async function findBySemanticText({
       );
     }
     const matched: { element: any; result: SemanticMatchResult }[] = [];
-    for (const element of candidates) {
-      let text: string;
+    // Normalized text, or null when the element is gone or has none.
+    const textOf = async (element: any) => {
       try {
-        text = normalizeText(await element.getText());
+        return normalizeText(await element.getText()) || null;
       } catch {
-        continue; // Gone since the poll found it.
+        return null; // Gone since the poll found it.
       }
+    };
+    for (let i = 0; i < candidates.length; i++) {
+      const element = candidates[i];
+      const text = await textOf(element);
       if (!text) continue;
       if (!verdicts.has(text)) {
-        if (expired()) break; // The step's time is up, even partway through this poll.
+        if (expired()) {
+          // The step's time is up, even partway through this poll. With `all`,
+          // a partial set would pass as every match, so it fails instead.
+          if (!all) break;
+          const left = new Set([text]);
+          for (const rest of candidates.slice(i + 1)) {
+            const restText = await textOf(rest);
+            if (restText && !verdicts.has(restText)) left.add(restText);
+          }
+          return fail(
+            `Couldn't find every element: \`elementText.semanticMatch\` ran out of time with ${left.size} texts left to judge. Raise \`timeout\`.`
+          );
+        }
         const result = await judge(text);
         if ("failed" in result) return fail(`Couldn't find an element: ${result.failed}.`);
         if ("skipped" in result) return fail(`Couldn't find an element: couldn't run the decision model, because ${result.skipped}.`);
@@ -1176,6 +1192,8 @@ async function findBySemanticText({
       }
       const result = verdicts.get(text)!;
       if ("verdict" in result && result.verdict === "entailment") {
+        // The judge can be slow; the cached verdict makes a retry next poll cheap.
+        if (!(await stillExists(driver, element))) continue;
         matched.push({ element, result });
         if (!all) break;
       }

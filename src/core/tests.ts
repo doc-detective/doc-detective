@@ -2128,7 +2128,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
         contexts: new Array(test.contexts.length),
       };
       specReport.tests.push(testReport);
-      const { testGuardSkip, deferredGuard, recordingNameConflict, usedContextIds } =
+      const { testGuardSkip, deferredGuard, deferredSemantic, recordingNameConflict, usedContextIds } =
         await prepareTestPreflight({
           config,
           spec,
@@ -2160,6 +2160,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
           noteContextDone(specReport.specId, testReport.testId, result.contextReport);
         } else {
           if (deferredGuard) result.job.deferredGuard = true;
+          if (deferredSemantic) result.job.deferredSemantic = true;
           jobs.push(result.job);
         }
       });
@@ -2585,6 +2586,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
     // A test guard that reads `$VAR` is checked when the test's first context
     // starts, once per test so every context agrees (ADR 01264).
     const deferredGuards = new Map<any, Promise<boolean>>();
+    const semanticSkips = new Map<any, Promise<string | null>>();
     const runJob = async (job: any) => {
       try {
         if (job.deferredGuard) {
@@ -2603,6 +2605,35 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
               ...(context.matrix && { matrix: context.matrix }),
               result: "SKIPPED",
               resultDescription: "Skipped: test guard `if` condition not met.",
+              steps: [],
+            };
+            return;
+          }
+        }
+        // The decision-model probe (ADR 01314) runs here, after `beforeAll`,
+        // once per test so every context agrees and the warning logs once.
+        if (job.deferredSemantic) {
+          if (!semanticSkips.has(job.test)) {
+            semanticSkips.set(
+              job.test,
+              decisionModelSkipCause(config, job.spec).then((cause) => {
+                if (!cause) return null;
+                const message = semanticSkipMessage(job.test, cause);
+                log(config, "warning", message);
+                return message;
+              })
+            );
+          }
+          const skip = await semanticSkips.get(job.test);
+          if (skip) {
+            const { context } = job;
+            job.contexts[job.slot] = {
+              contextId: context.contextId,
+              platform: context.platform,
+              browser: context.browser,
+              ...(context.matrix && { matrix: context.matrix }),
+              result: "SKIPPED",
+              resultDescription: skip,
               steps: [],
             };
             return;
@@ -4015,11 +4046,13 @@ function usesSemanticElementText(steps: any): boolean {
 }
 
 // Why no decision model can run for this run, or null when one can, through
-// the host (ADR 01314). It asks one small question, so a model loads and a
-// server answers before any test starts. Once per run's config. A config
-// mistake comes back `failed`, which isn't a skip: the step names it.
+// the host (ADR 01314). It asks one small question when the test starts, after
+// `beforeAll`, so a model loads and a server `beforeAll` started answers before
+// the test's first step. Once per run's config, but a probe from a `beforeAll`
+// test isn't kept: a later `beforeAll` spec may still start the server. A
+// config mistake comes back `failed`, which isn't a skip: the step names it.
 const decisionModelProbes = new WeakMap<object, Promise<string | null>>();
-function decisionModelSkipCause(config: any): Promise<string | null> {
+function decisionModelSkipCause(config: any, spec: any): Promise<string | null> {
   const key = config && typeof config === "object" ? config : decisionModelProbes;
   let probe = decisionModelProbes.get(key);
   if (!probe) {
@@ -4029,10 +4062,13 @@ function decisionModelSkipCause(config: any): Promise<string | null> {
           .semanticMatch({ statement: "The text says ok.", streams: [{ name: "probe", text: "ok" }], config })
           .then((r) => ("skipped" in r ? r.skipped : null), () => null)
       : Promise.resolve("this host can't run one");
-    decisionModelProbes.set(key, probe);
+    if (phaseOf(spec) !== "beforeAll") decisionModelProbes.set(key, probe);
   }
   return probe;
 }
+
+const semanticSkipMessage = (test: any, cause: string) =>
+  `Skipped: test \`${test.testId}\` locates an element by \`elementText.semanticMatch\`, and Doc Detective couldn't run the decision model, because ${cause}.`;
 
 /**
  * Per-test preflight shared by both paths: evaluates the test-level guard `if`
@@ -4058,6 +4094,7 @@ async function prepareTestPreflight({
 }): Promise<{
   testGuardSkip: boolean;
   deferredGuard: boolean;
+  deferredSemantic: boolean;
   recordingNameConflict: string | null;
   usedContextIds: Set<string>;
 }> {
@@ -4109,18 +4146,26 @@ async function prepareTestPreflight({
   // Preflight (ADR 01314): a test that locates an element by
   // `elementText.semanticMatch` needs a decision model. When none can run, the
   // whole test is skipped before it starts, so no step fails for the wrong
-  // reason. A config mistake isn't a skip: the step fails, naming it.
+  // reason. A config mistake isn't a skip: the step fails, naming it. Job
+  // building (`deferEnvGuard`) runs before `beforeAll`, so there the probe
+  // waits for the test to start (the flat pool's runJob); the routed sequencer
+  // calls this at the test's start already.
   delete test.__semanticSkip;
+  let deferredSemantic = false;
   if (
     !specGuardSkip &&
     !testGuardSkip &&
     !recordingNameConflict &&
     test.contexts.some((c: any) => usesSemanticElementText(c?.steps))
   ) {
-    const cause = await decisionModelSkipCause(config);
-    if (cause) {
-      test.__semanticSkip = `Skipped: test \`${test.testId}\` locates an element by \`elementText.semanticMatch\`, and Doc Detective couldn't run the decision model, because ${cause}.`;
-      log(config, "warning", test.__semanticSkip);
+    if (deferEnvGuard) {
+      deferredSemantic = true;
+    } else {
+      const cause = await decisionModelSkipCause(config, spec);
+      if (cause) {
+        test.__semanticSkip = semanticSkipMessage(test, cause);
+        log(config, "warning", test.__semanticSkip);
+      }
     }
   }
   // Track contextIds within this test so the deterministic fallback can suffix
@@ -4128,7 +4173,7 @@ async function prepareTestPreflight({
   const usedContextIds = new Set<string>(
     test.contexts.map((c: any) => c.contextId).filter(Boolean)
   );
-  return { testGuardSkip, deferredGuard, recordingNameConflict, usedContextIds };
+  return { testGuardSkip, deferredGuard, deferredSemantic, recordingNameConflict, usedContextIds };
 }
 
 /**

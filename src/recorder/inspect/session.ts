@@ -335,15 +335,16 @@ export function createInspectSession({
     const surface = active as EngineSurface | null;
     const keys = typeof typed === "object" && !Array.isArray(typed) ? typed.keys : typed;
     if (!surface || !hasText(keys)) return null;
+    // The inspector has no decision model, so it can't find the field to check (ADR 01314).
+    // Before the tab switch, whose catch would replace this reason with its own.
+    if ([typed?.elementText].flat().some((value) => value && typeof value === "object"))
+      refuse("Couldn't run the step: the inspector can't check a field it would find by `elementText.semanticMatch` for a password.");
     if (inTab !== undefined)
       return engine
         .inTab(inTab, surface.name, () => passwordVariable(typed))
         .catch(() => refuse("Couldn't check the field for a password in the step's tab, so the step wasn't run."));
     const criteria: any = {};
     for (const key of FIND_KEYS) if (typed?.[key] !== undefined) criteria[key] = typed[key];
-    // The inspector has no decision model, so it can't find the field to check (ADR 01314).
-    if ([criteria.elementText].flat().some((value) => value && typeof value === "object"))
-      refuse("Couldn't run the step: the inspector can't check a field it would find by `elementText.semanticMatch` for a password.");
     const browser = surface.kind === "browser";
     const frame = typed?.frame;
     const field = await (Object.keys(criteria).length

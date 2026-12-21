@@ -276,7 +276,8 @@ const FIELD_NAME = /^[a-z][\w-]*\[name=[^\]]+\]$/i;
 function locate(locator: any): { kind: string; value: string; rating: string } | null {
   if (typeof locator === "string") locator = { elementText: locator };
   if (!locator || typeof locator !== "object") return null;
-  const hit = LOCATOR_KINDS.find(([key]) => locator[key]);
+  // An `elementText` that isn't a string, such as `{ semanticMatch }`, isn't text to show or rate.
+  const hit = LOCATOR_KINDS.find(([key]) => locator[key] && (key !== "elementText" || typeof locator[key] === "string"));
   if (!hit) return null;
   const value = ([] as string[]).concat(locator[hit[0]]).join(" ");
   return hit[0] === "selector" && FIELD_NAME.test(value) ? { kind: "Field name", value, rating: "Good" } : { kind: hit[1], value, rating: hit[2] };

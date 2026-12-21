@@ -4323,6 +4323,51 @@ describe("runShell stdio semanticMatch (ADR 01312)", function () {
     }
   });
 
+  // The probe runs when the test starts, after `beforeAll`, so a decision server
+  // that `beforeAll` starts is up for it. Flat and routed specs alike.
+  for (const routed of [false, true]) {
+    it(`elementText: a decision server that beforeAll starts is up for the probe${routed ? " (routed spec)" : ""}`, async () => {
+      const http = await import("node:http");
+      const listen = (srv, port = 0) => new Promise((resolve) => srv.listen(port, "127.0.0.1", () => resolve(srv.address().port)));
+      // The decision server forwards to the test server's /v1/systemone, but
+      // listens only once beforeAll asks the control server to start it.
+      const decision = http.createServer(async (req, res) => {
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        const answer = await fetch("http://localhost:8092/v1/systemone", { method: "POST", headers: { "content-type": "application/json" }, body });
+        res.writeHead(answer.status, { "content-type": "application/json" }).end(await answer.text());
+      });
+      const decisionPort = await listen(decision);
+      await new Promise((resolve) => decision.close(resolve));
+      const control = http.createServer(async (req, res) => {
+        await listen(decision, decisionPort);
+        res.writeHead(200, { "content-type": "application/json" }).end("{}");
+      });
+      const controlPort = await listen(control);
+      const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "semantic-element-"));
+      const setup = path.join(tempDir, "setup.spec.json");
+      const input = path.join(tempDir, "semantic.spec.json");
+      fs.writeFileSync(setup, JSON.stringify({ tests: [{ testId: "start-server", steps: [{ httpRequest: { url: `http://127.0.0.1:${controlPort}/start`, method: "post" } }] }] }));
+      const steps = [
+        { goTo: "http://localhost:8092/chat-replies.html" },
+        { find: { selector: ".reply", elementText: { semanticMatch: "Says hello." } } },
+      ];
+      const test = { testId: "chat-reply", steps, ...(routed && { onPass: [{ continue: true }] }) };
+      fs.writeFileSync(input, JSON.stringify({ tests: [test] }));
+      try {
+        const result = await runTests({ ...server(`http://127.0.0.1:${decisionPort}`), cacheDir, input, beforeAll: [setup], logLevel: "error", ...NO_AUTO_CAPTURE });
+        const main = result.specs.find((s) => s.tests[0].testId === "chat-reply");
+        const [context] = main.tests[0].contexts;
+        assert.notEqual(context.result, "SKIPPED", context.resultDescription);
+        assert.equal(context.result, "PASS", JSON.stringify(context.steps.map((s) => s.resultDescription)));
+      } finally {
+        decision.close();
+        control.close();
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
+    });
+  }
+
   it("elementText: an elementText key inside an httpRequest body isn't a locator, so the preflight doesn't skip", async () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "semantic-element-"));
     const input = path.join(tempDir, "semantic.spec.json");
