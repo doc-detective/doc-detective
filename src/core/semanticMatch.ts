@@ -237,6 +237,12 @@ function classify(error: any, resolved: { inProcess: boolean; baseUrl?: string }
     }
     return error instanceof Error ? error : new Error(message);
   }
+  // First: an HTTP error carries the server's own text, which can name a
+  // timeout or `node-llama-cpp` without being one.
+  if (/rejected the request as invalid/.test(message)) return fail(`${server} rejected the request as invalid`);
+  if (/refused the request \(HTTP 40[13]\)/.test(message)) return fail(`${server} refused the request; it needs a key`);
+  if (/\(HTTP 404\)/.test(message)) return fail(`${server} doesn't serve the model, or isn't a decision server`);
+  if (/failed with HTTP \d+/.test(message)) return fail(`${server} failed`);
   // Before the timeout check: an install can time out too.
   if (/node-llama-cpp|INFERENCE_NO_AUTO_INSTALL|^Timed out waiting for another process/.test(message)) {
     return skip("`node-llama-cpp` couldn't be installed");
@@ -245,10 +251,6 @@ function classify(error: any, resolved: { inProcess: boolean; baseUrl?: string }
   if (/is not a local model|^Unknown llama-cpp model/.test(message)) {
     return fail("the model isn't a local model; set `baseUrl` to call a decision server");
   }
-  if (/rejected the request as invalid/.test(message)) return fail(`${server} rejected the request as invalid`);
-  if (/refused the request \(HTTP 40[13]\)/.test(message)) return fail(`${server} refused the request; it needs a key`);
-  if (/\(HTTP 404\)/.test(message)) return fail(`${server} doesn't serve the model, or isn't a decision server`);
-  if (/failed with HTTP \d+/.test(message)) return fail(`${server} failed`);
   if (/cannot read/.test(message)) return fail(`${server} returned a response Doc Detective can't read`);
   return fail("the decision model couldn't answer");
 }
