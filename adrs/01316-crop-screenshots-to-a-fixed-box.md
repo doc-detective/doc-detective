@@ -51,7 +51,8 @@ Chosen option: a third `crop` shape, `{ x, y, width, height }`, exclusive with e
   change size between the viewport check and the capture. The box's edges are rounded, not its
   size. The browser rounds `innerWidth` and `innerHeight` to whole CSS pixels. At a fractional
   pixel density, a box flush with the edge can still end past the capture. The overshoot is at
-  most half a CSS pixel, `round(devicePixelRatio / 2)` image pixels, and that much is trimmed. At a whole-number density the scale is exact, so any overshoot is a resize.
+  most half a CSS pixel, `round(devicePixelRatio / 2)` image pixels, and that much is trimmed when
+  the capture is the checked viewport's size within the same allowance. At a whole-number density the scale is exact, so any overshoot is a resize.
   The step then FAILs with `Couldn't crop to the box`, as it does for a larger overshoot.
   Element crops keep the shifting clamp.
 * Like element crops, a box crop skips the resize-to-reference retake (ADR 01144). Its image size

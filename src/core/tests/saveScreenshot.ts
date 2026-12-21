@@ -1101,6 +1101,8 @@ async function captureScreenshot({
   // A box crop (#106, ADR 01316) is a fixed region of the viewport, in CSS
   // pixels. There's no element to find or scroll to; it only has to fit.
   const cropBox = typeof step.screenshot.crop?.width === "number" ? step.screenshot.crop : null;
+  // The viewport the box was checked against, to tell rounding from a resize later.
+  let boxViewport: { width: number; height: number } | undefined;
   if (cropBox) {
     const viewport = await driver.execute(() => {
       return {
@@ -1111,6 +1113,7 @@ async function captureScreenshot({
     const fitsViewport =
       cropBox.x + cropBox.width <= viewport.width &&
       cropBox.y + cropBox.height <= viewport.height;
+    boxViewport = viewport;
     result.outputs.fitsViewport = fitsViewport;
     specs.push({
       statement: `$$outputs.fitsViewport == true`,
@@ -1464,8 +1467,12 @@ async function captureScreenshot({
         const allowance = Math.max(1, Math.round(pixelDensity / 2));
         const overX = rect.x + rect.width - imgMeta.width!;
         const overY = rect.y + rect.height - imgMeta.height!;
-        if (overX > 0 && overX <= allowance && rect.width > overX) rect.width -= overX;
-        if (overY > 0 && overY <= allowance && rect.height > overY) rect.height -= overY;
+        // Only rounding if the capture is the checked viewport's size give or
+        // take that allowance. A capture further off is a resize, and fails.
+        const roundedX = Math.abs(Math.round(boxViewport!.width * pixelDensity) - imgMeta.width!) <= allowance;
+        const roundedY = Math.abs(Math.round(boxViewport!.height * pixelDensity) - imgMeta.height!) <= allowance;
+        if (roundedX && overX > 0 && overX <= allowance && rect.width > overX) rect.width -= overX;
+        if (roundedY && overY > 0 && overY <= allowance && rect.height > overY) rect.height -= overY;
       }
       // Check the final rectangle, after the 1px minimum, so a sub-pixel box
       // at the edge can't slip past and then be shifted by the clamp.

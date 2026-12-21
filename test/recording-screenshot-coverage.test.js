@@ -786,6 +786,21 @@ describeIfSharp("saveScreenshot: extra branches", function () {
     assert.equal((await sharp(target).metadata()).height, 1897);
   });
 
+  it("interior box crop at a fractional density after a real shrink -> FAIL, not trimmed", async function () {
+    const target = path.join(tmpDir, "crop-box-interior-shrunk.png");
+    // An 800px viewport at 1.5x is 1200 image pixels; a 1049px capture is a
+    // resize, so the 1px the box runs past it is no rounding to trim.
+    const buf = await makePngBuffer(1049, 120);
+    const result = await saveScreenshot({
+      config,
+      step: { stepId: "cropboxinteriorshrunk", screenshot: { path: target, crop: { x: 600, y: 0, width: 100, height: 50 } } },
+      driver: boxDriver(buf, { viewport: { width: 800, height: 80 }, dpr: 1.5 }),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.match(result.description, /Couldn't crop to the box/);
+    assert.ok(!fs.existsSync(target));
+  });
+
   it("box crop past the capture at a fractional density by more than rounding -> FAIL", async function () {
     const target = path.join(tmpDir, "crop-box-resized-frac.png");
     // At 1.5x rounding moves an edge by at most 1 pixel; 3 pixels is a resize.
