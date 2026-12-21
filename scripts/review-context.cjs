@@ -160,9 +160,16 @@ const canApprove = (pr, permission, security = "success", files = []) =>
   security === "success" &&
   (pr.user.type === "Bot" ? isPromptlessDocs(pr, files) : permission === "admin" || permission === "write");
 
-// The security pass skips a PR that changes only Markdown, unless this bot's
-// approval could merge it with no person involved (ADR 01327).
-const needsSecurityPass = (effort, pr, files) => effort !== "light" || !pr || isPromptlessDocs(pr, files);
+// The security pass skips a PR that changes only Markdown, unless it's from
+// Promptless: this bot's approval could merge that one with no person involved
+// (ADR 01327). Every Promptless PR, since a stacked one can be retargeted to the
+// default branch before the review reads it.
+const needsSecurityPass = (effort, pr) => effort !== "light" || !pr || pr.user?.login === "promptless[bot]";
+
+// The file list and the security pass have to describe the diff under review,
+// not a newer push or a retargeted PR. A missing value counts as a mismatch.
+const sameDiff = (pr, { head, baseRef }) =>
+  Boolean(head && baseRef) && pr.head?.sha === head && pr.base?.ref === baseRef;
 
 function ghPaged(path) {
   const out = execFileSync("gh", ["api", "--paginate", "--slurp", path], { encoding: "utf8", maxBuffer: 1 << 28 });
@@ -243,15 +250,14 @@ function main() {
     // An app isn't a collaborator, so there's no permission to read for one.
     const permission =
       pull.user.type === "Bot" ? undefined : ghPaged(`repos/${repo}/collaborators/${pull.user.login}/permission`)[0].permission;
-    // The file list has to describe the commit under review, not a newer push.
-    const sameHead = !process.env.HEAD_SHA || pull.head.sha === process.env.HEAD_SHA;
-    approveAllowed = sameHead && canApprove(pull, permission, process.env.SECURITY_RESULT, files);
+    const event = { head: process.env.HEAD_SHA, baseRef: process.env.BASE_REF };
+    approveAllowed = sameDiff(pull, event) && canApprove(pull, permission, process.env.SECURITY_RESULT, files);
   } catch (err) {
     console.error(`Couldn't read the PR's author or threads, so the bot won't approve: ${err.message}`);
   }
   const earlier = priorFindings(ghPaged(`${base}/comments`), BOT, reviews);
   fs.writeFileSync(findingsFile, contextFile(open, earlier));
-  const out = { started, round, last_sha: lastSha, effort, model: REVIEW_MODEL, findings_file: findingsFile, approve_allowed: approveAllowed, security_pass: needsSecurityPass(effort, pull, files), open_findings: open ? open.length : "unknown" };
+  const out = { started, round, last_sha: lastSha, effort, model: REVIEW_MODEL, findings_file: findingsFile, approve_allowed: approveAllowed, security_pass: needsSecurityPass(effort, pull), open_findings: open ? open.length : "unknown" };
   const lines = Object.entries(out).map(([k, v]) => `${k}=${v}`).join("\n") + "\n";
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, lines);
   process.stdout.write(lines);
@@ -261,4 +267,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { reviewRound, reviewEffort, REVIEW_MODEL, priorFindings, openFindings, contextFile, wasPosted, missingAgents, canApprove, isPromptlessDocs, needsSecurityPass };
+module.exports = { reviewRound, reviewEffort, REVIEW_MODEL, priorFindings, openFindings, contextFile, wasPosted, missingAgents, canApprove, isPromptlessDocs, needsSecurityPass, sameDiff };

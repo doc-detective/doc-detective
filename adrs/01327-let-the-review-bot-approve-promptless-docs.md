@@ -36,10 +36,12 @@ hold:
 * every file, and the old name of every renamed file, is a `.md` or `.mdx` page under `docs/fern/pages/`, or
   `CONTRIBUTIONS.md`;
 * no file is named `AGENTS` or `CLAUDE`, or sits in a hidden folder;
-* the file list is complete, and describes the commit under review.
+* the file list is complete;
+* the head commit and the target branch are still the ones the review started from.
 
-The security pass normally skips a pull request that changes only Markdown. It now runs on these, because no person may
-look at them. The rest of ADR 01292 still applies. That pass has to succeed, and every **Important** finding has to be
+The security pass normally skips a pull request that changes only Markdown. It now runs on every Promptless pull
+request, because no person may look at one. Its prompt used to rule out anything in docs. It now names what can do harm
+in a page, such as an inline test that sends data out. The rest of ADR 01292 still applies. That pass has to succeed, and every **Important** finding has to be
 fixed in the code. The ruleset still holds the merge until its thread is resolved. The workflow dismisses an approval
 the script didn't allow. A push dismisses the approval and starts a new review. The merge
 queue and `all-checks` are unchanged.
@@ -51,7 +53,7 @@ queue and `all-checks` are unchanged.
 * Bad, because two bots can now publish a docs change between them. A wrong but plausible page could go live. The
   review's accuracy check is the only guard, and a revert fixes it.
 * Bad, because a docs page can hold inline tests, which CI runs. CI already runs them on the pull request, before any
-  approval.
+  approval. After a merge, the nightly docs run repeats them, with read-only access to the repository.
 * Neutral, because Promptless pull requests that touch other files wait for a maintainer, as before.
 * Neutral, because reverting this doesn't take back an approval already given. To stop those merges too, turn off
   auto-merge on the open Promptless pull requests.
@@ -60,7 +62,7 @@ queue and `all-checks` are unchanged.
 
 `test/review-context.test.js` covers the allowed files, each kind of file left out, and a rename. It also covers another
 bot, a user with a similar name, a fork, a stacked pull request, and an incomplete or missing file list. It checks that
-the security pass runs on these pull requests.
+the security pass runs on every Promptless pull request, and that a moved or retargeted one isn't approved.
 
 ## Pros and Cons of the Options
 

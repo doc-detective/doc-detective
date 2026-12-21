@@ -14,6 +14,7 @@ const {
   canApprove,
   isPromptlessDocs,
   needsSecurityPass,
+  sameDiff,
   openFindings,
   contextFile,
   wasPosted,
@@ -208,9 +209,22 @@ describe("review-context", function () {
       const f = files("docs/fern/pages/docs/a.mdx");
       assert.equal(needsSecurityPass("light", promptless(), f), true);
       assert.equal(needsSecurityPass("light", pr(), f), false);
+      // Every Promptless PR: a stacked one could be retargeted to main before
+      // the review reads it.
+      assert.equal(needsSecurityPass("light", promptless({ base: "promptless/other" }), f), true);
+      assert.equal(needsSecurityPass("light", promptless(), files("docs/maintenance/a.md")), true);
       // Can't tell whose PR it is: run it.
       assert.equal(needsSecurityPass("light", undefined, f), true);
       for (const effort of ["standard", "deep"]) assert.equal(needsSecurityPass(effort, pr(), f), true);
+    });
+
+    it("holds the approval when the PR moved or was retargeted since the event", function () {
+      const live = promptless();
+      assert.equal(sameDiff(live, { head: "abc", baseRef: "main" }), true);
+      assert.equal(sameDiff(live, { head: "def", baseRef: "main" }), false);
+      assert.equal(sameDiff(live, { head: "abc", baseRef: "promptless/other" }), false);
+      // Without the event's values it can't tell, so it doesn't approve.
+      for (const event of [{}, { head: "abc" }, { baseRef: "main" }]) assert.equal(sameDiff(live, event), false);
     });
 
     it("never lets it approve an outside contributor's PR", function () {

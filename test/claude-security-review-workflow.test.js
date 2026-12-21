@@ -49,6 +49,14 @@ describe("Claude security review workflow", function () {
     assert.equal(run.if, "steps.ctx.outputs.security_pass != 'false'");
     const ctx = workflow.jobs.review.steps.find((s) => s.id === "ctx");
     assert.equal(ctx.env.HEAD_SHA, "${{ github.event.pull_request.head.sha }}");
+    assert.equal(ctx.env.BASE_REF, "${{ github.event.pull_request.base.ref }}");
+  });
+
+  it("covers published docs pages, whose inline tests and components run", function () {
+    const prompt = String(run.with.prompt);
+    assert.doesNotMatch(prompt, /anything in docs/);
+    assert.match(prompt, /Published docs pages/);
+    assert.match(prompt, /inline tests/);
   });
 
   it("has no shell or write tools", function () {
