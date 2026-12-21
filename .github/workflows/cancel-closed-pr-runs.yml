@@ -45,12 +45,13 @@ jobs:
             | select((.pull_requests | length) == 0 or any(.pull_requests[]; .number == $PR))
             | select((.run_started_at // .created_at) < \"$CLOSED_AT\")
             | .id"
-          # pull_request_review too, for the fixture fan-out an approval starts
-          # (ADR 01323). Only that workflow, so a review-triggered Claude task is
-          # never cancelled.
+          # pull_request_review too, for what an approval starts: the fixture
+          # fan-out (ADR 01323) and the all-checks re-run (ADR 01326). Only those
+          # two, so a review-triggered Claude task is never cancelled.
           for list in \
             "pull_request repos/$REPO/actions/runs" \
-            "pull_request_review repos/$REPO/actions/workflows/npm-test.yaml/runs"; do
+            "pull_request_review repos/$REPO/actions/workflows/npm-test.yaml/runs" \
+            "pull_request_review repos/$REPO/actions/workflows/rerun-all-checks.yml/runs"; do
             event=${list%% *}
             path=${list#* }
             for status in queued in_progress waiting pending; do

@@ -83,11 +83,12 @@ describe("docs site links", function () {
           const slug = item["skip-slug"] ? "" : `/${item.slug ?? slugify(item.section)}`;
           walk(item.contents ?? [], prefix + slug);
         }
-        // A folder (the repo guides) publishes each page under its own name.
+        // A folder (the repo guides) publishes each page under its own name,
+        // without the dots.
         if (item.folder) {
           const dir = `${prefix}/${item.slug ?? path.posix.basename(item.folder)}`;
           for (const file of fs.readdirSync(path.join(repoRoot, "docs/fern", item.folder)))
-            if (/\.mdx?$/.test(file)) routes.add(`${dir}/${file.replace(/\.mdx?$/, "")}`);
+            if (/\.mdx?$/.test(file)) routes.add(`${dir}/${file.replace(/\.mdx?$/, "").replaceAll(".", "")}`);
         }
       }
     };
@@ -96,6 +97,7 @@ describe("docs site links", function () {
 
     assert.ok(routes.has("/contribute/contribute/local-development"));
     assert.ok(routes.has("/contribute/contribute/repos/doc-detective"));
+    assert.ok(routes.has("/contribute/contribute/repos/doc-detectivegithubio"));
     assert.equal(
       docsYml.redirects.find((r) => r.source === "/docs/contribute/local-development")
         ?.destination,
