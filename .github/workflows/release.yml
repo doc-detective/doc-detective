@@ -14,10 +14,10 @@ name: Release
 
 on:
   push:
+    # This branch no longer publishes (ADR 01325 on main). To publish from it
+    # again, revert the commit that added this comment.
     branches:
       - main
-      - next
-      - 'feat/**'
     paths-ignore:
       - 'docs/**'
   workflow_dispatch:

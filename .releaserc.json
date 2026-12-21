@@ -1,13 +1,5 @@
 {
-  "branches": [
-    "main",
-    { "name": "next", "channel": "next", "prerelease": "next" },
-    {
-      "name": "feat/**",
-      "channel": "${name.replace(/^feat\\//, '').replace(/[^a-zA-Z0-9-]/g, '-').toLowerCase()}",
-      "prerelease": "${name.replace(/^feat\\//, '').replace(/[^a-zA-Z0-9-]/g, '-').toLowerCase()}"
-    }
-  ],
+  "branches": ["main"],
   "plugins": [
     [
       "@semantic-release/commit-analyzer",
