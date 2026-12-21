@@ -6,16 +6,16 @@ docs/fern/pages/docs/test-docs/capture-screenshots-guide.mdx:
       source:
         file: src/core/tests/saveScreenshot.ts
         lines: 1111-1122
-        integrity: sha256-b5a0b0434a90d22f5742e13c9038ba42caf5742ab45b6f4b4c8aedb952f727ab
-        commit-sha: 814b9d844606cbec4a9fc8149f448bd709153661
+        integrity: sha256-b02314e22118304a3a63e100d55ab1461f98a0f0551a9c48c4639874654bdda3
+        commit-sha: 1b412f6e8f31bdb8202e96a075fe5d7452f45b0c
     - id: box-crop-viewport-proof
       claim:
         integrity: sha256-37688d6736602f2d9be20639fdfedf5d22f10de480f59d581673f197eba4faf0
       source:
         file: test/recording-screenshot-coverage.test.js
         lines: 654-672
-        integrity: sha256-b799d73cdc02cb27b9db55c8c2b1813d95659a4519353493ac2f4ebba3952d9b
-        commit-sha: 814b9d844606cbec4a9fc8149f448bd709153661
+        integrity: sha256-e19191581e42d6b58bccedd27754bb66135038d3fd1bb9665ae1130c9ece1ae2
+        commit-sha: 1b412f6e8f31bdb8202e96a075fe5d7452f45b0c
     - id: box-crop-density
       claim:
         integrity: sha256-37688d6736602f2d9be20639fdfedf5d22f10de480f59d581673f197eba4faf0

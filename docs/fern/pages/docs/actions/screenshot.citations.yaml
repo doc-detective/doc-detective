@@ -6,8 +6,8 @@ docs/fern/pages/docs/actions/screenshot.mdx:
       source:
         file: src/core/tests/saveScreenshot.ts
         lines: 1103-1122
-        integrity: sha256-245723f8eea674b0fa00b872b62562fd8ab51811d2a36946a559260c8a98c282
-        commit-sha: 814b9d844606cbec4a9fc8149f448bd709153661
+        integrity: sha256-db92d6f8e003bb83926b0a088b9a7ffcc28ef9e5d9ba1c03960bcd018fb9ff03
+        commit-sha: 1b412f6e8f31bdb8202e96a075fe5d7452f45b0c
     - id: box-crop-region-proof
       claim:
         integrity: sha256-87cddc16244090b3489ca3598f399ee59bb86a0cdcb591c6fcd5ee6edd29ffb6
