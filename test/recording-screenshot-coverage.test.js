@@ -897,7 +897,7 @@ describe("startRecording: guards + browser engine", function () {
       },
     });
     assert.equal(result.status, "SKIPPED");
-    assert.match(result.description, /^Skipped: couldn't start the automatic recording: .*no ffmpeg here/);
+    assert.match(result.description, /^Skipped: couldn't start the automatic recording: ffmpeg isn't available: .*no ffmpeg here/);
     assert.match(result.description, /\. Set `autoRecord: false` to turn it off\.$/);
   });
 

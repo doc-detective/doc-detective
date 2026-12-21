@@ -65,7 +65,7 @@
             "exitCodes": [
               2
             ],
-            "stdio": "beforeAll: set `beforeAll` or `beforeAny`, not both."
+            "stdio": "set `beforeAll` or `beforeAny`, not both."
           }
         }
       ]

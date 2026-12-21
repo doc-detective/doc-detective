@@ -68,7 +68,7 @@ export type { RecordingPreflightResult, RecordingProbes };
 function recordingFailureCause(description: any): string {
   const text = String(description ?? "").trim();
   const cause = text
-    .replace(/^Couldn't [a-z]+ (?:the )?(?:\w+ )?recording[.:]?\s*/i, "")
+    .replace(/^Couldn't [a-z]+ (?:the )?(?:\w+ )?recording(?:[.:]|,\s*because)?\s*/i, "")
     .replace(/\.\s*$/, "");
   return cause || text.replace(/\.\s*$/, "");
 }
