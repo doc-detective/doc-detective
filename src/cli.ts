@@ -202,21 +202,10 @@ async function runTestsHandler(args: any) {
     return;
   }
 
-  // c8 ignore justification for the `apiConfig` branch body below: reachable
-  // in principle (apiConfig comes back truthy once getResolvedTestsFromEnv's
-  // own real HTTP GET succeeds — already exercised offline via a local
-  // server in test/utils-coverage.test.js), but exercising THIS line
-  // end-to-end needs a full runTests() pass over a pre-resolved, API-sourced
-  // context, and that path currently throws inside the runner on a
-  // pre-existing, unrelated defect (context normalization assumes a field
-  // only locally-resolved contexts carry) — see the follow-up task spawned
-  // for that bug. Fixing it is a behavior change out of scope for this
-  // comment-only coverage pass; reportResults' own POST logic is
-  // unit-tested directly against a local server in test/utils-coverage.test.js.
   if (apiConfig) {
-    /* c8 ignore start - orchestration-API report-back: blocked on an unrelated pre-existing runner defect (see comment above) */
-    await reportResults({ apiConfig, results });
-    /* c8 ignore stop */
+    // Results that never arrived aren't a success, even when every test passed
+    // (ADR 01319). finishRun keeps a code that's already set.
+    if (!(await reportResults({ apiConfig, results }))) process.exitCode = 2;
   } else {
     await publishResults(config, results, "runTests");
   }

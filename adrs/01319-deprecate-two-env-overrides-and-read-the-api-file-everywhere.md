@@ -49,14 +49,20 @@ Chosen option: **1**.
   Behavior doesn't change: both variables work exactly as before.
 - `apiEnvSet()` in `src/envFlag.ts` is true when `DOC_DETECTIVE_API` or `DOC_DETECTIVE_API_FILE` is
   non-blank. The CLI's reader, the runner's dispatch gate, and the `debug` provenance all use it.
+- A run whose tests came pre-resolved sends its results back once it finishes. If that upload is
+  rejected, the CLI logs the error and exits `2`, whatever the tests did. The exit code used to
+  follow the tests alone, so a run could pass with its results lost. `exitOnFail: false` doesn't
+  relax this, because the upload isn't a test result. The CLI doesn't retry the upload.
 - The current docs drop all four variables. Published changelogs, ADRs, and design notes keep them as
   history. The `debug` provenance
   shows the API setting's line only when it's applied.
 
 ### Consequences
 
-- Good: no run that worked before stops working, and anyone using the overrides gets a major's notice.
+- Good: both overrides keep working, and anyone using them gets a major's notice.
 - Good: the file form of the API setting behaves like the value form in every code path.
+- Good: a green exit code means the results arrived.
+- Bad: a brief outage at upload time fails a run whose tests passed. Rerunning it sends new results.
 - Bad: the two overrides stay in the code until the next major.
 
 ### Confirmation
@@ -65,6 +71,8 @@ Chosen option: **1**.
   core `setConfig` prints the warning, and `apiEnvSet` reads both forms.
 - `test/debug.test.js`: provenance counts the file form as applied.
 - `test/available-apps-lazy.test.js`: with the file form set, an API key doesn't dispatch the run.
+- `test/resolvedTests.test.js`: the real CLI exits `0` when the upload is accepted, and `2` when it's
+  rejected though every test passed.
 - The existing iOS and pty-watchdog tests still pass unchanged, so behavior holds.
 
 ## Pros and Cons of the Options

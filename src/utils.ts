@@ -968,7 +968,8 @@ function registerReporter(name: string, reporterFunction: any) {
   return true;
 }
 
-async function reportResults({ apiConfig, results }: { apiConfig: any; results: any }) {
+// Sends the results back. Resolves to whether they were accepted.
+async function reportResults({ apiConfig, results }: { apiConfig: any; results: any }): Promise<boolean> {
   // Transform results into the required format for the API
   // Extract contexts from the nested structure and format them
   const contexts: any[] = [];
@@ -1023,10 +1024,12 @@ async function reportResults({ apiConfig, results }: { apiConfig: any; results: 
       },
     });
     console.log("Results reported successfully:", response.data);
+    return true;
   } catch (error: any) {
     console.error(
       `Error reporting results to ${apiConfig.url}/contexts: ${error.message}`
     );
+    return false;
   }
 }
 
