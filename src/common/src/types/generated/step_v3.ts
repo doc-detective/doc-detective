@@ -13,6 +13,7 @@ export type Step = {
   resultDescription?: unknown;
   resultCode?: unknown;
   resultHint?: unknown;
+  caption?: unknown;
   stepId?: unknown;
   description?: unknown;
   unsafe?: unknown;
@@ -55,6 +56,8 @@ export type Step = {
   annotate?: unknown;
   saveState?: unknown;
   loadState?: unknown;
+  upload?: unknown;
+  includeSteps?: unknown;
 } & (
   | (Common & CheckFile)
   | (Common1 & CheckLink)
@@ -79,8 +82,10 @@ export type Step = {
   | (Common20 & Swipe)
   | (Common21 & Wait)
   | (Common22 & Annotate)
-  | (Common23 & SaveState)
-  | (Common24 & LoadState)
+  | (Common23 & Upload)
+  | (Common24 & SaveState)
+  | (Common25 & IncludeSteps)
+  | (Common26 & LoadState)
 );
 /**
  * A condition expression, or an array of expressions combined with logical AND.
@@ -332,7 +337,7 @@ export type CheckLink1 = CheckLinkSimple | CheckLinkDetailed;
  */
 export type CheckLinkSimple = string;
 /**
- * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.
+ * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.
  */
 export type TargetURL = string;
 /**
@@ -502,6 +507,7 @@ export type ClickElementDetailed = {
     [k: string]: boolean | number | string;
   };
   elementImage?: ElementImage;
+  frame?: Frame;
   /**
    * Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -575,6 +581,15 @@ export type ImageDetailed = {
    */
   color?: string;
 };
+/**
+ * Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.
+ */
+export type Frame = OneFrame | NestedFrames;
+export type OneFrame = string;
+/**
+ * @minItems 1
+ */
+export type NestedFrames = [string, ...string[]];
 /**
  * A condition expression, or an array of expressions combined with logical AND.
  */
@@ -725,6 +740,7 @@ export type FindElementDetailed = {
     [k: string]: boolean | number | string;
   };
   elementImage?: ElementImage1;
+  frame?: Frame1;
   /**
    * Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -815,6 +831,15 @@ export type ImageDetailed1 = {
   color?: string;
 };
 /**
+ * Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.
+ */
+export type Frame1 = OneFrame1 | NestedFrames1;
+export type OneFrame1 = string;
+/**
+ * @minItems 1
+ */
+export type NestedFrames1 = [string, ...string[]];
+/**
  * Type keys. To type special keys, begin and end the string with `$` and use the special key's keyword. For example, to type the Escape key, enter `$ESCAPE$`.
  */
 export type TypeKeys = TypeKeysSimple | TypeKeysDetailed;
@@ -864,6 +889,7 @@ export type TypeKeysDetailed = {
     [k: string]: boolean | number | string;
   };
   elementImage?: ElementImage4;
+  frame?: Frame2;
   /**
    * Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -1083,6 +1109,15 @@ export type ImageDetailed4 = {
   color?: string;
 };
 /**
+ * Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.
+ */
+export type Frame2 = OneFrame2 | NestedFrames2;
+export type OneFrame2 = string;
+/**
+ * @minItems 1
+ */
+export type NestedFrames2 = [string, ...string[]];
+/**
  * A condition expression, or an array of expressions combined with logical AND.
  */
 export type Condition24 = string | [string, ...string[]];
@@ -1192,11 +1227,11 @@ export type StepRouting19 = {
 export type Condition29 = string | [string, ...string[]];
 export type GoTo1 = GoToURLSimple | GoToURLDetailed;
 /**
- * Navigate to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` reference. A path is joined to `origin` from the config.
+ * Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.
  */
 export type GoToURLSimple = string;
 /**
- * Navigate to an HTTP or HTTPS URL.
+ * Navigate to an HTTP, HTTPS, or file URL.
  */
 export type GoToURLDetailed = {
   /**
@@ -1231,7 +1266,7 @@ export type GoToURLDetailed = {
          */
         tab?: string;
       };
-  url: TargetURL1;
+  url: PageURL;
   /**
    * Protocol and domain to join to a `url` that starts with `/`. Overrides `origin` in the config.
    */
@@ -1329,9 +1364,9 @@ export type ByIndex10 = number;
  */
 export type ByName10 = string;
 /**
- * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.
+ * An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.
  */
-export type TargetURL1 = string;
+export type PageURL = string;
 /**
  * A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.
  */
@@ -1479,7 +1514,7 @@ export type HTTPRequestSimple = string;
 export type HTTPRequestDetailed = {
   [k: string]: unknown;
 } & {
-  url?: TargetURL2;
+  url?: TargetURL1;
   openApi?: (string & OperationID) | (OpenApi & OpenAPIDefinitionHttpRequest);
   /**
    * Accepted status codes. If the specified URL returns a code other than what is specified here, the action fails. A single integer is treated as a one-item list.
@@ -1496,7 +1531,7 @@ export type HTTPRequestDetailed = {
   request?: Request;
   response?: Response;
   /**
-   * If `false`, the step fails when the response data contains fields not specified in the response body.
+   * If `false`, the step fails when the response data contains fields not specified in the response body, in objects and in the objects inside arrays. Extra array items aren't fields.
    */
   allowAdditionalFields?: boolean;
   /**
@@ -1518,9 +1553,9 @@ export type HTTPRequestDetailed = {
   overwrite?: "true" | "false" | "aboveVariation";
 };
 /**
- * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.
+ * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.
  */
-export type TargetURL2 = string;
+export type TargetURL1 = string;
 /**
  * OpenAPI description and configuration.
  */
@@ -1541,7 +1576,7 @@ export type OpenApi = {
    */
   operationId?: string;
   /**
-   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description.
+   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from.
    */
   server?: string;
   /**
@@ -1709,6 +1744,10 @@ export type RunShell1 = RunShellCommandSimple | RunShellCommandDetailed;
  */
 export type RunShellCommandSimple = string;
 /**
+ * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
+ */
+export type SurfaceByName1 = string;
+/**
  * A condition expression, or an array of expressions combined with logical AND.
  */
 export type Condition42 = string | [string, ...string[]];
@@ -1820,6 +1859,10 @@ export type Condition47 = string | [string, ...string[]];
  * Assemble and run code.
  */
 export type RunCode1 = RunCodeDetailed;
+/**
+ * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
+ */
+export type SurfaceByName2 = string;
 /**
  * A condition expression, or an array of expressions combined with logical AND.
  */
@@ -2122,6 +2165,7 @@ export type TypeKeysDetailed1 = {
     [k: string]: boolean | number | string;
   };
   elementImage?: ElementImage8;
+  frame?: Frame3;
   /**
    * Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -2139,11 +2183,11 @@ export type TypeKeysSimple3 = string | string[];
 /**
  * The surface a step acts on. Omit to act on the active surface — the most recently opened, focused, or explicitly targeted surface, whatever its kind. Specifying a surface switches the active surface for the steps that follow. Supports background processes, browser windows/tabs, and native app windows.
  */
-export type Surface1 = SurfaceByName1 | ProcessSurface1 | BrowserSurface5 | AppSurface3;
+export type Surface1 = SurfaceByName3 | ProcessSurface3 | BrowserSurface5 | AppSurface3;
 /**
  * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
  */
-export type SurfaceByName1 = string;
+export type SurfaceByName3 = string;
 /**
  * Which window to act on. Omit to use the active window.
  */
@@ -2340,6 +2384,15 @@ export type ImageDetailed8 = {
    */
   color?: string;
 };
+/**
+ * Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.
+ */
+export type Frame3 = OneFrame3 | NestedFrames3;
+export type OneFrame3 = string;
+/**
+ * @minItems 1
+ */
+export type NestedFrames3 = [string, ...string[]];
 /**
  * A condition expression, or an array of expressions combined with logical AND.
  */
@@ -3244,6 +3297,35 @@ export type RecordingEngine = RecordingEngineSimple | RecordingEngineDetailed;
 export type RecordingEngineSimple = "browser" | "ffmpeg";
 export type VerifyResolutionBoolean = boolean;
 /**
+ * Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voiceover` implies captions.
+ */
+export type Captions = CaptionsBoolean | CaptionsDetailed;
+/**
+ * If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voiceover` is set.
+ */
+export type CaptionsBoolean = boolean;
+/**
+ * Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voiceover` settings, or the defaults. A voice name, such as `"michael"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.
+ */
+export type Voiceover = VoiceoverBoolean | Voice | Voiceover1;
+export type VoiceoverBoolean = boolean;
+/**
+ * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
+ */
+export type Voice = "heart" | "michael";
+/**
+ * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
+ */
+export type Voice1 = "heart" | "michael";
+/**
+ * Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.
+ */
+export type PronunciationFile = string;
+/**
+ * Ordinary words that sound right, such as `cube control` for `kubectl`.
+ */
+export type Respelling = string;
+/**
  * Capture a checkpoint screenshot after every step while this recording is active and compare each against a persistent baseline stored beside the recording (`<path>.checkpoints/` by default). Baselines seed on the first run; on later runs, per-checkpoint variation is reported in the `stopRecord` step's outputs, and variation beyond `maxVariation` surfaces as a WARNING. If `false` or unset, no checkpoints are captured.
  */
 export type RecordingCheckpoints = RecordingCheckpointsBoolean | RecordingCheckpointsDetailed;
@@ -3486,11 +3568,11 @@ export type CloseSurface1 = Surface2 | [Surface3, ...Surface3[]];
 /**
  * The surface a step acts on. Omit to act on the active surface — the most recently opened, focused, or explicitly targeted surface, whatever its kind. Specifying a surface switches the active surface for the steps that follow. Supports background processes, browser windows/tabs, and native app windows.
  */
-export type Surface2 = SurfaceByName2 | ProcessSurface2 | BrowserSurface8 | AppSurface6;
+export type Surface2 = SurfaceByName4 | ProcessSurface4 | BrowserSurface8 | AppSurface6;
 /**
  * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
  */
-export type SurfaceByName2 = string;
+export type SurfaceByName4 = string;
 /**
  * Which window to act on. Omit to use the active window.
  */
@@ -3530,11 +3612,11 @@ export type ByName24 = string;
 /**
  * The surface a step acts on. Omit to act on the active surface — the most recently opened, focused, or explicitly targeted surface, whatever its kind. Specifying a surface switches the active surface for the steps that follow. Supports background processes, browser windows/tabs, and native app windows.
  */
-export type Surface3 = SurfaceByName3 | ProcessSurface3 | BrowserSurface9 | AppSurface7;
+export type Surface3 = SurfaceByName5 | ProcessSurface5 | BrowserSurface9 | AppSurface7;
 /**
  * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
  */
-export type SurfaceByName3 = string;
+export type SurfaceByName5 = string;
 /**
  * Which window to act on. Omit to use the active window.
  */
@@ -5705,25 +5787,109 @@ export type StepRouting95 = {
  */
 export type Condition143 = string | [string, ...string[]];
 /**
- * Save the open site's cookies and `localStorage` to a JSON file in Playwright's `storageState` format, so later tests can sign in with `loadState`.
+ * Set the files of a file input, without opening the file dialog. The files replace any the input already holds.
  */
-export type SaveState1 = StateFilePath | SaveStateDetailed;
+export type UploadFilesDetailed = {
+  [k: string]: unknown;
+} & {
+  /**
+   * File or files to set. A relative path resolves against the spec file, unless `relativePathBase` says otherwise. Use a list only for an input that accepts several files.
+   */
+  path: OneFile | SeveralFiles;
+  /**
+   * Max duration in milliseconds to wait for the element to exist. `0` checks once.
+   */
+  timeout?: number;
+  /**
+   * The browser window or tab this step acts on. Omit to act on the active surface. Specifying a surface switches the active surface for the steps that follow. `upload` works only in a browser.
+   */
+  surface?: SurfaceByBrowserEngine9 | BrowserSurface13 | AppSurface10;
+  /**
+   * Display text of the file input's label. If combined with other element finding fields, the element must match all specified criteria.
+   */
+  elementText?: string;
+  /**
+   * Selector of the file input or its label. If combined with other element finding fields, the element must match all specified criteria.
+   */
+  selector?: string;
+  /**
+   * ID attribute of the file input or its label. Supports exact match or regex pattern using /pattern/ syntax.
+   */
+  elementId?: string;
+  /**
+   * data-testid attribute of the file input or its label. Supports exact match or regex pattern using /pattern/ syntax.
+   */
+  elementTestId?: string;
+  /**
+   * Class or array of classes that the element must have. Each class supports exact match or regex pattern using /pattern/ syntax. Element must have all specified classes.
+   */
+  elementClass?: string | string[];
+  /**
+   * Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.
+   */
+  elementAttribute?: {
+    [k: string]: boolean | number | string;
+  };
+  /**
+   * Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax.
+   */
+  elementAria?: string;
+  frame?: Frame4;
+};
+export type OneFile = string;
 /**
- * Path of the state file, ending in `.json`. A relative path resolves against `outputDir`.
+ * @minItems 1
  */
-export type StateFilePath = string;
+export type SeveralFiles = [string, ...string[]];
 /**
- * Path of the state file, ending in `.json`. A relative path resolves against `directory`, or against `outputDir` when `directory` is omitted.
+ * Browser engine keyword. Targets that browser. Steps that can only ever act on a browser (not a background process) restrict the bare-string form to this enum, so a process name here is rejected at validation time instead of failing at runtime.
  */
-export type StateFilePath1 = string;
+export type SurfaceByBrowserEngine9 = "chrome" | "firefox" | "safari" | "webkit";
 /**
- * Directory to save the state file in. A relative directory resolves against the spec file. Omit it to save under `outputDir`.
+ * Which window to act on. Omit to use the active window.
  */
-export type DirectoryPath2 = string;
+export type WindowTabSelector26 = ByIndex36 | ByName36 | ByCriteria36;
 /**
- * Whether to replace an existing state file.
+ * Index in creation order. Negative counts from the end; `-1` is the newest.
  */
-export type OverwriteExistingFile1 = boolean;
+export type ByIndex36 = number;
+/**
+ * Name assigned when the window/tab was opened (goTo `newTab`/`newWindow`). The integer branch is listed first because Ajv validates with coerceTypes — string-first would coerce integer indexes into name strings.
+ */
+export type ByName36 = string;
+/**
+ * Which tab to act on. Omit to use the active tab. Without `window`, the selector searches every tab in creation order — including tabs the page opened itself.
+ */
+export type WindowTabSelector27 = ByIndex37 | ByName37 | ByCriteria37;
+/**
+ * Index in creation order. Negative counts from the end; `-1` is the newest.
+ */
+export type ByIndex37 = number;
+/**
+ * Name assigned when the window/tab was opened (goTo `newTab`/`newWindow`). The integer branch is listed first because Ajv validates with coerceTypes — string-first would coerce integer indexes into name strings.
+ */
+export type ByName37 = string;
+/**
+ * Which app window to act on. Omit to use the active window. Apps have windows, no tabs.
+ */
+export type AppWindowSelector10 = ByIndex38 | ByName38 | ByCriteria38;
+/**
+ * Index in creation order. Negative counts from the end; `-1` is the newest (e.g. a dialog the app just opened).
+ */
+export type ByIndex38 = number;
+/**
+ * Assigned window name. The integer branch is listed first because Ajv validates with coerceTypes — string-first would coerce integer indexes into name strings.
+ */
+export type ByName38 = string;
+/**
+ * Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.
+ */
+export type Frame4 = OneFrame4 | NestedFrames4;
+export type OneFrame4 = string;
+/**
+ * @minItems 1
+ */
+export type NestedFrames4 = [string, ...string[]];
 /**
  * A condition expression, or an array of expressions combined with logical AND.
  */
@@ -5833,6 +5999,254 @@ export type StepRouting99 = {
  */
 export type Condition149 = string | [string, ...string[]];
 /**
+ * Save the open site's cookies and `localStorage` to a JSON file in Playwright's `storageState` format, so later tests can sign in with `loadState`.
+ */
+export type SaveState1 = StateFilePath | SaveStateDetailed;
+/**
+ * Path of the state file, ending in `.json`. A relative path resolves against `outputDir`.
+ */
+export type StateFilePath = string;
+/**
+ * Path of the state file, ending in `.json`. A relative path resolves against `directory`, or against `outputDir` when `directory` is omitted.
+ */
+export type StateFilePath1 = string;
+/**
+ * Directory to save the state file in. A relative directory resolves against the spec file. Omit it to save under `outputDir`.
+ */
+export type DirectoryPath2 = string;
+/**
+ * Whether to replace an existing state file.
+ */
+export type OverwriteExistingFile1 = boolean;
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition150 = string | [string, ...string[]];
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition151 = string | [string, ...string[]];
+/**
+ * A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.
+ */
+export type StepRouting100 = {
+  [k: string]: unknown;
+} & {
+  if?: Condition152;
+  /**
+   * Continue execution with the next step. Use to explicitly suppress a default handler behavior.
+   */
+  continue?: true;
+  /**
+   * Stop the test's remaining steps in this context.
+   */
+  stop?: "test";
+  retry?: Retry100;
+  /**
+   * Identifier of the step to jump to, within the same test.
+   */
+  goToStep?: string;
+};
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition152 = string | [string, ...string[]];
+/**
+ * A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.
+ */
+export type StepRouting101 = {
+  [k: string]: unknown;
+} & {
+  if?: Condition153;
+  /**
+   * Continue execution with the next step. Use to explicitly suppress a default handler behavior.
+   */
+  continue?: true;
+  /**
+   * Stop the test's remaining steps in this context.
+   */
+  stop?: "test";
+  retry?: Retry101;
+  /**
+   * Identifier of the step to jump to, within the same test.
+   */
+  goToStep?: string;
+};
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition153 = string | [string, ...string[]];
+/**
+ * A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.
+ */
+export type StepRouting102 = {
+  [k: string]: unknown;
+} & {
+  if?: Condition154;
+  /**
+   * Continue execution with the next step. Use to explicitly suppress a default handler behavior.
+   */
+  continue?: true;
+  /**
+   * Stop the test's remaining steps in this context.
+   */
+  stop?: "test";
+  retry?: Retry102;
+  /**
+   * Identifier of the step to jump to, within the same test.
+   */
+  goToStep?: string;
+};
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition154 = string | [string, ...string[]];
+/**
+ * A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.
+ */
+export type StepRouting103 = {
+  [k: string]: unknown;
+} & {
+  if?: Condition155;
+  /**
+   * Continue execution with the next step. Use to explicitly suppress a default handler behavior.
+   */
+  continue?: true;
+  /**
+   * Stop the test's remaining steps in this context.
+   */
+  stop?: "test";
+  retry?: Retry103;
+  /**
+   * Identifier of the step to jump to, within the same test.
+   */
+  goToStep?: string;
+};
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition155 = string | [string, ...string[]];
+/**
+ * Put the steps of a test from another spec file here, as if they were typed in this place. Only the test's `steps` come along. In the included steps, `$$with.<key>` takes its value from `with`.
+ */
+export type IncludeSteps1 = SpecFilePath | IncludeStepsDetailed;
+/**
+ * Path of a spec file ending in `.json`, `.yaml`, or `.yml`. A relative path resolves against the file that names it, or the working directory with `relativePathBase: "cwd"`. The file must hold one test, or use the object form to name one.
+ */
+export type SpecFilePath = string;
+/**
+ * Path of a spec file ending in `.json`, `.yaml`, or `.yml`. A relative path resolves against the file that names it, or the working directory with `relativePathBase: "cwd"`.
+ */
+export type SpecFilePath1 = string;
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition156 = string | [string, ...string[]];
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition157 = string | [string, ...string[]];
+/**
+ * A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.
+ */
+export type StepRouting104 = {
+  [k: string]: unknown;
+} & {
+  if?: Condition158;
+  /**
+   * Continue execution with the next step. Use to explicitly suppress a default handler behavior.
+   */
+  continue?: true;
+  /**
+   * Stop the test's remaining steps in this context.
+   */
+  stop?: "test";
+  retry?: Retry104;
+  /**
+   * Identifier of the step to jump to, within the same test.
+   */
+  goToStep?: string;
+};
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition158 = string | [string, ...string[]];
+/**
+ * A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.
+ */
+export type StepRouting105 = {
+  [k: string]: unknown;
+} & {
+  if?: Condition159;
+  /**
+   * Continue execution with the next step. Use to explicitly suppress a default handler behavior.
+   */
+  continue?: true;
+  /**
+   * Stop the test's remaining steps in this context.
+   */
+  stop?: "test";
+  retry?: Retry105;
+  /**
+   * Identifier of the step to jump to, within the same test.
+   */
+  goToStep?: string;
+};
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition159 = string | [string, ...string[]];
+/**
+ * A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.
+ */
+export type StepRouting106 = {
+  [k: string]: unknown;
+} & {
+  if?: Condition160;
+  /**
+   * Continue execution with the next step. Use to explicitly suppress a default handler behavior.
+   */
+  continue?: true;
+  /**
+   * Stop the test's remaining steps in this context.
+   */
+  stop?: "test";
+  retry?: Retry106;
+  /**
+   * Identifier of the step to jump to, within the same test.
+   */
+  goToStep?: string;
+};
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition160 = string | [string, ...string[]];
+/**
+ * A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.
+ */
+export type StepRouting107 = {
+  [k: string]: unknown;
+} & {
+  if?: Condition161;
+  /**
+   * Continue execution with the next step. Use to explicitly suppress a default handler behavior.
+   */
+  continue?: true;
+  /**
+   * Stop the test's remaining steps in this context.
+   */
+  stop?: "test";
+  retry?: Retry107;
+  /**
+   * Identifier of the step to jump to, within the same test.
+   */
+  goToStep?: string;
+};
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition161 = string | [string, ...string[]];
+/**
  * Load the cookies and `localStorage` saved by `saveState`, or by Playwright's `storageState`, into the open site. Open the site with `goTo` first.
  */
 export type LoadState1 = StateFilePath2 | LoadStateDetailed;
@@ -5862,6 +6276,10 @@ export interface Common {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -6077,6 +6495,10 @@ export interface Common1 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -6320,6 +6742,10 @@ export interface Common2 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -6604,6 +7030,10 @@ export interface Common3 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -7020,6 +7450,10 @@ export interface Common4 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -7292,6 +7726,10 @@ export interface Common5 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -7544,6 +7982,7 @@ export interface Response {
    * Array of field paths that must exist in the response body. Uses dot notation for nested fields (e.g., 'user.name') and bracket notation for array indices (e.g., 'items[0].id'). Fields must be present but may have any value including null.
    */
   required?: string[];
+  schema?: ResponseSchema;
 }
 /**
  * Headers expected in the response, in key/value format. If one or more `response.headers` entries aren't present in the response, the step fails.
@@ -7555,6 +7994,12 @@ export interface ResponseHeaders {
  * JSON key/value pairs expected in the response.
  */
 export interface ResponseBodyObject {
+  [k: string]: unknown;
+}
+/**
+ * JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.
+ */
+export interface ResponseSchema {
   [k: string]: unknown;
 }
 export interface Common6 {
@@ -7570,6 +8015,10 @@ export interface Common6 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -7815,7 +8264,7 @@ export interface RunShellCommandDetailed {
    */
   overwrite?: "true" | "false" | "aboveVariation";
   /**
-   * Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.
+   * Max time in milliseconds the command is allowed to run. If the command runs longer than this, Doc Detective stops it and the step fails. On Windows, a process that outlives the command's shell, such as one started with `&`, keeps running. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.
    */
   timeout?: number;
   /**
@@ -7863,6 +8312,16 @@ export interface RunShellCommandDetailed {
           rows?: number;
         };
   };
+  /**
+   * Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. In `cmd`, the command runs as a batch file, so write `%%` for a literal `%`. Can't be combined with `shell` or `background`.
+   */
+  surface?: SurfaceByName1 | ProcessSurface1;
+}
+export interface ProcessSurface1 {
+  /**
+   * Name of a background process started by a runShell/runCode `background` step.
+   */
+  process: string;
 }
 export interface Common7 {
   /**
@@ -7877,6 +8336,10 @@ export interface Common7 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -8081,9 +8544,37 @@ export interface RunCode {
 }
 export interface RunCodeDetailed {
   /**
-   * Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.
+   * Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.
    */
-  language: "python" | "py" | "bash" | "javascript" | "js";
+  language: (
+    | (
+        | "bash"
+        | "c"
+        | "c++"
+        | "cpp"
+        | "cs"
+        | "csharp"
+        | "go"
+        | "java"
+        | "javascript"
+        | "js"
+        | "kotlin"
+        | "kt"
+        | "php"
+        | "powershell"
+        | "pwsh"
+        | "py"
+        | "python"
+        | "rb"
+        | "rs"
+        | "ruby"
+        | "rust"
+        | "ts"
+        | "typescript"
+      )
+    | string
+  ) &
+    string;
   /**
    * Code to run.
    */
@@ -8122,7 +8613,7 @@ export interface RunCodeDetailed {
    */
   overwrite?: "true" | "false" | "aboveVariation";
   /**
-   * Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.
+   * Max time in milliseconds the command is allowed to run. If the command runs longer than this, Doc Detective stops it and the step fails. On Windows, a process that outlives the command's shell, such as one started with `&`, keeps running. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.
    */
   timeout?: number;
   /**
@@ -8170,6 +8661,16 @@ export interface RunCodeDetailed {
           rows?: number;
         };
   };
+  /**
+   * Run the code in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`. `bash` code in an sh-family shell, and `powershell` code in a PowerShell shell, run inside the shell itself, so their folder, variables, and functions stay for later steps. Other languages run as a program the shell starts, in its folder and with its variables. Each run still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `code` or `args`. In `cmd`, the compile and run commands run as a batch file. Can't be combined with `background`.
+   */
+  surface?: SurfaceByName2 | ProcessSurface2;
+}
+export interface ProcessSurface2 {
+  /**
+   * Name of a background process started by a runShell/runCode `background` step.
+   */
+  process: string;
 }
 export interface Common8 {
   /**
@@ -8184,6 +8685,10 @@ export interface Common8 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -8487,6 +8992,10 @@ export interface Common9 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -8688,7 +9197,7 @@ export interface Type {
   type: TypeKeys1;
   [k: string]: unknown;
 }
-export interface ProcessSurface1 {
+export interface ProcessSurface3 {
   /**
    * Name of a background process started by a runShell/runCode `background` step.
    */
@@ -8822,6 +9331,10 @@ export interface Common10 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -9721,6 +10234,10 @@ export interface Common11 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -9935,6 +10452,10 @@ export interface Common12 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -10160,6 +10681,8 @@ export interface RecordDetailed {
   name?: string;
   engine?: RecordingEngine;
   verify?: RecordingVerifyGuards;
+  captions?: Captions;
+  voiceover?: Voiceover;
   checkpoints?: RecordingCheckpoints;
 }
 export interface BrowserSurface7 {
@@ -10270,6 +10793,56 @@ export interface VerifyResolutionDetailed {
   width: number;
   height: number;
 }
+export interface CaptionsDetailed {
+  /**
+   * Sidecar format: WebVTT, which browsers play through the HTML `<track>` element, or SubRip.
+   */
+  format?: "vtt" | "srt";
+  /**
+   * Embed a caption track in `.mp4` and `.webm` recordings.
+   */
+  embed?: boolean;
+  /**
+   * Draw the captions into the video frames, for players that ignore caption tracks.
+   */
+  burn?: boolean;
+}
+/**
+ * Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.
+ */
+export interface Voiceover1 {
+  voice?: Voice1;
+  /**
+   * Speaking speed. `1` is normal.
+   */
+  speed?: number;
+  /**
+   * The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher and, on a CPU, synthesizes about three times slower.
+   */
+  quality?: "full" | "int8";
+  /**
+   * How to speak words the voice would otherwise guess, such as product names. A path to a JSON file of entries, or the entries inline. Entries merge over a built-in list of tech terms; on `record`, they also merge over the config's entries. Pronunciations change only the audio, never the captions.
+   */
+  pronunciations?: PronunciationFile | PronunciationEntries;
+}
+/**
+ * Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.
+ */
+export interface PronunciationEntries {
+  [k: string]: Respelling | RespellingObject | Phonemes;
+}
+export interface RespellingObject {
+  /**
+   * Ordinary words that sound right.
+   */
+  say: string;
+}
+export interface Phonemes {
+  /**
+   * Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.
+   */
+  phonemes: string;
+}
 export interface RecordingCheckpointsDetailed {
   /**
    * Maximum fractional pixel difference tolerated between a checkpoint and its baseline before the drift surfaces as a WARNING.
@@ -10293,6 +10866,10 @@ export interface Common13 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -10515,6 +11092,10 @@ export interface Common14 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -10716,7 +11297,7 @@ export interface CloseSurface {
   closeSurface: CloseSurface1;
   [k: string]: unknown;
 }
-export interface ProcessSurface2 {
+export interface ProcessSurface4 {
   /**
    * Name of a background process started by a runShell/runCode `background` step.
    */
@@ -10791,7 +11372,7 @@ export interface ByCriteria24 {
    */
   title?: string;
 }
-export interface ProcessSurface3 {
+export interface ProcessSurface5 {
   /**
    * Name of a background process started by a runShell/runCode `background` step.
    */
@@ -10879,6 +11460,10 @@ export interface Common15 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -11101,6 +11686,10 @@ export interface AppDescriptor {
     [k: string]: string;
   };
   /**
+   * Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance.
+   */
+  workingDirectory?: string;
+  /**
    * Path to an installable artifact (`.apk`/`.app`/`.ipa`) to install on the device before launch. Supported on Android and iOS app surfaces.
    */
   install?: string;
@@ -11286,6 +11875,10 @@ export interface AppDescriptor1 {
     [k: string]: string;
   };
   /**
+   * Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance.
+   */
+  workingDirectory?: string;
+  /**
    * Path to an installable artifact (`.apk`/`.app`/`.ipa`) to install on the device before launch. Supported on Android and iOS app surfaces.
    */
   install?: string;
@@ -11464,6 +12057,10 @@ export interface Common16 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -11679,6 +12276,10 @@ export interface Common17 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -11964,6 +12565,10 @@ export interface Common18 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -12179,6 +12784,10 @@ export interface Common19 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -12393,6 +13002,10 @@ export interface Common20 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -12800,6 +13413,10 @@ export interface Common21 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -13014,6 +13631,10 @@ export interface Common22 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -14209,6 +14830,10 @@ export interface Common23 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -14406,14 +15031,78 @@ export interface SourceLocation23 {
    */
   file?: string;
 }
-export interface SaveState {
-  saveState: SaveState1;
+export interface Upload {
+  upload: UploadFilesDetailed;
   [k: string]: unknown;
 }
-export interface SaveStateDetailed {
-  path: StateFilePath1;
-  directory?: DirectoryPath2;
-  overwrite?: OverwriteExistingFile1;
+export interface BrowserSurface13 {
+  /**
+   * Browser engine. Selects the browser surface with that engine (or the one named by `name`). A goTo step opens the browser if it isn't already open — you can also open one explicitly with `startSurface`; other steps require it to already be open.
+   */
+  browser: "chrome" | "firefox" | "safari" | "webkit";
+  /**
+   * Name of the browser surface. Defaults to the engine name (the context's default browser registers under its engine). Assign distinct names to drive multiple browsers at once, including several of the same engine.
+   */
+  name?: string;
+  window?: WindowTabSelector26;
+  tab?: WindowTabSelector27;
+}
+export interface ByCriteria36 {
+  /**
+   * Name assigned when the window/tab was opened.
+   */
+  name?: string;
+  /**
+   * Index in creation order. Negative counts from the end.
+   */
+  index?: number;
+  /**
+   * Page title to match. Substring, or /regex/.
+   */
+  title?: string;
+  /**
+   * Page URL to match. Substring, or /regex/.
+   */
+  url?: string;
+}
+export interface ByCriteria37 {
+  /**
+   * Name assigned when the window/tab was opened.
+   */
+  name?: string;
+  /**
+   * Index in creation order. Negative counts from the end.
+   */
+  index?: number;
+  /**
+   * Page title to match. Substring, or /regex/.
+   */
+  title?: string;
+  /**
+   * Page URL to match. Substring, or /regex/.
+   */
+  url?: string;
+}
+export interface AppSurface10 {
+  /**
+   * Name of an app surface opened by `startSurface` (its `name`, or the default derived from the app identifier).
+   */
+  app: string;
+  window?: AppWindowSelector10;
+}
+export interface ByCriteria38 {
+  /**
+   * Assigned window name.
+   */
+  name?: string;
+  /**
+   * Index in creation order. Negative counts from the end.
+   */
+  index?: number;
+  /**
+   * Window title to match. Substring, or /regex/.
+   */
+  title?: string;
 }
 export interface Common24 {
   /**
@@ -14428,6 +15117,10 @@ export interface Common24 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -14609,6 +15302,462 @@ export interface Retry99 {
  * Source location where this step was detected in the original file. This is system-populated metadata and should not be set manually.
  */
 export interface SourceLocation24 {
+  /**
+   * 1-indexed line number in the source file where the step was detected.
+   */
+  line: number;
+  /**
+   * 0-indexed character offset from the start of the source file where the step begins.
+   */
+  startIndex: number;
+  /**
+   * 0-indexed character offset from the start of the source file where the step ends (exclusive).
+   */
+  endIndex: number;
+  /**
+   * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
+   */
+  file?: string;
+}
+export interface SaveState {
+  saveState: SaveState1;
+  [k: string]: unknown;
+}
+export interface SaveStateDetailed {
+  path: StateFilePath1;
+  directory?: DirectoryPath2;
+  overwrite?: OverwriteExistingFile1;
+}
+export interface Common25 {
+  /**
+   * JSON Schema URL for editor support. Doc Detective ignores it.
+   */
+  $schema?: string;
+  /**
+   * ID of the step.
+   */
+  stepId?: string;
+  /**
+   * Description of the step.
+   */
+  description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
+   * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
+   */
+  unsafe?: boolean;
+  outputs?: OutputsStep25;
+  /**
+   * Outcome of this step. Doc Detective populates it. You never set it yourself.
+   */
+  result?: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * Why this step had its outcome. Doc Detective populates it. You never set it yourself.
+   */
+  resultDescription?: string;
+  /**
+   * What kind of failure this was, present only when `result` is `FAIL`. `environment` means the network, the browser session, or the page load failed. `drift` means the element wasn't found, but similar ones were, so the page probably changed. `assertion` means anything else. Doc Detective populates it. You never set it yourself.
+   */
+  resultCode?: "environment" | "drift" | "assertion";
+  /**
+   * A suggested fix for a failed step, such as the closest elements to one a `find` couldn't locate. Present only when Doc Detective has a suggestion. Doc Detective populates it. You never set it yourself.
+   */
+  resultHint?: string;
+  variables?: VariablesStep25;
+  if?: Condition150;
+  /**
+   * Assertions for this step. As authored input, a custom condition expression (or array of expressions, combined with logical AND). In a test result, the runner replaces this with the array of articulated assertion records it evaluated (implicit then custom).
+   */
+  assertions?: Condition151 | Assertion25[];
+  /**
+   * Routing entries evaluated when this step passes. The first entry whose `if` matches applies. Each entry is one of `continue`, `stop: "test"`, `retry`, or `goToStep`.
+   */
+  onPass?: StepRouting100[];
+  /**
+   * Routing entries evaluated when this step fails. The first entry whose `if` matches applies; the default when none is set stops the test. Each entry is one of `continue`, `stop: "test"`, `retry`, or `goToStep`.
+   */
+  onFail?: StepRouting101[];
+  /**
+   * Routing entries evaluated when this step produces a warning. The first entry whose `if` matches applies. Each entry is one of `continue`, `stop: "test"`, `retry`, or `goToStep`.
+   */
+  onWarning?: StepRouting102[];
+  /**
+   * Routing entries evaluated when this step is SKIPPED: its action ran and reported SKIPPED (such as `wait: false`), or it was skipped before running because its `if` was false or it's an unsafe step that isn't allowed. A step skipped because an earlier step stopped the test fires no handler. The first entry whose `if` matches applies. Each entry is one of `continue`, `stop: "test"`, `retry`, or `goToStep`. `retry` re-runs only a step whose action ran and reported SKIPPED. For a step skipped before running, `retry` entries are passed over and the next matching entry applies.
+   */
+  onSkip?: StepRouting103[];
+  location?: SourceLocation25;
+  /**
+   * Path, relative to the run's artifact directory (the report's `runDir`), of the screenshot captured automatically after this step. Always a non-empty, forward-slash, relative path. Present only in test results, when the test's `autoScreenshot` setting is on and the capture succeeded. To turn automatic screenshots off, set `autoScreenshot` on the test, spec, or config, not on a step. This is system-populated metadata and should not be set manually.
+   */
+  autoScreenshotPath?: string;
+  /**
+   * Total number of times this step ran (the initial attempt plus retries) when a routing `retry` action re-ran it. Present only in test results, and only when the step was retried at least once (so the value is always >= 2). The routing entry's `retry.limit` caps the retries. Not the same as the config and context `retries` field, which re-runs a whole context on a new session. This is system-populated metadata and should not be set manually.
+   */
+  attempts?: number;
+  /**
+   * Which visit of this step produced this report, when a routing goToStep re-ran it (the first visit omits this field). Present only in test results; system-populated.
+   */
+  visit?: number;
+  /**
+   * Wall-clock duration of this step in milliseconds. When a routing `retry` action re-ran the step, this is the FINAL attempt's elapsed time — the attempt the reported `result` describes — not the sum across attempts. A step that was skipped or never executed reports `0`. Distinct from the `duration` input that some actions accept (for example a `click`'s press duration). Present only in test results; system-populated.
+   */
+  durationMs?: number;
+  /**
+   * When this step started, as an ISO 8601 UTC timestamp with milliseconds. When a routing `retry` action re-ran the step, this is the FINAL attempt's start, matching `durationMs`. Absent for a step that was skipped or never executed. Present only in test results; system-populated.
+   */
+  startedAt?: string;
+  [k: string]: unknown;
+}
+/**
+ * The values this step produced, keyed by name, such as `exitCode` or `stdio`. Present only in test results. Doc Detective populates it, and a value set in a spec does nothing. To keep a value for later steps, capture it with `variables`.
+ */
+export interface OutputsStep25 {
+  /**
+   * A value the step produced, which can be any type.
+   *
+   * This interface was referenced by `OutputsStep25`'s JSON-Schema definition
+   * via the `patternProperty` "^[A-Za-z0-9_]+$".
+   */
+  [k: string]: {
+    [k: string]: unknown;
+  };
+}
+/**
+ * Environment variables to set from user-defined expressions.
+ */
+export interface VariablesStep25 {
+  /**
+   * Runtime expression for a user-defined output value.
+   *
+   * This interface was referenced by `VariablesStep25`'s JSON-Schema definition
+   * via the `patternProperty` "^[A-Za-z0-9_]+$".
+   */
+  [k: string]: string;
+}
+/**
+ * An articulated assertion record produced by the runner for a step result. Each record names a single verification check, whether it passed, and the values it compared. The step's result is the roll-up of its assertion results (FAIL > WARNING > all-SKIPPED > PASS). System-populated; appears in test results, not in authored specs.
+ */
+export interface Assertion25 {
+  /**
+   * Human-readable articulation of the check, e.g. `exitCode in [0]`.
+   */
+  statement: string;
+  /**
+   * Who defined the assertion: `implicit` (runner-defined) or `custom` (user-defined).
+   */
+  source: "implicit" | "custom";
+  /**
+   * Outcome of evaluating the assertion.
+   */
+  result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+}
+/**
+ * Retry the current step.
+ */
+export interface Retry100 {
+  /**
+   * Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.
+   */
+  limit: number;
+  /**
+   * Delay in milliseconds before each retry.
+   */
+  delay?: number;
+  /**
+   * Backoff strategy applied to the delay between retries.
+   */
+  backoff?: "fixed" | "exponential";
+}
+/**
+ * Retry the current step.
+ */
+export interface Retry101 {
+  /**
+   * Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.
+   */
+  limit: number;
+  /**
+   * Delay in milliseconds before each retry.
+   */
+  delay?: number;
+  /**
+   * Backoff strategy applied to the delay between retries.
+   */
+  backoff?: "fixed" | "exponential";
+}
+/**
+ * Retry the current step.
+ */
+export interface Retry102 {
+  /**
+   * Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.
+   */
+  limit: number;
+  /**
+   * Delay in milliseconds before each retry.
+   */
+  delay?: number;
+  /**
+   * Backoff strategy applied to the delay between retries.
+   */
+  backoff?: "fixed" | "exponential";
+}
+/**
+ * Retry the current step.
+ */
+export interface Retry103 {
+  /**
+   * Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.
+   */
+  limit: number;
+  /**
+   * Delay in milliseconds before each retry.
+   */
+  delay?: number;
+  /**
+   * Backoff strategy applied to the delay between retries.
+   */
+  backoff?: "fixed" | "exponential";
+}
+/**
+ * Source location where this step was detected in the original file. This is system-populated metadata and should not be set manually.
+ */
+export interface SourceLocation25 {
+  /**
+   * 1-indexed line number in the source file where the step was detected.
+   */
+  line: number;
+  /**
+   * 0-indexed character offset from the start of the source file where the step begins.
+   */
+  startIndex: number;
+  /**
+   * 0-indexed character offset from the start of the source file where the step ends (exclusive).
+   */
+  endIndex: number;
+  /**
+   * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
+   */
+  file?: string;
+}
+export interface IncludeSteps {
+  includeSteps: IncludeSteps1;
+  [k: string]: unknown;
+}
+export interface IncludeStepsDetailed {
+  path: SpecFilePath1;
+  /**
+   * ID of the test whose steps to include. Required when the file has more than one test.
+   */
+  testId?: string;
+  /**
+   * Values for `$$with.<key>` references in the included steps. A reference that is the whole string keeps the value's type; one inside a longer string is spliced in as text. Each key must be used, and each reference must have a value. A value can hold `$VAR` or `$$matrix.<key>`.
+   */
+  with?: {
+    [k: string]: string | number | boolean;
+  };
+}
+export interface Common26 {
+  /**
+   * JSON Schema URL for editor support. Doc Detective ignores it.
+   */
+  $schema?: string;
+  /**
+   * ID of the step.
+   */
+  stepId?: string;
+  /**
+   * Description of the step.
+   */
+  description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
+   * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
+   */
+  unsafe?: boolean;
+  outputs?: OutputsStep26;
+  /**
+   * Outcome of this step. Doc Detective populates it. You never set it yourself.
+   */
+  result?: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * Why this step had its outcome. Doc Detective populates it. You never set it yourself.
+   */
+  resultDescription?: string;
+  /**
+   * What kind of failure this was, present only when `result` is `FAIL`. `environment` means the network, the browser session, or the page load failed. `drift` means the element wasn't found, but similar ones were, so the page probably changed. `assertion` means anything else. Doc Detective populates it. You never set it yourself.
+   */
+  resultCode?: "environment" | "drift" | "assertion";
+  /**
+   * A suggested fix for a failed step, such as the closest elements to one a `find` couldn't locate. Present only when Doc Detective has a suggestion. Doc Detective populates it. You never set it yourself.
+   */
+  resultHint?: string;
+  variables?: VariablesStep26;
+  if?: Condition156;
+  /**
+   * Assertions for this step. As authored input, a custom condition expression (or array of expressions, combined with logical AND). In a test result, the runner replaces this with the array of articulated assertion records it evaluated (implicit then custom).
+   */
+  assertions?: Condition157 | Assertion26[];
+  /**
+   * Routing entries evaluated when this step passes. The first entry whose `if` matches applies. Each entry is one of `continue`, `stop: "test"`, `retry`, or `goToStep`.
+   */
+  onPass?: StepRouting104[];
+  /**
+   * Routing entries evaluated when this step fails. The first entry whose `if` matches applies; the default when none is set stops the test. Each entry is one of `continue`, `stop: "test"`, `retry`, or `goToStep`.
+   */
+  onFail?: StepRouting105[];
+  /**
+   * Routing entries evaluated when this step produces a warning. The first entry whose `if` matches applies. Each entry is one of `continue`, `stop: "test"`, `retry`, or `goToStep`.
+   */
+  onWarning?: StepRouting106[];
+  /**
+   * Routing entries evaluated when this step is SKIPPED: its action ran and reported SKIPPED (such as `wait: false`), or it was skipped before running because its `if` was false or it's an unsafe step that isn't allowed. A step skipped because an earlier step stopped the test fires no handler. The first entry whose `if` matches applies. Each entry is one of `continue`, `stop: "test"`, `retry`, or `goToStep`. `retry` re-runs only a step whose action ran and reported SKIPPED. For a step skipped before running, `retry` entries are passed over and the next matching entry applies.
+   */
+  onSkip?: StepRouting107[];
+  location?: SourceLocation26;
+  /**
+   * Path, relative to the run's artifact directory (the report's `runDir`), of the screenshot captured automatically after this step. Always a non-empty, forward-slash, relative path. Present only in test results, when the test's `autoScreenshot` setting is on and the capture succeeded. To turn automatic screenshots off, set `autoScreenshot` on the test, spec, or config, not on a step. This is system-populated metadata and should not be set manually.
+   */
+  autoScreenshotPath?: string;
+  /**
+   * Total number of times this step ran (the initial attempt plus retries) when a routing `retry` action re-ran it. Present only in test results, and only when the step was retried at least once (so the value is always >= 2). The routing entry's `retry.limit` caps the retries. Not the same as the config and context `retries` field, which re-runs a whole context on a new session. This is system-populated metadata and should not be set manually.
+   */
+  attempts?: number;
+  /**
+   * Which visit of this step produced this report, when a routing goToStep re-ran it (the first visit omits this field). Present only in test results; system-populated.
+   */
+  visit?: number;
+  /**
+   * Wall-clock duration of this step in milliseconds. When a routing `retry` action re-ran the step, this is the FINAL attempt's elapsed time — the attempt the reported `result` describes — not the sum across attempts. A step that was skipped or never executed reports `0`. Distinct from the `duration` input that some actions accept (for example a `click`'s press duration). Present only in test results; system-populated.
+   */
+  durationMs?: number;
+  /**
+   * When this step started, as an ISO 8601 UTC timestamp with milliseconds. When a routing `retry` action re-ran the step, this is the FINAL attempt's start, matching `durationMs`. Absent for a step that was skipped or never executed. Present only in test results; system-populated.
+   */
+  startedAt?: string;
+  [k: string]: unknown;
+}
+/**
+ * The values this step produced, keyed by name, such as `exitCode` or `stdio`. Present only in test results. Doc Detective populates it, and a value set in a spec does nothing. To keep a value for later steps, capture it with `variables`.
+ */
+export interface OutputsStep26 {
+  /**
+   * A value the step produced, which can be any type.
+   *
+   * This interface was referenced by `OutputsStep26`'s JSON-Schema definition
+   * via the `patternProperty` "^[A-Za-z0-9_]+$".
+   */
+  [k: string]: {
+    [k: string]: unknown;
+  };
+}
+/**
+ * Environment variables to set from user-defined expressions.
+ */
+export interface VariablesStep26 {
+  /**
+   * Runtime expression for a user-defined output value.
+   *
+   * This interface was referenced by `VariablesStep26`'s JSON-Schema definition
+   * via the `patternProperty` "^[A-Za-z0-9_]+$".
+   */
+  [k: string]: string;
+}
+/**
+ * An articulated assertion record produced by the runner for a step result. Each record names a single verification check, whether it passed, and the values it compared. The step's result is the roll-up of its assertion results (FAIL > WARNING > all-SKIPPED > PASS). System-populated; appears in test results, not in authored specs.
+ */
+export interface Assertion26 {
+  /**
+   * Human-readable articulation of the check, e.g. `exitCode in [0]`.
+   */
+  statement: string;
+  /**
+   * Who defined the assertion: `implicit` (runner-defined) or `custom` (user-defined).
+   */
+  source: "implicit" | "custom";
+  /**
+   * Outcome of evaluating the assertion.
+   */
+  result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+}
+/**
+ * Retry the current step.
+ */
+export interface Retry104 {
+  /**
+   * Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.
+   */
+  limit: number;
+  /**
+   * Delay in milliseconds before each retry.
+   */
+  delay?: number;
+  /**
+   * Backoff strategy applied to the delay between retries.
+   */
+  backoff?: "fixed" | "exponential";
+}
+/**
+ * Retry the current step.
+ */
+export interface Retry105 {
+  /**
+   * Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.
+   */
+  limit: number;
+  /**
+   * Delay in milliseconds before each retry.
+   */
+  delay?: number;
+  /**
+   * Backoff strategy applied to the delay between retries.
+   */
+  backoff?: "fixed" | "exponential";
+}
+/**
+ * Retry the current step.
+ */
+export interface Retry106 {
+  /**
+   * Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.
+   */
+  limit: number;
+  /**
+   * Delay in milliseconds before each retry.
+   */
+  delay?: number;
+  /**
+   * Backoff strategy applied to the delay between retries.
+   */
+  backoff?: "fixed" | "exponential";
+}
+/**
+ * Retry the current step.
+ */
+export interface Retry107 {
+  /**
+   * Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.
+   */
+  limit: number;
+  /**
+   * Delay in milliseconds before each retry.
+   */
+  delay?: number;
+  /**
+   * Backoff strategy applied to the delay between retries.
+   */
+  backoff?: "fixed" | "exponential";
+}
+/**
+ * Source location where this step was detected in the original file. This is system-populated metadata and should not be set manually.
+ */
+export interface SourceLocation26 {
   /**
    * 1-indexed line number in the source file where the step was detected.
    */

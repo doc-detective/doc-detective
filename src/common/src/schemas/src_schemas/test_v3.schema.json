@@ -68,7 +68,7 @@
     },
     "autoRecord": {
       "type": "boolean",
-      "description": "Defaults to `true`. If not `false`, records a video of every context that drives a browser, native app, or device in this test. Overrides `autoRecord` set at the spec or config level. When unset, defers to the spec level, then the config level. While this is on, the `runFolder` reporter runs even if `reporters` leaves it out."
+      "description": "If not `false`, records a video of every context that drives a browser, native app, or device in this test. Overrides `autoRecord` set at the spec or config level. When unset, defers to the spec level, then the config level, which defaults to `false` in CI (when the `CI` environment variable is non-empty). While this is on, the `runFolder` reporter runs even if `reporters` leaves it out."
     },
     "annotationDefaults": {
       "description": "Default visual theme for annotations in this test. Overrides `annotationDefaults` set at the spec or config level. When unset, defers to the spec level, then the config level.",
@@ -120,12 +120,40 @@
       }
     },
     "before": {
-      "type": "string",
-      "description": "Path to a test specification to perform before this test, while maintaining this test's context. Useful for setting up testing environments. Only the `steps` property is used from the first test in the setup spec."
+      "description": "Setup steps that run before this test's steps, in this test's context. Either inline steps, or a path to a test specification whose first test's `steps` are used.",
+      "anyOf": [
+        {
+          "type": "string",
+          "description": "Path to a test specification. Only the `steps` of its first test are used."
+        },
+        {
+          "type": "array",
+          "description": "Steps to run before this test's steps.",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "description": "A step. Validated as a step once it joins the test's steps."
+          }
+        }
+      ]
     },
     "after": {
-      "type": "string",
-      "description": "Path to a test specification to perform after this test, while maintaining this test's context. Useful for cleaning up testing environments. Only the `steps` property is used from the first test in the cleanup spec."
+      "description": "Cleanup steps that run after this test's steps however the test ends: after a failed step, after a routing `stop`, and even when an earlier cleanup step fails. They run in this test's context. Either inline steps, or a path to a test specification whose first test's `steps` are used.",
+      "anyOf": [
+        {
+          "type": "string",
+          "description": "Path to a test specification. Only the `steps` of its first test are used."
+        },
+        {
+          "type": "array",
+          "description": "Steps to run after this test's steps.",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "description": "A step. Validated as a step once it joins the test's steps."
+          }
+        }
+      ]
     },
     "steps": {
       "description": "Steps to perform as part of the test. Performed in the sequence defined. If one or more actions fail, the test fails. By default, if a step fails, the test stops and the remaining steps are not executed.",
@@ -175,6 +203,12 @@
           "resultDescription": {
             "type": "string",
             "description": "Why this context had its outcome. Doc Detective populates it. You never set it yourself.",
+            "readOnly": true
+          },
+          "failureStatus": {
+            "type": "string",
+            "enum": ["new", "existing", "fixed"],
+            "description": "How this context's result compares with the earlier run named in the report's `comparison`. `new` is a failure the earlier run didn't have, `existing` is a failure the earlier run also had, and `fixed` is a pass that failed in the earlier run. The same spec ID, test ID, and context ID identify a context across runs. Present only in test results that were compared with an earlier run, and only on `FAIL` contexts and on fixed `PASS` contexts. System-populated.",
             "readOnly": true
           },
           "durationMs": {

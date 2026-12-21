@@ -10,6 +10,7 @@
 // afterEach). No network calls are made.
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import sinon from "sinon";
@@ -36,6 +37,46 @@ function jsonResponse(schema, extra = {}) {
 }
 
 describe("core/openapi coverage", function () {
+  describe("loadDescription servers (ADR 01304)", function () {
+    const api = { openapi: "3.0.3", servers: [{ url: "./v2" }], paths: { "/w": { get: { operationId: "w", servers: [{ url: "/{v}", variables: { v: { default: 3 } } }, { url: "/{none}" }] } } } };
+    let server, base;
+    before(async () => {
+      server = http.createServer((req, res) => {
+        if (req.url === "/old.json") res.writeHead(302, { location: "/docs/api.json" });
+        res.end(JSON.stringify(api));
+      });
+      await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+      base = `127.0.0.1:${server.address().port}`;
+    });
+    after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const urls = (loaded) => [loaded.servers[0].url, ...loaded.paths["/w"].get.servers.map((s) => s.url)];
+
+    for (const mode of [undefined, "1"]) {
+      it(`resolves servers where a redirect ended, with DOC_DETECTIVE_ALLOW_LOCAL_URLS=${mode}`, async function () {
+        const saved = process.env.DOC_DETECTIVE_ALLOW_LOCAL_URLS;
+        if (mode) process.env.DOC_DETECTIVE_ALLOW_LOCAL_URLS = mode;
+        else delete process.env.DOC_DETECTIVE_ALLOW_LOCAL_URLS;
+        try {
+          assert.deepEqual(urls(await loadDescription(`http://${base}/old.json`)), [`http://${base}/docs/v2`, `http://${base}/3`, "/{none}"]);
+        } finally {
+          if (saved === undefined) delete process.env.DOC_DETECTIVE_ALLOW_LOCAL_URLS;
+          else process.env.DOC_DETECTIVE_ALLOW_LOCAL_URLS = saved;
+        }
+      });
+    }
+
+    it("leaves a path to join the config's origin, when there is one", async function () {
+      assert.deepEqual(urls(await loadDescription(`http://${base}/docs/api.json`, "https://staging.test")), ["/v2", "/3", "/{none}"]);
+    });
+
+    it("keeps the description's credentials out of its servers", async function () {
+      assert.equal((await loadDescription(`http://user:secret@${base}/docs/api.json?token=t`)).servers[0].url, `http://${base}/docs/v2`);
+    });
+  });
+
   describe("getOperation error / lookup branches", function () {
     it("throws when definition is falsy", async function () {
       await assert.rejects(
@@ -147,10 +188,8 @@ describe("core/openapi coverage", function () {
       const requestSchema = {
         type: "object",
         required: ["name"],
-        // Constraints force json-schema-faker to generate NON-falsy values:
-        // openapi.ts drops falsy generated values (`if (objectExample)`), so an
-        // unconstrained integer→0 / boolean→false / string→"" would be omitted
-        // and make these presence assertions flaky.
+        // Constraints keep the generated values non-falsy. Falsy values are kept
+        // now (ADR 01247), but non-falsy ones keep these assertions simple.
         properties: {
           name: { type: "string", minLength: 1 },
           age: { type: "integer", minimum: 1 },
@@ -276,8 +315,7 @@ describe("core/openapi coverage", function () {
               get: {
                 operationId: "getWidgets",
                 parameters: [
-                  // minimum:1 so the faked value is non-falsy (a 0 would be
-                  // dropped by getExampleParameters' `if (value)` guard).
+                  // minimum:1 keeps the faked value non-falsy.
                   { name: "limit", in: "query", schema: { type: "integer", minimum: 1 } },
                 ],
                 responses: jsonResponse({ type: "string", example: "ok" }),
@@ -306,8 +344,7 @@ describe("core/openapi coverage", function () {
                   items: {
                     type: "object",
                     required: ["id", "qty"],
-                    // Non-falsy constraints (see requestBody test): a 0/"" would
-                    // be dropped from the generated item object.
+                    // Non-falsy constraints, as in the requestBody test.
                     properties: {
                       id: { type: "string", minLength: 1 },
                       qty: { type: "integer", minimum: 1 },
@@ -353,6 +390,59 @@ describe("core/openapi coverage", function () {
       assert.equal(typeof body, "object");
       assert.ok(["open", "closed"].includes(body.status));
       assert.equal(typeof body.when, "string");
+    });
+
+    it("uses a schema `default` instead of a random value in generated examples", async function () {
+      // Mock responses (openApi.mockResponse) and request examples are built from
+      // these examples, so a field with a `default` should carry it.
+      const definition = defWith({
+        requestBody: {
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: { mode: { type: "string", default: "fast" } },
+              },
+            },
+          },
+        },
+        responses: jsonResponse({
+          type: "object",
+          required: ["count", "label"],
+          properties: {
+            count: { type: "integer", default: 7 },
+            label: { type: "string", default: "widget" },
+          },
+        }),
+      });
+      const result = await getOperation(definition, "getWidgets");
+      assert.deepEqual(result.example.response.body, { count: 7, label: "widget" });
+      assert.deepEqual(result.example.request.body, { mode: "fast" });
+    });
+
+    it("keeps falsy defaults (0, false, \"\") in bodies, array items, and parameters", async function () {
+      // `null` stays the "no example" signal and is still dropped.
+      const definition = defWith({
+        parameters: [
+          { name: "offset", in: "query", required: true, schema: { type: "integer", default: 0 } },
+        ],
+        responses: jsonResponse({
+          type: "object",
+          required: ["count", "active", "note", "flags"],
+          properties: {
+            count: { type: "integer", default: 0 },
+            active: { type: "boolean", default: false },
+            note: { type: "string", default: "" },
+            flags: { type: "array", minItems: 1, items: { type: "boolean", default: false } },
+          },
+        }),
+      });
+      const result = await getOperation(definition, "getWidgets");
+      const { flags, ...rest } = result.example.response.body;
+      assert.deepEqual(rest, { count: 0, active: false, note: "" });
+      // json-schema-faker sizes the array; each item carries the default.
+      assert.ok(flags.length >= 1 && flags.every((f) => f === false));
+      assert.equal(result.example.request.parameters.offset, 0);
     });
 
     it("returns an empty array body for an items-less array schema with no examples", async function () {
@@ -592,6 +682,24 @@ describe("core/openapi coverage", function () {
       const op = await getOperation(loaded, "getWidgets");
       assert.equal(op.path, "/widgets");
       assert.equal(op.method, "get");
+    });
+
+    // A relative $ref resolves against the file that holds it, not the folder
+    // the run started in (ADR 01296).
+    it("resolves a description's relative $refs from its own folder", async function () {
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "openapi-cov-"));
+      // A space, `#`, and `%` in a folder name are escaped in a URL.
+      const dir = path.join(tmpDir, "my #1 100% api");
+      fs.mkdirSync(path.join(dir, "models"), { recursive: true });
+      const write = (file, value) => fs.writeFileSync(path.join(dir, file), JSON.stringify(value));
+      write("api.json", { components: { A: { $ref: "./models/a.json#/A" }, Own: { $ref: "#/components/B" }, B: { type: "number" } } });
+      write("models/a.json", { A: { properties: { next: { $ref: "b.json" }, back: { $ref: "../api.json#/components/B" } } } });
+      write("models/b.json", { type: "string" });
+      const expected = { A: { properties: { next: { type: "string" }, back: { type: "number" } } }, Own: { type: "number" }, B: { type: "number" } };
+
+      assert.deepEqual((await loadDescription(path.join(dir, "api.json"))).components, expected);
+      const relative = path.relative(process.cwd(), path.join(dir, "api.json"));
+      assert.deepEqual((await loadDescription(relative)).components, expected);
     });
   });
 });

@@ -1112,7 +1112,8 @@ function computeEffectiveConcurrency({
   // captures the same screen (duplicate/overlapping video), which the
   // autoRecord caller has opted into. Without it, the safe default below
   // forces serial so explicit-record users never silently get overlapping
-  // captures.
+  // captures. Ignored on macOS, where only the first capture gets frames
+  // (ADR 01253).
   allowOverlappingCaptures?: boolean;
 }): {
   limit: number;
@@ -1132,7 +1133,7 @@ function computeEffectiveConcurrency({
       forcedSerial: false,
     };
   }
-  if (allowOverlappingCaptures) {
+  if (allowOverlappingCaptures && platform !== "darwin") {
     // "Parallel anyway": keep the requested limit even though captures share
     // the physical display and will overlap.
     return {
@@ -1206,7 +1207,8 @@ function isFfmpegRecordingForScheduling(job: any): boolean {
 // registry queues recordings, and via jobDisplayResources every other driver
 // context while a recording is present) instead of forcing the whole run
 // serial. The autoRecord overlap opt-in (`allowOverlappingCaptures`) leaves the
-// display free — those captures intentionally overlap.
+// display free — those captures intentionally overlap. macOS ignores it: only
+// the first of two screen captures there gets frames (ADR 01253).
 //
 // NOTE: Linux+Xvfb per-context displays are NOT treated as isolation here. In
 // practice, concurrent recording contexts still clobber each other's driver
@@ -1216,6 +1218,7 @@ function isFfmpegRecordingForScheduling(job: any): boolean {
 function jobExclusiveResources(
   job: any,
   {
+    platform,
     allowOverlappingCaptures = false,
   }: {
     platform?: string;
@@ -1224,7 +1227,7 @@ function jobExclusiveResources(
   }
 ): string[] {
   if (!isFfmpegRecordingForScheduling(job)) return [];
-  if (allowOverlappingCaptures) return [];
+  if (allowOverlappingCaptures && platform !== "darwin") return [];
   return ["display"];
 }
 

@@ -383,14 +383,16 @@ Principles:
   platform fails at runtime and names the alternative. One example: "elementClass
   is not supported on app surfaces; use elementAria.role".
 - **`selector` on an app surface is the platform-native locator**, detected by
-  syntax. `//…` and `(…` mean XPath, which all five drivers speak. `~…` means an
+  syntax. `/…` and `(…` mean XPath, which all five drivers speak. `~…` means an
   accessibility id. CSS selectors are browser-only, and the adapter rejects them
   on app surfaces with a pointer to the escape-hatch syntax. This gives power
   users full driver reach, since predicate strings and class chains ride XPath
   and `driverOptions`, without bifurcating the authoring model.
-- **Android nuance (A3b, ADR 01025):** a lone `elementId` or `elementTestId`
-  compiles to UiAutomator2's **`id`** strategy, a resource-id auto-prefixed with
-  the app's package. It is *not* "accessibility id", which on UiAutomator2 means
+- **Android nuance (A3b, ADR 01025, amended by ADR 01280):** a lone `elementId`
+  or `elementTestId` of the form `pkg:id/name` compiles to UiAutomator2's
+  **`id`** strategy. A bare one compiles to a `@resource-id` XPath matching it
+  exactly (WebView ids) or as a native id's short name. It is *not*
+  "accessibility id", which on UiAutomator2 means
   **content-desc**. So `~foo` in the escape hatch matches a content-desc on
   Android. Combined criteria compile to a `@resource-id` XPath, where the value
   must be the fully-qualified `pkg:id/name`. `@text` (elementText) and

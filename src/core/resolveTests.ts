@@ -6,7 +6,7 @@
 
 import crypto from "node:crypto";
 import path from "node:path";
-import { log, logLevelEnabled } from "./utils.js";
+import { andList, log, logLevelEnabled } from "./utils.js";
 import { generateSpecId, noteInvalidSpec } from "./detectTests.js";
 import { contentHash } from "../common/src/textUtils.js";
 import { loadDescription } from "./openapi.js";
@@ -265,7 +265,7 @@ async function fetchOpenApiDocuments({ config, documentArray }: { config: any; d
             // fetch error) doesn't poison every later test for this path — the
             // next caller re-attempts, matching the old per-call behavior. The
             // success case stays memoized (read + dereferenced once per run).
-            pending = loadDescription(key).catch((err) => {
+            pending = loadDescription(key, config.origin).catch((err) => {
               descriptionCache.delete(key);
               throw err;
             });
@@ -279,6 +279,8 @@ async function fetchOpenApiDocuments({ config, documentArray }: { config: any; d
           "error",
           `Failed to load OpenAPI definition from ${definition.descriptionPath}: ${error.message}`
         );
+        // Affected selection still needs the path (ADR 01295).
+        (config._failedDescriptions ??= []).push(definition.descriptionPath);
         continue;
       }
       const existingDefinitionIndex = openApiDocuments.findIndex(
@@ -343,7 +345,8 @@ async function resolveContext({ config, test, context, usedContextIds, openApi }
     // so httpRequest would receive an empty openApiDefinitions. See ADR 01044.
     openApi: openApi ?? test.openApi ?? [],
     // A matrix context carries its own substituted copy (ADR 01240).
-    steps: context.steps ?? [...test.steps],
+    // Any other gets its own too: a run substitutes variables into it in place.
+    steps: context.steps ?? test.steps.map((step: any) => keepMarkers(step, structuredClone(step))),
     contextId: contextId,
   };
   if (logLevelEnabled(config, "debug")) log(config, "debug", `RESOLVED CONTEXT ${contextId}:\n${JSON.stringify(resolvedContext, null, 2)}`);
@@ -367,6 +370,17 @@ async function resolveTest({ config, spec, test }: { config: any; spec: any; tes
     contexts: [] as any[],
   };
   delete resolvedTest.steps;
+
+  // Only `includeSteps` fills `$$with` (ADR 01267). Detection drops a test
+  // the run includes elsewhere, so this one has no values.
+  const withKeys = [...matrixReferences(test.steps, "with")];
+  if (withKeys.length) {
+    const named = andList(withKeys.map((key) => `\`$$with.${key}\``));
+    const verb = withKeys.length > 1 ? "have" : "has";
+    const error: any = new Error(`${named} ${verb} no value. Only steps that \`includeSteps\` adds can use \`$$with\`.`);
+    error.invalidSpec = true;
+    throw error;
+  }
 
   let testContexts: any[];
   try {

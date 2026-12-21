@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Find Text Transform Test Page</title>
+    <style>
+        .upper { text-transform: uppercase; }
+        .lower { text-transform: lowercase; }
+        .capital { text-transform: capitalize; }
+    </style>
+</head>
+<body>
+    <!-- CSS text-transform makes the displayed text differ from the text in the
+         HTML. A plain string finds the element by either (ADR 01258). -->
+    <button id="upper" class="upper" onclick="document.getElementById('clicks').textContent += 'x'">Get started</button>
+    <p>Clicks: <output id="clicks"></output></p>
+
+    <p id="lower" class="lower">LOUD Notice</p>
+    <p id="capital" class="capital">install the package</p>
+    <p id="mixed">Read the <b class="upper">fine</b> print</p>
+    <p id="greek" lang="el" class="upper">Έναρξη</p>
+
+    <!-- Hidden first: an element nobody can see isn't a text match. -->
+    <p class="upper" style="display:none">Hidden twin</p>
+    <p id="twin" class="upper">Hidden twin</p>
+
+    <!-- The wrapper holds the same text. The innermost element wins. -->
+    <div class="upper"><span>Wrapped label</span></div>
+
+    <!-- Transformed text before a plain heading with the same source text.
+         The object form takes the heading, which matches both ways. -->
+    <p class="upper">Pricing</p>
+    <h2>Pricing</h2>
+
+    <iframe id="framed" srcdoc="<button style='text-transform: uppercase'>Framed label</button>"></iframe>
+</body>
+</html>

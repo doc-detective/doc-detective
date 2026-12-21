@@ -1,0 +1,51 @@
+{
+  "$schema": "https://raw.githubusercontent.com/doc-detective/doc-detective/main/src/common/dist/schemas/spec_v3.schema.json",
+  "tests": [
+    {
+      "testId": "nav-frame-array",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/iframe-parent.html"
+        },
+        {
+          "type": {
+            "keys": "Thanks",
+            "selector": "#note",
+            "frame": [
+              "#checkout",
+              "iframe[name=inner]"
+            ]
+          }
+        },
+        {
+          "upload": {
+            "selector": "#proof",
+            "path": "receipt.txt",
+            "frame": [
+              "#checkout",
+              "iframe[name=inner]"
+            ]
+          }
+        },
+        {
+          "click": {
+            "elementText": "Confirm in the inner frame",
+            "frame": [
+              "#checkout",
+              "iframe[name=inner]"
+            ]
+          }
+        },
+        {
+          "find": {
+            "elementText": "Confirmed in the inner frame",
+            "frame": [
+              "#checkout",
+              "iframe[name=inner]"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

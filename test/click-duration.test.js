@@ -14,6 +14,9 @@ function makeFakeAppDriver() {
     elementId: "el-1",
     clicked: 0,
     async waitForExist() {},
+    async isExisting() {
+      return true;
+    },
     async getText() {
       return "Element text";
     },

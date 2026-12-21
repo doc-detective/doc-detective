@@ -197,24 +197,70 @@ describe("runtime/browsers", function () {
     expect(browsersModule._calls.uninstalls.map((u) => u.buildId)).to.deep.equal(["100.0.0"]);
   });
 
-  it("ensureBrowserInstalled keeps an outdated build with a warning when DOC_DETECTIVE_SKIP_BROWSER_UPDATE is on", async function () {
+  // ADR 01310: with updates off, an installed build makes no network call at all.
+  it("ensureBrowserInstalled makes no channel check for an installed browser when DOC_DETECTIVE_SKIP_BROWSER_UPDATE is on", async function () {
     process.env.DOC_DETECTIVE_SKIP_BROWSER_UPDATE = "1";
     try {
-      seedChrome("100.0.0");
+      seedChrome("100.0.0"); // stale latestCheckedAt: a check would be due
       const browsersModule = makeFakeBrowsersModule({ latest: "124.0.0" });
+      let resolves = 0;
+      browsersModule.resolveBuildId = async () => {
+        resolves++;
+        return "124.0.0";
+      };
+      const { warnings, logger } = collectWarnings();
+      const before = readInstalledRecord({}).browsers.chrome;
+      const result = await ensureBrowserInstalled("chrome", {
+        deps: { browsersModule, logger },
+      });
+      expect(resolves).to.equal(0);
+      expect(result.version).to.equal("100.0.0");
+      expect(result.outdated).to.equal(false);
+      expect(browsersModule._calls.installs).to.deep.equal([]);
+      expect(warnings).to.deep.equal([]);
+      expect(readInstalledRecord({}).browsers.chrome).to.deep.equal(before);
+    } finally {
+      delete process.env.DOC_DETECTIVE_SKIP_BROWSER_UPDATE;
+    }
+  });
+
+  it("ensureBrowserInstalled keeps a build it already knows is outdated, with a warning and no network call, when DOC_DETECTIVE_SKIP_BROWSER_UPDATE is on", async function () {
+    process.env.DOC_DETECTIVE_SKIP_BROWSER_UPDATE = "1";
+    try {
+      seedChrome("100.0.0", { latestKnownVersion: "124.0.0" });
+      const browsersModule = makeFakeBrowsersModule({ latest: "124.0.0" });
+      let resolves = 0;
+      browsersModule.resolveBuildId = async () => {
+        resolves++;
+        return "124.0.0";
+      };
       const { warnings, logger } = collectWarnings();
       const result = await ensureBrowserInstalled("chrome", {
         deps: { browsersModule, logger },
       });
+      expect(resolves).to.equal(0);
       expect(result.version).to.equal("100.0.0");
       expect(result.outdated).to.equal(true);
       expect(browsersModule._calls.installs).to.deep.equal([]);
       expect(warnings).to.have.lengthOf(1);
       expect(warnings[0]).to.include("DOC_DETECTIVE_SKIP_BROWSER_UPDATE");
       expect(warnings[0]).to.include("doc-detective install browsers chrome --force");
-      const record = readInstalledRecord({});
-      expect(record.browsers.chrome.installedVersion).to.equal("100.0.0");
-      expect(record.browsers.chrome.latestKnownVersion).to.equal("124.0.0");
+    } finally {
+      delete process.env.DOC_DETECTIVE_SKIP_BROWSER_UPDATE;
+    }
+  });
+
+  it("ensureBrowserInstalled still reinstalls with force when DOC_DETECTIVE_SKIP_BROWSER_UPDATE is on", async function () {
+    process.env.DOC_DETECTIVE_SKIP_BROWSER_UPDATE = "1";
+    try {
+      seedChrome("100.0.0");
+      const browsersModule = makeFakeBrowsersModule({ latest: "124.0.0" });
+      const result = await ensureBrowserInstalled("chrome", {
+        force: true,
+        deps: { browsersModule, logger: () => {} },
+      });
+      expect(result.version).to.equal("124.0.0");
+      expect(browsersModule._calls.installs.map((i) => i.buildId)).to.deep.equal(["124.0.0"]);
     } finally {
       delete process.env.DOC_DETECTIVE_SKIP_BROWSER_UPDATE;
     }
@@ -231,6 +277,25 @@ describe("runtime/browsers", function () {
     } finally {
       delete process.env.DOC_DETECTIVE_SKIP_BROWSER_UPDATE;
     }
+  });
+
+  // ADR 01310: a runner that reaches the version check but not the download host.
+  it("ensureBrowserInstalled keeps the installed build quietly when the update download can't reach the network", async function () {
+    seedChrome("100.0.0");
+    const browsersModule = makeFakeBrowsersModule({
+      latest: "124.0.0",
+      onInstall: async () => {
+        throw Object.assign(new Error("getaddrinfo ENOTFOUND storage.googleapis.com"), { code: "ENOTFOUND" });
+      },
+    });
+    const messages = [];
+    const logger = (msg, level) => messages.push({ msg, level });
+    const result = await ensureBrowserInstalled("chrome", {
+      deps: { browsersModule, logger },
+    });
+    expect(result.version).to.equal("100.0.0");
+    expect(messages.filter((m) => m.level === "warning")).to.deep.equal([]);
+    expect(messages.some((m) => m.level === "debug" && /Couldn't reach the network to update `chrome`/.test(m.msg))).to.equal(true);
   });
 
   it("ensureBrowserInstalled keeps the installed build with a warning when the update download fails", async function () {
@@ -473,6 +538,33 @@ describe("runtime/browsers", function () {
     expect(entry.installedVersion).to.equal("100.0.0");
     expect(entry.latestCheckedAt).to.equal(now.toISOString());
   });
+
+  // ADR 01310: an unreachable network skips the check quietly.
+  for (const [label, makeError] of [
+    ["getaddrinfo ENOTFOUND", () => Object.assign(new Error("getaddrinfo ENOTFOUND storage.googleapis.com"), { code: "ENOTFOUND" })],
+    ["a refused connection in the cause", () => new Error("fetch failed", { cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }) })],
+    ["the check's own timeout", () => new Error("resolveBuildId(chrome, stable) timed out after 5000ms")],
+  ]) {
+    it(`ensureBrowserInstalled skips the channel check quietly when it can't reach the network: ${label}`, async function () {
+      seedChrome("100.0.0");
+      const browsersModule = makeFakeBrowsersModule();
+      browsersModule.resolveBuildId = async () => {
+        throw makeError();
+      };
+      const messages = [];
+      const logger = (msg, level) => messages.push({ msg, level });
+      const now = new Date("2026-11-15T12:00:00Z");
+      const result = await ensureBrowserInstalled("chrome", {
+        deps: { browsersModule, logger, now: () => now },
+      });
+      expect(result.version).to.equal("100.0.0");
+      expect(result.outdated).to.equal(false);
+      expect(messages.filter((m) => m.level === "warning")).to.deep.equal([]);
+      expect(messages.some((m) => m.level === "debug" && /Couldn't reach the network/.test(m.msg))).to.equal(true);
+      // Still waits out the TTL before the next check.
+      expect(readInstalledRecord({}).browsers.chrome.latestCheckedAt).to.equal(now.toISOString());
+    });
+  }
 
   it("getInstalledBrowsers reads from the cache record", function () {
     writeInstalledRecord({
@@ -1083,6 +1175,29 @@ describe("runtime/browsers", function () {
     expect(fs.existsSync(bin)).to.equal(true);
   });
 
+  it("ensureBrowserInstalled('geckodriver') keeps the installed binary quietly when the update can't reach the network", async function () {
+    const browsersDir = path.join(tmpRoot, "browsers");
+    fs.mkdirSync(browsersDir, { recursive: true });
+    const bin = geckoBin(browsersDir, "0.36.0");
+    fs.writeFileSync(bin, "old");
+    seedGecko("0.36.0");
+    const geckodriverModule = {
+      download: async () => {
+        throw Object.assign(new Error("getaddrinfo ENOTFOUND github.com"), { code: "ENOTFOUND" });
+      },
+    };
+    const warnings = [];
+    const logger = (msg, level) => {
+      if (level === "warning") warnings.push(msg);
+    };
+    const result = await ensureBrowserInstalled("geckodriver", {
+      deps: { geckodriverModule, logger },
+    });
+    expect(result.version).to.equal("0.36.0");
+    expect(result.path).to.equal(bin);
+    expect(warnings).to.deep.equal([]);
+  });
+
   it("ensureBrowserInstalled('geckodriver') keeps the installed binary with a warning when the update fails", async function () {
     const browsersDir = path.join(tmpRoot, "browsers");
     fs.mkdirSync(browsersDir, { recursive: true });
@@ -1091,7 +1206,7 @@ describe("runtime/browsers", function () {
     seedGecko("0.36.0");
     const geckodriverModule = {
       download: async () => {
-        throw new Error("getaddrinfo ENOTFOUND");
+        throw new Error("checksum mismatch");
       },
     };
     const warnings = [];
@@ -1106,7 +1221,7 @@ describe("runtime/browsers", function () {
     expect(result.path).to.equal(bin);
     expect(warnings).to.have.lengthOf(1);
     expect(warnings[0]).to.match(/^Couldn't update `geckodriver`/);
-    expect(warnings[0]).to.include("ENOTFOUND");
+    expect(warnings[0]).to.include("checksum mismatch");
     const entry = readInstalledRecord({}).browsers.geckodriver;
     expect(entry.installedVersion).to.equal("0.36.0");
     expect(entry.latestCheckedAt).to.equal(now.toISOString());

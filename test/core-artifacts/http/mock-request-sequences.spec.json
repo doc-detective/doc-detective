@@ -1,6 +1,6 @@
 {
   "specId": "mock-request-sequences",
-  "description": "mockRequest `responses` and `harPath` (ADR 01242): one test per permutation. The real mocks run on headless Chrome on every OS. Requests go to the 8092 test server's /api echo route, which sets `x-server`, so a response without it came from the mock. Firefox and Safari assert the skip.",
+  "description": "mockRequest `responses` and `harPath` (ADR 01242): one test per permutation. The real mocks run on headless Chrome on every OS. Requests go to the 8092 test server's /api echo route, which sets `x-server`, so a response without it came from the mock. Each test opens the page before it mocks, so no navigation runs under an intercept (ADR 01233's Chrome hang); `mock-request-navigations` covers that. Firefox and Safari assert the skip.",
   "tests": [
     {
       "testId": "mock-request-responses-sequence",
@@ -21,6 +21,9 @@
         }
       ],
       "steps": [
+        {
+          "goTo": "http://localhost:8092/"
+        },
         {
           "mockRequest": {
             "url": "**/api/mock-job",
@@ -45,9 +48,6 @@
               }
             ]
           }
-        },
-        {
-          "goTo": "http://localhost:8092/"
         },
         {
           "runBrowserScript": {
@@ -77,15 +77,15 @@
       ],
       "steps": [
         {
+          "goTo": "http://localhost:8092/"
+        },
+        {
           "mockRequest": {
             "harPath": "mock-request.har"
           },
           "variables": {
             "HAR_MATCHED": "$$matched"
           }
-        },
-        {
-          "goTo": "http://localhost:8092/"
         },
         {
           "runBrowserScript": {
@@ -119,14 +119,14 @@
       ],
       "steps": [
         {
+          "goTo": "http://localhost:8092/"
+        },
+        {
           "mockRequest": {
             "harPath": "mock-request.har",
             "url": "**/api/har-*",
             "method": "POST"
           }
-        },
-        {
-          "goTo": "http://localhost:8092/"
         },
         {
           "runBrowserScript": {

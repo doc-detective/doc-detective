@@ -8,3 +8,7 @@ export const RENDER_SETTLE_MS = 100;
 
 // Pause for the screen recorder to start up or to flush its output file.
 export const RECORDER_SETTLE_MS = 500;
+
+// How long a second screen capture on macOS gets to produce its first frame.
+// A capture that works gets it within a few seconds (ADR 01253).
+export const FIRST_FRAME_TIMEOUT_MS = 10000;

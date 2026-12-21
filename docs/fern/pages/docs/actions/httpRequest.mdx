@@ -21,17 +21,18 @@ You can specify a basic GET request using a string shorthand or use an object fo
     - `headers`: (Optional) Key-value pairs for expected response headers. Values must be strings.
     - `body`: (Optional) Expected response body. Can be a string or JSON object.
     - `required`: (Optional) Array of field paths that must exist in the response body. Uses dot notation for nested fields (for example, `user.name`) and bracket notation for array indices (for example, `items[0].id`). Fields can have any value, including `null`.
-  - `allowAdditionalFields`: (Optional) Whether the response may contain fields beyond those declared in `response.body`. Defaults to `true`. Set it to `false` to fail the step when the response includes any field not declared in `response.body`. The check is recursive. It descends into nested objects and names each undeclared field by its dot-path, such as `user.extra`. It applies only when the top-level `response.body` declares fields. When `response.body` is unset or empty, the response has no key constraint and the check passes. A nested empty object still constrains. A `response.body` of `{ "user": {} }` requires `user` to be empty, so any field under it fails the step.
+    - `schema`: (Optional) A JSON Schema the response body must match. Use it to check types, formats (such as `uuid`, `email`, or `date-time`), and patterns for values that change every run. If you also validate against an OpenAPI response schema, Doc Detective checks `response.schema` instead.
+  - `allowAdditionalFields`: (Optional) Whether the response may contain fields beyond those declared in `response.body`. Defaults to `true`. Set it to `false` to fail the step when the response includes any field not declared in `response.body`. The check is recursive. It descends into nested objects and names each undeclared field by its dot-path, such as `user.extra`. It applies only when the top-level `response.body` declares fields. When `response.body` is unset or empty, the response has no key constraint and the check passes. A nested empty object still constrains. A `response.body` of `{ "user": {} }` requires `user` to be empty, so any field under it fails the step. It also checks the objects inside arrays. See [Reject extra fields in arrays](#reject-extra-fields-in-arrays).
   - `statusCodes`: (Optional) An acceptable HTTP status code, or an array of them. If the response code isn't in this list, the step fails (default: `[200, 201]`).
   - `openApi`: (Optional) Define the request based on an OpenAPI definition. Can be a string (operation ID) or an object:
     - `name`: (Optional) Name of the registered OpenAPI definition (if multiple are loaded).
     - `descriptionPath`: (Optional) Path or URL to the OpenAPI description file.
     - `operationId`: (Required) The ID of the operation to use.
-    - `server`: (Optional) Base server URL for the request. If omitted, Doc Detective uses the first server defined in the OpenAPI description.
+    - `server`: (Optional) Base server URL for the request. If omitted, Doc Detective uses the first server the operation defines, then its path, then the OpenAPI description. See [Choose the server for an OpenAPI operation](#choose-the-server-for-an-openapi-operation).
     - `validateAgainstSchema`: (Optional) Which parts of the request and response to validate against the OpenAPI schema (`request`, `response`, `both`, or `none`). The step fails on a mismatch. Defaults to `both`.
-    - `mockResponse`: (Optional) When `true`, skips the HTTP request and uses the response example or schema from the OpenAPI description as the response data. Useful for testing an API that isn't fully implemented yet. If `statusCode` isn't set, Doc Detective uses the first response code defined for the operation.
+    - `mockResponse`: (Optional) When `true`, skips the HTTP request and uses the response example or schema from the OpenAPI description as the response data. When it builds the data from the schema, a field with a `default` gets that value. Useful for testing an API that isn't fully implemented yet. If `statusCode` isn't set, Doc Detective uses the first response code defined for the operation.
     - `statusCode`: (Optional) Response code to use for validation, examples, and status-code checking. Doc Detective adds this code to the step's accepted `statusCodes`. Without `statusCode` or `statusCodes`, the step accepts the operation's `2xx` response codes instead of `[200, 201]`.
-    - `useExample`: (Optional) Which parts of the request and response to populate with example data from the OpenAPI description (`request`, `response`, `both`, or `none`). Defaults to `none`.
+    - `useExample`: (Optional) Which parts of the request and response to populate with example data from the OpenAPI description (`request`, `response`, `both`, or `none`). Defaults to `none`. When the operation has no example, Doc Detective builds one from the schema, and a field with a `default` gets that value.
     - `exampleKey`: (Optional) Key of the specific example to use if multiple exist.
     - `headers`: (Optional) Request headers to add to every request built from the definition, such as an `Authorization` header, in the same two forms as `request.headers`. A step-level value overrides a matching header set in your configuration, and `request.headers` override these by name.
     *Note: Properties like `request.headers`, `request.parameters`, `request.body` can override values from the OpenAPI definition or example.*
@@ -45,7 +46,7 @@ Depending on which validations you configure, the action also exposes the result
 - `$$bodyMatches`: whether the response body matched `response.body` (when `response.body` is set).
 - `$$headersMatch`: whether the expected `response.headers` were present (when `response.headers` is set).
 - `$$noUnexpectedFields`: whether the response contained only expected fields (when `allowAdditionalFields` is `false`).
-- `$$responseSchemaValid`: whether the response matched the OpenAPI schema (when validating the response against an OpenAPI definition).
+- `$$responseSchemaValid`: whether the response matched `response.schema`, or the OpenAPI schema when validating the response against an OpenAPI definition.
 - `$$variation`: the fractional difference between the new response and the reference file (when you save the response with `path` and a reference file already exists).
 
 > For comprehensive options, see the [`httpRequest`](/reference/schemas/httprequest) reference.
@@ -415,6 +416,15 @@ Assumes an OpenAPI definition with operation ID `getUserById` is loaded.
 {/* step {"stepId":"httprequest-openapi-object","description":"Get user by ID using an inline descriptionPath","httpRequest":{"openApi":{"descriptionPath":"../test-code/reqres.openapi.json","operationId":"getUserById","mockResponse":true},"request":{"parameters":{"id":3}}}} */}
 {/* test end */}
 
+### Choose the server for an OpenAPI operation
+
+Without `server`, the request goes to the nearest server in the description:
+
+- **A server with variables**, such as `https://{region}.example.com`, uses each variable's `default`.
+- **A relative server**, such as `/v2`, joins the `origin` in your configuration. Without an `origin`, it resolves against the URL the description loaded from. A description that's a local file has no URL, so the step fails, unless `mockResponse` is `true`.
+
+To send the request somewhere else, set `server` on the step's `openApi` or on the integration. An absolute `server` replaces both the description's server and `origin`. A `server` that's a path, such as `/v3`, joins `origin`, and without an `origin`, the step fails.
+
 ### Set a variable from response body
 
 {/* test {"testId":"httprequest-variable-capture","detectSteps":false} */}
@@ -454,6 +464,8 @@ Assumes an OpenAPI definition with operation ID `getUserById` is loaded.
 {/* step {"stepId":"httprequest-capture-var","description":"Create a user (including an id) and capture it into a variable","httpRequest":{"url":"http://localhost:8092/api/users","method":"post","request":{"body":{"name":"neo","job":"the one","id":"neo-101"}}},"variables":{"USER_ID":"$$response.body.id"}} */}
 {/* step {"stepId":"httprequest-use-var","description":"Use the captured ID as a path segment, matching the doc's own URL shape exactly. The echo server reflects the resolved request path in an x-echo-path response header (not the body, so it can't be confused with real response data), which proves $USER_ID was genuinely substituted rather than left as a literal string","httpRequest":{"url":"http://localhost:8092/api/users/$USER_ID","method":"get","response":{"headers":{"x-echo-path":"/api/users/neo-101"}}}} */}
 {/* test end */}
+
+In an `httpRequest` step, a variable set to an empty string becomes empty text. That applies to the request, the expected response, and the URL after its host. An empty variable that names the host, such as `$API_URL`, stays as its name, so the request fails instead of going somewhere else. A variable that isn't set also stays as its name. Earlier versions sent an empty variable's name too, so a test that passed because the API got that text can now fail. Give the variable a value, or remove it from the request. Other actions still leave an empty variable as its name.
 
 ### Save the response body and set a timeout
 
@@ -606,6 +618,39 @@ You can use both `response.required` and `response.body` together to validate th
 
 > **Note:** Fields with `null`, `""`, `0`, or `false` values are considered to exist and will pass validation.
 
+### Check types, formats, and patterns
+
+Use `response.schema` when a value changes every run but must still have the right shape, such as a generated ID, a timestamp, or an invoice number. The step fails if the response body doesn't match the JSON Schema.
+
+{/* test {"testId":"httprequest-response-schema","detectSteps":false} */}
+
+```json
+{
+  "description": "Check that the invoice has a UUID, a timestamp, and an INV- code.",
+  "httpRequest": {
+    "url": "https://api.example.com/invoices/42",
+    "response": {
+      "schema": {
+        "type": "object",
+        "required": ["id", "created", "code"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "created": { "type": "string", "format": "date-time" },
+          "code": { "type": "string", "pattern": "^INV-\\d+$" }
+        }
+      }
+    }
+  }
+}
+```
+
+{/* step {"stepId":"httprequest-response-schema","description":"Check types, formats, and a pattern (the local echo API returns what's sent, so the values are in the request body)","httpRequest":{"url":"http://localhost:8092/api/invoices","method":"post","request":{"body":{"id":"3f2b8c1e-9a4d-4e6f-8b1a-2c3d4e5f6a7b","created":"2026-11-26T10:00:00Z","code":"INV-1042"}},"response":{"schema":{"type":"object","required":["id","created","code"],"properties":{"id":{"type":"string","format":"uuid"},"created":{"type":"string","format":"date-time"},"code":{"type":"string","pattern":"^INV-\\d+$"}}}},"statusCodes":[200]}} */}
+{/* test end */}
+
+Schemas in `response.schema` and in OpenAPI descriptions follow the same rules, for OpenAPI 3.0 and 3.1 alike. Doc Detective checks the JSON Schema 2020-12 keywords that OpenAPI 3.1 uses, such as `dependentRequired`, `prefixItems`, and `unevaluatedProperties`. It also checks the forms from earlier drafts and OpenAPI 3.0, such as `nullable: true` beside a `type`, and `exclusiveMinimum: true`. A `$ref` in `response.schema` can point to a place, an `$id`, or an `$anchor` in the same schema. Doc Detective can't check `$dynamicRef`, `$recursiveRef`, or Ajv's own `formatMinimum`, `formatMaximum`, `formatExclusiveMinimum`, and `formatExclusiveMaximum`. A schema that uses one of them fails the step.
+
+Doc Detective enforces every [`ajv-formats`](https://ajv.js.org/packages/ajv-formats.html) format, both in `response.schema` and in OpenAPI response schemas. When a step sets `response.schema` and also validates against an OpenAPI response schema, Doc Detective checks only `response.schema`. When Doc Detective validates a response, it doesn't apply schema `default` values, so a default doesn't satisfy `required`.
+
 ### Reject unexpected response fields
 
 Set `allowAdditionalFields` to `false` to assert that the response contains only the fields you declared in `response.body`. The step fails if the response includes any extra field.
@@ -642,5 +687,41 @@ The check descends into nested objects. It catches an extra field at any depth a
 {/* step {"stepId":"httprequest-strict-fields","description":"Pass when the response contains only the declared fields (uses the port-8093 API server, which echoes requests without adding fields)","httpRequest":{"url":"http://localhost:8093/api/users","method":"post","request":{"body":{"id":123,"name":"morpheus"}},"response":{"body":{"id":123,"name":"morpheus"}},"allowAdditionalFields":false}} */}
 {/* test end */}
 
+#### Reject extra fields in arrays
 
+With `allowAdditionalFields` set to `false`, Doc Detective also checks the objects inside arrays. It pairs each expected item with a response item the way the body check does:
 
+- **When the whole body is an array,** items pair by position.
+- **In an array inside the body,** an expected item pairs with any response item that contains its values, in any order. It passes if one of them has no extra fields.
+
+The message names each field by its path, such as `items[1].email`. An extra item in an array isn't a field, so it doesn't fail the step.
+
+Earlier versions ignored arrays, so a test that passed wrongly can now fail. Add the field to the expected item, or remove `allowAdditionalFields`.
+
+{/* test {"testId":"httprequest-strict-arrays","detectSteps":false} */}
+
+```json
+{
+  "tests": [
+    {
+      "steps": [
+        {
+          "description": "Fail if the matching user has fields beyond those declared.",
+          "httpRequest": {
+            "url": "https://api.example.com/users",
+            "response": {
+              "body": {
+                "users": [{ "id": 123, "name": "morpheus" }]
+              }
+            },
+            "allowAdditionalFields": false
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+{/* step {"stepId":"httprequest-strict-array-fields","description":"Pass when the matching item has only the declared fields, whatever the other items hold","httpRequest":{"url":"http://localhost:8093/api/users","method":"post","request":{"body":{"users":[{"id":7,"name":"trinity","role":"captain"},{"id":123,"name":"morpheus"}]}},"response":{"body":{"users":[{"id":123,"name":"morpheus"}]}},"allowAdditionalFields":false}} */}
+{/* test end */}
