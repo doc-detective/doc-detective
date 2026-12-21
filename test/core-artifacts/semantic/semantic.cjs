@@ -130,6 +130,8 @@ const cases = {
     result: "PASS",
     check: "PASS",
     description: "Returned 200. `answer` entails `semanticMatch` (entailment 0.96). Response data matched the OpenAPI schema.",
+    // The schema check still runs when the semantic check is skipped.
+    installSkipTail: " Response data matched the OpenAPI schema.",
     outputs: { semanticMatches: true, fields: { answer: "entailment" } },
   },
 };
@@ -199,7 +201,7 @@ if (semantic && results.every((r) => r?.skipped === INSTALL)) {
   want = {
     result: "PASS",
     check: "SKIPPED",
-    description: `${isHttp ? "Returned 200." : "Returned exit code 0."} Skipped: couldn't run the decision model, because ${INSTALL}.`,
+    description: `${isHttp ? "Returned 200." : "Returned exit code 0."} Skipped: couldn't run the decision model, because ${INSTALL}.${c.installSkipTail ?? ""}`,
     outputs: {
       [matchKey]: false,
       ...(fieldForm ? { fields: Object.fromEntries(Object.keys(semantic).map((k) => [k, INSTALL])) } : { skipped: INSTALL }),

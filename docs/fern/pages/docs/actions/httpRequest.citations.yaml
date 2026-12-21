@@ -15,27 +15,27 @@ docs/fern/pages/docs/actions/httpRequest.mdx:
     - id: http-response-checks
       source:
         file: src/core/portable/actions/httpRequest.ts
-        lines: 406-617
-        integrity: sha256-10f1bcffae97b5ce13d8a4e3f67841fed5c3cd43235874e9be787801e8f21f31
-        commit-sha: 176ead1bc5acb40541b9b016d33015e713fe2636
+        lines: 406-645
+        integrity: sha256-81429861fef41f3c3b8856ca181ab39b380a84b3831d0f0c9da8ef9a72d27ddc
+        commit-sha: 9193a9539163aa99b340c1deb2725268e5132f08
     - id: http-unexpected-fields
       source:
         file: src/core/portable/actions/httpRequest.ts
-        lines: 908-943
+        lines: 998-1033
         integrity: sha256-a1d448658bd8aa58661b503ca889421d9f896aff0eb0db849b013da988318d15
-        commit-sha: cda461981adb650ee67b8588419214398a84acea
+        commit-sha: 9193a9539163aa99b340c1deb2725268e5132f08
     - id: http-body-match
       source:
         file: src/core/portable/actions/httpRequest.ts
-        lines: 945-986
+        lines: 1035-1076
         integrity: sha256-f2995da27f4401c1e6814aeea76f35b020e96b7aa6efc89e06f951eb0c03772c
-        commit-sha: cda461981adb650ee67b8588419214398a84acea
+        commit-sha: 9193a9539163aa99b340c1deb2725268e5132f08
     - id: http-required-fields
       source:
         file: src/core/portable/actions/httpRequest.ts
-        lines: 725-761
-        integrity: sha256-c3444e3c16439faa1d02ec4475f896f098976f58328bd554e0a6173835c66776
-        commit-sha: 176ead1bc5acb40541b9b016d33015e713fe2636
+        lines: 738-788
+        integrity: sha256-61edac72cc1c93b2894b574d79ce5fee7ea701e0e36d515b4fc7ac81ac5032e2
+        commit-sha: 9193a9539163aa99b340c1deb2725268e5132f08
     - id: http-header-block
       source:
         file: src/core/portable/helpers.ts
