@@ -129,7 +129,6 @@ interface DocDetectiveData {
   platform?: string;
   timestamp?: string;
   dependencies: Record<string, string>;
-  lockstepWarning?: string;
   error?: string;
 }
 
@@ -261,24 +260,14 @@ function collectDocDetective(): DocDetectiveData {
   const ctx = versionData?.context || {};
   const deps = versionData?.dependencies || {};
 
+  // getVersionData (src/utils.ts) reads these from the cwd's node_modules,
+  // so they're the project's packages, not this CLI's: doc-detective-common
+  // is bundled into doc-detective, so a different version there isn't stale.
   const dependencies: Record<string, string> = {};
-  let lockstepWarning: string | undefined;
   for (const depName of Object.keys(deps)) {
-    // getVersionData (src/utils.ts) shapes each entry as
-    // {installed, expected, status[, error]}.
+    // Each entry is {installed, expected, status[, error]}.
     const dep = deps[depName];
-    const installed = typeof dep?.installed === "string" ? dep.installed : null;
-    dependencies[depName] =
-      (installed ?? `<${dep?.status || "unknown"}>`) +
-      (dep?.status === "mismatch" ? ` (expected ${dep.expected})` : "");
-    if (
-      depName === "doc-detective-common" &&
-      installed &&
-      ddVersion !== "<unknown>" &&
-      installed !== ddVersion
-    ) {
-      lockstepWarning = `doc-detective (${ddVersion}) and doc-detective-common (${installed}) versions differ — they ship in lockstep, mismatch usually means a stale install.`;
-    }
+    dependencies[depName] = typeof dep?.installed === "string" ? dep.installed : `<${dep?.status || "unknown"}>`;
   }
 
   return {
@@ -290,7 +279,6 @@ function collectDocDetective(): DocDetectiveData {
     platform: ctx.platform,
     timestamp: ctx.timestamp,
     dependencies,
-    lockstepWarning,
   };
 }
 
@@ -776,12 +764,7 @@ function renderDocDetectiveSection(dd: DocDetectiveData): Section {
   for (const [depName, version] of Object.entries(dd.dependencies)) {
     rows.push([depName, version]);
   }
-  const lines = renderKeyValues(rows);
-  if (dd.lockstepWarning) {
-    lines.push("");
-    lines.push(`  ! WARNING: ${dd.lockstepWarning}`);
-  }
-  return renderSection("Doc Detective", lines);
+  return renderSection("Doc Detective", renderKeyValues(rows));
 }
 
 function renderToolsSection(results: ToolResult[]): Section {

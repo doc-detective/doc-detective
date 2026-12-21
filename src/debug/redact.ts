@@ -91,6 +91,11 @@ export function redactValue(name: string, value: string | undefined): string {
 //   - an embedded credential anywhere (`https://user:pass@host`, a JWT, a
 //     GitHub/AWS token) → redacted by value shape.
 // Node + entry-point paths and ordinary flags pass through unchanged.
+// Names assigned in a token's query, fragment, or path: `?token=`, `#key=`, `/API_KEY=`.
+function secretAssignmentNames(text: string): string[] {
+  return [...text.matchAll(/(?:^|[?&;#/])([^=&?;#/]+)=/g)].map((m) => m[1]);
+}
+
 export function redactArg(arg: string): string {
   if (typeof arg !== "string" || arg.length === 0) return arg;
   const eq = arg.indexOf("=");
@@ -106,6 +111,9 @@ export function redactArg(arg: string): string {
     if (isSecretValue(value)) {
       return `${flag}=***redacted (${value.length} chars, value shape)***`;
     }
+    if (secretAssignmentNames(value).some(isSecretName)) {
+      return `${flag}=***redacted (${value.length} chars)***`;
+    }
     return arg;
   }
   if (isSecretValue(arg)) {
@@ -116,7 +124,7 @@ export function redactArg(arg: string): string {
   // assigned name looks secret. The whole prefix before the first `=` is
   // checked too, as before, so `dir/API_KEY=…` still matches.
   const eqAt = arg.indexOf("=");
-  const names = [...arg.matchAll(/(?:^|[?&;#/])([^=&?;#/]+)=/g)].map((m) => m[1]);
+  const names = secretAssignmentNames(arg);
   if (eqAt > 0) names.push(arg.slice(0, eqAt));
   if (names.some(isSecretName)) {
     return `***redacted (${arg.length} chars)***`;

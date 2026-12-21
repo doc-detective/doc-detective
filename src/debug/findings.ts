@@ -55,31 +55,15 @@ const chromeUnavailable: Rule = (data) => {
   };
 };
 
-// Recorded install is older than the declared constraint, or the
-// doc-detective / doc-detective-common versions disagree → stale install.
+// Recorded install is older than the declared constraint → stale install.
 const staleInstall: Rule = (data) => {
   const outdated = (data.install?.rows || []).filter((r) => r.outdated);
-  const lockstep = Boolean(data.docDetective?.lockstepWarning);
-  if (outdated.length === 0 && !lockstep) return null;
-  const reasons: string[] = [];
-  if (outdated.length > 0) {
-    reasons.push(
-      `outdated: ${outdated.map((r) => r.assetId).join(", ")}`
-    );
-  }
-  if (lockstep) reasons.push("doc-detective / doc-detective-common version mismatch");
+  if (outdated.length === 0) return null;
   return {
     severity: "warning",
     title: "Install looks stale",
-    detail: `${reasons.join("; ")}. A stale or mismatched install is a common source of hard-to-explain failures.`,
-    // `install runtime` refreshes the runtime cache; a doc-detective-common
-    // mismatch lives in the npm install, so it needs a package reinstall.
-    fix:
-      lockstep && outdated.length > 0
-        ? "npm install doc-detective, then doc-detective install runtime"
-        : lockstep
-          ? "npm install doc-detective"
-          : "doc-detective install runtime",
+    detail: `Outdated: ${outdated.map((r) => r.assetId).join(", ")}. A stale install is a common source of hard-to-explain failures.`,
+    fix: "doc-detective install runtime",
   };
 };
 
@@ -89,10 +73,29 @@ const cacheNotWritable: Rule = (data) => {
   // Resolving the cacheDir is the probe's first step, so no entry plus an
   // error means it couldn't be created (EACCES, unsafe path, ...).
   if (!entry && data.cache?.error) {
+    // getCacheDir rejects a shell metacharacter before it tries mkdir.
+    if (/shell-metacharacter/.test(data.cache.error)) {
+      return {
+        severity: "error",
+        title: "Cache directory path isn't safe",
+        detail:
+          "Couldn't use the cache directory: its path has a character that isn't safe in a shell command, such as `%`, `&`, or `!`.",
+        fix: "set DOC_DETECTIVE_CACHE_DIR to a path without those characters",
+      };
+    }
+    const code = data.cache.errorCode;
+    const cause =
+      code === "EACCES" || code === "EPERM"
+        ? "permission was denied"
+        : code === "EROFS"
+          ? "the file system is read-only"
+          : code === "ENOSPC"
+            ? "the disk is full"
+            : "an unexpected error";
     return {
       severity: "error",
       title: "Cache directory couldn't be created",
-      detail: `Couldn't create the cache directory: ${data.cache.error}`,
+      detail: `Couldn't create the cache directory: ${cause}.`,
       fix: "set DOC_DETECTIVE_CACHE_DIR to a writable path",
     };
   }

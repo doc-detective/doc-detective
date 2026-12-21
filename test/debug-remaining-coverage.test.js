@@ -458,22 +458,6 @@ describe("debug/* remaining coverage", function () {
       assert.match(chrome.detail, /is missing/);
     });
 
-    it("staleInstall fires via the lockstep-only path (no outdated rows) (line 70 branch)", function () {
-      const findings = computeFindings({
-        appium: { drivers: [] },
-        browsers: { browsers: [] },
-        install: { rows: [] },
-        cache: { entries: [] },
-        network: { variables: [] },
-        docDetective: {
-          lockstepWarning: "doc-detective and doc-detective-common differ",
-        },
-      });
-      const stale = findings.find((f) => /stale/i.test(f.title));
-      assert.ok(stale);
-      assert.match(stale.detail, /version mismatch/);
-    });
-
     it("proxyMaybeBlocking returns null when nothing is missing despite a proxy being set (line 107 branch)", function () {
       const findings = computeFindings({
         appium: { drivers: [] },
@@ -820,7 +804,7 @@ describe("debug/* remaining coverage", function () {
       }
     });
 
-    it("renders each dependency's installed version and fires the lockstep warning when doc-detective-common differs (#1290)", async function () {
+    it("renders each dependency's installed version, with no lockstep warning: common is bundled (#1290)", async function () {
       this.timeout(60000);
       // getVersionData() (src/utils.ts) builds each dependency entry as
       // {installed, expected, status[, error]}. Point cwd at a scratch dir
@@ -845,9 +829,29 @@ describe("debug/* remaining coverage", function () {
         const text = out.join("\n");
         assert.doesNotMatch(text, /\[object Object\]/);
         assert.match(text, /doc-detective-common\s+0\.0\.1/);
-        assert.match(text, /ship in lockstep/);
-        assert.match(text, /Install looks stale/);
-        assert.match(text, /doc-detective \/ doc-detective-common version mismatch/);
+        // The project's own doc-detective-common isn't the one this CLI runs.
+        assert.doesNotMatch(text, /ship in lockstep/);
+        assert.doesNotMatch(text, /doc-detective-common version mismatch/);
+      } finally {
+        process.chdir(prevCwd);
+        cleanupTmp(tmp);
+      }
+    });
+
+    it("renders a dependency with no package.json as its status placeholder", async function () {
+      this.timeout(60000);
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dd-getversiondata-"));
+      fs.mkdirSync(path.join(tmp, "node_modules", "doc-detective-broken"), { recursive: true });
+      const prevCwd = process.cwd();
+      process.chdir(tmp);
+      try {
+        const out = [];
+        await printDebug({
+          config: { input: ".", environment: { platform: "linux" } },
+          configPath: null,
+          print: (line) => out.push(line),
+        });
+        assert.match(out.join("\n"), /doc-detective-broken\s+<not found>/);
       } finally {
         process.chdir(prevCwd);
         cleanupTmp(tmp);
