@@ -192,9 +192,12 @@ async function runTestsAndReport(config: any, options: any, run: object) {
   // Whether the orchestration API runs this (tests execute remotely). Read from
   // the effective config, so an API key that only arrives through setConfig
   // still counts; both deferred browser detection and the dispatch below
-  // depend on it.
+  // depend on it. A plan handed in from the API setting runs here. The file form
+  // counts only with that plan: a stray setting mustn't move a run (ADR 01319).
+  const planFromApi =
+    process.env.DOC_DETECTIVE_API?.trim() || (options.resolvedTests && apiEnvSet());
   const runsViaApi = (c: any) =>
-    Boolean(!apiEnvSet() && c?.integrations?.docDetectiveApi?.apiKey);
+    Boolean(!planFromApi && c?.integrations?.docDetectiveApi?.apiKey);
   let willRunViaApi = false;
 
   // The schema checks `shard`'s shape; index ≤ total is checked here, before

@@ -93,7 +93,7 @@ export function checkDeprecatedEnv(env: NodeJS.ProcessEnv = process.env) {
 }
 
 // Whether pre-resolved tests come from the environment, as a value or a file.
-// Every reader gates on this, so the two forms can't drift.
+// The dispatch gate in core/index.ts also needs the plan itself for the file form.
 export function apiEnvSet(env: NodeJS.ProcessEnv = process.env): boolean {
   return Boolean(env.DOC_DETECTIVE_API?.trim() || env.DOC_DETECTIVE_API_FILE?.trim());
 }
