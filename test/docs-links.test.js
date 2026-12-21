@@ -83,14 +83,19 @@ describe("docs site links", function () {
           const slug = item["skip-slug"] ? "" : `/${item.slug ?? slugify(item.section)}`;
           walk(item.contents ?? [], prefix + slug);
         }
-        // ponytail: `folder:` entries (the repo guides) aren't derived. A link
-        // into one fails here until this learns Fern's folder slugs.
+        // A folder (the repo guides) publishes each page under its own name.
+        if (item.folder) {
+          const dir = `${prefix}/${item.slug ?? path.posix.basename(item.folder)}`;
+          for (const file of fs.readdirSync(path.join(repoRoot, "docs/fern", item.folder)))
+            if (/\.mdx?$/.test(file)) routes.add(`${dir}/${file.replace(/\.mdx?$/, "")}`);
+        }
       }
     };
     const tab = docsYml.navigation.find((t) => t.tab === "contribute");
     walk(tab.layout, `/${docsYml.tabs.contribute.slug}`);
 
     assert.ok(routes.has("/contribute/contribute/local-development"));
+    assert.ok(routes.has("/contribute/contribute/repos/doc-detective"));
     assert.equal(
       docsYml.redirects.find((r) => r.source === "/docs/contribute/local-development")
         ?.destination,
