@@ -122,7 +122,7 @@ With `tty` set to `true`, the terminal is 120 columns wide and 30 rows tall. Man
 
 Doc Detective guards the `tty` start against environment problems that could otherwise hang a run. Before each `tty` process starts, it verifies the pseudo-terminal backend's files are intact on disk. It reinstalls them if a dependency install removed them mid-run. On Windows it also probes that a new pseudo-terminal can be allocated. If the backend can't be restored or allocation is wedged, the step is **skipped** with an explanatory message instead of freezing the run.
 
-The Windows allocation probe waits up to 15 seconds. Non-Windows platforms don't run the probe.
+The Windows allocation probe waits up to 15 seconds by default. Non-Windows platforms don't run the probe.
 
 ## Examples
 

@@ -74,8 +74,10 @@ function log(message: any, level: string = "info", config: any = {}) {
 
 // Get resolved tests from environment variable, if set
 async function getResolvedTestsFromEnv(config: any = {}) {
-  // Trimmed like apiEnvSet, so a blank file setting falls back to the value.
-  const apiFile = process.env.DOC_DETECTIVE_API_FILE?.trim();
+  // A blank file setting counts as unset, as in apiEnvSet, and falls back to
+  // the value. A non-blank one names a file exactly as written.
+  const rawApiFile = process.env.DOC_DETECTIVE_API_FILE;
+  const apiFile = rawApiFile?.trim() ? rawApiFile : undefined;
   if (!apiEnvSet()) {
     return null;
   }
