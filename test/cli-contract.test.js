@@ -5,6 +5,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { expect } from "chai";
 import treeKill from "tree-kill";
@@ -48,7 +49,9 @@ describe("CLI contract", function () {
   }
 
   beforeEach(function () {
-    cwd = fs.mkdtempSync(path.join(os.tmpdir(), "dd-cli-contract-"));
+    // The real path: on macOS the temp dir is a `/var` symlink to
+    // `/private/var`, and the CLI reports paths as the process sees them.
+    cwd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "dd-cli-contract-")));
     writeSpec("pass.spec.json", { runShell: "echo hi" });
     writeSpec("fail.spec.json", { runShell: "exit 3" });
   });
@@ -138,6 +141,9 @@ describe("CLI contract", function () {
       { name: "an invalid --concurrent-runners", args: ["--concurrent-runners", "abc", "-i", "pass.spec.json"], code: 2 },
       { name: "--concurrent-runners with no value", args: ["-i", "pass.spec.json", "--concurrent-runners"], code: 2 },
       { name: "an unknown reporter", args: ["-r", "bogus", "-i", "pass.spec.json"], code: 2 },
+      { name: "a malformed --shard", args: ["--shard", "2-4", "-i", "pass.spec.json"], code: 2 },
+      { name: "a --shard index above its total", args: ["--shard", "5/4", "-i", "pass.spec.json"], code: 2 },
+      { name: "a --shard index of 0", args: ["--shard", "0/4", "-i", "pass.spec.json"], code: 2 },
       { name: "a folder as --output", args: ["-o", ".", "-i", "pass.spec.json"], code: 2 },
       { name: "an unknown install asset", args: ["install", "nope"], code: 2 },
       { name: "an unknown runtime package", args: ["install", "runtime", "nope", "--dry-run", "--cache-dir", "cc"], code: 2 },
@@ -231,6 +237,46 @@ describe("CLI contract", function () {
       expect(fs.existsSync(path.join(cwd, ".doc-detective", "runs"))).to.equal(true);
     });
 
+    // ADR 01306: the results name the files the run wrote, as absolute paths.
+    it("names the run folder, its files, and --output in `files`", function () {
+      expect(run(["-i", "pass.spec.json", "-o", "results.json"]).status).to.equal(0);
+      const results = JSON.parse(fs.readFileSync(path.join(cwd, "results.json"), "utf8"));
+      const runDir = results.runDir;
+      expect(results.files).to.deep.equal({
+        runDir,
+        runResults: path.join(runDir, "testResults.json"),
+        runReport: path.join(runDir, "testResults.html"),
+        runSummary: path.join(runDir, "testResults.md"),
+        output: path.join(cwd, "results.json"),
+      });
+      for (const file of Object.values(results.files)) expect(fs.existsSync(file), file).to.equal(true);
+      expect(validate({ schemaKey: "report_v3", object: results }).valid).to.equal(true);
+    });
+
+    it("names each standalone reporter's file in `files`", function () {
+      const r = run(["-i", "pass.spec.json", "-r", "json,html,junit,markdown,cucumber", "--output-dir", "out", "-o", "r.json"]);
+      expect(r.status, r.stderr).to.equal(0);
+      const { files, runId } = JSON.parse(fs.readFileSync(path.join(cwd, "r.json"), "utf8"));
+      const out = path.join(cwd, "out");
+      expect(files).to.include({
+        output: path.join(cwd, "r.json"),
+        html: path.join(out, `testResults-${runId}.html`),
+        junit: path.join(out, "junit.xml"),
+        markdown: path.join(out, "doc-detective-summary.md"),
+        cucumber: path.join(out, "cucumber.json"),
+      });
+      // --output replaces the json reporter, so it writes no second copy.
+      expect(files).to.not.have.property("json");
+    });
+
+    it("puts `files` in --json stdout at a quiet log level", function () {
+      const r = run(["-i", "pass.spec.json", "--json", "-l", "silent"]);
+      expect(r.status, r.stderr).to.equal(0);
+      const { files, runDir } = JSON.parse(r.stdout);
+      expect(files.runSummary).to.equal(path.join(runDir, "testResults.md"));
+      expect(fs.existsSync(files.runSummary)).to.equal(true);
+    });
+
     it("isn't broken by a stale null results file from 4.x", function () {
       fs.writeFileSync(path.join(cwd, "testResults-1.json"), "null");
       const r = run(["run", "."]);
@@ -267,6 +313,111 @@ describe("CLI contract", function () {
         expect(r.stdout).to.equal("");
       });
     }
+
+    // ADR 01244.
+    for (const { name, args, line } of [
+      { name: '--compare-to ""', args: ["--compare-to", ""], line: "`--compare-to` needs a path or `previous`." },
+      {
+        name: "--compare-to x --no-compare-to",
+        args: ["--compare-to", "x", "--no-compare-to"],
+        line: "set `--compare-to` or `--no-compare-to`, not both.",
+      },
+      {
+        name: "--dry-run --compare-to x",
+        args: ["--dry-run", "--compare-to", "x"],
+        line: "set `--dry-run` or `--compare-to`, not both.",
+      },
+    ]) {
+      it(`refuses ${name} with one line and exit 2`, function () {
+        const r = run(["-i", "pass.spec.json", ...args]);
+        expect(r.status, r.stdout + r.stderr).to.equal(2);
+        expect(r.stderr).to.equal(`Error: ${line}\n`);
+        expect(r.stdout).to.equal("");
+      });
+    }
+
+    for (const value of [true, ""]) {
+      it(`refuses config \`compareTo: ${JSON.stringify(value)}\` with exit 2`, function () {
+        writeConfig({ compareTo: value });
+        const r = run(["-i", "pass.spec.json"]);
+        expect(r.status, r.stdout + r.stderr).to.equal(2);
+        expect(r.stderr).to.include("compareTo");
+      });
+    }
+
+    // ADR 01245.
+    const failOnNeedsComparison = "`failOn: new` needs a comparison. Remove `compareTo: false` or `--no-compare-to`.";
+    for (const { name, args, config } of [
+      { name: "--fail-on new --no-compare-to", args: ["--fail-on", "new", "--no-compare-to"] },
+      { name: "config `failOn: new` with --no-compare-to", args: ["--no-compare-to"], config: { failOn: "new" } },
+      { name: "--fail-on new with config `compareTo: false`", args: ["--fail-on", "new"], config: { compareTo: false } },
+    ]) {
+      it(`refuses ${name} with one line and exit 2`, function () {
+        if (config) writeConfig(config);
+        const r = run(["-i", "pass.spec.json", ...args]);
+        expect(r.status, r.stdout + r.stderr).to.equal(2);
+        expect(r.stderr).to.equal(`Error: ${failOnNeedsComparison}\n`);
+        expect(r.stdout).to.equal("");
+      });
+    }
+
+    // ADR 01275.
+    for (const [value, expected] of [
+      ["2-4", "Expected `<index>/<total>`, like `2/4`."],
+      ["007/8", "Expected `<index>/<total>`, like `2/4`."],
+      ["5/4", "Expected an index from 1 to 4."],
+      ["0/4", "Expected an index from 1 to 4."],
+      ["9007199254740993/9007199254740992", "Expected whole numbers up to 9007199254740991."],
+      [`1/${"9".repeat(309)}`, "Expected whole numbers up to 9007199254740991."],
+    ]) {
+      it(`refuses --shard ${value} with its usage line`, function () {
+        const r = run(["-i", "pass.spec.json", "--shard", value]);
+        expect(r.status, r.stdout + r.stderr).to.equal(2);
+        expect(r.stderr).to.include(`error: option '--shard <index/total>' argument '${value}' is invalid. ${expected}\n`);
+      });
+    }
+
+    it("points --shard's help at merging the shards", function () {
+      const r = run(["--help"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(0);
+      expect(r.stdout.replace(/\s+/g, " ")).to.match(/--shard <index\/total> .*doc-detective merge/);
+    });
+
+    it("refuses a config `shard` index above its total with exit 2", function () {
+      writeConfig({ shard: "5/4" });
+      const r = run(["-i", "pass.spec.json"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(2);
+      expect(r.stderr).to.include(
+        "Couldn't start the run: `shard` index 5 is above its total, 4. Set `shard` to a value from `1/4` to `4/4`."
+      );
+    });
+
+    it("exits 0 for an empty shard, and prints its plan on a dry run", function () {
+      const r = run(["-i", "pass.spec.json", "--shard", "2/2"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(0);
+      expect(r.stderr).to.include("Skipped: shard `2/2` got no specs, because the run has 1 spec for 2 shards.\n");
+      const plan = run(["-i", "pass.spec.json", "--shard", "2/2", "--dry-run"]);
+      expect(plan.status, plan.stdout + plan.stderr).to.equal(0);
+      const { specKeys, specDigests, runKey, configKey, ...counts } = JSON.parse(plan.stdout).shard;
+      expect(counts).to.deep.equal({ index: 2, total: 2, specs: 0, runSpecs: 1 });
+      expect(specKeys).to.deep.equal([]);
+      expect(runKey).to.match(/^[0-9a-f]{64}$/);
+      expect(configKey).to.match(/^[0-9a-f]{64}$/);
+    });
+
+    it("refuses --fail-on bogus with exit 2", function () {
+      const r = run(["-i", "pass.spec.json", "--fail-on", "bogus"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(2);
+      expect(r.stderr).to.include("--fail-on");
+      expect(r.stderr).to.include("any, new");
+    });
+
+    it("refuses config `failOn: \"x\"` with exit 2", function () {
+      writeConfig({ failOn: "x" });
+      const r = run(["-i", "pass.spec.json"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(2);
+      expect(r.stderr).to.include("failOn");
+    });
 
     it("lets --no-dry-run --plain beat a config `dryRun`", function () {
       writeConfig({ dryRun: true });
@@ -386,6 +537,203 @@ describe("CLI contract", function () {
       expect(bad.errors.join("\n")).to.include("clik");
       const good = out.files.find((f) => f.path === path.join(fs.realpathSync(cwd), "pass.spec.json"));
       expect(good).to.deep.equal({ path: good.path, valid: true, errors: [] });
+    });
+  });
+
+  // ADR 01276: merge a shard set into one result.
+  describe("merge", function () {
+    const counts = (pass = 0) => ({ pass, fail: 0, warning: 0, skipped: 0 });
+    // A shard's results file, written by hand, with one main spec per ID.
+    // `run` is every main spec ID in the whole run, which sets its `runKey`.
+    const key = (specId) => `docs/${specId}.md#${specId}`;
+    const digest = (specId) => `digest-${specId}`;
+    const runKeyOf = (ids) =>
+      crypto.createHash("sha256").update(JSON.stringify(ids.map((id) => [key(id), digest(id)]).sort())).digest("hex");
+    const writeShard = (name, index, total, ids, run = ["a", "b", "c"].slice(0, total)) =>
+      fs.writeFileSync(
+        path.join(cwd, name),
+        JSON.stringify({
+          shard: { index, total, specs: ids.length, runSpecs: run.length, specKeys: ids.map(key), specDigests: ids.map(digest), runKey: runKeyOf(run), configKey: "c".repeat(64) },
+          summary: { specs: counts(ids.length), tests: counts(ids.length), contexts: counts(), steps: counts() },
+          specs: ids.map((specId) => ({ specId, tests: [] })),
+        })
+      );
+    const abs = (name) => path.resolve(cwd, name);
+    const refuses = (args, message) => {
+      const r = run(["merge", ...args, "-o", "merged.json"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(2);
+      expect(r.stderr).to.include(message);
+      expect(fs.existsSync(path.join(cwd, "merged.json"))).to.equal(false);
+    };
+
+    it("refuses no paths with commander's missing-argument error", function () {
+      const r = run(["merge"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(2);
+      expect(r.stderr).to.include("error: missing required argument 'paths'");
+    });
+
+    it("refuses a path that doesn't exist", function () {
+      refuses(["nope.json"], `Couldn't read \`${abs("nope.json")}\`: it doesn't exist.`);
+    });
+
+    it("refuses a file that isn't JSON", function () {
+      fs.writeFileSync(path.join(cwd, "bad.json"), "{");
+      refuses(["bad.json"], `Couldn't read \`${abs("bad.json")}\`: it isn't valid JSON.`);
+    });
+
+    it("names a folder read as a results file in words, not as bad JSON", function () {
+      fs.mkdirSync(path.join(cwd, "results", "inner.json"), { recursive: true });
+      refuses(["results"], `Couldn't read \`${abs(path.join("results", "inner.json"))}\`: it's a folder, not a file.`);
+    });
+
+    it("shows the comparison-mismatch warning at `-l error`", function () {
+      writeShard("s1.json", 1, 2, ["a"]);
+      writeShard("s2.json", 2, 2, ["b"]);
+      const file = path.join(cwd, "s1.json");
+      const results = JSON.parse(fs.readFileSync(file, "utf8"));
+      results.comparison = { previous: { runId: "old", path: "/old" }, summary: { new: 0, existing: 0, fixed: 0 } };
+      fs.writeFileSync(file, JSON.stringify(results));
+      const r = run(["merge", "s1.json", "s2.json", "-l", "error"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(0);
+      expect(r.stderr).to.include(
+        "Warning: the shards' comparisons can't be combined, because they compared against different earlier runs or none, so the merged results have no comparison."
+      );
+    });
+
+    it("refuses a folder with no `.json` files", function () {
+      fs.mkdirSync(path.join(cwd, "results"));
+      refuses(["results"], `Couldn't merge results: \`${abs("results")}\` has no \`.json\` files.`);
+    });
+
+    it("refuses results that aren't sharded", function () {
+      fs.writeFileSync(path.join(cwd, "old.json"), JSON.stringify({ summary: {}, specs: [] }));
+      refuses(
+        ["old.json"],
+        `Couldn't merge results: \`${abs("old.json")}\` isn't a sharded results file. Run with \`--shard\` to make one.`
+      );
+    });
+
+    it("refuses shards from runs with different totals", function () {
+      writeShard("s1.json", 1, 2, ["a"]);
+      writeShard("s2.json", 2, 2, ["b"]);
+      writeShard("s3.json", 3, 3, ["c"]);
+      refuses(
+        ["s1.json", "s2.json", "s3.json"],
+        `Couldn't merge results: \`${abs("s3.json")}\` is from a 3-shard run, but the others are from a 2-shard run.`
+      );
+    });
+
+    it("refuses an index that appears twice", function () {
+      writeShard("s1.json", 1, 2, ["a"]);
+      writeShard("again.json", 1, 2, ["b"]);
+      refuses(
+        ["s1.json", "again.json"],
+        `Couldn't merge results: shard \`1/2\` appears twice, in \`${abs("s1.json")}\` and \`${abs("again.json")}\`.`
+      );
+    });
+
+    it("refuses a set with a shard missing, read from a folder", function () {
+      fs.mkdirSync(path.join(cwd, "results"));
+      writeShard(path.join("results", "s1.json"), 1, 3, ["a"]);
+      writeShard(path.join("results", "s2.json"), 2, 3, ["b"]);
+      refuses(["results"], "Couldn't merge results: shard `3/3` is missing.");
+    });
+
+    it("refuses shards from different runs", function () {
+      writeShard("s1.json", 1, 2, ["a"]);
+      writeShard("s2.json", 2, 2, ["b"], ["a", "b", "c"]);
+      refuses(
+        ["s1.json", "s2.json"],
+        `Couldn't merge results: \`${abs("s1.json")}\` and \`${abs("s2.json")}\` come from different runs (different specs or checkout).`
+      );
+    });
+
+    it("refuses an index outside 1 to the total", function () {
+      writeShard("s1.json", 1, 2, ["a"]);
+      writeShard("s3.json", 3, 2, ["b"]);
+      refuses(
+        ["s1.json", "s3.json"],
+        `Couldn't merge results: \`${abs("s3.json")}\` reports shard \`3/2\`, but a shard's index runs from 1 to its total, and the total is at least 1.`
+      );
+    });
+
+    it("refuses a summary count that isn't a whole number", function () {
+      writeShard("s1.json", 1, 2, ["a"]);
+      writeShard("s2.json", 2, 2, ["b"]);
+      const file = path.join(cwd, "s2.json");
+      const results = JSON.parse(fs.readFileSync(file, "utf8"));
+      results.summary.specs.pass = "1";
+      fs.writeFileSync(file, JSON.stringify(results));
+      refuses(
+        ["s1.json", "s2.json"],
+        `Couldn't merge results: \`${abs("s2.json")}\` has a \`summary.specs.pass\` of \`"1"\`, not a whole number.`
+      );
+    });
+
+    it("refuses a spec that ran in two shards", function () {
+      writeShard("s1.json", 1, 3, ["a"]);
+      writeShard("s2.json", 2, 3, ["a"]);
+      writeShard("s3.json", 3, 3, ["c"]);
+      refuses(["s1.json", "s2.json", "s3.json"], "Couldn't merge results: spec `docs/a.md#a` ran in shards 1 and 2.");
+    });
+
+    it("refuses shards whose specs don't add up to their run", function () {
+      writeShard("s1.json", 1, 2, ["a"], ["a", "b", "c"]);
+      writeShard("s2.json", 2, 2, ["b"], ["a", "b", "c"]);
+      refuses(
+        ["s1.json", "s2.json"],
+        "Couldn't merge results: the shards' specs don't add up to their run. Merge every shard's results from the same run."
+      );
+    });
+
+    // Real shard results from the run, merged.
+    const runShards = () => {
+      for (const index of [1, 2]) {
+        const r = run(["-i", "pass.spec.json,fail.spec.json", "--shard", `${index}/2`, "-o", `s${index}.json`]);
+        expect(r.status, r.stdout + r.stderr).to.be.oneOf([0, 1]);
+      }
+    };
+
+    it("exits 1 when a merged spec failed, and writes one results file", function () {
+      runShards();
+      const r = run(["merge", "s2.json", "s1.json", "--output", "merged.json"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(1);
+      expect(r.stderr).to.include("Merged 2 of 2 shards: 2 specs, 1 passed, 1 failed.\n");
+      expect(r.stdout.trim().split("\n").pop()).to.match(/1 of 2 tests failed/);
+      const merged = JSON.parse(fs.readFileSync(path.join(cwd, "merged.json"), "utf8"));
+      expect(merged.shards).to.deep.equal({ total: 2, merged: [1, 2], runSpecs: 2 });
+      expect(merged.specs.map((spec) => spec.shardIndex)).to.deep.equal([1, 2]);
+      expect(merged.shard).to.equal(undefined);
+      expect(validate({ schemaKey: "report_v3", object: merged }).valid).to.equal(true);
+    });
+
+    it("archives the merged run as `testResults.json`, so a later run can compare against it", function () {
+      runShards();
+      const r = run(["merge", "s1.json", "s2.json", "--output", "merged.json"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(1);
+      const merged = JSON.parse(fs.readFileSync(path.join(cwd, "merged.json"), "utf8"));
+      expect(fs.existsSync(path.join(merged.runDir, "testResults.json")), merged.runDir).to.equal(true);
+      // The merged run's own files, not a shard's (ADR 01306).
+      expect(merged.files).to.deep.include({
+        runDir: merged.runDir,
+        runResults: path.join(merged.runDir, "testResults.json"),
+        runSummary: path.join(merged.runDir, "testResults.md"),
+        output: path.join(cwd, "merged.json"),
+      });
+      const next = run(["-i", "pass.spec.json,fail.spec.json", "--compare-to", merged.runDir, "-o", "next.json"]);
+      expect(next.status, next.stdout + next.stderr).to.equal(1);
+      const compared = JSON.parse(fs.readFileSync(path.join(cwd, "next.json"), "utf8"));
+      expect(compared.comparison?.previous?.runId, next.stderr).to.equal(merged.runId);
+    });
+
+    it("exits 0 when nothing failed, and 0 with --no-exit-on-fail", function () {
+      runShards();
+      expect(run(["merge", "s1.json", "s2.json", "--no-exit-on-fail"]).status).to.equal(0);
+      writeSpec("fail.spec.json", { runShell: "echo fixed" });
+      runShards();
+      const r = run(["merge", "s1.json", "s2.json"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(0);
+      expect(r.stderr).to.include("Merged 2 of 2 shards: 2 specs, 2 passed.\n");
     });
   });
 
@@ -612,6 +960,103 @@ describe("CLI contract", function () {
       }
     });
 
+    // ADR 01307: stdout reporters wait for the file reporters, but not on their success.
+    it("still prints --json when a file reporter fails, then rejects", async function () {
+      const lines = [];
+      const original = console.log;
+      console.log = (line) => lines.push(String(line));
+      let error;
+      try {
+        const failing = async () => {
+          throw new Error("disk full");
+        };
+        await outputResults({ reporters: [failing, "jsonStdoutReporter"], logLevel: "silent" }, cwd, { specs: [] }).catch(
+          (e) => (error = e)
+        );
+      } finally {
+        console.log = original;
+      }
+      expect(error?.message).to.equal("disk full");
+      expect(JSON.parse(lines.join("\n"))).to.deep.equal({ specs: [] });
+    });
+
+    // Captures console.log while `outputResults` runs; returns [lines, error].
+    const capture = async (config, results, options) => {
+      const lines = [];
+      const original = console.log;
+      console.log = (line) => lines.push(String(line));
+      try {
+        await outputResults({ logLevel: "silent", ...config }, cwd, results, options);
+        return [lines, undefined];
+      } catch (error) {
+        return [lines, error];
+      } finally {
+        console.log = original;
+      }
+    };
+
+    it("writes --output before --json prints, and names it in both", async function () {
+      const output = path.join(cwd, "r.json");
+      const results = { specs: [] };
+      const [lines, error] = await capture({ reporters: ["jsonStdoutReporter"], output }, results);
+      expect(error).to.equal(undefined);
+      expect(JSON.parse(lines.join("\n")).files).to.deep.equal({ output });
+      expect(JSON.parse(fs.readFileSync(output, "utf8")).files).to.deep.equal({ output });
+    });
+
+    it("leaves out `output` when the --output write fails, still prints --json, then rejects", async function () {
+      fs.writeFileSync(path.join(cwd, "parent"), "a file, not a folder");
+      const [lines, error] = await capture(
+        { reporters: ["jsonStdoutReporter"], output: path.join(cwd, "parent", "r.json") },
+        { specs: [] }
+      );
+      expect(error).to.be.an("error");
+      expect(JSON.parse(lines.join("\n"))).to.deep.equal({ specs: [] });
+    });
+
+    it("names the run folder's summary when its JSON write fails", async function () {
+      const runDir = path.join(cwd, ".doc-detective", "runs", "r1");
+      fs.mkdirSync(path.join(runDir, "testResults.json"), { recursive: true });
+      const results = { runDir, runId: "r1", specs: [] };
+      await capture({ reporters: ["runFolder"] }, results, { command: "runTests" });
+      expect(results.files).to.deep.equal({
+        runDir,
+        runReport: path.join(runDir, "testResults.html"),
+        runSummary: path.join(runDir, "testResults.md"),
+      });
+    });
+
+    it("doesn't name a reporter's file that --output overwrote", async function () {
+      const output = path.join(cwd, "junit.xml");
+      const results = { specs: [] };
+      await capture({ reporters: ["junit"], output, outputDir: cwd }, results);
+      expect(results.files).to.deep.equal({ output });
+    });
+
+    it("finds that --output overwrote a reporter's file through another path to it", async function () {
+      fs.writeFileSync(path.join(cwd, "junit.xml"), "");
+      fs.linkSync(path.join(cwd, "junit.xml"), path.join(cwd, "results.json"));
+      const output = path.join(cwd, "results.json");
+      const results = { specs: [] };
+      await capture({ reporters: ["junit"], output, outputDir: cwd }, results);
+      expect(results.files).to.deep.equal({ output });
+    });
+
+    it("says which --output write failed, in the message rule's words", async function () {
+      fs.writeFileSync(path.join(cwd, "parent"), "a file, not a folder");
+      const output = path.join(cwd, "parent", "r.json");
+      const [, error] = await capture({ reporters: [], output }, { specs: [] });
+      expect(error.message).to.match(/^Couldn't write the results to .+parent.r\.json: .+\. Check `--output`\.$/);
+    });
+
+    it("masks a secret in the paths `files` names", async function () {
+      const { registerEnvValue } = await import("../dist/core/masking.js");
+      registerEnvValue("FILES_PATH_TOKEN", "files-path-secret-7f3a");
+      const results = { specs: [] };
+      await capture({ reporters: [], output: path.join(cwd, "files-path-secret-7f3a.json") }, results);
+      expect(results.files.output).to.not.include("files-path-secret-7f3a");
+    });
+
     it("names the platform and browser in the fourth --plain column", async function () {
       const counts = { pass: 1, fail: 0, warning: 0, skipped: 0 };
       const lines = [];
@@ -669,6 +1114,26 @@ describe("CLI contract", function () {
       const r = run(["-i", "pass.spec.json", "-l", "silent"]);
       expect(r.status).to.equal(0);
       expect(r.stdout + r.stderr).to.equal("");
+    });
+
+    it("prints JSON from `audit --json`", function () {
+      fs.writeFileSync(path.join(cwd, "page.md"), "1. Open the app.\n");
+      const r = run(["audit", "--json"]);
+      expect(r.status, r.stderr).to.equal(0);
+      expect(JSON.parse(r.stdout).summary).to.have.keys(["procedureSteps", "possibleProcedureSteps", "lists", "codeBlocks", "links", "images", "pages"]);
+    });
+
+    it("audits a document from stdin with `audit -`", function () {
+      const r = run(["audit", "-", "--json"], { input: "1. Open the app.\n" });
+      expect(r.status, r.stderr).to.equal(0);
+      expect(JSON.parse(r.stdout).summary.procedureSteps.total).to.equal(1);
+      expect(fs.readdirSync(cwd).filter((f) => f.startsWith("stdin"))).to.deep.equal([]);
+    });
+
+    it("rejects run flags on `audit`", function () {
+      const r = run(["audit", "--plain"]);
+      expect(r.status).to.equal(2);
+      expect(r.stderr).to.include("unknown option '--plain'");
     });
 
     it("prints JSON from `debug --json`", function () {
@@ -761,6 +1226,7 @@ describe("CLI contract", function () {
       ["debug"],
       ["validate"],
       ["lsp"],
+      ["audit"],
     ];
     for (const path of commands) {
       const name = ["doc-detective", ...path].join(" ");
@@ -776,11 +1242,28 @@ describe("CLI contract", function () {
     }
 
     it("keeps each subcommand's help focused", function () {
-      for (const path of [["debug"], ["validate"], ["lsp"], ["install", "status"], ["install", "agents"]]) {
+      for (const path of [["debug"], ["validate"], ["lsp"], ["audit"], ["install", "status"], ["install", "agents"]]) {
         const help = run([...path, "--help"]).stdout;
         expect(help, path.join(" ")).to.not.include("--reporters");
         expect(help.length, path.join(" ")).to.be.lessThan(2500);
       }
+    });
+
+    it("teaches an agent every `inspect --stdio` op, within 80 columns", async function () {
+      // The ops come from the session's own refusal, so the help can't drift from them.
+      const { createInspectSession } = await import("../dist/recorder/inspect/session.js");
+      const { message } = await createInspectSession({ engine: {}, output: "x" }).handle({ op: "nope" });
+      const ops = [...message.split("Use ")[1].matchAll(/`(\w+)`/g)].map((m) => m[1]);
+      expect(ops).to.include.members(["start", "do", "close"]);
+      const help = run(["inspect", "--help"]).stdout;
+      expect(help).to.include("Agent protocol (--stdio):");
+      for (const op of ops) expect(help, op).to.include(`{"op":"${op}"`);
+      for (const line of help.split("\n")) expect(line.length, line).to.be.at.most(80);
+    });
+
+    it("has no `record` command (ADR 01284)", function () {
+      expect(run(["--help"]).stdout).to.not.match(/^\s+inspect/m);
+      expect(run(["inspect", "--help"]).stdout).to.not.include("record --stdio");
     });
 
     it("lists the support path in top-level help", function () {
@@ -790,7 +1273,8 @@ describe("CLI contract", function () {
     it("explains exit codes for runs", function () {
       const help = run(["--help"]).stdout;
       expect(help).to.include("Exit codes:");
-      expect(help).to.include("0  No test failed, and at least one passed or warned\n");
+      expect(help).to.include("0  No test failed (with --fail-on new, no failure is new), and at least one test ran\n");
+      expect(help).to.include("1  At least one test failed (with --fail-on new, at least one failure is new)\n");
     });
 
     it("lists every asset under install", function () {
@@ -814,6 +1298,28 @@ describe("CLI contract", function () {
       expect(r.stderr).to.include("unknown command 'instal'");
       expect(r.stderr).to.include("Did you mean install?");
     });
+
+    it("points `record` at `inspect` (ADR 01284)", function () {
+      // With `--stdio` too, which the root doesn't know: the command is the problem, not the flag.
+      for (const args of [["record", "https://example.com"], ["record", "https://example.com", "--stdio"]]) {
+        const r = run(args);
+        expect(r.status, args.join(" ")).to.equal(2);
+        expect(r.stderr.split(/\r?\n/)[0], args.join(" ")).to.equal("error: unknown command 'record'. (Did you mean inspect?)");
+      }
+    });
+
+    for (const [args, line] of [
+      [["inspect"], "Couldn't start recording: give a URL or `--app`, or use `--stdio`."],
+      [["inspect", "https://example.com", "--stdio", "--yes"], "Couldn't start recording: `--stdio` can't be used with `--yes`."],
+      [["inspect", "--stdio", "--replay"], "Couldn't start recording: `--stdio` can't be used with `--replay`."],
+      [["inspect", "--stdio", "--no-editor"], "Couldn't start recording: `--stdio` can't be used with `--no-editor`."],
+    ])
+      it(`exits 2 for \`${args.join(" ")}\` (ADR 01281)`, function () {
+        const r = run(args);
+        expect(r.status).to.equal(2);
+        expect(r.stderr.trim()).to.equal(line);
+        expect(r.stdout).to.equal("");
+      });
 
     it("points a bare path at `run`", function () {
       const r = run(["docs/guide.md"]);

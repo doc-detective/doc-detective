@@ -1,0 +1,19 @@
+## v5.6.3
+
+### Bug fixes
+
+- Interrupting a run, such as with Ctrl+C, while Doc Detective builds WebDriverAgent for iOS now stops the `xcodebuild` process. Before, the build kept running after Doc Detective exited and left its build lock behind. This covers the first-use build during a test run and `doc-detective install ios`. After an interrupt, Doc Detective starts no more builds and opens no more iOS sessions.
+
+## v5.6.2
+
+### Bug fixes
+
+- Fixed recorded browser contexts that crashed with `WebDriverError: move target out of bounds` after a navigation. Doc Detective now keeps the restored recording cursor inside the new page's viewport.
+
+## v5.6.1
+
+### Bug fixes
+
+- When the Android SDK has a system image but no `emulator` package, Doc Detective installs the emulator on first use. Before, the context was skipped with `"emulator" package must be installed!` and the run exited `2`. This happened in CI when a cache restored only `$ANDROID_HOME/system-images`. The repair installs only the missing SDK tools, so it keeps your default Android Virtual Device (AVD).
+- Fixed Android and iOS mobile browser contexts that crashed with `Converting circular structure to JSON` when they recorded at the `debug` log level.
+- The first-use WebDriverAgent warning says the build can take several minutes. Before, it said about 10 minutes, which overstated the build time on most machines.

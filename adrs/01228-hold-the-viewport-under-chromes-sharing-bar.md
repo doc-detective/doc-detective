@@ -46,7 +46,9 @@ Chosen option: **A**, because it's the only one that gives the configured size w
   calls `realizeViewport` to grow the window back to the pre-capture viewport, and returns the window size from
   before. When it doesn't change, it does nothing.
 - `startRecording` stores that size on the recording handle as `restoreWindow`. `stopRecording` restores it after it
-  closes the recorder tab, on every exit path.
+  closes the recorder tab, on every exit path. On macOS the bar can outlive the capture by a moment, and shrinking
+  under it leaves the page short by the bar's height. So `stopRecording` first waits, up to 2 s, for the page to
+  grow past the held viewport, which is the bar leaving.
 - In headed Chrome, the display can be too small for the taller window. Then the video stays about 58 px short, as
   before. The runner warns once per recording, with how many pixels short the video is and the fix.
 

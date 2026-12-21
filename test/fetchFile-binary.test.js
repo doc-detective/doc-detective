@@ -60,6 +60,22 @@ describe("fetchFile binary mode", function () {
     assert.equal(stub.firstCall.args[1].responseType, "arraybuffer");
   });
 
+  it("replaces a partial file already at the temp path", async function () {
+    // A concurrent run fetching the same URL may have the file half-written.
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x01, 0x02, 0x03]);
+    sinon.stub(axios, "get").resolves({ data: bytes });
+    const hash = crypto.createHash("md5").update(bytes).digest("hex");
+    const target = path.join(os.tmpdir(), "doc-detective", `${hash}_partial.png`);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, bytes.subarray(0, 2));
+
+    const result = await fetchFile("https://example.com/partial.png", { binary: true });
+
+    assert.equal(result.result, "success");
+    assert.ok(bytes.equals(fs.readFileSync(result.path)), "the partial file must be replaced");
+    fs.rmSync(result.path, { force: true });
+  });
+
   it("strips query string from the temp file name", async function () {
     const bytes = Buffer.from([0x42]);
     sinon.stub(axios, "get").resolves({ data: bytes });
@@ -213,8 +229,10 @@ describe("local URL guard (ADR 01162)", function () {
       // connecting or at connect time.
       "/openapi-ref-redirect.yaml": () => text(openApiYaml(`http://other.example.test:${port}/redirect`)),
       "/openapi-ref-to-rebind.yaml": () => text(openApiYaml(`http://other.example.test:${port}/to-rebind`)),
-      // Relative refs in a description resolve against the working directory.
-      "/openapi-file.yaml": () => text(openApiYaml("./local-secret.json")),
+      "/openapi-file.yaml": () => text(openApiYaml(localFileUrl)),
+      // Relative refs in a description resolve against its own URL (ADR 01296).
+      "/deep/openapi.yaml": () => text(openApiYaml("./item.json")),
+      "/deep/item.json": () => json({ type: "boolean" }),
       "/public-doc.yaml": () =>
         text(`type: object\nproperties:\n  item:\n    $ref: '${secret()}'\n`),
       "/public-doc.json": () => refTo(secret()),
@@ -242,6 +260,7 @@ describe("local URL guard (ADR 01162)", function () {
       "/to-rebind": () => [302, `http://rebind.example.test:${port}/ref.png`],
       "/to-public": () => [302, `http://public.example.test:${port}/public-doc.json`],
       "/to-public-root.yaml": () => [302, `http://public.example.test:${port}/openapi.yaml`],
+      "/to-deep.yaml": () => [302, "/deep/openapi.yaml"],
       "/to-js": () => [302, "javascript:alert(1)"],
       "/loop": () => [307, "/loop"],
       "/no-location": () => [302, undefined],
@@ -782,6 +801,16 @@ describe("local URL guard (ADR 01162)", function () {
       definition.paths["/items"].get.responses["200"].content["application/json"].schema;
     assert.equal(schema.properties.id.type, "integer");
   });
+
+  // A redirect moves the base, as it does for a link in a web page.
+  for (const doc of ["deep/openapi.yaml?token=x", "to-deep.yaml"]) {
+    it(`resolves a remote description's relative $ref against its URL (${doc})`, async function () {
+      const definition = await loadDescription(`http://localhost:${port}/${doc}`);
+      const schema =
+        definition.paths["/items"].get.responses["200"].content["application/json"].schema;
+      assert.equal(schema.type, "boolean");
+    });
+  }
 
   it("loads a localhost description with a localhost $ref", async function () {
     const definition = await loadDescription(`http://localhost:${port}/openapi.yaml`);

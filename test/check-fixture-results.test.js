@@ -15,9 +15,9 @@ describe("check-fixture-results", function () {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  function gate(specs, env = {}) {
+  function gate(specs, env = {}, extra = {}) {
     const file = path.join(dir, "results.json");
-    fs.writeFileSync(file, JSON.stringify({ specs }));
+    fs.writeFileSync(file, JSON.stringify({ specs, ...extra }));
     return spawnSync(
       process.execPath,
       [path.join(process.cwd(), "scripts", "check-fixture-results.cjs"), file],
@@ -50,6 +50,21 @@ describe("check-fixture-results", function () {
       assert.match(result.stderr, /ios-wda-first-use/);
       assert.match(result.stderr, /DD_FIXTURES_REQUIRE_PASS_SPECS/);
     }
+  });
+
+  // A `--shard` run's slice can be empty when the run has fewer specs than
+  // shards (ADR 01277); the merge leg checks the run as a whole.
+  it("passes an empty shard slice of a run that had specs, with a skip line", function () {
+    const result = gate([], {}, { shard: { index: 2, total: 2, specs: 0, runSpecs: 1 } });
+    assert.equal(result.status, 0);
+    assert.equal(result.stdout.trim(), "Skipped: shard `2/2` got no specs, because the run has 1 spec.");
+  });
+
+  it("fails an empty shard of a run with no specs, and empty unsharded results", function () {
+    const sharded = gate([], {}, { shard: { index: 1, total: 2, specs: 0, runSpecs: 0 } });
+    assert.equal(sharded.status, 1);
+    assert.match(sharded.stderr, /No specs ran/);
+    assert.equal(gate([]).status, 1);
   });
 
   it("with DD_FIXTURES_REQUIRE_PASS_SPECS, passes when every named spec passed", function () {

@@ -22,23 +22,28 @@ async function injectNetworkMonitor(driver: any) {
       const originalFetch = window.fetch;
       const originalXHROpen = XMLHttpRequest.prototype.open;
 
-      (window as any).__docDetectiveNetworkMonitor = {
+      // The patched functions hold this object, not the global: a page can save
+      // one and call it after the wait ends and the global is gone.
+      const monitor = {
         lastRequestTime: performance.now(), // Use browser time
         requestCount: 0,
         startTime: performance.now(), // Track start in browser
         originalFetch: originalFetch,
         originalXHROpen: originalXHROpen,
       };
+      (window as any).__docDetectiveNetworkMonitor = monitor;
 
       window.fetch = function (...args: any[]) {
-        (window as any).__docDetectiveNetworkMonitor.lastRequestTime = performance.now();
-        (window as any).__docDetectiveNetworkMonitor.requestCount++;
-        return originalFetch.apply(this, args as [RequestInfo | URL, RequestInit?]);
+        monitor.lastRequestTime = performance.now();
+        monitor.requestCount++;
+        // Not `this`: Firefox runs this script in a sandbox, so for a bare `fetch()`
+        // it's the sandbox's global, which the native `fetch` refuses.
+        return originalFetch.apply(window, args as [RequestInfo | URL, RequestInit?]);
       };
 
       XMLHttpRequest.prototype.open = function (...args: any[]) {
-        (window as any).__docDetectiveNetworkMonitor.lastRequestTime = performance.now();
-        (window as any).__docDetectiveNetworkMonitor.requestCount++;
+        monitor.lastRequestTime = performance.now();
+        monitor.requestCount++;
         return originalXHROpen.apply(this, args as [string, string | URL, boolean, (string | null)?, (string | null)?]);
       };
     }

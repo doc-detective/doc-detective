@@ -2,8 +2,8 @@
 //
 // This list used to be the `paths:` filter on .github/workflows/npm-test.yaml.
 // It moved here because a path-filtered workflow never reports its checks, and
-// the `main` ruleset REQUIRES four of them (`test / Test (ubuntu-latest, node
-// 22, shard 1|2)` and the two coverage ratchets). A docs-only PR therefore
+// the `main` ruleset REQUIRED four of them (`test / Test (ubuntu-latest, node
+// 24, shard 1|2)` and the coverage ratchets). A docs-only PR therefore
 // blocked forever with nothing failing. The workflow now always runs and asks
 // this script what to do. See adrs/01103-required-test-contexts-report-on-every-pull-request.md.
 //
@@ -61,6 +61,56 @@ function codePathsChanged(files) {
   return usable.some(isCodePath);
 }
 
+// Platforms a pull request runs beyond Ubuntu (ADR 01269). A label opts in
+// explicitly; a changed path whose name contains a platform word opts in
+// automatically. Words match whole tokens of the path (split on separators and
+// camelCase), so `iosSimulator.ts` and `apps-ios/` match and `scenarios` doesn't.
+const OS_ORDER = ["ubuntu-latest", "windows-latest", "macos-latest"];
+const PLATFORMS = {
+  windows: { label: "ci:windows", words: ["windows", "win32", "powershell", "pwsh"], oses: ["windows-latest"] },
+  macos: { label: "ci:macos", words: ["macos", "darwin", "mac"], oses: ["macos-latest"] },
+  ios: { label: "ci:ios", words: ["ios", "xcuitest", "wda", "simulator", "xcode"], oses: ["macos-latest"] },
+  android: { label: "ci:android", words: ["android", "uiautomator", "uiautomator2", "adb", "avd", "emulator"], oses: [] },
+};
+const ALL_PLATFORMS_LABEL = "ci:all-os";
+
+function pathTokens(file) {
+  return String(file)
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+function platformsInPath(file) {
+  const tokens = new Set(pathTokens(file));
+  const hits = Object.keys(PLATFORMS).filter((p) => PLATFORMS[p].words.some((w) => tokens.has(w)));
+  if (/\.ps1$/i.test(String(file))) hits.push("windows");
+  return hits;
+}
+
+/**
+ * Which OSes, and whether the iOS and Android fixture legs, a PR runs. Ubuntu
+ * always. An unknown change set runs everything: under-running is the risk.
+ * @param {string[]} files
+ * @param {string[]} labels
+ * @returns {{ oses: string[], ios: boolean, android: boolean }}
+ */
+function selectOses(files, labels) {
+  const usable = Array.isArray(files) ? files.map((f) => String(f || "").trim()).filter(Boolean) : [];
+  const names = new Set((Array.isArray(labels) ? labels : []).map((l) => String(l).trim()));
+  if (usable.length === 0 || names.has(ALL_PLATFORMS_LABEL))
+    return { oses: [...OS_ORDER], ios: true, android: true };
+  const on = new Set(Object.keys(PLATFORMS).filter((p) => names.has(PLATFORMS[p].label)));
+  for (const f of usable) for (const p of platformsInPath(f)) on.add(p);
+  const oses = new Set(["ubuntu-latest"]);
+  for (const p of on) for (const os of PLATFORMS[p].oses) oses.add(os);
+  return { oses: OS_ORDER.filter((os) => oses.has(os)), ios: on.has("ios"), android: on.has("android") };
+}
+
+// stdin: the changed files. env LABELS: the PR's labels, comma-separated.
+// `--json` prints {code, oses, ios, android}; without it, the bare boolean the
+// first version of the `changes` job read.
 function main() {
   let input = "";
   process.stdin.setEncoding("utf8");
@@ -69,7 +119,13 @@ function main() {
   });
   process.stdin.on("end", () => {
     const files = input.split(/\r?\n/);
-    process.stdout.write(String(codePathsChanged(files)) + "\n");
+    const code = codePathsChanged(files);
+    if (!process.argv.includes("--json")) {
+      process.stdout.write(String(code) + "\n");
+      return;
+    }
+    const labels = String(process.env.LABELS || "").split(",");
+    process.stdout.write(JSON.stringify({ code, ...selectOses(files, labels) }) + "\n");
   });
 }
 
@@ -80,6 +136,8 @@ if (require.main === module) {
 module.exports = {
   codePathsChanged,
   isCodePath,
+  selectOses,
+  PLATFORMS,
   CODE_PATH_PREFIXES,
   CODE_PATH_FILES,
 };

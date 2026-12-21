@@ -127,6 +127,7 @@ export async function buildHintContext(
     ranIosContexts: walkData.ranIosContexts,
     viewportFloored: walkData.viewportFloored,
     ranMobileContexts: walkData.ranMobileContexts,
+    newFailureWithGeneratedTestId: walkData.newFailureWithGeneratedTestId,
     hasManagedWdaProducts: detectManagedWdaProducts(config),
     agentDetections,
     hasPackageJson,
@@ -139,6 +140,7 @@ export async function buildHintContext(
     recordingSerialized: options.results?.recordingSerialized === true,
     maskedNonSecretNames: new Set(maskedHitNames().filter((name) => !looksSecret(name))),
     hasStaleRecordings: walkData.hasStaleRecordings,
+    guessedNarrationWords: walkData.guessedNarrationWords,
     repeatedAppSurfaceRefs: walkData.repeatedAppSurfaceRefs,
   };
 }
@@ -387,8 +389,10 @@ interface WalkData {
   failedAnnotationTargetWithoutTimeout: boolean;
   ranIosContexts: boolean;
   hasStaleRecordings: boolean;
+  guessedNarrationWords: Set<string>;
   viewportFloored: boolean;
   ranMobileContexts: boolean;
+  newFailureWithGeneratedTestId: boolean;
   // True when >= 3 surface-sensitive steps (find/click/type/screenshot/swipe)
   // explicitly referenced the SAME app surface — redundant under the
   // active-surface default (ADR 01081). Powers `omitSurfaceForActiveApp`.
@@ -443,8 +447,10 @@ function emptyWalkData(): WalkData {
     failedAnnotationTargetWithoutTimeout: false,
     ranIosContexts: false,
     hasStaleRecordings: false,
+    guessedNarrationWords: new Set(),
     viewportFloored: false,
     ranMobileContexts: false,
+    newFailureWithGeneratedTestId: false,
     repeatedAppSurfaceRefs: false,
     appSurfaceRefCounts: new Map(),
   };
@@ -537,6 +543,7 @@ export const SURFACE_SENSITIVE_HINT_KEYS = [
   "screenshot",
   "swipe",
   "type",
+  "upload",
 ];
 
 // Test/step routing handler keys.
@@ -571,6 +578,11 @@ export function walkResults(results: any): WalkData {
           // realized size, so the runner stamps the context when it floors one.
           if (context?.viewportFloored === true) {
             data.viewportFloored = true;
+          }
+          // A generated testId is `<specId>~<8 hex>`, plus `-<n>` for a
+          // duplicate (ADR 01244). An authored ID can contain `~` too.
+          if (context?.failureStatus === "new" && /~[0-9a-f]{8}(-\d+)?$/.test(String(test?.testId ?? ""))) {
+            data.newFailureWithGeneratedTestId = true;
           }
           // The automatic recording isn't a step (ADR 01179).
           if (context?.autoRecording?.recordingPath) {
@@ -621,6 +633,13 @@ function inspectStep(step: any, data: WalkData): void {
   // when the committed baselines no longer match. Powers `refreshStaleRecording`.
   if (step.outputs?.stale === true) {
     data.hasStaleRecordings = true;
+  }
+  // Narrated recordings (ADR 01311): words the voice guessed. Powers
+  // `addPronunciations`.
+  if (Array.isArray(step.outputs?.guessedWords)) {
+    for (const word of step.outputs.guessedWords) {
+      if (typeof word === "string" && word !== "") data.guessedNarrationWords.add(word);
+    }
   }
   // A startSurface step that requested a viewport reports the realized size as
   // `outputs.viewport` (single-surface form) or under each entry of

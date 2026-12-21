@@ -516,6 +516,11 @@ describe("PTY size defaults reach node-pty's spawn (stubbed node-pty)", function
     fs.writeFileSync(
       path.join(pkgDir, "index.js"),
       `exports.spawn = function (file, args, opts) {
+  globalThis.__ddPtyAttempts = (globalThis.__ddPtyAttempts || 0) + 1;
+  if (globalThis.__ddPtyFailures > 0) {
+    globalThis.__ddPtyFailures--;
+    throw new Error("Unsupported fd type: UNKNOWN");
+  }
   (globalThis.__ddPtySpawns = globalThis.__ddPtySpawns || []).push(opts);
   return {
     pid: 4242,
@@ -527,6 +532,12 @@ describe("PTY size defaults reach node-pty's spawn (stubbed node-pty)", function
 };
 `
     );
+    // Where the real package keeps WindowsPtyAgent (next to its main file), so
+    // the orphan guard can install on Windows.
+    fs.writeFileSync(
+      path.join(pkgDir, "windowsPtyAgent.js"),
+      "exports.WindowsPtyAgent = class WindowsPtyAgent {};\n"
+    );
     const { resolveHeavyDepPath } = await import("../dist/runtime/loader.js");
     if (resolveHeavyDepPath(PTY, { cacheDir }) !== path.join(pkgDir, "index.js")) {
       // A real node-pty in the package's own node_modules wins over the cache.
@@ -537,11 +548,67 @@ describe("PTY size defaults reach node-pty's spawn (stubbed node-pty)", function
   after(function () {
     if (savedCacheEnv !== undefined) process.env.DOC_DETECTIVE_CACHE_DIR = savedCacheEnv;
     delete globalThis.__ddPtySpawns;
+    delete globalThis.__ddPtyAttempts;
+    delete globalThis.__ddPtyFailures;
     if (cacheDir) fs.rmSync(cacheDir, { recursive: true, force: true });
   });
 
   beforeEach(function () {
     globalThis.__ddPtySpawns = [];
+    globalThis.__ddPtyAttempts = 0;
+    globalThis.__ddPtyFailures = 0;
+  });
+
+  // ADR 01263: on Windows, where the orphan guard guarantees a failed attempt
+  // never starts the command, a spawn that throws gets one more attempt before
+  // the step SKIPs. Elsewhere node-pty may have forked the command before
+  // throwing (`Could not set master fd to nonblocking.`), so it isn't retried.
+  const isWin = process.platform === "win32";
+
+  async function expectUnavailable() {
+    await assert.rejects(
+      spawnPtyBackgroundCommand("my-tui", [], { cacheDir }),
+      (err) =>
+        err.code === "NODE_PTY_UNAVAILABLE" &&
+        err.message.includes("Unsupported fd type: UNKNOWN")
+    );
+  }
+
+  it(isWin
+    ? "retries a failed spawn once and runs the process when the retry succeeds"
+    : "doesn't retry a failed spawn, since the command may already be running",
+  async function () {
+    globalThis.__ddPtyFailures = 1;
+    if (isWin) {
+      const bg = await spawnPtyBackgroundCommand("my-tui", [], { cacheDir });
+      await bg.kill();
+      assert.equal(globalThis.__ddPtyAttempts, 2);
+      assert.equal(globalThis.__ddPtySpawns.length, 1);
+    } else {
+      await expectUnavailable();
+      assert.equal(globalThis.__ddPtyAttempts, 1);
+    }
+  });
+
+  it("rejects as NODE_PTY_UNAVAILABLE when every attempt fails", async function () {
+    globalThis.__ddPtyFailures = 2;
+    await expectUnavailable();
+    assert.equal(globalThis.__ddPtyAttempts, isWin ? 2 : 1);
+  });
+
+  it("doesn't retry on Windows when the orphan guard can't be installed", async function () {
+    if (!isWin) this.skip();
+    const agentFile = path.join(cacheDir, "runtime", "node_modules", PTY, "windowsPtyAgent.js");
+    fs.renameSync(agentFile, agentFile + ".off");
+    // Earlier tests already required it; drop the cached copy.
+    delete require.cache[agentFile];
+    try {
+      globalThis.__ddPtyFailures = 1;
+      await expectUnavailable();
+      assert.equal(globalThis.__ddPtyAttempts, 1);
+    } finally {
+      fs.renameSync(agentFile + ".off", agentFile);
+    }
   });
 
   function lastSize() {
@@ -853,6 +920,32 @@ describe("startBackgroundProcessSurface (Phase 6 shared launcher)", function () 
       assert.equal(result.status, "PASS", result.description);
       assert.equal(seen.cols, expected.cols);
       assert.equal(seen.rows, expected.rows);
+    });
+  }
+
+  // A toolchain's environment (ADR 01260) reaches both background spawns.
+  for (const tty of [false, { cols: 80, rows: 24 }]) {
+    it(`passes the descriptor's env to the ${tty ? "PTY" : "pipe"} spawn`, async function () {
+      const { startBackgroundProcessSurface } = await import(
+        "../dist/core/tests/processSurface.js"
+      );
+      let seen;
+      const capture = (_cmd, _args, options) => {
+        seen = options;
+        return { pid: 1, kill: async () => {} };
+      };
+      const result = await startBackgroundProcessSurface({
+        config: {},
+        descriptor: { command: "x", name: "bg", tty, env: { GOTOOLCHAIN: "local" } },
+        processRegistry: new Map(),
+        deps: {
+          spawnPtyBackgroundCommand: async (...a) => capture(...a),
+          spawnBackgroundCommand: capture,
+          waitForReady: async () => {},
+        },
+      });
+      assert.equal(result.status, "PASS", result.description);
+      assert.deepEqual(seen.env, { GOTOOLCHAIN: "local" });
     });
   }
 

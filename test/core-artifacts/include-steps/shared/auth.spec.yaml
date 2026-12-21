@@ -1,0 +1,14 @@
+# Two tests, so an include names one with `testId`. `sign-in` uses `$$with`, so it
+# runs only where it's included (ADR 01267).
+specId: include-steps-shared-auth
+tests:
+  - testId: sign-in
+    steps:
+      - runShell:
+          command: echo signed in as $$with.user
+          stdio: signed in as $$with.user
+  - testId: sign-out
+    steps:
+      - runShell:
+          command: echo signed out
+          stdio: signed out

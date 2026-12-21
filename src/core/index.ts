@@ -1,11 +1,25 @@
-import { setConfig, getAvailableApps } from "./config.js";
-import { detectTests } from "./detectTests.js";
+import path from "node:path";
+import { setConfig, applyCiAutoRecordDefault, getAvailableApps } from "./config.js";
+import { detectTests, startRunDefaults, endRunDefaults } from "./detectTests.js";
 import { resolveTests } from "./resolveTests.js";
-import { log, cleanTemp, applyVerifiedMarkers, applyBadgeAnchoredTests, deepMerge, replaceEnvs } from "./utils.js";
+import {
+  log,
+  cleanTemp,
+  applyVerifiedMarkers,
+  applyBadgeAnchoredTests,
+  deepMerge,
+  replaceEnvs,
+  parseShard,
+  selectSpecsForRun,
+  type ShardResult,
+} from "./utils.js";
 import { beginRunMasking, looksSecret, maskDeep, maskedVariableNames, registerEnvValue, setPublicVariables } from "./masking.js";
 import {
   runSpecs,
   runViaApi,
+  shardSpecs,
+  affectedSpecs,
+  type AffectedResult,
   emptyReport,
   getRunner,
   runNeedsAvailableApps,
@@ -21,7 +35,9 @@ import {
   flushRunTelemetry as awaitTelemetryFlush,
 } from "./telemLite.js";
 import { readFile, resolvePaths } from "./files.js";
+import { compareWithEarlierRun } from "./compareRuns.js";
 import { displayPath } from "../cliOutput.js";
+import { checkChangedRef, configDependencies } from "./affected.js";
 
 export { runTests, getRunner, detectTests, detectAndResolveTests, resolveTests, readFile, resolvePaths, awaitTelemetryFlush };
 
@@ -40,22 +56,20 @@ async function detectAndResolveTests({ config, detectApps = true }: any) {
 }
 
 // detectTests -> resolveTests for a config setConfig already produced.
-async function detectAndResolveFromConfig(config: any, { strictSpecs = false } = {}) {
+async function detectAndResolveFromConfig(config: any, { strictSpecs = false, run }: { strictSpecs?: boolean; run?: object } = {}) {
   // Non-enumerable, so it stays out of serialized payloads.
   Object.defineProperty(config, "_strictSpecs", { value: strictSpecs, enumerable: false, configurable: true });
+  // The run that owns the input defaults detection sets (ADR 01298).
+  Object.defineProperty(config, "_run", { value: run, enumerable: false, configurable: true });
   const detectedTests = await detectTests({ config });
-  if (strictSpecs && config._invalidSpecs?.length) {
-    throw new Error(
-      `Invalid test specifications, so nothing ran:\n${config._invalidSpecs
-        .map(({ path, reason }: { path: string; reason: string }) => `${displayPath(path)}\n${reason}`)
-        .join("\n")}\nFix them, or skip them with \`--no-exit-on-fail\` or \`exitOnFail: false\`.`
-    );
-  }
+  rejectInvalidSpecs(config, strictSpecs);
   if (!detectedTests || detectedTests.length === 0) {
     log(config, "warning", "No tests detected.");
     return null;
   }
   const resolvedTests = await resolveTests({ config, detectedTests });
+  // Resolving can find more, such as a `matrix` mistake (ADR 01240).
+  rejectInvalidSpecs(config, strictSpecs);
   // Carry the full qualified input set forward so the verification
   // write-back can reach prose-only files that produced no spec (see
   // qualifyFiles' `config._qualifiedFiles`).
@@ -70,14 +84,27 @@ async function detectAndResolveFromConfig(config: any, { strictSpecs = false } =
   return resolvedTests;
 }
 
+function rejectInvalidSpecs(config: any, strictSpecs: boolean) {
+  if (strictSpecs && config._invalidSpecs?.length) {
+    throw new Error(
+      `Invalid test specifications, so nothing ran:\n${config._invalidSpecs
+        .map(({ path, reason }: { path: string; reason: string }) => `${displayPath(path)}\n${reason}`)
+        .join("\n")}\nFix them, or skip them with \`--no-exit-on-fail\` or \`exitOnFail: false\`.`
+    );
+  }
+}
+
 // Run tests defined in specifications and documentation source files. Returns
 // the report, or the resolved test plan for a dry run. Prints nothing to stdout.
 async function runTests(config: any, options: any = {}) {
   let results: any;
+  const run = {};
+  startRunDefaults(run, Boolean(options.resolvedTests));
   try {
-    results = await runTestsAndReport(config, options);
+    results = await runTestsAndReport(config, options, run);
     return results ?? emptyReport();
   } finally {
+    endRunDefaults(run);
     // Every path that returns results has sent telemetry, and that send owns
     // the warm-up. Any other exit (no tests found, a throw) sends nothing, and
     // a programmatic caller may never call awaitTelemetryFlush, so cancel the
@@ -86,15 +113,24 @@ async function runTests(config: any, options: any = {}) {
   }
 }
 
-async function runTestsAndReport(config: any, options: any) {
+// A shallow copy of resolved tests that keeps non-enumerable bookkeeping, such
+// as `_qualifiedFiles`.
+const copyPlan = (plan: any) => Object.defineProperties({}, Object.getOwnPropertyDescriptors(plan));
+
+async function runTestsAndReport(config: any, options: any, run: object) {
   let resolvedTests: any;
   let results: any;
+  // The config file the caller loaded, read before any merge drops it: a
+  // change to it runs every spec (ADR 01295).
+  const configFile: string | undefined = config?._configFile;
+  const envFile: string | undefined = config?._envFile;
   // An earlier run's public list and hint names don't carry over (ADR 01178).
   beginRunMasking();
 
   if (options.resolvedTests) {
     // TODO(ADR 01168): validate DOC_DETECTIVE_API payloads against the schema; API runs are post-v5.
-    resolvedTests = options.resolvedTests;
+    // A copy, so this run's config and selection don't change the caller's plan.
+    resolvedTests = copyPlan(options.resolvedTests);
     // Caller-provided config wins over the embedded resolved-tests config
     // so CLI overrides like --dry-run / --logLevel are preserved when tests
     // come pre-resolved (DOC_DETECTIVE_API path). Without this merge, a
@@ -113,7 +149,13 @@ async function runTestsAndReport(config: any, options: any) {
     // adds — see the follow-up task spawned for that bug), so it isn't
     // exercised here. Left un-ignored since most of this line IS covered;
     // the residual branch is a known, tracked gap, not annotated dead code.
+    const remoteFiles = resolvedTests.config?._remoteFiles;
     config = deepMerge(resolvedTests.config || {}, config || {});
+    // deepMerge copies enumerable keys only. Tests resolved in this process
+    // keep their download map, which sharding's tie-break reads (ADR 01275).
+    if (remoteFiles) Object.defineProperty(config, "_remoteFiles", { value: remoteFiles, configurable: true, writable: true });
+    // Pre-resolved tests skip setConfig, so apply its CI default here too.
+    applyCiAutoRecordDefault(config);
     resolvedTests.config = config;
   }
 
@@ -154,16 +196,25 @@ async function runTestsAndReport(config: any, options: any) {
     Boolean(!process.env.DOC_DETECTIVE_API && c?.integrations?.docDetectiveApi?.apiKey);
   let willRunViaApi = false;
 
+  // The schema checks `shard`'s shape; index ≤ total is checked here, before
+  // detection, so a bad value fails fast (ADR 01275).
   if (resolvedTests) {
+    // Fails fast only; shardSpecs parses the value again when it deals.
+    if (effectiveConfig.shard) parseShard(effectiveConfig.shard);
+    checkChangedRef(effectiveConfig);
     startTelemetry(effectiveConfig);
     willRunViaApi = runsViaApi(effectiveConfig);
   } else {
     effectiveConfig = await setConfig({ config, detectApps: false });
+    // Fails fast, before detection; shardSpecs parses the value again later.
+    if (effectiveConfig.shard) parseShard(effectiveConfig.shard);
+    checkChangedRef(effectiveConfig);
     startTelemetry(effectiveConfig);
     willRunViaApi = runsViaApi(effectiveConfig);
     resolvedTests = await detectAndResolveFromConfig(effectiveConfig, {
       // Invalid specs reject unless `exitOnFail: false` (ADR 01199).
       strictSpecs: options.strictSpecs ?? effectiveConfig.exitOnFail !== false,
+      run,
     });
     if (!resolvedTests || resolvedTests.specs.length === 0) {
       // log() in src/core/utils.ts recognizes "warning", not "warn" —
@@ -171,6 +222,43 @@ async function runTestsAndReport(config: any, options: any) {
       log(config, "warning", "Couldn't resolve any tests.");
       return null;
     }
+  }
+
+  // Affected selection narrows the filtered specs before sharding, so every
+  // shard deals from the same list (ADR 01295). A change to the config file,
+  // to the project `.env` the CLI loaded, or to the env file its
+  // `loadVariables` names, or to the config's pronunciation file, runs everything.
+  const runConfig = resolvedTests.config;
+  const configFiles = [
+    configFile,
+    envFile,
+    typeof runConfig?.loadVariables === "string" ? path.resolve(runConfig.loadVariables) : undefined,
+    ...configDependencies(runConfig),
+  ];
+  const affected: AffectedResult | undefined = await affectedSpecs(
+    selectSpecsForRun(resolvedTests.specs, runConfig),
+    runConfig,
+    { configFiles: configFiles.filter((file): file is string => typeof file === "string") }
+  );
+  if (affected) {
+    resolvedTests = copyPlan(resolvedTests);
+    resolvedTests.specs = affected.specs;
+  }
+
+  // Shard once, after the filters and before anything provisions the run, so
+  // browser detection, the plan, and the runtime preflight see only this
+  // shard's slice (ADR 01275). The runners reuse this result. The copy keeps
+  // non-enumerable bookkeeping such as `_qualifiedFiles`.
+
+  let sharded: ShardResult | undefined;
+  if (resolvedTests.config?.shard) {
+    sharded = shardSpecs(selectSpecsForRun(resolvedTests.specs, resolvedTests.config), resolvedTests.config);
+    resolvedTests = copyPlan(resolvedTests);
+    resolvedTests.specs = sharded.specs;
+  }
+
+  // An empty shard runs and sends nothing, so it skips detection too.
+  if (!options.resolvedTests && !sharded?.empty && !affected?.empty) {
     // Browser detection, deferred from setConfig so a run whose contexts
     // can't use it skips it (ADR 01133). Any run that can still gets the same
     // environment.apps, as do API-dispatched runs, which send the resolved
@@ -208,11 +296,17 @@ async function runTestsAndReport(config: any, options: any) {
     // `_`-prefixed bookkeeping on the config and specs stays out of it. Users
     // can't write such keys there: both objects reject unknown keys.
     const publicKeys = (node: any) => Object.fromEntries(Object.entries(node ?? {}).filter(([key]) => !key.startsWith("_")));
-    return maskDeep({
-      ...resolvedTests,
-      config: publicKeys(resolvedTests.config),
-      specs: resolvedTests.specs.map(publicKeys),
-    });
+    // A sharded plan holds this shard's slice of the filtered specs, as the
+    // run would (ADR 01275). An unsharded plan is unchanged.
+    return withRawShard(
+      maskDeep({
+        ...resolvedTests,
+        config: publicKeys(resolvedTests.config),
+        specs: resolvedTests.specs.map(publicKeys),
+        ...(affected && { affected: affected.affected }),
+      }),
+      sharded?.shard
+    );
   }
 
   // Just-in-time install: inspect the resolved specs to learn which heavy
@@ -228,11 +322,13 @@ async function runTestsAndReport(config: any, options: any) {
   // Skipped entirely for API-backed runs (willRunViaApi, above): the
   // orchestration API executes tests remotely, so installing browsers/runtime
   // locally would burn network and disk for nothing.
-  if (willRunViaApi) {
+  if (willRunViaApi || affected?.empty) {
     log(
       config,
       "debug",
-      "Skipping runtime pre-flight install — run is dispatched via Doc Detective Orchestration API."
+      affected?.empty
+        ? "Skipping runtime pre-flight install — the change affects no specs."
+        : "Skipping runtime pre-flight install — run is dispatched via Doc Detective Orchestration API."
     );
   } else try {
     const { inferRuntimeNeeds, SCREENSHOT_PACKAGES } = await import("../runtime/inferRuntimeNeeds.js");
@@ -437,16 +533,24 @@ async function runTestsAndReport(config: any, options: any) {
   /* c8 ignore stop */
 
   // If the effective config carries an API key, run tests via API instead of locally
-  if (willRunViaApi) {
+  if (affected?.empty) {
+    // Nothing affected: the run runs nothing, setup included (ADR 01295).
+    results = { ...emptyReport(), ...(sharded?.shard && { shard: sharded.shard }) };
+  } else if (willRunViaApi) {
     // Run test specs via API
     results = await runViaApi({
       resolvedTests,
       apiKey: effectiveConfig.integrations.docDetectiveApi.apiKey,
+      sharded,
     });
   } else {
     // Run test specs locally
-    results = await runSpecs({ resolvedTests });
+    results = await runSpecs({ resolvedTests, sharded });
   }
+  if (affected && results && typeof results === "object") results.affected = affected.affected;
+  // Compare with an earlier run before any reporter reads the results (ADR
+  // 01244). A run that matched nothing has no runId and nothing to compare.
+  if (results?.runId) compareWithEarlierRun(resolvedTests.config ?? config, results);
   // The full results tree is a debug-only dump — the reporters (terminal
   // summary, json/runFolder files) already render results for the user, and at
   // the default `info` level this pretty-printed tree floods the terminal with
@@ -501,7 +605,14 @@ async function runTestsAndReport(config: any, options: any) {
   if (telemetryOn) await sendTelemetry(config, "runTests", results);
 
   // Every reporter, `-o`, `--json`, and the JS API return read this (ADR 01178).
-  return maskDeep(results);
+  return withRawShard(maskDeep(results), results?.shard);
+}
+
+// `shard` stays unmasked: `merge` rehashes its keys against `runKey`, so a
+// masked path would fail the check (ADR 01275). It holds only spec paths,
+// specIds, counts, and hashes.
+function withRawShard(masked: any, shard: any) {
+  return shard ? { ...masked, shard } : masked;
 }
 
 // Masking's run-start pass (ADR 01178), once the run's specs are resolved and
@@ -517,11 +628,18 @@ function prepareMasking(resolvedTests: any, config: any) {
   for (const [name, value] of Object.entries(process.env)) {
     if (looksSecret(name)) registerEnvValue(name, value);
   }
-  // replaceEnvs registers each value it substitutes. It rewrites in place, so
-  // it works on a deep clone: the specs must stay unsubstituted until each step
-  // runs. The clone is thrown away. JSON is enough: resolved specs are plain
-  // JSON, parsed from spec files and inline statements.
-  replaceEnvs(JSON.parse(JSON.stringify(resolvedTests.specs ?? [])));
+  // replaceEnvs registers each value it substitutes. The specs must stay
+  // unsubstituted until each step runs, so this visits a clone's strings and
+  // throws the results away. JSON is enough: resolved specs are plain JSON,
+  // parsed from spec files and inline statements.
+  JSON.parse(JSON.stringify(resolvedTests.specs ?? []), (_key, value) => {
+    try {
+      if (typeof value === "string") replaceEnvs(value);
+    } catch {
+      // A variable that refers to itself fails the step that uses it, not the run.
+    }
+    return value;
+  });
   const names = maskedVariableNames();
   if (names.length > 0) {
     const noun = names.length === 1 ? "value of 1 variable" : `values of ${names.length} variables`;

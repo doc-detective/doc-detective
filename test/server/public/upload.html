@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Upload fixture</title>
+  </head>
+  <body>
+    <label for="single">Choose a file</label>
+    <input id="single" type="file" data-echo="single-echo" />
+    <p id="single-echo">No file</p>
+
+    <label for="many">Choose files</label>
+    <input id="many" type="file" multiple data-echo="many-echo" />
+    <p id="many-echo">No files</p>
+
+    <label><span>Attach a report</span><input id="hidden" type="file" data-echo="hidden-echo" style="display: none" /></label>
+    <p id="hidden-echo">No report</p>
+
+    <label for="name">Name</label>
+    <input id="name" type="text" />
+
+    <script>
+      for (const input of document.querySelectorAll("input[type=file]")) {
+        input.addEventListener("change", () => {
+          const names = [...input.files].map((file) => file.name);
+          document.getElementById(input.dataset.echo).textContent = `Got ${names.join(" and ")}`;
+        });
+      }
+    </script>
+  </body>
+</html>

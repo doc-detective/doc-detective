@@ -39,4 +39,9 @@ describe("schema descriptions", function () {
   it("name the run folder under `outputDir`, the key that sets it", function () {
     expect(hitsFor(WRONG_KEY)).to.deep.equal([]);
   });
+
+  it("point `shard` at merging the shards", function () {
+    const schema = JSON.parse(fs.readFileSync(path.join(dir, "config_v3.schema.json"), "utf8"));
+    expect(schema.properties.shard.description).to.include("`doc-detective merge`");
+  });
 });

@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   autoScreenshotSurface,
+  cleanupBlockedByStuckNavigation,
   installAutoScreenshotPackages,
   autoScreenshotsOn,
 } from "../dist/core/tests.js";
@@ -43,6 +44,17 @@ describe("autoScreenshotSurface", function () {
     assert.deepEqual(
       autoScreenshotSurface({ step: { goTo: "https://example.com" }, driver: {} }),
       { kind: "browser", surface: undefined }
+    );
+  });
+
+  it("takes no shot of a browser whose navigation timed out", function () {
+    // The capture would queue behind the stuck navigate command (ADR 01252).
+    assert.equal(
+      autoScreenshotSurface({
+        step: { goTo: "https://example.com" },
+        driver: { state: { navigationTimedOut: true } },
+      }),
+      null
     );
   });
 
@@ -115,6 +127,65 @@ describe("autoScreenshotSurface", function () {
 // When sharp can't install, automatic screenshots are off for the run, with
 // one warning (ADR 01177). The flag has to land on the config the runner
 // reads, not the caller's copy.
+describe("cleanupBlockedByStuckNavigation", function () {
+  // After a goTo navigation outlives `timeout` (ADR 01252), a cleanup step that
+  // drives the stuck browser session is skipped. Cleanup on a process, an
+  // app, or a healthy browser session still runs.
+  function sessions() {
+    const registry = { sessions: new Map(), activeName: "stuck" };
+    const stuck = { state: { navigationTimedOut: true, sessionRegistry: registry } };
+    const healthy = { state: { sessionRegistry: registry } };
+    registry.sessions.set("stuck", { name: "stuck", engine: "chrome", driver: stuck });
+    registry.sessions.set("healthy", { name: "healthy", engine: "chrome", driver: healthy });
+    return { registry, stuck, healthy };
+  }
+  const blocked = (step, { activeName = "stuck", processRegistry } = {}) => {
+    const { registry, stuck } = sessions();
+    registry.activeName = activeName;
+    return cleanupBlockedByStuckNavigation({ step, registry, driver: stuck, processRegistry });
+  };
+
+  it("blocks browser steps, authored screenshots included, on the stuck session", function () {
+    for (const step of [{ runBrowserScript: "return 1" }, { screenshot: true }, { find: "x" }]) {
+      assert.equal(blocked(step), true, JSON.stringify(step));
+    }
+  });
+
+  it("lets non-browser and process-targeted steps run", function () {
+    const processRegistry = new Map([["p", {}]]);
+    assert.equal(blocked({ runShell: "node -e 0" }), false);
+    assert.equal(blocked({ type: { keys: "x", surface: { process: "p" } } }, { processRegistry }), false);
+  });
+
+  it("follows the session a step names", function () {
+    assert.equal(blocked({ find: { selector: "x", surface: "healthy" } }), false);
+    assert.equal(blocked({ find: { selector: "x", surface: "stuck" } }, { activeName: "healthy" }), true);
+    assert.equal(blocked({ runBrowserScript: "return 1" }, { activeName: "healthy" }), false);
+  });
+
+  it("matches a named session the way the browser path does", function () {
+    // `{ browser, name }` targets the session called `name`, not one called `browser`.
+    const step = { find: { selector: "x", surface: { browser: "chrome", name: "stuck" } } };
+    assert.equal(blocked(step, { activeName: "healthy" }), true);
+    const healthyStep = { find: { selector: "x", surface: { browser: "chrome", name: "healthy" } } };
+    assert.equal(blocked(healthyStep), false);
+  });
+
+  it("matches an engine-only reference to the unique session of that engine", function () {
+    const registry = { sessions: new Map(), activeName: "a" };
+    const stuck = { state: { navigationTimedOut: true, sessionRegistry: registry } };
+    const healthy = { state: { sessionRegistry: registry } };
+    registry.sessions.set("a", { name: "a", engine: "chrome", driver: stuck });
+    registry.sessions.set("b", { name: "b", engine: "firefox", driver: healthy });
+    const step = (engine) => ({ find: { selector: "x", surface: { browser: engine } } });
+    // The active session is stuck, but the step targets the healthy firefox one.
+    assert.equal(cleanupBlockedByStuckNavigation({ step: step("firefox"), registry, driver: stuck }), false);
+    // The active session is healthy, but the step targets the stuck chrome one.
+    registry.activeName = "b";
+    assert.equal(cleanupBlockedByStuckNavigation({ step: step("chrome"), registry, driver: healthy }), true);
+  });
+});
+
 describe("automatic screenshots when the image packages can't install", function () {
   this.timeout(180000);
   let tmpDir;

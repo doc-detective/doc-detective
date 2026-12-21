@@ -91,7 +91,13 @@ export const REEXEC_MARKER = "DOC_DETECTIVE_SELF_UPDATED";
 // (flags, DOC_DETECTIVE_SKIP_AUTO_UPDATE, and files all land in autoUpdate),
 // it isn't CI, and this process isn't a self-update's re-exec.
 export function updateCheckAllowed(config: { autoUpdate?: boolean }, env: NodeJS.ProcessEnv = process.env): boolean {
-  return config.autoUpdate !== false && !env.CI && !env[REEXEC_MARKER];
+  return config.autoUpdate !== false && !isCI(env) && !env[REEXEC_MARKER];
+}
+
+// Whether this process runs in CI: `CI` is set to anything non-empty, as CI
+// providers do. Turns off the update check and, when unset, `autoRecord`.
+export function isCI(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.CI);
 }
 
 // Whether the environment asks for debug output. DOC_DETECTIVE_DEBUG is the narrow
