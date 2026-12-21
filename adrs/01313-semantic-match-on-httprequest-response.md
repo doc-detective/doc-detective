@@ -86,7 +86,9 @@ ADR 01312's messages, naming the field instead of the stream. For example:
 
 The string form names `the response body`. When several entries skip for the same cause, the skip line appears
 once. A skip's cause is the machine's, such as a failed install or a server that didn't answer. So after the first
-skip, the remaining entries reuse it instead of asking the host again.
+skip, the remaining entries with text reuse it instead of asking the host again. An empty field never needs the
+model: the host answers `neutral` ([ADR 01312](01312-semantic-match-on-runshell-stdio.md)). So it's always asked
+about, and its FAIL doesn't depend on key order.
 
 ### Where it runs
 

@@ -197,6 +197,19 @@ describe("httpRequest response.semanticMatch: the aggregate (ADR 01313)", functi
     assert.equal(check(r).result, "SKIPPED");
   });
 
+  // The host answers empty text `neutral` without a model (ADR 01312), so an
+  // earlier skip must not hide that failure, whatever the key order.
+  for (const keys of [["name", "bio"], ["bio", "name"]]) {
+    it(`an empty field fails beside a skipped one: ${keys.join(", ")}`, async function () {
+      const host = fakeHost({ name: "Ada", bio: "" }, (text, _s, name) => (text === "" ? verdict("neutral", 1, name) : skip()));
+      const r = await run(Object.fromEntries(keys.map((k) => [k, "Describes her work."])), host);
+      assert.equal(check(r).result, "FAIL");
+      assert.equal(r.status, "FAIL");
+      assert.equal(r.outputs.semanticMatch.bio.verdict, "neutral");
+      assert.deepEqual(r.outputs.semanticMatch.name, skip());
+    });
+  }
+
   it("isn't asked when the status code already failed", async function () {
     const host = fakeHost("text");
     host.http = async () => ({ status: 500, statusText: "Error", headers: {}, data: "text" });

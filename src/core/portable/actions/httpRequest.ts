@@ -802,7 +802,8 @@ async function judgeSemanticMatch(semanticMatch: string | Record<string, string>
   const results: Record<string, SemanticMatchResult> = {};
   const descriptions: string[] = [];
   // A skip's cause is the machine's, so later entries reuse it instead of
-  // repeating a failed install or a server timeout.
+  // repeating a failed install or a server timeout. Not for empty text: the
+  // host answers that `neutral` without a model (ADR 01312).
   let skipped: SemanticMatchResult | undefined;
   for (const [field, statement] of entries) {
     // Messages name the field, or the response body for the string form.
@@ -815,7 +816,7 @@ async function judgeSemanticMatch(semanticMatch: string | Record<string, string>
       outcome = { failed: `the response has no \`${field}\`` };
     } else if (!host.semanticMatch) {
       outcome = { skipped: "this host can't run one" };
-    } else if (skipped) {
+    } else if (skipped && asText(at.value) !== "") {
       outcome = skipped;
     } else {
       try {
