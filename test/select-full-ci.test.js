@@ -188,22 +188,26 @@ describe("full-CI gate (ADR 01323)", function () {
 
     // The step's shell, against a stub gh. Each state is "<run> | <live head> [closed]";
     // a run of "ERR" is a failed API call. The last state repeats.
-    const outcome = (states) => {
+    // RERUN_ERRORS lists re-runs that fail, as "<run>@<pass>".
+    const outcome = (states, rerunErrors = "") => {
       const step = wf().jobs["rerun-all-checks"].steps.at(-1);
-      const stub = `calls=$(mktemp); trap 'rm -f "$calls"' EXIT; echo 0 > "$calls"; gh() {
-        if [ "$1" = run ]; then echo "RERUN $3"; return; fi
+      // Built-ins only: a process per read is slow on Windows.
+      const stub = `calls=$(mktemp); trap 'rm -f "$calls"' EXIT; echo 0 > "$calls"
+      mapfile -t S <<< "$STATES"; gh() {
+        local n line; read -r n < "$calls"
+        if [ "$1" = run ]; then
+          case " $RERUN_ERRORS " in *" $3@$n "*) return 1;; esac; echo "RERUN $3"; return; fi
         case "$2" in
-          */pulls/*) echo $(( $(cat "$calls") + 1 )) > "$calls"; line=$(sed -n "$(cat "$calls")p" <<< "$STATES")
-             line="\${line#*| }"; case "$line" in *" closed") echo "$line";; *) echo "$line open";; esac;;
-          *) line=$(sed -n "$(cat "$calls")p" <<< "$STATES"); line="\${line%% |*}"
-             if [ "$line" = ERR ]; then return 1; fi; echo "$line";;
+          */pulls/*) echo $((n + 1)) > "$calls"; line="\${S[n]#*| }"
+             case "$line" in *" closed") echo "$line";; *) echo "$line open";; esac;;
+          *) line="\${S[n-1]%% |*}"; if [ "$line" = ERR ]; then return 1; fi; echo "$line";;
         esac
       }; sleep() { :; }\n`;
       const lines = [...states, ...Array(20).fill(states.at(-1))].map((s) => (s.includes("|") ? s : `${s} | abc`));
       // -e, as the runner has it.
       const r = spawnSync("bash", ["-e", "-c", stub + step.run], {
         encoding: "utf8",
-        env: { ...process.env, STATES: lines.join("\n"), REPO: "o/r", SHA: "abc", PR: "1" },
+        env: { ...process.env, STATES: lines.join("\n"), RERUN_ERRORS: rerunErrors, REPO: "o/r", SHA: "abc", PR: "1" },
       });
       return { status: r.status, out: r.stdout + r.stderr };
     };
@@ -211,8 +215,8 @@ describe("full-CI gate (ADR 01323)", function () {
     it("re-runs a finished run that didn't pass, and leaves the rest alone", function () {
       // System32's bash is WSL, which may not be set up.
       if (process.platform === "win32" && !process.env.MSYSTEM) this.skip();
-      const expectOut = (states, pattern, status = 0) => {
-        const r = outcome(states);
+      const expectOut = (states, pattern, status = 0, rerunErrors = "") => {
+        const r = outcome(states, rerunErrors);
         assert.equal(r.status, status, r.out);
         assert.match(r.out, pattern);
         if (!String(pattern).includes("RERUN")) assert.doesNotMatch(r.out, /RERUN/);
@@ -233,10 +237,20 @@ describe("full-CI gate (ADR 01323)", function () {
       expectOut(["7 completed cancelled | abc closed"], /is closed/);
       // A push that lands during the re-run loses its own run to it. Recover that one.
       expectOut(["7 completed failure", "9 completed cancelled | def"], /RERUN 7[\s\S]*RERUN 9/);
-      expectOut(["7 completed failure", "9 in_progress - | def"], /RERUN 7(?![\s\S]*RERUN 9)/);
-      expectOut(["7 completed failure", "7 queued -"], /RERUN 7(?![\s\S]*RERUN 7)/);
+      const reruns = (states) => outcome(states).out.match(/RERUN \d+/g);
+      assert.deepEqual(reruns(["7 completed failure", "9 in_progress - | def"]), ["RERUN 7"]);
+      // Once per head, even if the run still reads as failed.
+      assert.deepEqual(reruns(["7 completed failure"]), ["RERUN 7"]);
+      // Also when the re-run came on the last pass of the watch, or the first try at recovery fails.
+      const watched = Array(7).fill("7 in_progress -");
+      expectOut([...watched, "7 completed failure", "9 completed cancelled | def"], /RERUN 7[\s\S]*RERUN 9/);
+      expectOut(["7 completed failure", "9 completed cancelled | def"], /RERUN 7[\s\S]*RERUN 9/, 0, "9@2");
+      // Couldn't check the head after the re-run: say so, but the re-run stands.
+      expectOut(["7 completed failure", "ERR"], /RERUN 7[\s\S]*::warning::/);
       // An error on the last pass doesn't hide what the earlier ones saw.
-      expectOut([...Array(7).fill("7 in_progress -"), "ERR"], /still running/);
+      expectOut([...watched, "ERR"], /still running/);
+      // A longer outage does: the run may have failed meanwhile.
+      expectOut(["7 in_progress -", "7 in_progress -", "ERR"], /::error::/, 1);
       // One API error retries. An API that stays down fails the job.
       expectOut(["ERR", "7 completed failure"], /RERUN 7/);
       expectOut(["ERR"], /::error::/, 1);
