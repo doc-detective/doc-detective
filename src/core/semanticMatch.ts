@@ -65,7 +65,7 @@ const announced = new WeakSet<object>();
 function decisionUnavailable(library: any): string | undefined {
   return typeof library?.makeProvider === "function" && typeof library?.DEFAULT_DECISION_MODEL === "string"
     ? undefined
-    : "the `@hawkeyexl/inference` that loaded can't run a decision model in process; it needs version 0.8.0 or later.";
+    : "the `@hawkeyexl/inference` that loaded can't run a decision model; it needs version 0.8.0 or later.";
 }
 
 let library: Promise<any> | undefined;
@@ -255,5 +255,5 @@ function classify(error: any, resolved: { inProcess: boolean; baseUrl?: string }
   return fail("the decision model couldn't answer");
 }
 
-export { resolveProviderSpec, semanticMatch, THRESHOLD, DEFAULT_MODEL, SERVER_DEFAULT_MODEL };
+export { decisionUnavailable, resolveProviderSpec, semanticMatch, THRESHOLD, DEFAULT_MODEL, SERVER_DEFAULT_MODEL };
 export type { SemanticVerdict, SemanticMatchResult, SemanticMatchInput };

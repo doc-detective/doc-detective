@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { resolveProviderSpec, semanticMatch, THRESHOLD } from "../dist/core/semanticMatch.js";
+import { decisionUnavailable, resolveProviderSpec, semanticMatch, THRESHOLD } from "../dist/core/semanticMatch.js";
 
 // The semantic-match engine (ADR 01312), over a fake decision provider so no
 // library, weights, or network are needed.
@@ -435,6 +435,15 @@ describe("semanticMatch: errors (ADR 01312)", function () {
       const want = { skipped: "`@hawkeyexl/inference` couldn't be installed" };
       assert.deepEqual(r, config.integrations ? { ...want, integration: "s" } : want);
     }
+  });
+
+  // Every config loads the library, a server's too, so the cause doesn't say "in process".
+  it("says why a library can't serve, for a server or in process", function () {
+    assert.equal(decisionUnavailable({ makeProvider: () => {}, DEFAULT_DECISION_MODEL: "m" }), undefined);
+    assert.equal(
+      decisionUnavailable({ makeProvider: () => {} }),
+      "the `@hawkeyexl/inference` that loaded can't run a decision model; it needs version 0.8.0 or later."
+    );
   });
 
   // The install worked, but the copy that loaded can't serve: the cause is
