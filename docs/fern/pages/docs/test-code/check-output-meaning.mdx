@@ -117,6 +117,7 @@ When the model runs but can't answer, the check fails, because the fix is yours.
 - **The model isn't a decision model**: set `models.decision` to a decision model, such as `nemotron-3.5-decision-8b`.
 - **The model isn't a local model**: the model name belongs to a server. Set `baseUrl` to call it.
 - **The server rejected the request, failed, or returned a response Doc Detective can't read**: check the server's own logs.
+- **The `@hawkeyexl/inference` that loaded can't run a decision model**: the copy in Doc Detective's cache is older than 0.8.0. Run `doc-detective install runtime` to replace it with the pinned version.
 
 ## What's next
 

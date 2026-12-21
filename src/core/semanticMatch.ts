@@ -2,7 +2,7 @@
 // says? A decision model judges it through `@hawkeyexl/inference`, which loads
 // only when a step asks, so nothing changes for anyone else.
 import path from "node:path";
-import { importInference } from "./inferenceLibrary.js";
+import { importInference, InferenceUnusableError } from "./inferenceLibrary.js";
 import { getCacheDir } from "../runtime/cacheDir.js";
 import { log as defaultLog, redactUrlForOutput } from "./utils.js";
 import { maskString } from "./masking.js";
@@ -65,7 +65,7 @@ const announced = new WeakSet<object>();
 function decisionUnavailable(library: any): string | undefined {
   return typeof library?.makeProvider === "function" && typeof library?.DEFAULT_DECISION_MODEL === "string"
     ? undefined
-    : "the @hawkeyexl/inference that loaded can't run a decision model in process; it needs version 0.8.0 or later.";
+    : "the `@hawkeyexl/inference` that loaded can't run a decision model in process; it needs version 0.8.0 or later.";
 }
 
 let library: Promise<any> | undefined;
@@ -146,7 +146,9 @@ async function libraryFactory(resolved: ReturnType<typeof resolveProviderSpec>, 
   let lib: any;
   try {
     lib = await load(config);
-  } catch {
+  } catch (error) {
+    // Installed but unusable is the author's to fix; a failed install is the machine's.
+    if (error instanceof InferenceUnusableError) throw new Outcome({ failed: error.why.replace(/\.$/, "") });
     throw new Outcome({ skipped: "`@hawkeyexl/inference` couldn't be installed" });
   }
   return (spec: any) => {

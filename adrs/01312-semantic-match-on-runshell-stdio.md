@@ -168,6 +168,8 @@ Step descriptions, by verdict:
   - the model isn't a decision model (HTTP 501, or in process);
   - the model isn't a local model; set `baseUrl` to call a decision server (a server's model name without
     `baseUrl`);
+  - the `@hawkeyexl/inference` that loaded can't run a decision model in process; it needs version 0.8.0 or later
+    (the install worked, but the copy it left can't serve);
   - the decision model couldn't answer (any other library error);
   - an unexpected error stopped the check (an error that isn't the library's; the debug log has it).
 

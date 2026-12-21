@@ -434,6 +434,17 @@ describe("semanticMatch: errors (ADR 01312)", function () {
     }
   });
 
+  // The install worked, but the copy that loaded can't serve: the cause is
+  // named, and the check fails instead of skipping as if offline.
+  it("a library that loaded but can't serve fails the check, naming why", async function () {
+    const { InferenceUnusableError } = await import("../dist/core/inferenceLibrary.js");
+    const r = await semanticMatch(
+      { statement: STATEMENT, streams: streams("hello"), config: server() },
+      { log: silent, loadLibrary: async () => { throw new InferenceUnusableError("Couldn't load it: it's too old.", "it's too old."); } }
+    );
+    assert.deepEqual(r, { failed: "it's too old", integration: "s" });
+  });
+
   it("an error that isn't the library's is a bug: it rejects instead of skipping", async function () {
     await assert.rejects(run(server(), { makeProvider: throwing(new TypeError("Cannot read properties of undefined (reading 'match')")) }), TypeError);
   });

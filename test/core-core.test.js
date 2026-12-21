@@ -4134,10 +4134,12 @@ describe("runShell stdio semanticMatch (ADR 01312)", function () {
   before(async function () {
     this.timeout(600000);
     cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "semantic-match-cache-"));
-    const { importInference } = await import("../dist/core/inferenceLibrary.js");
+    const { importInference, InferenceUnusableError } = await import("../dist/core/inferenceLibrary.js");
     try {
       await importInference({ cacheDir }, (lib) => (typeof lib?.DEFAULT_DECISION_MODEL === "string" ? undefined : "it's older than 0.8.0"));
-    } catch {
+    } catch (error) {
+      // An installed copy that can't serve is a bad pin: fail, don't hide it.
+      if (error instanceof InferenceUnusableError) throw error;
       this.skip(); // @hawkeyexl/inference couldn't be installed, so no semantic check can run here.
     }
   });

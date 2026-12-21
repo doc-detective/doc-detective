@@ -49,7 +49,7 @@ describe("importInference: a reinstall loads the new version (ADR 01312)", funct
     writeVersion(cacheDir, "0.7.0");
     await assert.rejects(
       importInference({ cacheDir }, needs080, { install: async () => writeVersion(cacheDir, "0.7.1") }),
-      { message: "Couldn't load @hawkeyexl/inference after installing it into the runtime cache: it isn't 0.8.0" }
+      { name: "InferenceUnusableError", why: "it isn't 0.8.0", message: "Couldn't load @hawkeyexl/inference after installing it into the runtime cache: it isn't 0.8.0" }
     );
   });
 });

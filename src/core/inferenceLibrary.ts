@@ -7,6 +7,14 @@ import { ensureRuntimeInstalled, loadHeavyDep, resolveHeavyDepPathInCache } from
 
 const INFERENCE = "@hawkeyexl/inference";
 
+/** The install worked, but the copy that loaded can't serve the caller: `why` says how. */
+export class InferenceUnusableError extends Error {
+  constructor(message: string, readonly why: string) {
+    super(message);
+    this.name = "InferenceUnusableError";
+  }
+}
+
 /**
  * The library, at a version that can do what the caller needs. Another package
  * can bring an older copy that resolves first: `@hawkeyexl/manni` depends on
@@ -44,7 +52,7 @@ export async function importInference(
   if (!cached) throw new Error(`Couldn't load ${INFERENCE} after installing it into the runtime cache.`);
   const lib = await load(cached);
   const why = unusable(lib);
-  if (why) throw new Error(`Couldn't load ${INFERENCE} after installing it into the runtime cache: ${why}`);
+  if (why) throw new InferenceUnusableError(`Couldn't load ${INFERENCE} after installing it into the runtime cache: ${why}`, why);
   return lib;
 }
 
