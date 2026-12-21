@@ -174,34 +174,58 @@ describe("full-CI gate (ADR 01323)", function () {
       assert.ok(IGNORE.includes("rerun-all-checks"), "all-checks must not wait on its own re-run");
     });
 
-    // The step's shell, against a stub gh that plays back one state per call.
+    it("gives a comment-only review its own group, so it can't evict a waiting approval", function () {
+      const group = String(wf().concurrency.group);
+      assert.match(group, /github\.event\.review\.state == 'approved' \|\| github\.event\.action == 'dismissed'/);
+      assert.match(group, /format\('ignored-\{0\}', github\.run_id\)/);
+    });
+
+    // The step's shell, against a stub gh. Each state is "<run> | <live head>";
+    // a run of "ERR" is a failed API call. The last state repeats.
     const outcome = (states) => {
       const step = wf().jobs["rerun-all-checks"].steps.at(-1);
-      const stub = `calls=$(mktemp); gh() {
+      const stub = `calls=$(mktemp); echo 0 > "$calls"; gh() {
         if [ "$1" = run ]; then echo "RERUN $3"; return; fi
-        echo x >> "$calls"; sed -n "$(wc -l < "$calls" | tr -d ' ')p" <<< "$STATES"
+        case "$2" in
+          */pulls/*) line=$(sed -n "$(cat "$calls")p" <<< "$STATES"); echo "\${line#*| }";;
+          *) echo $(( $(cat "$calls") + 1 )) > "$calls"; line=$(sed -n "$(cat "$calls")p" <<< "$STATES"); line="\${line%% |*}"
+             if [ "$line" = ERR ]; then return 1; fi; echo "$line";;
+        esac
       }; sleep() { :; }\n`;
-      const r = spawnSync("bash", ["-c", stub + step.run], {
+      const lines = [...states, ...Array(20).fill(states.at(-1))].map((s) => (s.includes("|") ? s : `${s} | abc`));
+      // -e, as the runner has it.
+      const r = spawnSync("bash", ["-e", "-c", stub + step.run], {
         encoding: "utf8",
-        env: { ...process.env, STATES: states.join("\n"), REPO: "o/r", SHA: "abc" },
+        env: { ...process.env, STATES: lines.join("\n"), REPO: "o/r", SHA: "abc", PR: "1" },
       });
-      assert.equal(r.status, 0, r.stderr);
-      return /RERUN 7/.test(r.stdout);
+      return { status: r.status, out: r.stdout + r.stderr };
     };
 
     it("re-runs a finished run that didn't pass, and leaves the rest alone", function () {
       // System32's bash is WSL, which may not be set up.
       if (process.platform === "win32" && !process.env.MSYSTEM) this.skip();
-      assert.equal(outcome(["7 completed failure"]), true);
-      assert.equal(outcome(["7 completed cancelled"]), true);
-      assert.equal(outcome(["7 completed success"]), false);
+      const expectOut = (states, pattern, status = 0) => {
+        const r = outcome(states);
+        assert.equal(r.status, status, r.out);
+        assert.match(r.out, pattern);
+        if (!String(pattern).includes("RERUN")) assert.doesNotMatch(r.out, /RERUN/);
+      };
+      expectOut(["7 completed failure"], /RERUN 7/);
+      expectOut(["7 completed cancelled"], /RERUN 7/);
+      expectOut(["7 completed success"], /already passed/);
       // It reads the approval when it starts.
-      assert.equal(outcome(["7 queued -"]), false);
+      expectOut(["7 queued -", "7 completed failure"], /hasn't started yet/);
       // It may have read the state just before the approval, and be about to fail.
-      assert.equal(outcome(["7 in_progress -", "7 completed failure"]), true);
+      expectOut(["7 in_progress -", "7 completed failure"], /RERUN 7/);
       // Still going after that means it's waiting for checks, so it'll see them.
-      assert.equal(outcome(Array(50).fill("7 in_progress -")), false);
-      assert.equal(outcome([""]), false);
+      expectOut(["7 in_progress -"], /still running/);
+      expectOut([" ", "7 completed failure"], /No all-checks run/);
+      // A push superseded this head: re-running it would cancel the new head's run.
+      expectOut(["7 completed cancelled | def"], /has moved/);
+      expectOut(["7 in_progress -", "7 completed cancelled | def"], /has moved/);
+      // One API error retries. An API that stays down fails the job.
+      expectOut(["ERR", "7 completed failure"], /RERUN 7/);
+      expectOut(["ERR"], /::error::/, 1);
     });
   });
 

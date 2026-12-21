@@ -44,6 +44,9 @@ runs when a review approves or is dismissed. It finds the newest push run of `al
 * running: watch it for two minutes, in case it read the state just before the review and is about to fail. After that,
   leave it. It reads the state again on every poll.
 
+It does nothing if the pull request has moved to a newer commit. Re-running the old commit's `all-checks` would cancel
+the new commit's run, because they share a concurrency group. An API error is retried for the same two minutes.
+
 `all-checks.cjs` ignores the new job's name, so the two never wait on each other.
 
 ### Consequences
@@ -58,7 +61,8 @@ runs when a review approves or is dismissed. It finds the newest push run of `al
 ### Confirmation
 
 `test/select-full-ci.test.js`: `all-checks.yml` has only the `pull_request` and `merge_group` triggers. The new
-workflow's shell runs against a stub `gh` for every state above, and re-runs only a finished run that didn't pass.
+workflow's shell runs against a stub `gh` for every state above, a moved head, and API errors. It re-runs only a
+finished run that didn't pass, on the current head.
 
 ## Pros and Cons of the Options
 
