@@ -5,8 +5,8 @@
 // .github/workflows/claude-pr-review.yml.
 //
 // CLI: node scripts/review-context.cjs <owner/repo> <pr> <findings-file>
-// Writes started, round, last_sha, effort, model, findings_file,
-// approve_allowed, and open_findings to $GITHUB_OUTPUT.
+// Writes started, round, last_sha, effort, model, findings_file, approve_allowed,
+// security_pass, and open_findings to $GITHUB_OUTPUT.
 //
 // CLI: node scripts/review-context.cjs posted <owner/repo> <pr> <head> <since> <review|security>
 // Runs after the action. Exits 1 if the bot submitted no such review on <head>
@@ -133,8 +133,8 @@ function missingAgents(messages, effort, findings = 0) {
 }
 
 // ADR 01327: a Promptless PR the bot may approve. Promptless's own app opened
-// it, from a branch of this repository, and every file is a published docs page
-// or CONTRIBUTIONS.md. An allowlist, so a new kind of file needs a person. It
+// it, from a branch of this repository into the default branch, and every file is
+// a published docs page or CONTRIBUTIONS.md. An allowlist, so a new kind of file needs a person. It
 // leaves out Markdown that steers agents (AGENTS.md, CLAUDE.md, the maintenance
 // guides) and specs that tests run. `files` is the files API's list, and has to
 // be complete.
@@ -144,6 +144,7 @@ const isPromptlessDocs = (pr, files) =>
   pr.user.type === "Bot" &&
   Boolean(pr.head?.repo) &&
   pr.head.repo.full_name === pr.base?.repo?.full_name &&
+  pr.base.ref === pr.base.repo.default_branch &&
   Array.isArray(files) &&
   files.length > 0 &&
   files.length === pr.changed_files &&
@@ -158,6 +159,10 @@ const canApprove = (pr, permission, security = "success", files = []) =>
   Boolean(pr?.user) &&
   security === "success" &&
   (pr.user.type === "Bot" ? isPromptlessDocs(pr, files) : permission === "admin" || permission === "write");
+
+// The security pass skips a PR that changes only Markdown, unless this bot's
+// approval could merge it with no person involved (ADR 01327).
+const needsSecurityPass = (effort, pr, files) => effort !== "light" || !pr || isPromptlessDocs(pr, files);
 
 function ghPaged(path) {
   const out = execFileSync("gh", ["api", "--paginate", "--slurp", path], { encoding: "utf8", maxBuffer: 1 << 28 });
@@ -230,19 +235,23 @@ function main() {
   // be read, the bot doesn't approve.
   let approveAllowed = false;
   let open = null;
+  let pull;
   try {
+    // Read after the files, so a push between the two shows as a new head.
+    pull = ghPaged(base)[0];
     open = openFindings(reviewThreads(repo, pr));
-    const pull = ghPaged(base)[0];
     // An app isn't a collaborator, so there's no permission to read for one.
     const permission =
       pull.user.type === "Bot" ? undefined : ghPaged(`repos/${repo}/collaborators/${pull.user.login}/permission`)[0].permission;
-    approveAllowed = canApprove(pull, permission, process.env.SECURITY_RESULT, files);
+    // The file list has to describe the commit under review, not a newer push.
+    const sameHead = !process.env.HEAD_SHA || pull.head.sha === process.env.HEAD_SHA;
+    approveAllowed = sameHead && canApprove(pull, permission, process.env.SECURITY_RESULT, files);
   } catch (err) {
     console.error(`Couldn't read the PR's author or threads, so the bot won't approve: ${err.message}`);
   }
   const earlier = priorFindings(ghPaged(`${base}/comments`), BOT, reviews);
   fs.writeFileSync(findingsFile, contextFile(open, earlier));
-  const out = { started, round, last_sha: lastSha, effort, model: REVIEW_MODEL, findings_file: findingsFile, approve_allowed: approveAllowed, open_findings: open ? open.length : "unknown" };
+  const out = { started, round, last_sha: lastSha, effort, model: REVIEW_MODEL, findings_file: findingsFile, approve_allowed: approveAllowed, security_pass: needsSecurityPass(effort, pull, files), open_findings: open ? open.length : "unknown" };
   const lines = Object.entries(out).map(([k, v]) => `${k}=${v}`).join("\n") + "\n";
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, lines);
   process.stdout.write(lines);
@@ -252,4 +261,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { reviewRound, reviewEffort, REVIEW_MODEL, priorFindings, openFindings, contextFile, wasPosted, missingAgents, canApprove, isPromptlessDocs };
+module.exports = { reviewRound, reviewEffort, REVIEW_MODEL, priorFindings, openFindings, contextFile, wasPosted, missingAgents, canApprove, isPromptlessDocs, needsSecurityPass };

@@ -35,10 +35,11 @@ jobs:
           cp scripts/review-context.cjs "$RUNNER_TEMP/"
           node scripts/review-context.cjs "${{ github.repository }}" "${{ github.event.pull_request.number }}" "${{ runner.temp }}/prior-findings.md"
 
-      # "light" means the PR changes only Markdown.
+      # False only when the PR changes nothing but Markdown, and isn't a
+      # Promptless PR the review below could approve (ADR 01327).
       - name: Run security review
         id: claude
-        if: steps.ctx.outputs.effort != 'light'
+        if: steps.ctx.outputs.security_pass != 'false'
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -133,6 +134,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SECURITY_RESULT: ${{ needs.security-review.result }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           cp scripts/review-context.cjs "$RUNNER_TEMP/"
           node scripts/review-context.cjs "${{ github.repository }}" "${{ github.event.pull_request.number }}" "${{ runner.temp }}/prior-findings.md"

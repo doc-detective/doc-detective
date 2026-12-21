@@ -45,6 +45,12 @@ describe("Claude security review workflow", function () {
     assert.match(String(workflow.jobs.review.if), /!cancelled\(\)/);
   });
 
+  it("runs unless the context step says it isn't needed, and ties the approval to this head (ADR 01327)", function () {
+    assert.equal(run.if, "steps.ctx.outputs.security_pass != 'false'");
+    const ctx = workflow.jobs.review.steps.find((s) => s.id === "ctx");
+    assert.equal(ctx.env.HEAD_SHA, "${{ github.event.pull_request.head.sha }}");
+  });
+
   it("has no shell or write tools", function () {
     const args = String(run.with.claude_args);
     assert.doesNotMatch(args, /\bBash\((?!git (diff|log|blame):)/);

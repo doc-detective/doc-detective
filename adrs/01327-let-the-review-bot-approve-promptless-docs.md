@@ -32,14 +32,16 @@ Chosen: **option A**. `canApprove()` in `scripts/review-context.cjs` allows a bo
 hold:
 
 * its author is the `promptless[bot]` app;
-* its branch is in this repository, not a fork;
+* its branch is in this repository, not a fork, and targets `main`;
 * every file, and the old name of every renamed file, is a `.md` or `.mdx` page under `docs/fern/pages/`, or
   `CONTRIBUTIONS.md`;
 * no file is named `AGENTS` or `CLAUDE`, or sits in a hidden folder;
-* the file list is complete.
+* the file list is complete, and describes the commit under review.
 
-The rest of ADR 01292 still applies. The security pass has to succeed, and no **Important** finding can be open. The
-workflow dismisses an approval the script didn't allow. A push dismisses the approval and starts a new review. The merge
+The security pass normally skips a pull request that changes only Markdown. It now runs on these, because no person may
+look at them. The rest of ADR 01292 still applies. That pass has to succeed, and every **Important** finding has to be
+fixed in the code. The ruleset still holds the merge until its thread is resolved. The workflow dismisses an approval
+the script didn't allow. A push dismisses the approval and starts a new review. The merge
 queue and `all-checks` are unchanged.
 
 ### Consequences
@@ -51,11 +53,14 @@ queue and `all-checks` are unchanged.
 * Bad, because a docs page can hold inline tests, which CI runs. CI already runs them on the pull request, before any
   approval.
 * Neutral, because Promptless pull requests that touch other files wait for a maintainer, as before.
+* Neutral, because reverting this doesn't take back an approval already given. To stop those merges too, turn off
+  auto-merge on the open Promptless pull requests.
 
 ### Confirmation
 
 `test/review-context.test.js` covers the allowed files, each kind of file left out, and a rename. It also covers another
-bot, a user with a similar name, a fork, and an incomplete or missing file list.
+bot, a user with a similar name, a fork, a stacked pull request, and an incomplete or missing file list. It checks that
+the security pass runs on these pull requests.
 
 ## Pros and Cons of the Options
 

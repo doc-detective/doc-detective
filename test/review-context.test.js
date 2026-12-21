@@ -13,6 +13,7 @@ const {
   priorFindings,
   canApprove,
   isPromptlessDocs,
+  needsSecurityPass,
   openFindings,
   contextFile,
   wasPosted,
@@ -160,10 +161,10 @@ describe("review-context", function () {
     });
 
     // ADR 01327: Promptless, on published docs pages only.
-    const promptless = ({ login = "promptless[bot]", type = "Bot", head = "o/r", changed = 1 } = {}) => ({
+    const promptless = ({ login = "promptless[bot]", type = "Bot", head = "o/r", base = "main", changed = 1 } = {}) => ({
       user: { login, type },
-      head: { repo: { full_name: head } },
-      base: { repo: { full_name: "o/r" } },
+      head: { sha: "abc", repo: { full_name: head } },
+      base: { ref: base, repo: { full_name: "o/r", default_branch: "main" } },
       changed_files: changed,
     });
     const files = (...names) => names.map((filename) => ({ filename }));
@@ -199,7 +200,17 @@ describe("review-context", function () {
       assert.equal(isPromptlessDocs(promptless({ head: "someone/r" }), f), false);
       assert.equal(isPromptlessDocs({ ...promptless(), head: { repo: null } }, f), false);
       assert.equal(isPromptlessDocs(promptless({ changed: 2 }), f), false, "a partial list");
+      assert.equal(isPromptlessDocs(promptless({ base: "promptless/other" }), f), false, "a stacked PR");
       for (const none of [[], undefined, null]) assert.equal(isPromptlessDocs(promptless({ changed: 0 }), none), false);
+    });
+
+    it("runs the security pass on them, though it skips other Markdown-only PRs", function () {
+      const f = files("docs/fern/pages/docs/a.mdx");
+      assert.equal(needsSecurityPass("light", promptless(), f), true);
+      assert.equal(needsSecurityPass("light", pr(), f), false);
+      // Can't tell whose PR it is: run it.
+      assert.equal(needsSecurityPass("light", undefined, f), true);
+      for (const effort of ["standard", "deep"]) assert.equal(needsSecurityPass(effort, pr(), f), true);
     });
 
     it("never lets it approve an outside contributor's PR", function () {
