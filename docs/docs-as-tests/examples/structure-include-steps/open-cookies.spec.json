@@ -1,0 +1,13 @@
+{
+  "tests": [
+    {
+      "testId": "open-cookies",
+      "description": "Open the cookies page. Other tests include these steps.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/cookies"
+        }
+      ]
+    }
+  ]
+}

@@ -36,6 +36,9 @@ const pkgs = new Set();
 registerHooks({ load(url, ctx, next) {
   const m = /\\/node_modules\\/((?:@[^/]+\\/)?[^/]+)\\//.exec(url);
   if (m) pkgs.add(m[1]);
+  // Subcommand implementations, which load only when their command runs.
+  const own = /\\/dist\\/(merge|recorder\\/inspect\\/run)(?:\\/index)?\\.js$/.exec(url);
+  if (own) pkgs.add("dist:" + own[1]);
   return next(url, ctx);
 } });
 process.on("exit", () => process.stderr.write("PKGS:" + JSON.stringify([...pkgs]) + "\\n"));
@@ -62,6 +65,25 @@ process.on("exit", () => process.stderr.write("PKGS:" + JSON.stringify([...pkgs]
     const { status, pkgs } = loadedPackages(["--help"]);
     assert.equal(status, 0);
     assert.deepEqual(HEAVY.filter((p) => pkgs.includes(p)), []);
+  });
+
+  // ADR 01276: `merge` loads its implementation when it runs.
+  it("--help and a run don't load the merge implementation", function () {
+    const { status, pkgs } = loadedPackages(["--help"]);
+    assert.equal(status, 0);
+    assert.equal(pkgs.includes("dist:merge"), false);
+    const merge = loadedPackages(["merge", "missing.json"]);
+    assert.equal(merge.status, 2);
+    assert.equal(merge.pkgs.includes("dist:merge"), true);
+  });
+
+  // ADR 01281: `inspect` loads the `--stdio` runner only when it runs it, not
+  // for `--help` or a usage error.
+  it("`inspect --help` and an `inspect --stdio` usage error don't load the --stdio runner", function () {
+    for (const args of [["inspect", "--help"], ["inspect", "--stdio", "--yes"]]) {
+      const { pkgs } = loadedPackages(args);
+      assert.equal(pkgs.includes("dist:recorder/inspect/run"), false, args.join(" "));
+    }
   });
 
   // yaml is legitimately loaded here: detection maps every spec's steps to

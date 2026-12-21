@@ -1,0 +1,35 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Orders (echo server)", "version": "0.0.1" },
+  "servers": [{ "url": "http://localhost:8092" }],
+  "paths": {
+    "/api/orders": {
+      "post": {
+        "operationId": "createOrder",
+        "requestBody": { "content": { "application/json": { "schema": { "type": "object" } } } },
+        "responses": { "200": { "description": "The echoed order.", "content": { "application/json": { "schema": { "type": "object" } } } } }
+      }
+    },
+    "/api/orders/{id}": {
+      "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "get": {
+        "operationId": "getOrder",
+        "responses": { "200": { "description": "The order.", "content": { "application/json": { "schema": { "type": "object" } } } } }
+      },
+      "put": {
+        "operationId": "updateOrder",
+        "requestBody": { "content": { "application/json": { "schema": { "type": "object" } } } },
+        "responses": { "200": { "description": "The echoed update.", "content": { "application/json": { "schema": { "type": "object" } } } } }
+      }
+    },
+    "/status/{code}": {
+      "parameters": [{ "name": "code", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "get": {
+        "operationId": "getStatus",
+        "responses": {
+          "404": { "description": "Not found.", "content": { "application/json": { "schema": { "type": "object" } } } }
+        }
+      }
+    }
+  }
+}

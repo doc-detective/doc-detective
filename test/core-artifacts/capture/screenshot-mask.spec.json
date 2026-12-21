@@ -1,6 +1,6 @@
 {
   "specId": "screenshot-mask",
-  "description": "Screenshot masks end to end (ADR 01218). mask.html writes an ISO timestamp plus a random suffix into `#clock` and two `.stamp` elements at load, so captures from two page loads differ by far more than maxVariation 0.001 unless every changing area is masked. Each test seeds its own reference (overwrite true, so masks are skipped and the saved PNG is untouched), reloads the page, then compares a second capture with masks and asserts the comparison ran, stayed within maxVariation, and masked the expected number of areas. The first test also pins, with an unmasked maxVariation 1 comparison, that the reload really changed more than 0.001 of the pixels. Permutations: string masks (first match), an element-object mask (every match), and a mask inside a crop. Headless Chrome and Firefox on every platform. The FAIL path (missing target) and the out-of-frame WARNING are pinned in test/screenshot-mask.test.js.",
+  "description": "Screenshot masks end to end (ADR 01218). mask.html writes an ISO timestamp plus a random suffix into `#clock` and two `.stamp` elements at load, so captures from two page loads differ by far more than maxVariation 0.001 unless every changing area is masked. Each test seeds its own reference (overwrite true, so masks are skipped and the saved PNG is untouched), reloads the page, then compares a second capture with masks and asserts the comparison ran, stayed within maxVariation, and masked the expected number of areas. The first test also pins, with an unmasked maxVariation 1 comparison, that the reload really changed more than 0.001 of the pixels. Permutations: string masks (first match), an element-object mask (every match), element objects with `elementClass` and `elementId`, and a mask inside a crop. Headless Chrome and Firefox on every platform. The FAIL path (missing target) and the out-of-frame WARNING are pinned in test/screenshot-mask.test.js.",
   "tests": [
     {
       "testId": "mask-string",
@@ -16,12 +16,31 @@
             {
               "name": "chrome",
               "headless": true
-            },
+            }
+          ],
+          "matrix": {
+            "engine": [
+              "chrome"
+            ]
+          }
+        },
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": [
             {
               "name": "firefox",
               "headless": true
             }
-          ]
+          ],
+          "matrix": {
+            "engine": [
+              "firefox"
+            ]
+          }
         }
       ],
       "steps": [
@@ -31,7 +50,7 @@
         {
           "stepId": "mask-string-seed",
           "screenshot": {
-            "path": "mask-string.png",
+            "path": "mask-string-$$matrix.engine.png",
             "directory": "static/images",
             "overwrite": "true"
           }
@@ -44,7 +63,7 @@
           "stepId": "mask-string-unmasked",
           "description": "Unmasked control: the reload changed the page by more than 0.001. maxVariation 1 keeps it a PASS and leaves the reference alone.",
           "screenshot": {
-            "path": "mask-string.png",
+            "path": "mask-string-$$matrix.engine.png",
             "directory": "static/images",
             "maxVariation": 1,
             "overwrite": "aboveVariation"
@@ -60,7 +79,7 @@
         {
           "stepId": "mask-string-compare",
           "screenshot": {
-            "path": "mask-string.png",
+            "path": "mask-string-$$matrix.engine.png",
             "directory": "static/images",
             "maxVariation": 0.001,
             "overwrite": "aboveVariation",
@@ -94,12 +113,31 @@
             {
               "name": "chrome",
               "headless": true
-            },
+            }
+          ],
+          "matrix": {
+            "engine": [
+              "chrome"
+            ]
+          }
+        },
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": [
             {
               "name": "firefox",
               "headless": true
             }
-          ]
+          ],
+          "matrix": {
+            "engine": [
+              "firefox"
+            ]
+          }
         }
       ],
       "steps": [
@@ -109,7 +147,7 @@
         {
           "stepId": "mask-object-seed",
           "screenshot": {
-            "path": "mask-object.png",
+            "path": "mask-object-$$matrix.engine.png",
             "directory": "static/images",
             "overwrite": "true"
           }
@@ -121,7 +159,7 @@
         {
           "stepId": "mask-object-compare",
           "screenshot": {
-            "path": "mask-object.png",
+            "path": "mask-object-$$matrix.engine.png",
             "directory": "static/images",
             "maxVariation": 0.001,
             "overwrite": "aboveVariation",
@@ -145,6 +183,91 @@
       ]
     },
     {
+      "testId": "mask-object-locator-fields",
+      "description": "Mask objects with `find`'s other locator fields: a string `{ elementClass: \"stamp\" }` masks both `.stamp` elements, and `{ elementId: \"clock\" }` masks the clock.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": [
+            {
+              "name": "chrome",
+              "headless": true
+            }
+          ],
+          "matrix": {
+            "engine": [
+              "chrome"
+            ]
+          }
+        },
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": [
+            {
+              "name": "firefox",
+              "headless": true
+            }
+          ],
+          "matrix": {
+            "engine": [
+              "firefox"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/mask.html"
+        },
+        {
+          "stepId": "mask-locator-seed",
+          "screenshot": {
+            "path": "mask-locator-$$matrix.engine.png",
+            "directory": "static/images",
+            "overwrite": "true"
+          }
+        },
+        {
+          "description": "Reload, so every timestamp changes.",
+          "goTo": "http://localhost:8092/mask.html"
+        },
+        {
+          "stepId": "mask-locator-compare",
+          "screenshot": {
+            "path": "mask-locator-$$matrix.engine.png",
+            "directory": "static/images",
+            "maxVariation": 0.001,
+            "overwrite": "aboveVariation",
+            "mask": [
+              {
+                "elementClass": "stamp"
+              },
+              {
+                "elementId": "clock"
+              }
+            ]
+          },
+          "variables": {
+            "MASK_LOCATOR_VARIATION": "$$variation",
+            "MASK_LOCATOR_REGIONS": "$$maskedRegions",
+            "MASK_LOCATOR_FOUND": "$$maskTargetsFound"
+          }
+        },
+        {
+          "description": "Assert both stamps and the clock were masked (three areas) and the comparison stayed within maxVariation.",
+          "runShell": "node -e \"const e = { v: process.env.MASK_LOCATOR_VARIATION, r: process.env.MASK_LOCATOR_REGIONS, f: process.env.MASK_LOCATOR_FOUND }; const ok = e.v !== '' && Number(e.v) <= 0.001 && Number(e.r) === 3 && e.f === 'true'; if (!ok) { console.error(JSON.stringify(e)); process.exit(1) }\""
+        }
+      ]
+    },
+    {
       "testId": "mask-with-crop",
       "description": "Crop to `#panel` and mask `#clock` inside it: the mask follows the crop origin, and the stamps outside the crop don't matter.",
       "runOn": [
@@ -158,12 +281,31 @@
             {
               "name": "chrome",
               "headless": true
-            },
+            }
+          ],
+          "matrix": {
+            "engine": [
+              "chrome"
+            ]
+          }
+        },
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": [
             {
               "name": "firefox",
               "headless": true
             }
-          ]
+          ],
+          "matrix": {
+            "engine": [
+              "firefox"
+            ]
+          }
         }
       ],
       "steps": [
@@ -173,7 +315,7 @@
         {
           "stepId": "mask-crop-seed",
           "screenshot": {
-            "path": "mask-crop.png",
+            "path": "mask-crop-$$matrix.engine.png",
             "directory": "static/images",
             "overwrite": "true",
             "crop": "#panel"
@@ -186,7 +328,7 @@
         {
           "stepId": "mask-crop-compare",
           "screenshot": {
-            "path": "mask-crop.png",
+            "path": "mask-crop-$$matrix.engine.png",
             "directory": "static/images",
             "maxVariation": 0.001,
             "overwrite": "aboveVariation",

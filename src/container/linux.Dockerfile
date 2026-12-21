@@ -85,6 +85,15 @@ RUN if ls /tmp/local-package/*.tgz >/dev/null 2>&1; then \
          echo "[postinstall] doc-detective install all unavailable in $(doc-detective --version 2>/dev/null || echo 'unknown'); skipping cache pre-warm."; \
        fi
 
+# Every built-in language's pinned toolchain, so `runCode` runs with no
+# download (ADR 01260). Its own layer, so it's cached apart from the npm
+# install. A version without `install languages` skips it.
+RUN if doc-detective install --help 2>&1 | grep -qE "^[[:space:]]*languages([[:space:]]|$)"; then \
+      doc-detective install languages --yes; \
+    else \
+      echo "[build] doc-detective install languages unavailable in $(doc-detective --version 2>/dev/null || echo 'unknown'); skipping."; \
+    fi
+
 # Repair a sharp/libvips version mismatch in the installed tree. Some published
 # versions pin `@img/sharp-libvips-linux-*` at a newer release than `sharp`'s
 # own platform package needs; npm hoists the newer libvips to the top level,

@@ -23,6 +23,7 @@ export {
   reinterpretForSessions,
   ensureSurfaceState,
   syncHandles,
+  userTabs,
   seedWindowLead,
   windowLeadOf,
   deregisterHandle,

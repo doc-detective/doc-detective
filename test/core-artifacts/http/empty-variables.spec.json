@@ -1,0 +1,55 @@
+{
+  "specId": "empty-variables",
+  "description": "A variable a step exported as empty is empty text in `httpRequest`, and an unset one stays as written (ADR 01304).",
+  "tests": [
+    {
+      "testId": "empty-export-in-a-request",
+      "steps": [
+        {
+          "httpRequest": {
+            "url": "http://localhost:8093/api/empty",
+            "method": "post",
+            "request": {
+              "body": {
+                "cursor": ""
+              }
+            }
+          },
+          "variables": {
+            "EMPTY_CURSOR": "$$response.body.cursor"
+          }
+        },
+        {
+          "httpRequest": {
+            "url": "http://localhost:8093/api/empty$EMPTY_CURSOR",
+            "method": "post",
+            "request": {
+              "headers": {
+                "X-Test": "note-$EMPTY_CURSOR"
+              },
+              "body": {
+                "cursor": "$EMPTY_CURSOR",
+                "part": "a$EMPTY_CURSOR",
+                "unset": "$EMPTY_NEVER_SET"
+              }
+            },
+            "response": {
+              "headers": {
+                "x-echo-path": "/api/empty",
+                "x-echo-test": "note-"
+              },
+              "body": {
+                "cursor": "",
+                "part": "a"
+              }
+            }
+          },
+          "assertions": [
+            "$$outputs.response.body.cursor == \"\"",
+            "$$outputs.response.body.unset matches /EMPTY_NEVER_SET/"
+          ]
+        }
+      ]
+    }
+  ]
+}

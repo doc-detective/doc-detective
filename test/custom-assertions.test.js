@@ -309,3 +309,34 @@ describe("routing: customAssertionsReferenceSteps (finding 5)", function () {
     );
   });
 });
+
+// Custom assertions bind `$VAR` environment variables as data, like guards
+// (ADR 01264). runStep no longer splices raw values into `assertions`.
+describe("routing: evaluateCustomAssertions binds environment variables as data", function () {
+  afterEach(function () {
+    delete process.env.DD_ASSERT_VAR;
+    delete globalThis.__ddAssertInjected;
+  });
+  const run = (assertions) =>
+    evaluateCustomAssertions({
+      step: { assertions },
+      actionResult: { status: "PASS", outputs: { exitCode: 0 }, assertions: [] },
+      platform: "windows",
+    });
+  it("$VAR resolves to its value", async function () {
+    process.env.DD_ASSERT_VAR = "18";
+    const r = await run("$DD_ASSERT_VAR >= 18");
+    assert.equal(r.status, "PASS");
+  });
+  it("a hostile value never runs", async function () {
+    process.env.DD_ASSERT_VAR = '"+(globalThis.__ddAssertInjected=1)+"';
+    const r = await run('"$DD_ASSERT_VAR" != "x"');
+    assert.equal(globalThis.__ddAssertInjected, undefined);
+    assert.equal(r.status, "PASS");
+  });
+  it("the record keeps the authored statement, not the value", async function () {
+    process.env.DD_ASSERT_VAR = "secret-value";
+    const r = await run('$DD_ASSERT_VAR == "secret-value"');
+    assert.equal(r.assertions[0].statement, '$DD_ASSERT_VAR == "secret-value"');
+  });
+});

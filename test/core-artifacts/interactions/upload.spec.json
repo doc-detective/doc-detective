@@ -1,0 +1,139 @@
+{
+  "specId": "upload",
+  "description": "The `upload` action (ADR 01254) in real browsers. The files are the specs next to this one, so each path also proves that relative paths resolve against the spec file. FAIL messages are asserted in test/upload.test.js, because a fixture can't end in FAIL.",
+  "tests": [
+    {
+      "testId": "upload-one-file",
+      "description": "`path` as a string, with the input found by selector. Uploading again replaces the file.",
+      "runOn": [
+        {
+          "platforms": [
+            "linux",
+            "windows",
+            "mac"
+          ],
+          "browsers": [
+            "chrome",
+            "firefox"
+          ]
+        },
+        {
+          "platforms": [
+            "mac"
+          ],
+          "browsers": [
+            "safari"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/upload.html"
+        },
+        {
+          "upload": {
+            "selector": "#single",
+            "path": "coercion.spec.json"
+          }
+        },
+        {
+          "find": "Got coercion.spec.json"
+        },
+        {
+          "upload": {
+            "elementId": "single",
+            "path": "upload.spec.json"
+          }
+        },
+        {
+          "find": "Got upload.spec.json"
+        }
+      ]
+    },
+    {
+      "testId": "upload-several-files",
+      "description": "`path` as a list, on a `multiple` input found through its label's text. A second upload replaces the list instead of adding to it.",
+      "runOn": [
+        {
+          "platforms": [
+            "linux",
+            "windows",
+            "mac"
+          ],
+          "browsers": [
+            "chrome",
+            "firefox"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/upload.html"
+        },
+        {
+          "upload": {
+            "elementText": "Choose files",
+            "path": [
+              "coercion.spec.json",
+              "upload.spec.json"
+            ]
+          }
+        },
+        {
+          "find": "Got coercion.spec.json and upload.spec.json"
+        },
+        {
+          "upload": {
+            "selector": "#many",
+            "path": [
+              "upload.spec.json"
+            ]
+          }
+        },
+        {
+          "find": "Got upload.spec.json"
+        }
+      ]
+    },
+    {
+      "testId": "upload-hidden-input",
+      "description": "A `display: none` input behind a styled label: by its selector, then by the label's text.",
+      "runOn": [
+        {
+          "platforms": [
+            "linux",
+            "windows",
+            "mac"
+          ],
+          "browsers": [
+            "chrome",
+            "firefox"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/upload.html"
+        },
+        {
+          "upload": {
+            "selector": "#hidden",
+            "path": "coercion.spec.json"
+          }
+        },
+        {
+          "find": "Got coercion.spec.json"
+        },
+        {
+          "upload": {
+            "elementText": "Attach a report",
+            "path": "upload.spec.json"
+          }
+        },
+        {
+          "find": "Got upload.spec.json"
+        }
+      ]
+    }
+  ]
+}

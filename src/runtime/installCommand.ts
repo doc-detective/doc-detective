@@ -77,7 +77,7 @@ function printReports(reports: any[], logger: Logger) {
   for (const r of reports) {
     const ver = r.installedVersion ? ` @ ${r.installedVersion}` : "";
     const notes = r.notes && r.notes.length > 0 ? ` (${r.notes.join("; ")})` : "";
-    logger(`  [${r.kind}] ${r.assetId} — ${r.action}${ver}${notes}`, "info");
+    logger(`  [${r.kind}] ${r.assetId} — ${r.action}${ver}${notes}`, r.action === "failed" ? "error" : "info");
   }
 }
 
@@ -272,6 +272,35 @@ const iosSubcommand: InstallSubcommand = {
   },
 };
 
+const languagesSubcommand: InstallSubcommand = {
+  command: "languages",
+  configure: (command) => {
+    command.argument(
+      "[names...]",
+      "Built-in languages (`go`, `py`, …) or `codeLanguages` keys that set `tools` [every built-in with a toolchain]"
+    );
+  },
+  handler: async (argv: any) => {
+    const logger = makeLogger(pickLogLevel(argv));
+    const { installLanguages, unknownLanguageMessage } = await import("./languageInstaller.js");
+    const { reports, unknown } = await installLanguages({
+      names: Array.isArray(argv.names) ? argv.names : undefined,
+      codeLanguages: argv.codeLanguages,
+      force: Boolean(argv.force),
+      dryRun: Boolean(argv["dry-run"]),
+      cacheDir: argv.cacheDir,
+      deps: { logger },
+    });
+    for (const name of unknown) logger(unknownLanguageMessage(name), "error");
+    if (unknown.length) {
+      process.exitCode = 2;
+      return;
+    }
+    printReports(reports, logger);
+    if (reports.some((report) => report.action === "failed")) process.exitCode = 1;
+  },
+};
+
 const statusSubcommand: InstallSubcommand = {
   command: "status",
   readOnly: true,
@@ -335,6 +364,7 @@ export const installSubcommands: Record<string, InstallSubcommand> = {
   bash: bashSubcommand,
   android: androidSubcommand,
   ios: iosSubcommand,
+  languages: languagesSubcommand,
   status: statusSubcommand,
 };
 
@@ -363,13 +393,14 @@ function toCommand(subcommand: InstallSubcommand): Command {
     // an image build may run before secrets are mounted.
     const { discoverConfigPath, loadProjectEnv, setConfig } = await import("../utils.js");
     await loadProjectEnv(argv);
-    const { cacheDir } = await setConfig({
+    const { cacheDir, codeLanguages } = await setConfig({
       configPath: discoverConfigPath(argv),
       args: { cacheDir: argv.cacheDir, quiet: argv.quiet },
       readCredentials: false,
     });
     setRunCacheDir(cacheDir);
     argv.cacheDir = cacheDir;
+    argv.codeLanguages = codeLanguages;
     const spinner =
       subcommand.readOnly || argv.quiet || argv.json
         ? { stop: () => {} }
@@ -394,7 +425,7 @@ export function buildInstallCommand(): Command {
     .allowExcessArguments(true)
     .action((_options, command: Command) => {
       command.error(
-        "Specify an asset: all | browsers | runtime | bash | android | ios | agents | status."
+        "Specify an asset: all | browsers | runtime | bash | android | ios | languages | agents | status."
       );
     });
   for (const subcommand of Object.values(installSubcommands)) {

@@ -29,7 +29,6 @@ In every format, default detection resolves the prose to six steps:
 |---|---|
 | Go to a link | `goTo` the URL, then `checkLink` the same URL |
 | Click a bold phrase | `click` the phrase, then `find` the same phrase |
-| `Type "…"` | `type` the quoted text |
 | A bold phrase | `find` the phrase |
 
 Detection matches each link and bold phrase against every default rule. A link after "Go to" is both opened and checked, and a bold phrase after "Click" is both clicked and found. The inline and standalone variants list only the four steps the procedure needs.
@@ -97,11 +96,11 @@ No default rule detects a drag, a press and hold, or a swipe, so every detected 
 
 ## Enter text in a DITA task
 
-This procedure uses DITA's own detection rules. They turn an `<xref>` into [`goTo`](/docs/actions/goto) and [`checkLink`](/docs/actions/checklink) steps, a `<uicontrol>` after "Click" into a [`click`](/docs/actions/click) step, a `<wintitle>` into a [`find`](/docs/actions/find) step, and a `<link>` into a `checkLink` step.
+This procedure uses DITA's own detection rules. They turn an `<xref>` into [`goTo`](/docs/actions/goto) and [`checkLink`](/docs/actions/checklink) steps, a `<userinput>` typed into a `<uicontrol>` into a [`type`](/docs/actions/type) step, a `<wintitle>` into a [`find`](/docs/actions/find) step, and a `<link>` into a `checkLink` step.
 
 <Markdown src="examples/nav-dita-controls/_variants.mdx" />
 
-This example is DITA only, plus the standalone spec, because `<wintitle>`, `<uicontrol>`, and `<link>` have no equivalent in the other formats.
+This example is DITA only, plus the standalone spec, because `<wintitle>`, `<userinput>`, `<uicontrol>`, and `<link>` have no equivalent in the other formats.
 
 ### What detection finds
 
@@ -109,9 +108,170 @@ This example is DITA only, plus the standalone spec, because `<wintitle>`, `<uic
 |---|---|
 | `<xref>` after "Open" | `goTo` the URL, then `checkLink` the same URL |
 | `<wintitle>` | `find` the title text on the page |
-| `<uicontrol>` after "Click" | `click` the control, then `find` the same control |
-| `Type "…"` | `type` the quoted text |
+| `Type <userinput>…</userinput> into the <uicontrol>…</uicontrol>` | `type` the `<userinput>` text into the field whose accessible name is the `<uicontrol>` text, with `elementAria`, then `find` the control |
 | `<b>` | `find` the text |
 | `<link>` in `<related-links>` | `checkLink` the URL |
 
 The `<related-links>` section comes after `<taskbody>`, so the test has no `test end` statement and runs to the end of the topic. That way the detected test includes the related link. The inline variant can't place a `step` statement after the link, so the inline and standalone variants leave it out.
+
+## How the permutation examples work
+
+Each example in the sections below varies one setting, or one deliberate combination, in a short procedure. Detected variants carry a `step` statement for the varied step when default detection can't produce it. They also carry a `goTo` statement, so they still open the page with detection off.
+
+For clicking, typing, dragging, uploading, iframes, swiping, waiting, and checking links, see [Interaction options](/reference/docs-as-tests/interaction-options).
+
+## `goTo` permutations
+
+Each example opens a page with one [`goTo`](/docs/actions/goto) option set, then checks the page with [`find`](/docs/actions/find).
+
+### `waitUntil.networkIdleTime: 500`
+
+**Varies:** `goTo.waitUntil.networkIdleTime` · **Value:** `500` · **Effect:** the step waits until the page has made no network requests for 500 milliseconds, so content that a request loads is there.
+
+<Markdown src="examples/nav-goto-waituntil-networkidle/_variants.mdx" />
+
+### `waitUntil.domIdleTime: 1000`
+
+**Varies:** `goTo.waitUntil.domIdleTime` · **Value:** `1000` · **Effect:** the step waits until the DOM has stopped changing for one second.
+
+<Markdown src="examples/nav-goto-waituntil-domidle/_variants.mdx" />
+
+### `waitUntil.find`
+
+**Varies:** `goTo.waitUntil.find` · **Value:** `{ "selector": ".dashboard-loaded" }` · **Effect:** the step waits until an element that matches the selector appears.
+
+<Markdown src="examples/nav-goto-waituntil-find/_variants.mdx" />
+
+### `waitUntil: { networkIdleTime, domIdleTime, find }`
+
+**Varies:** `goTo.waitUntil` · **Value:** `networkIdleTime, domIdleTime, and find together, with timeout: 10000` · **Effect:** the step waits until every condition holds, and fails if they don't all hold within 10 seconds.
+
+<Markdown src="examples/nav-goto-waituntil-combined/_variants.mdx" />
+
+### `timeout: 60000`
+
+**Varies:** `goTo.timeout` · **Value:** `60000` · **Effect:** the step allows the page up to 60 seconds to load.
+
+<Markdown src="examples/nav-goto-timeout/_variants.mdx" />
+
+### `origin + url`
+
+**Varies:** `goTo.origin` · **Value:** `"http://localhost:8092" with url "/enhanced-elements.html"` · **Effect:** the step joins `origin` and the relative `url` into the address it opens.
+
+<Markdown src="examples/nav-goto-origin/_variants.mdx" />
+
+### `newTab: true`
+
+**Varies:** `goTo.newTab` · **Value:** `true` · **Effect:** the step opens the page in a new tab and makes it the active tab.
+
+<Markdown src="examples/nav-goto-newtab/_variants.mdx" />
+
+### `newWindow: true`
+
+**Varies:** `goTo.newWindow` · **Value:** `true` · **Effect:** the step opens the page in a new window and makes it the active window.
+
+<Markdown src="examples/nav-goto-newwindow/_variants.mdx" />
+
+## `find` locator permutations
+
+Each example finds one element with one locator field of [`find`](/docs/actions/find). For every field, see the [`find` schema](/reference/schemas/find).
+
+### `selector`
+
+**Varies:** `find.selector` · **Value:** `"#submit-button"` · **Effect:** the step finds the element that matches the CSS selector.
+
+<Markdown src="examples/nav-find-selector/_variants.mdx" />
+
+### `elementText: "Submit Order"`
+
+**Varies:** `find.elementText` · **Value:** `"Submit Order"` · **Effect:** the step finds the element whose whole visible text is `Submit Order`.
+
+<Markdown src="examples/nav-find-elementtext-string/_variants.mdx" />
+
+### `elementText: "/^Submit Pri/"`
+
+**Varies:** `find.elementText` · **Value:** `"/^Submit Pri/"` · **Effect:** the step finds the first element whose visible text matches the regular expression.
+
+<Markdown src="examples/nav-find-elementtext-regex/_variants.mdx" />
+
+### `elementId`
+
+**Varies:** `find.elementId` · **Value:** `"submit-button"` · **Effect:** the step finds the element with that `id` attribute.
+
+<Markdown src="examples/nav-find-elementid/_variants.mdx" />
+
+### `elementTestId`
+
+**Varies:** `find.elementTestId` · **Value:** `"login-form-submit"` · **Effect:** the step finds the element with that `data-testid` attribute.
+
+<Markdown src="examples/nav-find-elementtestid/_variants.mdx" />
+
+### `elementAria`
+
+**Varies:** `find.elementAria` · **Value:** `"Save document button"` · **Effect:** the step finds the element with that accessible name.
+
+<Markdown src="examples/nav-find-elementaria/_variants.mdx" />
+
+### `elementClass: "btn-large"`
+
+**Varies:** `find.elementClass` · **Value:** `"btn-large"` · **Effect:** the step finds the first element that has the class.
+
+<Markdown src="examples/nav-find-elementclass-string/_variants.mdx" />
+
+### `elementClass: [ … ]`
+
+**Varies:** `find.elementClass` · **Value:** `["btn", "btn-secondary", "btn-large"]` · **Effect:** the step finds the first element that has every class in the list.
+
+<Markdown src="examples/nav-find-elementclass-array/_variants.mdx" />
+
+### `elementAttribute: { "data-count": "5" }`
+
+**Varies:** `find.elementAttribute` · **Value:** `{ "data-count": "5" }` · **Effect:** the step finds the element whose attribute has that value.
+
+<Markdown src="examples/nav-find-elementattribute-string/_variants.mdx" />
+
+### `elementAttribute: { "disabled": true }`
+
+**Varies:** `find.elementAttribute` · **Value:** `{ "disabled": true }` · **Effect:** the step finds the first element that has the attribute, whatever its value.
+
+<Markdown src="examples/nav-find-elementattribute-boolean/_variants.mdx" />
+
+### `elementImage: "save.svg"`
+
+**Varies:** `find.elementImage` · **Value:** `"save.svg"` · **Effect:** the step finds the spot on the page that looks like the picture in the file.
+
+<Markdown src="examples/nav-find-elementimage-path/_variants.mdx" />
+
+### `elementImage: { path, threshold }`
+
+**Varies:** `find.elementImage` · **Value:** `{ "path": "save.svg", "threshold": 0.95 }` · **Effect:** the step finds the picture and counts only a match that scores 0.95 or higher.
+
+<Markdown src="examples/nav-find-elementimage-object/_variants.mdx" />
+
+## `find` action permutations
+
+Each example adds one follow-up action or limit to a [`find`](/docs/actions/find) step.
+
+### `click: true`
+
+**Varies:** `find.click` · **Value:** `true` · **Effect:** the step left-clicks the element after it finds it.
+
+<Markdown src="examples/nav-find-click/_variants.mdx" />
+
+### `type: "Hello"`
+
+**Varies:** `find.type` · **Value:** `"Hello"` · **Effect:** the step types the keys into the element after it finds and clicks it.
+
+<Markdown src="examples/nav-find-type/_variants.mdx" />
+
+### `moveTo: true`
+
+**Varies:** `find.moveTo` · **Value:** `true` · **Effect:** the step scrolls the element into view and moves the cursor to it.
+
+<Markdown src="examples/nav-find-moveto/_variants.mdx" />
+
+### `timeout: 10000`
+
+**Varies:** `find.timeout` · **Value:** `10000` · **Effect:** the step keeps looking for the element for up to 10 seconds.
+
+<Markdown src="examples/nav-find-timeout/_variants.mdx" />

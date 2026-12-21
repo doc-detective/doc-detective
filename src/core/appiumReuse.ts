@@ -11,7 +11,14 @@ import type { ChildProcess } from "node:child_process";
 // back here, and the next run with an identical key takes them instead of
 // paying Appium startup again.
 
-export type Server = { port: number; process: ChildProcess | null; display?: string };
+export type Server = {
+  port: number;
+  process: ChildProcess | null;
+  display?: string;
+  // Set until the server is ready: how its process ended, if it did, and the
+  // end of what it printed (ADR 01305).
+  startup?: { ended?: string; output: string };
+};
 type ServerCache = ReturnType<typeof createServerCache>;
 
 function reuseAppiumEnabled(env: NodeJS.ProcessEnv = process.env): boolean {

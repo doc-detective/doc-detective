@@ -52,7 +52,7 @@ The annotations cover every annotation type, and each type's target as a selecto
 | `arrow` | A selector string with a `position` point (`x` and `y`), and a target that's only a point in the image. |
 | `text` | A selector string with the named `position` `bottom`, and a target that's only a named region. |
 
-`annotationDefaults` on the test sets the color for every annotation type and the badge colors, and an annotation's own `style` wins over it. The example's detected run also sets `annotationDefaults` and `overwriteScreenshots` in its [config](/reference/schemas/config), in `docs/docs-as-tests/examples/capture-screenshots/doc-detective.json`. A test's theme wins over the config's, and `overwriteScreenshots` replaces every step's `overwrite`.
+`annotationDefaults` on the test sets the color for every annotation type and the badge colors, and an annotation's own `style` wins over it. The example's detected run also sets `annotationDefaults` and `overwriteScreenshots` in its [config](/reference/schemas/config), in `docs/docs-as-tests/config-examples/capture-screenshots/doc-detective.json`. A test's theme wins over the config's, and `overwriteScreenshots` replaces every step's `overwrite`.
 
 The test sets `autoScreenshot` to `true`, so Doc Detective also saves a screenshot after every step to the run folder. The standalone specs set it on the [spec](/reference/schemas/specification), where it applies to every test in the file. A test's own `autoScreenshot` overrides the spec's.
 
@@ -142,3 +142,131 @@ The test runs in headless Chrome on Windows, macOS, and Linux. The first run of 
 ### What detection finds
 
 Each link becomes a `goTo` step and a `checkLink` step. No default rule produces these screenshot options, so the screenshots are statements in every detected variant.
+
+## Permutations
+
+Each example below varies one setting, so you can compare it with its neighbors. For the full procedures that combine them, see the sections above. For the other options, see [Annotation options](/reference/docs-as-tests/annotation-options) and [Recording options](/reference/docs-as-tests/recording-options).
+
+## `screenshot` permutations
+
+Each example opens a test-server page and takes one screenshot. The pages whose content keeps changing open with a `goTo` that doesn't wait for the page to stop changing.
+
+### String path
+
+**Varies:** `screenshot` · **Value:** `".dd-output/banner.png"` · **Effect:** saves the viewport to the path, and compares it with the file already there, if any.
+
+<Markdown src="examples/capture-screenshot-form-string/_variants.mdx" />
+
+### Object with `path` and `directory`
+
+**Varies:** `screenshot` · **Value:** `{ "path", "directory" }` · **Effect:** saves the viewport to `banner.png` in the `.dd-output` folder.
+
+<Markdown src="examples/capture-screenshot-form-object/_variants.mdx" />
+
+### `true`
+
+**Varies:** `screenshot` · **Value:** `true` · **Effect:** saves the viewport to `<stepId>.png` in `outputDir`.
+
+<Markdown src="examples/capture-screenshot-form-true/_variants.mdx" />
+
+### `overwrite: "true"`
+
+**Varies:** `screenshot.overwrite` · **Value:** `"true"` · **Effect:** replaces the saved image on every run without comparing.
+
+<Markdown src="examples/capture-screenshot-overwrite-true/_variants.mdx" />
+
+### `overwrite: "false"`
+
+**Varies:** `screenshot.overwrite` · **Value:** `"false"` · **Effect:** keeps the saved image, and skips the step when the file already exists.
+
+<Markdown src="examples/capture-screenshot-overwrite-false/_variants.mdx" />
+
+### `overwrite: "aboveVariation"`
+
+**Varies:** `screenshot.overwrite` · **Value:** `"aboveVariation"` · **Effect:** replaces the saved image only when the new one differs by more than `maxVariation`.
+
+<Markdown src="examples/capture-screenshot-overwrite-abovevariation/_variants.mdx" />
+
+### `maxVariation: 0.01`
+
+**Varies:** `screenshot.maxVariation` · **Value:** `0.01` · **Effect:** warns when more than 1% of the pixels differ from the saved image.
+
+<Markdown src="examples/capture-screenshot-maxvariation-low/_variants.mdx" />
+
+### `maxVariation: 0.5`
+
+**Varies:** `screenshot.maxVariation` · **Value:** `0.5` · **Effect:** warns only when more than half of the pixels differ from the saved image.
+
+<Markdown src="examples/capture-screenshot-maxvariation-high/_variants.mdx" />
+
+### `crop` as a string
+
+**Varies:** `screenshot.crop` · **Value:** `"#submit-button"` · **Effect:** saves only the element that matches the selector or display text.
+
+<Markdown src="examples/capture-screenshot-crop-string/_variants.mdx" />
+
+### `crop.padding` as a number
+
+**Varies:** `screenshot.crop.padding` · **Value:** `10` · **Effect:** adds 10 pixels on every side of the element.
+
+<Markdown src="examples/capture-screenshot-crop-padding-number/_variants.mdx" />
+
+### `crop.padding` as an object
+
+**Varies:** `screenshot.crop.padding` · **Value:** `{ "top": 8, "right": 16, "bottom": 8, "left": 16 }` · **Effect:** adds a different amount of space on each side of the element.
+
+<Markdown src="examples/capture-screenshot-crop-padding-object/_variants.mdx" />
+
+### `fullPage: true`
+
+**Varies:** `screenshot.fullPage` · **Value:** `true` · **Effect:** saves the whole page, including the parts you scroll to.
+
+<Markdown src="examples/capture-screenshot-fullpage-true/_variants.mdx" />
+
+### `fullPage: false`
+
+**Varies:** `screenshot.fullPage` · **Value:** `false` · **Effect:** saves only what fits in the viewport.
+
+<Markdown src="examples/capture-screenshot-fullpage-false/_variants.mdx" />
+
+### `mask` with strings
+
+**Varies:** `screenshot.mask` · **Value:** `["#clock", "#stamps"]` · **Effect:** hides the first match of each selector in both images before comparing, so the times don't count.
+
+<Markdown src="examples/capture-screenshot-mask-string/_variants.mdx" />
+
+### `mask` with an element object
+
+**Varies:** `screenshot.mask` · **Value:** `[{ "selector": ".stamp" }, "#clock"]` · **Effect:** hides every match of the object's selector, and the first match of the string.
+
+<Markdown src="examples/capture-screenshot-mask-object/_variants.mdx" />
+
+### `mask` with `elementClass`
+
+**Varies:** `screenshot.mask` · **Value:** `[{ "elementClass": "stamp" }, "#clock"]` · **Effect:** hides every element with the `stamp` class, and the first match of the string. A mask object takes the same locator fields as `find`.
+
+<Markdown src="examples/capture-screenshot-mask-elementclass/_variants.mdx" />
+
+### `stable: true`
+
+**Varies:** `screenshot.stable` · **Value:** `true` · **Effect:** takes screenshots until two in a row match, so the loading bar has finished.
+
+<Markdown src="examples/capture-screenshot-stable-true/_variants.mdx" />
+
+### `animations: "disabled"`
+
+**Varies:** `screenshot.animations` · **Value:** `"disabled"` · **Effect:** stops the spinner during the screenshot, so every run saves the same image.
+
+<Markdown src="examples/capture-screenshot-animations-disabled/_variants.mdx" />
+
+### `animations: "allow"`
+
+**Varies:** `screenshot.animations` · **Value:** `"allow"` · **Effect:** leaves the spinner running, so the image shows it wherever it happens to be.
+
+<Markdown src="examples/capture-screenshot-animations-allow/_variants.mdx" />
+
+### An image with the `screenshot` class
+
+**Varies:** `detection: image class` · **Value:** `screenshot` · **Effect:** default detection turns the image into a `screenshot` step that saves to the image's path.
+
+<Markdown src="examples/capture-detect-screenshot-image/_variants.mdx" />

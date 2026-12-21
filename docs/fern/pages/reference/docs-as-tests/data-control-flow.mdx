@@ -101,3 +101,211 @@ In `data-echo-text`, detection resolves the prose to six steps:
 | A bold phrase | `find` the phrase |
 
 A `step` statement adds the `httpRequest`, which sends the literal text because no detected step saves it. The detected `data-echo-text` has no `retype` step or step routing: those live on steps that only the inline and standalone variants write out.
+
+{/* Permutations start. */}
+
+## About the permutations
+
+Each example below varies one setting in a short procedure. Detection finds no steps in these procedures, because the URLs and commands sit in code. So every variant runs the same `step` statements, and the detected and inline files differ only in `detectSteps`.
+
+For `onPass`, `onFail`, `onWarning`, and `onSkip`, see [Step routing](/reference/docs-as-tests/step-routing) and [Test routing](/reference/docs-as-tests/test-routing).
+
+## `loadVariables` permutations
+
+### Step, file next to the test
+
+**Varies:** `step.loadVariables` · **Value:** `"service.env"` · **Effect:** the step loads `service.env` from the test file's folder, and later steps substitute `$SERVICE_URL`.
+
+<Markdown src="examples/data-loadvariables-step/_variants.mdx" />
+
+### Step, file in a child folder
+
+**Varies:** `step.loadVariables` · **Value:** `"env/service.env"` · **Effect:** a relative path resolves from the test file's folder, so the step loads `env/service.env` below it.
+
+<Markdown src="examples/data-loadvariables-step-subfolder/_variants.mdx" />
+
+### In the config file
+
+**Varies:** `config.loadVariables` · **Value:** `"service.env"` · **Effect:** the example's `doc-detective.json` loads the file before any test runs, so no step loads it. A relative path resolves from the config file's folder.
+
+<Markdown src="examples/data-loadvariables-config/_variants.mdx" />
+
+## `variables` expression permutations
+
+### `$$response`
+
+**Varies:** `step.variables` · **Value:** `{"ORDER_ID": "$$response.body.id"}` · **Effect:** saves a field of the HTTP response body, and the next request sends it as a query parameter.
+
+<Markdown src="examples/data-variables-response/_variants.mdx" />
+
+### `$$stdio`
+
+**Varies:** `step.variables` · **Value:** `{"NODE_VERSION": "$$stdio.stdout"}` · **Effect:** saves the command's output, and the next command reads it from its environment.
+
+<Markdown src="examples/data-variables-stdio/_variants.mdx" />
+
+### `$$element`
+
+**Varies:** `step.variables` · **Value:** `{"ECHOED": "$$element.text"}` · **Effect:** saves the text of the element `find` matched, and the request sends it in its body.
+
+<Markdown src="examples/data-variables-element/_variants.mdx" />
+
+### `extract()`
+
+**Varies:** `step.variables` · **Value:** `{"NODE_MAJOR": "extract($$stdio.stdout, \"v([0-9]+)\")"}` · **Effect:** saves the first group in the regular expression, the major version number.
+
+<Markdown src="examples/data-variables-extract/_variants.mdx" />
+
+### `jq()`
+
+**Varies:** `step.variables` · **Value:** `{"ITEM_COUNT": "jq($$response.body, \".items | length\")"}` · **Effect:** saves the result of a jq query on the response body, the number of items.
+
+<Markdown src="examples/data-variables-jq/_variants.mdx" />
+
+### Array index
+
+**Varies:** `step.variables` · **Value:** `{"FIRST_SKU": "$$response.body.items[0].sku"}` · **Effect:** `[0]` picks the first item of an array in the response body.
+
+<Markdown src="examples/data-variables-array-index/_variants.mdx" />
+
+## `$VAR` substitution permutations
+
+### In `httpRequest.url`
+
+**Varies:** `httpRequest.url` · **Value:** `"$SHOP_URL/products"` · **Effect:** doc Detective replaces `$SHOP_URL` in the URL before it sends the request.
+
+<Markdown src="examples/data-substitution-url/_variants.mdx" />
+
+### In `httpRequest.request.headers`
+
+**Varies:** `httpRequest.request.headers` · **Value:** `{"X-Test": "$SHOP_CLIENT"}` · **Effect:** the header carries the variable's value, and the echo API returns it in `x-echo-test`.
+
+<Markdown src="examples/data-substitution-headers/_variants.mdx" />
+
+### In `httpRequest.request.body`
+
+**Varies:** `httpRequest.request.body` · **Value:** `{"client": "$SHOP_CLIENT"}` · **Effect:** the body carries the variable's value, and the echo API returns it.
+
+<Markdown src="examples/data-substitution-body/_variants.mdx" />
+
+### In `type.selector` and `find.selector`
+
+**Varies:** `type.selector` and `find.selector` · **Value:** `"$INPUT_SELECTOR"` · **Effect:** selectors take variables too, so one file can name the elements for several tests.
+
+<Markdown src="examples/data-substitution-selector/_variants.mdx" />
+
+## `publicVariables` permutations
+
+### Test, exact name
+
+**Varies:** `test.publicVariables` · **Value:** `["SHOP_URL"]` · **Effect:** reports show the value of `SHOP_URL`, and mask `SHOP_CLIENT` and the selectors as `***NAME***`.
+
+<Markdown src="examples/data-publicvariables-test-exact/_variants.mdx" />
+
+### Test, wildcard
+
+**Varies:** `test.publicVariables` · **Value:** `["SHOP_*"]` · **Effect:** `*` matches any characters, so reports show `SHOP_URL` and `SHOP_CLIENT`.
+
+<Markdown src="examples/data-publicvariables-test-wildcard/_variants.mdx" />
+
+### Spec
+
+**Varies:** `spec.publicVariables` · **Value:** `["SHOP_URL"]` · **Effect:** only the standalone spec can set it. A name listed on any spec is public for the whole run.
+
+<Markdown src="examples/data-publicvariables-spec/_variants.mdx" />
+
+### In the config file
+
+**Varies:** `config.publicVariables` · **Value:** `["SHOP_URL"]` · **Effect:** the example's `doc-detective.json` lists the name, so every file in the run shows it.
+
+<Markdown src="examples/data-publicvariables-config/_variants.mdx" />
+
+## `if` permutations
+
+### Step, string, true
+
+**Varies:** `step.if` · **Value:** `"$$steps.version.outputs.exitCode == 0"` · **Effect:** the condition reads an earlier step's output by its `stepId`. It's true, so the step runs.
+
+<Markdown src="examples/data-if-step-string-true/_variants.mdx" />
+
+### Step, string, false
+
+**Varies:** `step.if` · **Value:** `"$$steps.version.outputs.exitCode != 0"` · **Effect:** the condition is false, so Doc Detective skips the step. The test still passes.
+
+<Markdown src="examples/data-if-step-string-false/_variants.mdx" />
+
+### Step, array
+
+**Varies:** `step.if` · **Value:** `["$$steps.version.outputs.exitCode == 0", "$$steps.version.outputs.stdio.stdout matches /^v/"]` · **Effect:** every condition in the array must be true for the step to run.
+
+<Markdown src="examples/data-if-step-array/_variants.mdx" />
+
+### Test, string
+
+**Varies:** `test.if` · **Value:** `"$$platform oneOf [linux, mac, windows]"` · **Effect:** the test runs only when the condition is true. A test condition can read `$$platform`.
+
+<Markdown src="examples/data-if-test-string/_variants.mdx" />
+
+### Test, array
+
+**Varies:** `test.if` · **Value:** `["$$platform oneOf [linux, mac, windows]"]` · **Effect:** the array form takes one or more conditions, and all must be true.
+
+<Markdown src="examples/data-if-test-array/_variants.mdx" />
+
+### Test, by platform
+
+**Varies:** `test.if` · **Value:** `"$$platform == windows"` · **Effect:** the test runs on Windows and is skipped on macOS and Linux.
+
+<Markdown src="examples/data-if-test-platform/_variants.mdx" />
+
+### Spec, string
+
+**Varies:** `spec.if` · **Value:** `"$$platform oneOf [linux, mac, windows]"` · **Effect:** only the standalone spec can set it. When it's false, Doc Detective skips the whole spec.
+
+<Markdown src="examples/data-if-spec-string/_variants.mdx" />
+
+### Spec, array
+
+**Varies:** `spec.if` · **Value:** `["$$platform oneOf [linux, mac, windows]"]` · **Effect:** only the standalone spec can set it. Every condition must be true for the spec to run.
+
+<Markdown src="examples/data-if-spec-array/_variants.mdx" />
+
+## `assertions` permutations
+
+### String
+
+**Varies:** `step.assertions` · **Value:** `"$$outputs.response.statusCode == 200"` · **Effect:** one custom check runs after the request's own checks, and the step fails if it's false.
+
+<Markdown src="examples/data-assertions-string/_variants.mdx" />
+
+### Array
+
+**Varies:** `step.assertions` · **Value:** `["$$outputs.response.statusCode == 200", "$$outputs.response.body.plan == \"team\""]` · **Effect:** every check in the array must pass.
+
+<Markdown src="examples/data-assertions-array/_variants.mdx" />
+
+### Comparison operators
+
+**Varies:** `step.assertions` · **Value:** `==`, `!=`, `>`, `<`, `>=`, `<=` · **Effect:** each operator compares the status code with a number.
+
+<Markdown src="examples/data-assertions-comparison/_variants.mdx" />
+
+### Word operators
+
+**Varies:** `step.assertions` · **Value:** `contains`, `oneOf`, `matches` · **Effect:** `contains` checks a substring, `oneOf` checks a list, and `matches` checks a regular expression.
+
+<Markdown src="examples/data-assertions-word/_variants.mdx" />
+
+## Context `retries` permutations
+
+### `retries: 0`
+
+**Varies:** `context.retries` · **Value:** `0` · **Effect:** turns off context retries, so a crashed browser session fails the test at once.
+
+<Markdown src="examples/data-context-retries-0/_variants.mdx" />
+
+### `retries: 2`
+
+**Varies:** `context.retries` · **Value:** `2` · **Effect:** runs the test again on a fresh browser session, up to twice, if the session crashes or never loads a page. A missing element isn't retried.
+
+<Markdown src="examples/data-context-retries-2/_variants.mdx" />

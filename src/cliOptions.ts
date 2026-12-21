@@ -55,7 +55,22 @@ function parseConcurrentRunners(value: string): string {
   throw new InvalidArgumentError("Expected a positive whole number, or auto.");
 }
 
-export const REPORTER_NAMES = ["terminal", "json", "html", "runFolder", "junit", "markdown"];
+// `<index>/<total>`, 1-based, index ≤ total (ADR 01275).
+function parseShardArg(value: string): string {
+  // No leading zeros, as in `parseShard`. A bare `0` index still parses, so it
+  // gets the range message below.
+  const match = /^(0|[1-9]\d*)\/([1-9]\d*)$/.exec(value);
+  if (!match) throw new InvalidArgumentError("Expected `<index>/<total>`, like `2/4`.");
+  const index = Number(match[1]);
+  const total = Number(match[2]);
+  if (!Number.isSafeInteger(index) || !Number.isSafeInteger(total)) {
+    throw new InvalidArgumentError(`Expected whole numbers up to ${Number.MAX_SAFE_INTEGER}.`);
+  }
+  if (index < 1 || index > total) throw new InvalidArgumentError(`Expected an index from 1 to ${total}.`);
+  return value;
+}
+
+export const REPORTER_NAMES = ["terminal", "json", "html", "runFolder", "junit", "markdown", "cucumber"];
 
 // A list option takes one comma-separated value, given once (ADR 01166). A
 // repeat would otherwise silently keep only the last. Returns the raw value:
@@ -151,7 +166,7 @@ export function addRunOptions(command: Command): Command {
       grouped(
         RUN_GROUP,
         "-r, --reporters <names>",
-        "Use these, comma-separated: terminal, json, html, runFolder, junit, markdown [terminal,runFolder]"
+        "Use these, comma-separated: terminal, json, html, runFolder, junit, markdown, cucumber [terminal,runFolder]"
       ).argParser(commaList(REPORTER_NAMES))
     )
     .addOption(
@@ -163,6 +178,33 @@ export function addRunOptions(command: Command): Command {
       grouped(RUN_GROUP, "-s, --spec <patterns>", "Run only specs with a matching ID, comma-separated").argParser(
         commaList()
       )
+    )
+    .addOption(
+      grouped(RUN_GROUP, "--ignore <patterns>", "Leave out files and folders matching these globs, comma-separated").argParser(
+        commaList()
+      )
+    )
+    .addOption(
+      grouped(
+        RUN_GROUP,
+        "--shard <index/total>",
+        "Run one slice of the specs, like 2/4, to split a run across machines, then join the slices with doc-detective merge"
+      ).argParser(parseShardArg)
+    )
+    // Bare, both find the pull request's changes (ADR 01295).
+    .addOption(
+      grouped(
+        RUN_GROUP,
+        "--changed [ref]",
+        "Run only specs affected by changes since a git ref, or the pull request's base when no ref is given"
+      )
+    )
+    .addOption(
+      grouped(
+        RUN_GROUP,
+        "--related [files]",
+        "Run only specs affected by these files, or by the pull request's changes when no files are given"
+      ).argParser(commaList())
     );
   addBooleanPair(
     command,
@@ -171,7 +213,26 @@ export function addRunOptions(command: Command): Command {
     "Print the resolved test plan as JSON and stop",
     "--no-dry-run"
   );
-  command.addOption(grouped(RUN_GROUP, "--plain", "Print one tab-separated line per test context"));
+  addBooleanPair(
+    command,
+    RUN_GROUP,
+    "--compare-to <path>",
+    "Compare failures with an earlier run's results: a file, a run folder, or previous [previous]",
+    "--no-compare-to"
+  );
+  // Commander keeps only the last of the pair, so setConfig can't see both
+  // without this mark.
+  const compareForms = new Set<string>();
+  for (const form of ["compare-to", "no-compare-to"]) {
+    command.on(`option:${form}`, () => {
+      compareForms.add(form);
+      if (compareForms.size === 2) command.setOptionValue("compareToConflict", true);
+    });
+  }
+  command.addOption(
+    grouped(RUN_GROUP, "--fail-on <which>", "Exit 1 on any failure, or only on new ones [any]").choices(["any", "new"])
+  );
+  command.addOption(grouped(RUN_GROUP, "--plain","Print one tab-separated line per test context"));
   command.addOption(grouped(RUN_GROUP, "--no-exit-on-fail", "Exit 0 even when tests fail"));
 
   addBooleanPair(
@@ -214,7 +275,7 @@ export function addRunOptions(command: Command): Command {
     command,
     BEHAVIOR_GROUP,
     "--auto-record",
-    "Record a video of each context that drives a UI [on]",
+    "Record a video of each context that drives a UI [on; off in CI]",
     "--no-auto-record"
   );
   command
@@ -269,6 +330,13 @@ export function addRunOptions(command: Command): Command {
 // its kebab-case spelling.
 export function cliArgv(command: Command): Record<string, any> {
   const argv: Record<string, any> = { ...command.optsWithGlobals() };
+  // Commander lets a parent's value win, even its default, so `run --no-env-file`
+  // would read the root's `true`. A flag someone typed wins, nearest command first.
+  const path: Command[] = [];
+  for (let at: Command | null = command; at; at = at.parent) path.unshift(at);
+  for (const level of path) {
+    for (const [key, value] of Object.entries(level.opts())) if (level.getOptionValueSource(key) === "cli") argv[key] = value;
+  }
   for (const [key, value] of Object.entries(argv)) {
     const kebab = key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
     if (kebab !== key) argv[kebab] = value;

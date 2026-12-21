@@ -32,6 +32,7 @@ import { isMobileTargetPlatform } from "./mobilePlatform.js";
 
 export {
   snapshotAppWindows,
+  syncWindowsHandles,
   resolveAppWindow,
   activeAppWindow,
   defaultAppWindow,
