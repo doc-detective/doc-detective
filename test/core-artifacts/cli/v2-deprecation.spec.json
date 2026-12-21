@@ -44,10 +44,10 @@
       "steps": [
         {
           "runShell": {
-            "command": "node ./bin/doc-detective.js -i test/core-artifacts/guards/v2-shapes.spec.json --log-level error --output-dir .tmp/fixture-v2-deprecation/quiet-out 2>&1",
+            "command": "node test/core-artifacts/cli/v2-quiet.cjs",
             "workingDirectory": "../../..",
             "exitCodes": [0],
-            "stdio": "/^((?!is deprecated)[\\s\\S])*$/"
+            "stdio": "quiet: no deprecation warning"
           }
         }
       ]
