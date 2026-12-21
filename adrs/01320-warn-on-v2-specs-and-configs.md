@@ -73,6 +73,8 @@ per-step diagnostic, and the step message uses the same words: the action name i
 - Good: common stays pure. The LSP and the widget get `upgradedFrom` and print nothing.
 - Neutral: a v2 spec file prints the spec message and a step message for each v2 action it uses.
   The runner checks a spec's steps on their own too. Each message still prints once per run.
+- Neutral: a v2 test pulled in through `includeSteps` prints only the spec message. It's validated
+  as a spec, which upgrades its steps in the same pass.
 - Neutral: a JS API caller that calls `runTests()` twice sees each message only the first time, as
   with the environment-variable deprecations.
 
@@ -81,7 +83,8 @@ per-step diagnostic, and the step message uses the same words: the action name i
 `src/common/test/validate.test.js` covers `upgradedFrom` and every message, and
 `src/common/test/detectTests.test.js` covers `onUpgrade`. `test/v2-deprecation.test.js`
 runs the real CLI on a v2 spec, a v2 config, a v2 inline step, and v3 input. It checks that each
-warning prints once and names the v3 form, and that v2 input still runs. The `guards/v2-shapes.spec.json`
+warning prints once and names the v3 form, and that v2 input still runs. It also covers a v2 test
+pulled in through `includeSteps`, and a JS API run that warns at its own log level. The `guards/v2-shapes.spec.json`
 fixture runs a v2 spec end to end and passes.
 
 ## Pros and Cons of the Options

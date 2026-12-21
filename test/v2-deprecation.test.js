@@ -88,7 +88,7 @@ describe("v2 deprecation warnings through the CLI", function () {
     const r = run(["-c", "v3.json", "-i", "main.spec.json", "--json"]);
     expect(r.status, r.stderr).to.equal(0);
     expect(passed(r.stdout).pass).to.equal(1);
-    expect(lines(r.stderr, "is deprecated")).to.have.length(1);
+    expect(lines(r.stderr, "is deprecated")).to.deep.equal([SPEC_WARNING]);
   });
 
   it("hides the warning at --log-level error", function () {
