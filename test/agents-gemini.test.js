@@ -259,6 +259,25 @@ describe("GeminiCliAdapter.install()", function () {
     assert.equal(report.action, "installed");
   });
 
+  it("a slow extensions list after a successful install doesn't fail the install", async function () {
+    let lists = 0;
+    const adapter = new GeminiCliAdapter({
+      run: async (cmd, args) => {
+        if (args[0] === "extensions" && args[1] === "list") {
+          if (lists++ === 0) return { stdout: "[]", stderr: "", exitCode: 0 };
+          throw Object.assign(new Error("Couldn't finish `x`: it didn't exit within 15 seconds."), { code: "ETIMEDOUT" });
+        }
+        return { stdout: "", stderr: "", exitCode: 0 };
+      },
+      existsSync: () => false,
+      readFileSync: () => { throw new Error("not stubbed"); },
+      homedir: () => "/home/test",
+      fetchLatestVersion: async () => undefined,
+    });
+    const report = await adapter.install(baseOpts());
+    assert.equal(report.action, "installed");
+  });
+
   it("update path runs `extensions update doc-detective`", async function () {
     const listJson = JSON.stringify([{ name: "doc-detective", version: "1.0.0" }]);
     const { adapter, calls } = makeSpyAdapter({ listJson, latest: "1.1.0" });

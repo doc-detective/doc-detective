@@ -486,7 +486,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
         result = await this.deps.run(cmd, args);
       } catch (err) {
         if (!bestEffort) throw err;
-        warnSkipped(String(err));
+        warnSkipped((err as any)?.message ?? String(err));
         continue;
       }
       if (result.stdout) opts.logger(result.stdout, "debug");
@@ -507,7 +507,12 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     // Report the version we expect after the install. Prefer the freshly-
     // fetched latest; fall back to re-querying the plugin list; last resort
     // is the cache-dir snoop.
-    const after = await this.queryMarketplaceList(opts.scope);
+    // The install already succeeded: a slow re-query only costs the version,
+    // so it falls back below instead of failing the install.
+    const after = await this.queryMarketplaceList(opts.scope).catch((err: any) => {
+      if (err?.code === "ETIMEDOUT") return { binaryAvailable: true, installed: true } as { binaryAvailable: boolean; installed: boolean; installedVersion?: string };
+      throw err;
+    });
     const installedVersion =
       enriched.latestVersion ??
       after.installedVersion ??
@@ -530,7 +535,9 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     try {
       const result = await this.deps.run("claude", ["--version"], { timeoutMs: PROBE_TIMEOUT_MS });
       return result.exitCode === 0;
-    } catch {
+    } catch (err: any) {
+      // A CLI that hangs is on PATH: fail the install, don't edit settings.json.
+      if (err?.code === "ETIMEDOUT") throw err;
       return false;
     }
   }

@@ -238,7 +238,11 @@ export class GeminiCliAdapter implements AgentAdapter {
     // when the network probe failed or this was a fresh install (where
     // `enriched` was never enriched with latestVersion). Same pattern used by
     // the Qwen and Copilot adapters.
-    const postInstall = await this.queryLocalInstallState();
+    // The install already succeeded: a slow re-query only costs the version.
+    const postInstall = await this.queryLocalInstallState().catch((err: any) => {
+      if (err?.code === "ETIMEDOUT") return {} as InstallState;
+      throw err;
+    });
     const installedVersion =
       enriched.latestVersion ??
       postInstall.installedVersion ??

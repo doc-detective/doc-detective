@@ -216,7 +216,7 @@ export class CopilotCliAdapter implements AgentAdapter {
         result = await this.deps.run(cmd, args);
       } catch (err) {
         if (bestEffort) {
-          warnSkipped(String(err));
+          warnSkipped((err as any)?.message ?? String(err));
           continue;
         }
         // ENOENT from safeSpawn = binary missing. Surface an actionable

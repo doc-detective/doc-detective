@@ -180,6 +180,8 @@ function killTree(child: ChildProcess): void {
   // c8 ignore justification: the non-Windows arm runs on the macOS/Linux
   // legs of the cross-platform coverage union (ADR 01015), like the
   // spawnCmd/spawnArgs branches above.
+  // A child that already exited may have handed its PID to another process.
+  if (child.exitCode !== null || child.signalCode !== null) return;
   if (process.platform === "win32" && child.pid !== undefined) {
     spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true })
       .on("error", () => {});
