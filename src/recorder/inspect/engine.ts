@@ -4,6 +4,8 @@
 // test context builds, so a step the inspector runs is the step the test runs.
 import fs from "node:fs";
 import path from "node:path";
+import { stepOpenApi } from "../openApi.js";
+import type { OpenedSpec } from "../specFile.js";
 
 export interface EngineSurface {
   name: string;
@@ -34,7 +36,8 @@ export interface InspectEngine {
   start(surface: any): Promise<{ status: string; description: string; name?: string }>;
   // Opens Chrome on this page, as the `chrome` surface.
   openPage(url: string): Promise<{ status: string; description: string; name: string }>;
-  run(step: any): Promise<StepResult>;
+  // `test` is the index of the step's test in the opened spec, whose `openApi` it reads (ADR 01298).
+  run(step: any, test?: number | null): Promise<StepResult>;
   // `surface` names a surface; omitted means the active one (ADR 01081).
   pageSource(surface?: string): Promise<string>;
   // `frame` runs it inside that iframe, as a step's `frame` reaches one (ADR 01289).
@@ -136,7 +139,7 @@ const HOST_PLATFORMS: Record<string, EngineSurface["platform"]> = {
 };
 
 export async function createEngine(
-  options: { headless: boolean; config?: any },
+  options: { headless: boolean; config?: any; opened?: OpenedSpec },
   deps?: EngineDeps
 ): Promise<InspectEngine> {
   deps ??= await defaultDeps();
@@ -194,7 +197,8 @@ export async function createEngine(
   const descriptorsOf = (step: any): any[] =>
     step?.startSurface === undefined ? [] : [step.startSurface].flat();
 
-  const run = async (step: any): Promise<StepResult> => {
+  const openApiFor = stepOpenApi(options.opened);
+  const run = async (step: any, test?: number | null): Promise<StepResult> => {
     const descriptors = descriptorsOf(step);
     if (descriptors.some((d) => d?.process !== undefined)) {
       return {
@@ -259,10 +263,12 @@ export async function createEngine(
     const before = descriptors.some((d) => d?.app !== undefined) ? await deps!.listPids?.() : undefined;
     const known = new Set(appSession?.surfaces.keys() ?? []);
     try {
+      const { step: ready, openApiDefinitions, config: origins } = await openApiFor(step, test);
       return await deps!.runStep({
-        config,
+        config: { ...config, ...origins },
         context,
-        step,
+        step: ready,
+        options: { openApiDefinitions },
         driver: activeDriver(browsers) ?? registryCarrier,
         appSession,
         surfaceTracker: tracker,

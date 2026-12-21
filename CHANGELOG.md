@@ -1,3 +1,141 @@
+## [5.21.0](https://github.com/doc-detective/doc-detective/compare/v5.20.0...v5.21.0) (2026-12-20)
+
+### Features
+
+* **record:** captions and voiceover from the docs' prose ([#1292](https://github.com/doc-detective/doc-detective/issues/1292)) ([3cd050b](https://github.com/doc-detective/doc-detective/commit/3cd050b27a3f8913a588eb9e9357ba67796d51e3))
+* **results:** name the files a run wrote in `files` ([13d9a04](https://github.com/doc-detective/doc-detective/commit/13d9a047794d374c6a3ff80062232803dd36f718))
+
+### Bug Fixes
+
+* **results:** keep --json output when a file reporter fails ([cc16cc7](https://github.com/doc-detective/doc-detective/commit/cc16cc763151f567d9128ffe142f2c47d20f0f72))
+* **results:** match --output to a reporter's file on disk, and name a failed write ([1959b71](https://github.com/doc-detective/doc-detective/commit/1959b71d69ed22c697955d892d5a9bfe5fcb7588))
+* **results:** name only files that exist, masked, in `files` ([53cf14a](https://github.com/doc-detective/doc-detective/commit/53cf14a7d6f309f1e95a2edf993a617fc0e53696))
+
+## [5.20.0](https://github.com/doc-detective/doc-detective/compare/v5.19.0...v5.20.0) (2026-12-17)
+
+### Features
+
+* **widget:** run on pages that block unsafe-eval ([03b3432](https://github.com/doc-detective/doc-detective/commit/03b3432192383969bb5e676f6ef933c98cf2b239))
+
+### Bug Fixes
+
+* **httpRequest:** check OpenAPI 3.1 schema keywords ([710fae7](https://github.com/doc-detective/doc-detective/commit/710fae7b3e7728e176a749128f133615974c257e))
+* **httpRequest:** keep an empty variable from choosing where a request goes ([62ddf5f](https://github.com/doc-detective/doc-detective/commit/62ddf5fed532367fbe6aa9322d605a507b378393))
+* **httpRequest:** keep the schema checker right on large and unusual schemas ([05ad871](https://github.com/doc-detective/doc-detective/commit/05ad871542aa1c7824de7f113aad5eddaae3ce5b))
+* **httpRequest:** name the nested schema that failed, and fill its branch ([cda4619](https://github.com/doc-detective/doc-detective/commit/cda461981adb650ee67b8588419214398a84acea))
+* **httpRequest:** report extra fields in arrays with allowAdditionalFields: false ([581267a](https://github.com/doc-detective/doc-detective/commit/581267a00d3e0eb041711d9f407b870c2bb5f5fc))
+* **httpRequest:** say when a schema check has no body to check ([eb24172](https://github.com/doc-detective/doc-detective/commit/eb24172bd748e9634e6f84fbdad11b8d33ddd0f7))
+* **httpRequest:** send an empty variable as empty text ([ba7fc2a](https://github.com/doc-detective/doc-detective/commit/ba7fc2a6acc5544187682012ea5af55f5c22e200))
+* **httpRequest:** show and keep the real destination when a variable is empty ([404d521](https://github.com/doc-detective/doc-detective/commit/404d521cc9c5e521ee118337a8c37385a897caf2))
+* **openapi:** fill server variables, and resolve a relative server with no origin ([e5311cc](https://github.com/doc-detective/doc-detective/commit/e5311cc13124a3896adfebb567e0a1b3d1db3432))
+* **openapi:** keep an unused path parameter's server value to its own operation ([47a56b8](https://github.com/doc-detective/doc-detective/commit/47a56b82beb313b9b926e660379d5625f00d5f43))
+* **openapi:** mock a response for a ./ or / server in a local description ([413d924](https://github.com/doc-detective/doc-detective/commit/413d9247814c53570326e8a464f0ed811940a5dc))
+* **openapi:** mock a response whatever the description's relative server looks like ([8e817d6](https://github.com/doc-detective/doc-detective/commit/8e817d650870183344b8eabb2f51becb95b8d9b9))
+* **routing:** read current variables when a context retries or goToTest revisits ([79642cc](https://github.com/doc-detective/doc-detective/commit/79642cc1d87a94a8437a4ef911d319e3855a88d7))
+* **runner:** don't restart Appium during teardown ([70553b7](https://github.com/doc-detective/doc-detective/commit/70553b7e3f837f17b6c24cfb021f3e0503d5fe84))
+* **runner:** keep Appium's home when a start is retried ([bef1e07](https://github.com/doc-detective/doc-detective/commit/bef1e0753a7fe382131026d9cf79b523c74c6449))
+* **runner:** recover when Appium fails to start ([3681f52](https://github.com/doc-detective/doc-detective/commit/3681f52753b1d1f38b8ae66eae32ff27af29dcdb))
+* **widget:** keep substituted values out of the browser console ([49da8df](https://github.com/doc-detective/doc-detective/commit/49da8df5ba1558122d7695dca8d0aa2877dd992a))
+* **widget:** make a `{{...}}` condition the widget can't run false ([c14182a](https://github.com/doc-detective/doc-detective/commit/c14182aa1051b533e4a0dd94d89a8eae58ce6171))
+* **widget:** say what kind of problem an expression hit ([7525be2](https://github.com/doc-detective/doc-detective/commit/7525be2991704f66a7760912fca3963d59bdbc07))
+
+## [5.19.0](https://github.com/doc-detective/doc-detective/compare/v5.18.0...v5.19.0) (2026-12-17)
+
+### Features
+
+* **core:** add runSpec, the portable step loop ([499ec95](https://github.com/doc-detective/doc-detective/commit/499ec95bc6410f37ede9017e5b9a226a0f90fabd))
+* **core:** run Arazzo documents as specs ([510b493](https://github.com/doc-detective/doc-detective/commit/510b4930fb85e2b72de12edfbdc175813648ca96))
+* **core:** share the CLI's step loop with the portable runSpec ([7ec4e89](https://github.com/doc-detective/doc-detective/commit/7ec4e89dc6001f7427c26feef6fe0e9e94b9abf2))
+* **inspect:** mark inspect and the browser widget as previews ([daa9a5d](https://github.com/doc-detective/doc-detective/commit/daa9a5d5f7ed144f3815f8dfdc80f76194876bb7))
+* **inspect:** open Arazzo documents, and resolve openApi steps ([b8f2ab0](https://github.com/doc-detective/doc-detective/commit/b8f2ab0e567918fd6af2b80cba25938c749070ee))
+* **portable:** load Arazzo documents through loadSpec, and run them with runSpec ([46ee9f8](https://github.com/doc-detective/doc-detective/commit/46ee9f89ed0e23159df97280e69bbc8a6bf99050))
+* **widget:** add a fetch-based browser host ([372b69b](https://github.com/doc-detective/doc-detective/commit/372b69b88f75f2e35a4d3a65afa03a3a82365d1a))
+* **widget:** add the <doc-detective-run> element ([0de9712](https://github.com/doc-detective/doc-detective/commit/0de9712662e337df7783ff9d2923d65ee599b96c))
+* **widget:** collect input variables, mask secrets, and copy as curl ([682f088](https://github.com/doc-detective/doc-detective/commit/682f088408c5773e1f8e73aab470a9b332eb400c))
+* **widget:** run Arazzo documents with a workflow attribute ([9e6ca6f](https://github.com/doc-detective/doc-detective/commit/9e6ca6f7db2ba8c1858b271fb0fea1e8da0448fe))
+* **widget:** run OpenAPI-backed httpRequest steps in the browser ([6675f3b](https://github.com/doc-detective/doc-detective/commit/6675f3b873ce10a92b84e01796fea23c9caecdac))
+* **widget:** show retries, visits, and guard-skipped tests ([e260547](https://github.com/doc-detective/doc-detective/commit/e260547faac38261b4a8a663b5c36005e87f2227))
+
+### Bug Fixes
+
+* **arazzo:** escape `/` in a regex success criterion ([e560d90](https://github.com/doc-detective/doc-detective/commit/e560d90897ba14ab745329decca4d25d8522562b))
+* **arazzo:** give a run's input defaults back when it settles, and refuse repeated step IDs ([acd0c74](https://github.com/doc-detective/doc-detective/commit/acd0c741a0598481ea9680537fcfa25d1048c49e))
+* **arazzo:** guard replacements, pointers, names, and dependent order ([5c14d58](https://github.com/doc-detective/doc-detective/commit/5c14d584ac5405005b2f8a5983375096f7ab645b))
+* **arazzo:** name the workflow that closes a dependsOn cycle ([72a8eba](https://github.com/doc-detective/doc-detective/commit/72a8eba38018ca4529ee2fded5fd98425995e253))
+* **arazzo:** name what's malformed in a document ([ecb67ea](https://github.com/doc-detective/doc-detective/commit/ecb67ea92a14694054aad8a6f653dfda49a48dd2))
+* **arazzo:** refuse an input and an output that become one variable ([a1cafde](https://github.com/doc-detective/doc-detective/commit/a1cafde459cce5712e9d2d334ab4dff7138799c4))
+* **arazzo:** resolve descriptions, defaults, and servers as the run does ([011c1ba](https://github.com/doc-detective/doc-detective/commit/011c1bab54cd2d0954f7068a4089e33eb42391fa))
+* **cli:** honor a --no- flag given after a command ([ef1c6e2](https://github.com/doc-detective/doc-detective/commit/ef1c6e26c5b027c6ae27bb5ae06850bea1bd7d54))
+* correct what a whole-PR review found ([d3c65e8](https://github.com/doc-detective/doc-detective/commit/d3c65e864ffec299abf24a184d86e047269cd18c))
+* give each context its own steps, and close gaps in the review fixes ([d28ade3](https://github.com/doc-detective/doc-detective/commit/d28ade30aafcb34553d8463d12865a335cdbbd34))
+* **goTo:** keep the page's fetch working while goTo waits ([8aedbef](https://github.com/doc-detective/doc-detective/commit/8aedbef5fd4363f38f23b7917fb536734df71127))
+* **openapi:** accept bodiless responses, recursive schemas, and redirects ([5d07bae](https://github.com/doc-detective/doc-detective/commit/5d07bae224043ac6d3bf0f877175cfd76974e82e))
+* **portable:** fail the step when its OpenAPI description or variables can't be read ([31b1a62](https://github.com/doc-detective/doc-detective/commit/31b1a62b66733efe8035e552ac2fffc9d8524cf9))
+* **portable:** handle trailing backslashes, YAML cycles, and literal $ in paths ([f284377](https://github.com/doc-detective/doc-detective/commit/f284377979cc26fe76826446afc40e729996f629))
+* **portable:** harden the shared HTTP, wait, TOTP, and masking paths ([fafd1bf](https://github.com/doc-detective/doc-detective/commit/fafd1bf6ed9923fd9b4c103ce004a579ffe08b1e))
+* **portable:** keep an empty request body, and redact each URL in a list ([b86b822](https://github.com/doc-detective/doc-detective/commit/b86b82212c3ce7a6db3e36ddedfba2264b444294))
+* **portable:** keep an empty text example, and read Content-Type in any case ([037307a](https://github.com/doc-detective/doc-detective/commit/037307ac9f8134ceedb03927eafb277d259ad67b))
+* **portable:** keep an escaped quote inside a quoted dotenv value ([48ca2e4](https://github.com/doc-detective/doc-detective/commit/48ca2e481f676cc28abe774a9139a7c3ade628bb))
+* **portable:** keep the TypeError for an operation with no responses ([1f11550](https://github.com/doc-detective/doc-detective/commit/1f115507d87d2ff12317e4baaae127f8fe3bef34))
+* **portable:** mask numeric secrets in bodies, and tighten widget forms and blank fields ([0f1204f](https://github.com/doc-detective/doc-detective/commit/0f1204f8c49f340de5edbe61adb2c03f96116ec8))
+* **portable:** name the abort as why steps skip after a stopped retry ([99cb388](https://github.com/doc-detective/doc-detective/commit/99cb3884a6cb97181fe483e8c99af89d543b9b79))
+* **portable:** redact URLs in OpenAPI load errors, and keep an empty response body ([db8a251](https://github.com/doc-detective/doc-detective/commit/db8a251cb59db12cfb96259fa1a8140b59ae72d8))
+* **portable:** resolve a redirected $ref document's refs where it ended ([b9b4212](https://github.com/doc-detective/doc-detective/commit/b9b4212224cb4ba25ea89b9540edcad9afde86e0))
+* **portable:** send nothing once stopped, and check the schema for the media type ([087687d](https://github.com/doc-detective/doc-detective/commit/087687d420e08d5ee93804e7f9b7e7fefff5d726))
+* **portable:** serialize runs, refuse before/after, and honor aborts ([47e1603](https://github.com/doc-detective/doc-detective/commit/47e16038d4926ad0f7ebeb5e09c60108cafca596))
+* **portable:** skip `runOn` tests, refuse v2 specs, and free the queue on abort ([7065efb](https://github.com/doc-detective/doc-detective/commit/7065efb52781999b65fcf815afce28a1a3bf6d10))
+* **routing:** read a variable's current value each time a step runs again ([76232e3](https://github.com/doc-detective/doc-detective/commit/76232e335343bdf51b7804659d70ff078f0f1193))
+* **widget:** check an unknown Arazzo workflow without translating ([8850612](https://github.com/doc-detective/doc-detective/commit/8850612981a1f2e591f8a3bbe779f138bbe30066))
+* **widget:** confirm a step whose whole request is a variable ([fa69e22](https://github.com/doc-detective/doc-detective/commit/fa69e22aee4d914faf10edc1be1a385ddb8ba172))
+* **widget:** confirm writes in a modal dialog that traps focus ([e52eff2](https://github.com/doc-detective/doc-detective/commit/e52eff281a4895ce8d034f617bfe820e4697d9e9))
+* **widget:** confirm writes inside the widget instead of a native dialog ([f8296f3](https://github.com/doc-detective/doc-detective/commit/f8296f388971f3b7105870cdd224c6d8549090cf))
+* **widget:** encode bodies as the CLI does, and don't run with a blank field ([e569ccc](https://github.com/doc-detective/doc-detective/commit/e569cccf4435db94e6bd5e29a894d4459a40de50))
+* **widget:** give the intended error when run() comes before attachment ([cc569f1](https://github.com/doc-detective/doc-detective/commit/cc569f1a37387b2d66577d56dcf7eaef11a235b5))
+* **widget:** keep every secret a run held out of rows, curl, and run()'s report ([765650f](https://github.com/doc-detective/doc-detective/commit/765650f1b03fff835c0bf5e23369ff9dc1ebb239))
+* **widget:** let a site bundle doc-detective/widget ([3a27ba7](https://github.com/doc-detective/doc-detective/commit/3a27ba7232b6d316a6c559eabe3494f1d6e9f27b))
+* **widget:** mask a number that holds a secret ([4a0b199](https://github.com/doc-detective/doc-detective/commit/4a0b1992a6449a5554ec444c59d05e9d1971b378))
+* **widget:** mask each run's secrets and exports, and confirm OpenAPI writes ([4e57118](https://github.com/doc-detective/doc-detective/commit/4e5711829ef4f8efb2cb6d2ffea46aaafe460ca7))
+* **widget:** mask rows again when a later step shows a value is secret, and name a blocked policy ([b44341a](https://github.com/doc-detective/doc-detective/commit/b44341aca24bf3cd3a663852d50840adf553f21b))
+* **widget:** match secret variable names by whole word ([3a55e00](https://github.com/doc-detective/doc-detective/commit/3a55e00e7c8ff2bfd13b86da28cf2a573bccfa65))
+* **widget:** prefix SKIPPED reasons, ask for guard inputs, and link readers ([afd9114](https://github.com/doc-detective/doc-detective/commit/afd9114241fe576aa0e5d974c809eff58e1a177f))
+* **widget:** read a YAML spec by Content-Type, and guard the confirm box's anchor ([c305061](https://github.com/doc-detective/doc-detective/commit/c305061df31cf532d6df489680407756f03d049e))
+* **widget:** run with the OpenAPI descriptions the confirmation checked ([8001ebb](https://github.com/doc-detective/doc-detective/commit/8001ebb61ede087440d31ae41d00b6821e3c1d3e))
+* **widget:** run with the same input snapshot the confirmation showed ([22e8d1e](https://github.com/doc-detective/doc-detective/commit/22e8d1efaaea2698ff2ea2b0e7e67e6db2f0e504))
+* **widget:** say when Copy as curl couldn't copy ([2c0f996](https://github.com/doc-detective/doc-detective/commit/2c0f9965191a39817ae5637c512d91a90d6c95bc))
+* **widget:** send no body on GET or HEAD from the browser host ([0081a56](https://github.com/doc-detective/doc-detective/commit/0081a56e382b447981d2cc7842b3f2015489f4f5))
+* **widget:** show the reader's values in the write confirmation ([f1f7f9b](https://github.com/doc-detective/doc-detective/commit/f1f7f9bc52a7a737ef82a63bb291715bcd9cfd16))
+* **widget:** word new messages in the house style ([14dee23](https://github.com/doc-detective/doc-detective/commit/14dee23f396eed19e139b624260a04850fef8713))
+
+## [5.18.0](https://github.com/doc-detective/doc-detective/compare/v5.17.1...v5.18.0) (2026-12-16)
+
+### Features
+
+* **affected:** run uncited specs on every change ([227e069](https://github.com/doc-detective/doc-detective/commit/227e0693cc1246a64f830c56db4925614ca35828))
+* point out tests without citations in --changed runs and audit ([41c052f](https://github.com/doc-detective/doc-detective/commit/41c052fd973275545fc843e9b17b8383479b2cc8))
+* run only affected tests with --changed and --related ([1c3ced5](https://github.com/doc-detective/doc-detective/commit/1c3ced593ce60297fef84d05a69c88b0e4580b64))
+
+### Bug Fixes
+
+* **affected:** close the gaps where a change could skip its spec ([2a25344](https://github.com/doc-detective/doc-detective/commit/2a25344d42ef56cf90c7f98b1d734132471f0035))
+* **affected:** close the remaining ways a citation or description could be missed ([93f9f3a](https://github.com/doc-detective/doc-detective/commit/93f9f3a56563389ea5fdce6aad9bf1dd619f1b88))
+* **affected:** count citation and config files inside a changed submodule ([3c08ab5](https://github.com/doc-detective/doc-detective/commit/3c08ab5cce9c49f51e0727610f75f8798febb704))
+* **affected:** count deleted setup files, submodules, and unreadable bases ([e33b17c](https://github.com/doc-detective/doc-detective/commit/e33b17c0e271316f3bf79d87410eb8f68faa981f))
+* **affected:** cover uncited pages, $ref files, and unnamed captures ([e6b2341](https://github.com/doc-detective/doc-detective/commit/e6b23412b54e4f8c5f0a41ecdf266f6a21792358))
+* **affected:** keep moved replacements' old lines and match localhost subdomains with ports ([4f965bd](https://github.com/doc-detective/doc-detective/commit/4f965bd7779306375d7af859a09683a03a11bdac))
+* **affected:** match checkFile extglobs and outputDir-relative state files ([bd9db07](https://github.com/doc-detective/doc-detective/commit/bd9db07408568786aaf31b19648e53528ddbecbf))
+* **affected:** match the whole file for a citation with no hash ([89dd4fd](https://github.com/doc-detective/doc-detective/commit/89dd4fd041e7594b2fcf11fafb09e55a5d89333b))
+* **affected:** pass the cited source to manni cite add as a positional argument ([a33b685](https://github.com/doc-detective/doc-detective/commit/a33b6854387df65ff01cb3be81c661d9069baab1))
+* **affected:** track elementImage files and a deleted project .env ([18eeb0f](https://github.com/doc-detective/doc-detective/commit/18eeb0fbd17c260f5c358ba866f52af00b74b28b))
+* **affected:** track every file a spec reads, and shifted insertions ([cfeac53](https://github.com/doc-detective/doc-detective/commit/cfeac53278381bb4fed43b00c8b5403fb7f22134))
+* **affected:** track mock files and .env, keep deleted cited lines ([5d08584](https://github.com/doc-detective/doc-detective/commit/5d08584cadf2c743c1d67c51af41c33bb6a1c24d))
+* **affected:** track state, cookie, matrix, and checkFile inputs ([77e16cd](https://github.com/doc-detective/doc-detective/commit/77e16cdefa5a07b4e5a98fd66b2178752a129792))
+* close selection gaps found in review ([deb8f16](https://github.com/doc-detective/doc-detective/commit/deb8f16df3eec05147333a1f22cc88853a26921d))
+* find untracked changes from a subdirectory, as paths from the root ([fd62528](https://github.com/doc-detective/doc-detective/commit/fd625286b21098c3e3c50434dfae9e0521c3725c))
+* ignore textconv when reading changed lines, and count OpenAPI requests as reaching your app ([8eca6ce](https://github.com/doc-detective/doc-detective/commit/8eca6ce31e91dda4516ab4a2c40d6171deecadb7))
+* keep each page's {page} citation manifest to that page's lookup ([131d9d4](https://github.com/doc-detective/doc-detective/commit/131d9d4e8c5c8ad4ac2951dabdf5fd8f591f2b4a))
+* **openapi:** resolve a description's relative $refs from its own location ([f29c9ef](https://github.com/doc-detective/doc-detective/commit/f29c9efa15e0c605d91e0e80cb73f68ccd954c12))
+* warn when git can't return the patch, and count encrypted setup citations ([093e5d5](https://github.com/doc-detective/doc-detective/commit/093e5d5ef1ea586cc1d8817d86472d1c49ffd2d0))
+
 ## [5.17.1](https://github.com/doc-detective/doc-detective/compare/v5.17.0...v5.17.1) (2026-12-15)
 
 ### Bug Fixes

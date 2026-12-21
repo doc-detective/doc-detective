@@ -3,6 +3,7 @@ afterAll
 ALT
 Alphie
 APIs
+Arazzo
 ARIA
 args
 batchMatches

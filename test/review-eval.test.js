@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 
@@ -51,6 +52,24 @@ describe("review-eval", function () {
     }
   });
 
+  // Without them, a near miss can't be told from a real one.
+  it("keeps the findings in each case's result", function () {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "review-eval-"));
+    try {
+      const [casesFile, findingsFile] = ["cases.json", "findings.json"].map((f) => path.join(dir, f));
+      const findings = [{ path: "src/core/x.ts", line: 40, summary: "near miss" }];
+      fs.writeFileSync(casesFile, JSON.stringify([bugCase]));
+      fs.writeFileSync(findingsFile, JSON.stringify(findings));
+      const script = path.join(repoRoot, "scripts", "review-eval.cjs");
+      const score = () => JSON.parse(execFileSync(process.execPath, [script, "score", casesFile, "a", findingsFile, "some-model"], { encoding: "utf8" }));
+      assert.deepEqual(score(), { id: "a", ran: true, hit: false, falsePositives: 1, model: "some-model", findings });
+      fs.rmSync(findingsFile);
+      assert.equal(score().findings, null);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("reports the cases that didn't run, and leaves them out of recall", function () {
     const ran = { id: "a", ran: true, hit: true, falsePositives: 0 };
     const skipped = { id: "b", ran: false, hit: null, falsePositives: 0 };
@@ -67,6 +86,27 @@ describe("review-eval", function () {
     assert.match(clean, /no bug case ran/i);
     assert.match(clean, /1 of 2 cases did not run/);
     assert.match(clean, /1 false positive/);
+  });
+
+  it("doesn't score a review that skipped its subagents, but keeps its findings", function () {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "review-eval-"));
+    try {
+      const [casesFile, findingsFile] = ["cases.json", "findings.json"].map((f) => path.join(dir, f));
+      const findings = [{ path: "src/core/x.ts", line: 11 }];
+      fs.writeFileSync(casesFile, JSON.stringify([bugCase]));
+      fs.writeFileSync(findingsFile, JSON.stringify(findings));
+      const script = path.join(repoRoot, "scripts", "review-eval.cjs");
+      const score = (agents) => JSON.parse(execFileSync(process.execPath, [script, "score", casesFile, "a", findingsFile, "m", agents], { encoding: "utf8" }));
+      assert.equal(score("success").hit, true);
+      for (const outcome of ["skipped", "cancelled", ""]) {
+        assert.deepEqual(score(outcome), { id: "a", ran: false, hit: null, falsePositives: 0, model: "m", findings }, outcome);
+      }
+      const r = score("failure");
+      assert.deepEqual(r, { id: "a", ran: false, hit: null, falsePositives: 0, model: "m", findings, skippedAgents: true });
+      assert.match(report([r]), /\| a \| skipped its subagents \| - \|/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("aggregates recall over bug cases and false positives over all", function () {
@@ -117,6 +157,20 @@ describe("review-eval", function () {
       }
     });
 
+    // Otherwise the score says nothing about the live reviews.
+    it("uses the live review model for every review", function () {
+      const models = (f) =>
+        Object.values(wf(f).jobs)
+          .flatMap((j) => j.steps)
+          .filter((s) => String(s.uses ?? "").startsWith("anthropics/claude-code-action"))
+          .map((s) => /--model (.+)/.exec(s.with.claude_args)[1]);
+      const ctx = "${{ steps.ctx.outputs.model }}";
+      assert.deepEqual(models("claude-pr-review.yml"), [ctx, ctx]);
+      assert.deepEqual(models("nightly-review.yml"), ["${{ steps.target.outputs.model }}"]);
+      assert.deepEqual(models("review-eval.yml"), ["${{ steps.case.outputs.model }}"]);
+      assert.ok(!wf("review-eval.yml").on.workflow_dispatch.inputs.model.default, "the default is the live choice");
+    });
+
     it("never lets the eval post to GitHub", function () {
       const text = fs.readFileSync(path.join(repoRoot, ".github", "workflows", "review-eval.yml"), "utf8");
       assert.doesNotMatch(text, /mcp__github__|pull-requests: write|issues: write/);
@@ -141,8 +195,20 @@ describe("review-eval", function () {
       assert.ok(at(/^Score$/) > at(/^Review$/));
     });
 
+    it("checks that the eval's reviewer launched its subagents before scoring it", function () {
+      const steps = wf("review-eval.yml").jobs.eval.steps;
+      const check = steps.findIndex((s) => s.id === "agents");
+      const score = steps.findIndex((s) => s.name === "Score");
+      assert.ok(check > steps.findIndex((s) => s.id === "claude") && score > check);
+      assert.match(steps[check].run, /review-context\.cjs" agents "\$LOG" standard "\$EVAL\/findings\.json"/);
+      assert.equal(steps[score].env.AGENTS, "${{ steps.agents.outcome }}");
+      assert.match(steps[score].run, /"\$MODEL" "\$AGENTS"/);
+    });
+
     it("files nightly findings as issues, and can't touch code", function () {
       const n = wf("nightly-review.yml");
+      // The live review's context looks up a commit's `review` check by name.
+      assert.ok(!n.jobs.review);
       assert.ok(n.on.schedule && n.on.workflow_dispatch !== undefined);
       assert.equal(n.permissions.issues, "write");
       assert.equal(n.permissions.contents, "read");

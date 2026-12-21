@@ -10,7 +10,7 @@ import { saveProblem } from "../server.js";
 import { eventsToSteps, passwordVariables, type RecorderEvent } from "../steps.js";
 import { validate } from "../../common/src/validate.js";
 import { toEditorErrors } from "../../common/src/editor/model.js";
-import { testChoices, chooseTest, writeSpecFile, type OpenedSpec } from "../specFile.js";
+import { testChoices, chooseTest, savesOver, writeSpecFile, type OpenedSpec } from "../specFile.js";
 import { createRunControl, openingSteps, type RunControl } from "../runControl.js";
 
 export const existsMessage = (output: string) =>
@@ -217,7 +217,7 @@ export function createInspectSession({
     const normalized = inBrowser(validStep(step));
     current = null;
     noteStepSurface(step);
-    const result = await engine.run(normalized);
+    const result = await engine.run(normalized, chosen);
     noteStarted();
     noteStepSurface(step);
     return { status: result.status, message: result.description };
@@ -586,7 +586,8 @@ export function createInspectSession({
       active = target;
       return found;
     },
-    do: async ({ step, add = true, at }) => {
+    // `test`: the Recorder window's test, by index. It keeps the steps itself, so the session's test isn't the one shown.
+    do: async ({ step, add = true, at, test }) => {
       if (add) {
         needTest("do");
         if (at !== undefined) checkIndex("do", at, kept().length);
@@ -603,7 +604,7 @@ export function createInspectSession({
       const urlNow = async (): Promise<string | undefined> =>
         ((where ? await engine.inTab(where, active!.name, pageNow).catch(() => ({})) : await pageNow()) as any).url;
       const startedOn = add && before === undefined && active?.kind === "browser" ? await urlNow() : undefined;
-      const result = await engine.run(normalized);
+      const result = await engine.run(normalized, Number.isInteger(test) ? test : chosen);
       const ran = result.status === "PASS" || result.status === "WARNING";
       // The runner waits for its field, so a password field can appear after that check: look again.
       if (add && !variable && "type" in normalized && ran)
@@ -641,9 +642,9 @@ export function createInspectSession({
       if (problem) refuse(problem);
       // Not overwritten until this session has saved once: a file that appeared
       // after the start is never overwritten, but a later save rewrites its own,
-      // and the opened file is the one to overwrite.
+      // and an opened spec is the one to overwrite.
       // Saves write one at a time, so an overlapping save sees `wrote` from the one before it.
-      const write = saving.then(() => writeSpecFile(output, spec, { overwrite: wrote || output === opened?.path }));
+      const write = saving.then(() => writeSpecFile(output, spec, { overwrite: wrote || savesOver(opened, output) }));
       saving = write.then(() => { wrote = true; }, () => {});
       try {
         await write;

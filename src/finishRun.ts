@@ -2,7 +2,7 @@
 // a hint, the verdict line, and the exit code (ADR 01146). Shared by a run and
 // by `merge`, which finishes a shard set's results the same way (ADR 01276).
 import { runExitCode } from "./core/utils.js";
-import { outputResults, writeResultsFile, logLevelEnabled } from "./utils.js";
+import { outputResults, logLevelEnabled } from "./utils.js";
 import { maybeShowHint } from "./hints/index.js";
 import { diag, verdictLine } from "./cliOutput.js";
 
@@ -26,8 +26,8 @@ function firstSkipReason(results: any): string | undefined {
 export async function publishResults(config: any, results: any, command: string) {
   // config.reporters (populated from args.reporters by setConfig) is the
   // source of truth for which reporters run.
+  // outputResults writes the `output` file too, before `--json` prints (ADR 01307).
   await outputResults(config, config.outputDir, results, { command });
-  writeResultsFile(config.output, results);
   // Wrapped in its own try/catch internally — never throws.
   await maybeShowHint(config, results);
 }

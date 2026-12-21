@@ -5,10 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { contentHash } from "../common/src/textUtils.js";
 import { requireYaml } from "./lazyYaml.js";
-import { sanitizeFilesystemName } from "./utils.js";
+import { deriveStepIds } from "./portable/loop.js";
 
 // An inclusive line range, 1-based. N.5 is the gap between lines N and N+1.
 export type Range = [number, number];
@@ -121,22 +119,6 @@ const PATH_KEYS = new Set(["_specFile", "contentPath", "before", "after", "loadV
 // and requests compare their output with the copy saved there.
 const PATH_STEPS = new Set(["includeSteps", "elementImage", "checkFile", "upload", "runShell", "runCode", "httpRequest", "runBrowserScript"]);
 
-// The ID each of a context's steps runs under. An authored one stays. Any other
-// comes from the test ID and a hash of the authored step, so the same step keeps
-// its ID, and its capture's default filename, across runs. Sanitized because
-// it's a filename too. Identical steps in one test get an ordinal suffix.
-export function deriveStepIds(steps: any[], testId: unknown): string[] {
-  const used = new Set(steps.map((step) => step.stepId).filter(Boolean));
-  return steps.map((step) => {
-    if (step.stepId) return step.stepId;
-    const base = sanitizeFilesystemName(`${testId}~s${contentHash(step)}`, `step-${randomUUID()}`);
-    let id = base;
-    for (let suffix = 2; used.has(id); suffix++) id = `${base}-${suffix}`;
-    used.add(id);
-    return id;
-  });
-}
-
 // The local files an OpenAPI description's `$ref`s reach, through every file
 // they lead to. A file that's gone still counts, since its deletion is a change.
 export function referencedFiles(description: string): string[] {
@@ -221,6 +203,11 @@ export function specDependencies(spec: any, { outputDir, refs = new Map() }: { o
         const directory = value.checkpoints?.directory;
         if (target) add(directory ? path.resolve(path.dirname(target), directory) : `${target}.checkpoints`);
       }
+      // A recording's pronunciation file changes what its voice says (ADR 01311).
+      if (key === "record" && typeof value?.voiceover?.pronunciations === "string") {
+        const file = value.voiceover.pronunciations;
+        add(path.isAbsolute(file) || typeof spec?.contentPath !== "string" ? file : path.resolve(path.dirname(spec.contentPath), file));
+      }
       if (key === "loadState") add(underOutput(value?.path ?? value, value?.directory));
       // A string that isn't a `.txt` path names an environment variable.
       if (key === "loadCookie") add(underOutput(value?.path ?? (String(value).endsWith(".txt") ? value : undefined), value?.directory));
@@ -279,6 +266,15 @@ function touched(dep: string, changed: Set<string>): boolean {
 // The pages whose citations pin a spec: the pages it tests, or, for a spec
 // file with no page, the spec file itself, cited in a manni manifest keyed by
 // its path.
+/** Files the config itself depends on: its pronunciation file (ADR 01311), resolved as the run resolves it. */
+export function configDependencies(config: any): string[] {
+  const file = config?.voiceover?.pronunciations;
+  if (typeof file !== "string") return [];
+  const configPath = config?.configPath;
+  const dir = typeof configPath === "string" && !/^https?:/.test(configPath) ? path.dirname(path.resolve(configPath)) : process.cwd();
+  return [path.resolve(dir, file)];
+}
+
 export function pagesOf(spec: any): string[] {
   const pages = [...new Set([spec?.contentPath, ...(spec?.tests ?? []).map((t: any) => t?.contentPath)].filter((p) => typeof p === "string"))];
   return pages.length > 0 ? pages : typeof spec?._specFile === "string" ? [spec._specFile] : [];

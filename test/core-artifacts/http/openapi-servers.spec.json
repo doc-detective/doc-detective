@@ -1,0 +1,92 @@
+{
+  "specId": "openapi-servers",
+  "description": "Where an OpenAPI step sends its request (ADR 01304). The echo server says which path it got.",
+  "tests": [
+    {
+      "testId": "openapi-server-variables-from-a-file",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./server-variables.openapi.json",
+              "operationId": "getUser",
+              "useExample": "request"
+            },
+            "statusCodes": [
+              200
+            ],
+            "response": {
+              "headers": {
+                "x-echo-path": "/api/v1/users/7"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "testId": "openapi-relative-server-with-a-variable",
+      "description": "With no `origin`, it resolves against the URL the description loaded from.",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "http://localhost:8092/api/servers/openapi.json",
+              "operationId": "getUser",
+              "useExample": "request"
+            },
+            "statusCodes": [
+              200
+            ],
+            "response": {
+              "headers": {
+                "x-echo-path": "/api/v2/users/7"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "testId": "openapi-server-overrides-both",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./server-variables.openapi.json",
+              "operationId": "getUser",
+              "useExample": "request",
+              "server": "http://localhost:8093/api/mine"
+            },
+            "statusCodes": [
+              200
+            ],
+            "response": {
+              "headers": {
+                "x-echo-path": "/api/mine/users/7"
+              }
+            }
+          }
+        },
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "http://localhost:8092/api/servers/openapi.json",
+              "operationId": "getUser",
+              "useExample": "request",
+              "server": "http://localhost:8093/api/mine"
+            },
+            "statusCodes": [
+              200
+            ],
+            "response": {
+              "headers": {
+                "x-echo-path": "/api/mine/users/7"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
