@@ -71,7 +71,7 @@ The step result names the verdict, the stream that decided it, and the model's p
 
 A verdict needs a probability of 0.8 or more. When no option reaches it, the step warns instead of guessing. A `WARNING` usually means the statement is vague or makes two claims at once. Split it, or make it more specific.
 
-The full verdict is in the step's outputs as `outputs.semanticMatch`, with `verdict`, `stream`, `probabilities`, `provider`, `model`, and `durationMs`. When an `integrations.inference` entry answered, `integration` names it. `$outputs.stdioMatches` is `true` only on a `PASS`.
+The full verdict is in the step's outputs as `outputs.semanticMatch`, with `verdict`, `stream`, `probabilities`, `provider`, `model`, and `durationMs`. When an `integrations.inference` entry answered, `integration` names it. `$$outputs.stdioMatches` is `true` only on a `PASS`.
 
 ## Use a decision server
 
