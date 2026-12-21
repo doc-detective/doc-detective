@@ -163,11 +163,12 @@ async function setConfig({ config, detectApps = true }: any) {
     throw new Error(configErrorMessage("", validityCheck.errorObjects, config), { cause: validityCheck.errors });
   }
   config = validityCheck.object;
-  warnIfV2(validityCheck);
   applyCiAutoRecordDefault(config);
   // Environment warnings print at this config's level, for JS API callers too.
   const logged = config;
   setEnvWarningSink((message) => log(logged, "warning", message));
+  // After the sink, so a repeat JS API run warns at its own level.
+  warnIfV2(validityCheck);
 
   // Replace fileType strings with objects. The schema limits the strings to the
   // built-in names. Copy the default: the normalizing below mutates entries in

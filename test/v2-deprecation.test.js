@@ -82,10 +82,39 @@ describe("v2 deprecation warnings through the CLI", function () {
     expect(lines(r.stderr, "is deprecated")).to.deep.equal([]);
   });
 
+  it("warns for a v2 test pulled in through includeSteps", function () {
+    write("v2-helper.spec.json", v2Spec("helper"));
+    write("main.spec.json", { specId: "main", tests: [{ steps: [{ includeSteps: "v2-helper.spec.json" }] }] });
+    const r = run(["-c", "v3.json", "-i", "main.spec.json", "--json"]);
+    expect(r.status, r.stderr).to.equal(0);
+    expect(passed(r.stdout).pass).to.equal(1);
+    expect(lines(r.stderr, "is deprecated")).to.have.length(1);
+  });
+
   it("hides the warning at --log-level error", function () {
     write("a.spec.json", v2Spec("a"));
     const r = run(["-c", "v3.json", "-i", "a.spec.json", "--json", "--log-level", "error"]);
     expect(r.status, r.stderr).to.equal(0);
     expect(lines(r.stderr, "is deprecated")).to.deep.equal([]);
+  });
+});
+
+describe("v2 deprecation warnings through the JS API", function () {
+  this.timeout(60000);
+  it("warns at the current run's log level, not the previous run's", async function () {
+    const { setConfig } = await import("../dist/core/config.js");
+    const { resetEnvFlagWarnings } = await import("../dist/envFlag.js");
+    resetEnvFlagWarnings();
+    const printed = [];
+    const orig = { log: console.log, error: console.error, warn: console.warn, info: console.info };
+    for (const k of Object.keys(orig)) console[k] = (...a) => printed.push(a.join(" "));
+    try {
+      await setConfig({ config: { logLevel: "info", telemetry: { send: false } }, detectApps: false });
+      await setConfig({ config: { runTests: { input: "x.spec.json" }, logLevel: "silent", telemetry: { send: false } }, detectApps: false });
+    } finally {
+      Object.assign(console, orig);
+      resetEnvFlagWarnings();
+    }
+    expect(printed.filter((l) => l.includes("is deprecated"))).to.deep.equal([]);
   });
 });
