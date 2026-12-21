@@ -202,31 +202,46 @@ describe("goTo: browser never left its initial blank document", function () {
     assert.deepEqual(record.navigations, ["data:,"], "must not retry the requested page");
   });
 
-  it("notes on the session whether its last navigation asked for the empty data URL (ADR 01314)", async function () {
+  it("notes which tabs were last sent to the empty data URL (ADR 01314)", async function () {
     const run = async (driver, goToFields) => {
       const s = step();
       Object.assign(s.goTo, goToFields);
       return goTo({ config: {}, step: s, driver });
     };
     const { driver } = makeDriver({ urls: ["data:,"] });
-    await run(driver, { url: "data:,", newTab: undefined });
-    assert.equal(driver.state.blankDocumentIsTarget, true);
+    let handle = "h1";
+    let handleReads = 0;
+    driver.getWindowHandle = async () => (handleReads++, handle);
+    const isBlankTarget = () => driver.state.blankTargets?.has(handle) ?? false;
+    await run(driver, { url: "data:," });
+    assert.equal(isBlankTarget(), true);
+
+    // Another tab's navigation doesn't change this one.
+    handle = "h2";
+    await run(driver, {});
+    assert.equal(isBlankTarget(), false);
+    handle = "h1";
+    assert.equal(isBlankTarget(), true);
 
     // A step that fails before it navigates changes nothing: the tab is still
     // on the page the last navigation asked for.
     driver.getWindowHandles = async () => ["h1"];
-    driver.getWindowHandle = async () => "h1";
     driver.state.surfaces = undefined;
     const { ensureSurfaceState, registerOpenedHandle } = await import("../dist/core/tests/browserSurface.js");
     ensureSurfaceState(driver);
     registerOpenedHandle(driver, { handle: "h1", tabName: "same" });
     const refused = await run(driver, { newTab: { name: "same" } });
     assert.match(refused.description, /already exists/);
-    assert.equal(driver.state.blankDocumentIsTarget, true);
+    assert.equal(isBlankTarget(), true);
 
     // A real page that never took does change it, so the retry still applies.
     const failed = await run(driver, {});
     assert.equal(failed.status, "FAIL");
-    assert.equal(driver.state.blankDocumentIsTarget, false);
+    assert.equal(isBlankTarget(), false);
+
+    // An ordinary goTo costs no extra call to the browser.
+    handleReads = 0;
+    await run(driver, {});
+    assert.equal(handleReads, 0);
   });
 });
