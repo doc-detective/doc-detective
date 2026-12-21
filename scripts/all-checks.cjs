@@ -57,6 +57,7 @@ function newestRuns(runs) {
 // labeled ci:full, in a run that may not have reported yet, so "everything
 // that reported passed" isn't enough.
 const FIXTURE_PREFIX = "fixtures / ";
+const FIXTURE_SETUP = ["Select fixture bundles", "Queue the iOS legs first"];
 const CHANGES_NAME = "Detect code changes";
 const CODE_TITLE = "fixtures-code";
 // How long fixtures may stay missing or cancelled-without-replacement before
@@ -76,10 +77,30 @@ function fixturePlan({ prEvent, full, code }) {
   return code === "pending" ? "deciding" : "held";
 }
 
+// Conflicting values mean one was forged (a PR-controlled log line), so they
+// read as unknown, which expects the fixtures.
 function codeFromAnnotations(annotations) {
-  const a = (annotations || []).find((x) => x.title === CODE_TITLE);
-  const v = String(a?.message ?? "").trim();
+  const values = new Set(
+    (annotations || []).filter((x) => x.title === CODE_TITLE).map((x) => String(x.message ?? "").trim())
+  );
+  if (values.size !== 1) return null;
+  const [v] = values;
   return v === "true" ? true : v === "false" ? false : null;
+}
+
+// A cancelled changes run was superseded, or will be: wait for its
+// replacement rather than read it. A failed one is read, and has no
+// annotation, so it's unknown.
+function changesReadable(run) {
+  return run?.status === "completed" && run.conclusion !== "cancelled";
+}
+
+// The changes job runs the PR's own copy of this script, which isn't
+// code-owned. A PR that edits it could make it report "no code", so its
+// annotation can't be trusted then. Unknown file lists distrust it too.
+const CODE_SELECTOR = "scripts/select-test-matrix.cjs";
+function selectorTouched(files) {
+  return !Array.isArray(files) || files.includes(CODE_SELECTOR);
 }
 
 // The `changes` job of the newest npm-test run that didn't skip it. A
@@ -105,9 +126,13 @@ function evaluate(checkRuns, statuses, { fixtures = "none" } = {}) {
   if (fixtures === "held")
     return { state: "fail", failing: ["fixtures (held back: not approved, no ci:full)"], pending, held: true };
   const expectFixtures = fixtures === "expect";
+  // A fixture LEG, not the selector or the iOS stagger. The selector never
+  // picks zero bundles (fixtures.yml falls back to the full grid), so a run
+  // with no leg yet hasn't started its legs.
+  const isLeg = (r) => r.name.startsWith(FIXTURE_PREFIX) && !FIXTURE_SETUP.includes(r.name.slice(FIXTURE_PREFIX.length));
   let fixturesUnconfirmed = fixtures === "deciding";
   if (fixturesUnconfirmed) pending.push(`${CHANGES_NAME} (deciding whether fixtures must run)`);
-  if (expectFixtures && !runs.some((r) => r.name.startsWith(FIXTURE_PREFIX))) {
+  if (expectFixtures && !runs.some(isLeg)) {
     fixturesUnconfirmed = true;
     pending.push("fixtures (expected, not reported yet)");
   }
@@ -154,11 +179,26 @@ function planFixtures(repo, runs) {
   }
   const full = fullRun({ event, labels: (pr.labels || []).map((l) => l.name), reviewDecision: pr.reviewDecision });
   const changes = newestChanges(runs);
-  const code =
-    changes?.status === "completed"
-      ? codeFromAnnotations(gh(`repos/${repo}/check-runs/${changes.id}/annotations?per_page=100`).flat())
-      : "pending";
+  let code = "pending";
+  if (changesReadable(changes)) {
+    code = codeFromAnnotations(gh(`repos/${repo}/check-runs/${changes.id}/annotations?per_page=100`).flat());
+    if (code === false && selectorTouched(prFiles(repo))) code = null;
+  }
   return fixturePlan({ prEvent, full, code });
+}
+
+// The PR's changed paths, both sides of a rename, or null when the list can't
+// be read in full. The files API caps at 3000 records.
+function prFiles(repo) {
+  try {
+    const records = gh(`repos/${repo}/pulls/${process.env.PR}/files?per_page=100`).flat();
+    const expected = JSON.parse(execFileSync("gh", ["api", `repos/${repo}/pulls/${process.env.PR}`], { encoding: "utf8" }))
+      .changed_files;
+    if (!(records.length >= expected)) return null;
+    return records.flatMap((r) => [r.filename, r.previous_filename].filter(Boolean));
+  } catch {
+    return null;
+  }
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -231,6 +271,8 @@ module.exports = {
   evaluate,
   IGNORE,
   fixturePlan,
+  changesReadable,
+  selectorTouched,
   fullRun,
   codeFromAnnotations,
   newestChanges,

@@ -75,7 +75,9 @@ realities around them.
   - Add `ci:full` only when a PR is about to merge. A labeled PR runs the full fan-out on every push.
   - An approval starts the fixtures the same way, by re-running `Test` and `all-checks` on the same commit.
   - If the expected fixtures stay missing or cancelled for 30 minutes, `all-checks` fails with "Couldn't confirm
-    the fixture run". Re-run `Test`, then re-run `all-checks`.
+    the fixture run". Re-run a `Test` run for the current head whose event is `pull_request`, such as the
+    `labeled` run from adding `ci:full`. Don't re-run a review-triggered one: on a `ci:full` PR it skips the
+    fixtures. Then re-run `all-checks`.
 - **What counts as approval.** An `APPROVED` review from the Claude review bot (`claude[bot]`, the "Claude
   PR Review - Auto" workflow) on the PR's current head. It approves only a maintainer's PR with no open
   **Important** finding, and never submits `CHANGES_REQUESTED`. A step in the workflow dismisses any bot

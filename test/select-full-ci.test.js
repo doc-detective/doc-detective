@@ -160,6 +160,20 @@ describe("full-CI gate (ADR 01323)", function () {
       assert.equal(wf.permissions["pull-requests"], "read");
     });
 
+    it("never lets a changed filename start a workflow command in the changes job", function () {
+      // A file named `::notice title=fixtures-code::false` would otherwise be a
+      // forged annotation. Every listing sits inside a stop-commands block with
+      // a random token, and the output heredoc uses a random delimiter.
+      const run = String(workflow("npm-test.yaml").jobs.changes.steps.find((s) => s.id === "decide").run);
+      const listings = run.split("\n").filter((l) => /printf .*changed files:/.test(l));
+      assert.ok(listings.length >= 2, "expected both listings");
+      for (const line of run.split("\n").filter((l) => /changed files:/.test(l)))
+        assert.match(line, /stop-commands/, line);
+      for (const line of listings) assert.match(line, /'::stop-commands::%s\\n.*::%s::\\n' "\$stop" "\$files" "\$stop"/, line);
+      assert.match(run, /stop=\$\(head -c 16 \/dev\/urandom/);
+      assert.doesNotMatch(run, /files<<EOF_CHANGED_FILES(?!_\$stop)/, "a filename could close a fixed heredoc delimiter");
+    });
+
     it("gets the code decision from an annotation the changes job emits", function () {
       const { CODE_TITLE } = require(path.join(repoRoot, "scripts", "all-checks.cjs"));
       const step = workflow("npm-test.yaml").jobs.changes.steps.find((s) => s.id === "decide");

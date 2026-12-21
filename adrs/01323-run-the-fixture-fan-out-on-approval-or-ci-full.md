@@ -87,7 +87,18 @@ early and turn the required gate green. A test keeps the two copies in agreement
 
 `all-checks` decides from live API reads, not timing, what this head needs. `changes` reports whether the change
 set has code as a `fixtures-code` notice annotation. `all-checks` reads it from the newest `Detect code changes`
-run that wasn't skipped. It also reads the PR's current `reviewDecision` and labels and runs the same `fullRun()`.
+run that wasn't skipped or cancelled. A cancelled one was superseded, so `all-checks` waits for its replacement. It
+also reads the PR's current `reviewDecision` and labels and runs the same `fullRun()`.
+
+The annotation is only as trustworthy as the `changes` log, so three guards keep a pull request from forging it:
+
+* Changed filenames are PR-controlled. `changes` prints them only inside a `::stop-commands::` block with a random
+  token, so a file named `::notice title=fixtures-code::false` can't become an annotation. The output heredoc for
+  the file list uses a random delimiter for the same reason.
+* More than one distinct `fixtures-code` value reads as unknown, which counts as code.
+* `changes` runs the PR's own `scripts/select-test-matrix.cjs`, which isn't code-owned. Say the annotation says "no
+  code". If the PR changes that script, or its file list can't be read in full, `all-checks` treats it as unknown.
+
 The plan is one of four:
 
 * **none**: not a pull request event, or the change set has no code. `all-checks` behaves as before, so a docs-only
@@ -96,8 +107,11 @@ The plan is one of four:
   `all-checks` fails at once: "Couldn't pass all-checks: fixtures haven't run on <sha>. Add the `ci:full` label, or
   approve the PR, to start them." It doesn't poll, so it frees its runner in about a minute.
 * **deciding**: not full, and `changes` hasn't finished. `all-checks` waits for it.
-* **expect**: approved or `ci:full`. `all-checks` needs at least one `fixtures / …` check run on the head that
-  wasn't skipped, and all of them must pass. A skipped `fixtures` caller doesn't count.
+* **expect**: approved or `ci:full`. `all-checks` needs at least one fixture leg on the head that wasn't skipped,
+  and every `fixtures / …` check must pass. A leg is any `fixtures / …` check except the selector
+  (`Select fixture bundles`) and the iOS stagger (`Queue the iOS legs first`). A green selector with no leg yet
+  means wait. The selector never picks zero bundles, because `fixtures.yml` falls back to the full grid. So a run
+  with no leg is one whose legs haven't registered. A skipped `fixtures` caller doesn't count.
 
 When fixtures are expected, a missing fixture run means wait. So does a cancelled fixture job. A newer run usually
 superseded it before its own jobs registered: a second approval, a dismissal, or a label change. If the
@@ -155,6 +169,11 @@ means held, and held fails at once, even while other checks run. Not full with a
 which waits. With none, a docs-only PR passes without fixtures. Expected and missing waits. Expected with only a
 skipped caller waits. Expected and done passes. A failed fixture job fails. Cancelled, then replaced by a newer run,
 passes. Cancelled and never replaced waits, then fails once the wait runs out.
+
+The forgery guards and the leg rule are tested too. A forged `false` beside a genuine `true` reads as unknown, so
+the plan is held or expect, and two `false` values read as `false`. A change to the code selector distrusts the
+annotation, and a cancelled `changes` run waits. A green selector with no leg waits. The workflow test checks that
+every filename listing sits in a random-token `stop-commands` block, and that the heredoc delimiter is random.
 
 The end-to-end confirmation is a code pull request whose `all-checks` fails fast before `ci:full`, then runs the
 fixtures and passes after it.

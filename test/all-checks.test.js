@@ -119,7 +119,7 @@ describe("all-checks", function () {
   // ADR 01323: once a PR is approved or labeled ci:full, `all-checks` must see
   // the fixture run on this head itself, not just whatever has reported.
   describe("expected fixtures", function () {
-    const { fixturePlan, codeFromAnnotations, newestChanges, fixtureWaitExpired, FIXTURE_WAIT_MS } = require("../scripts/all-checks.cjs");
+    const { fixturePlan, changesReadable, selectorTouched, codeFromAnnotations, newestChanges, fixtureWaitExpired, FIXTURE_WAIT_MS } = require("../scripts/all-checks.cjs");
     const at = (r, id, started_at, suite = id) => ({ ...r, id, started_at, check_suite: { id: suite }, workflow: "test" });
     const lint = run("lint", "completed", "success");
 
@@ -136,6 +136,33 @@ describe("all-checks", function () {
       assert.equal(fixturePlan({ prEvent: true, full: false, code: true }), "held");
       assert.equal(fixturePlan({ prEvent: true, full: false, code: null }), "held", "an unknown annotation fails fast too");
       assert.equal(fixturePlan({ prEvent: true, full: false, code: "pending" }), "deciding");
+    });
+
+    it("treats conflicting fixtures-code annotations as unknown, so a forged one can't skip the fixtures", function () {
+      const forged = { title: "fixtures-code", message: "false" };
+      const genuine = { title: "fixtures-code", message: "true" };
+      assert.equal(codeFromAnnotations([forged, genuine]), null);
+      assert.equal(codeFromAnnotations([genuine, forged]), null);
+      assert.equal(codeFromAnnotations([forged, { ...forged }]), false);
+      assert.equal(fixturePlan({ prEvent: true, full: false, code: codeFromAnnotations([forged, genuine]) }), "held");
+      assert.equal(fixturePlan({ prEvent: true, full: true, code: codeFromAnnotations([forged, genuine]) }), "expect");
+    });
+
+    it("waits for a replacement when the newest changes run was cancelled", function () {
+      assert.equal(changesReadable({ status: "completed", conclusion: "success" }), true);
+      assert.equal(changesReadable({ status: "completed", conclusion: "failure" }), true, "a failed run has no annotation: unknown");
+      assert.equal(changesReadable({ status: "completed", conclusion: "cancelled" }), false);
+      assert.equal(changesReadable({ status: "in_progress", conclusion: null }), false);
+      assert.equal(changesReadable(null), false);
+    });
+
+    it("distrusts the annotation when the PR changes the script that computes it", function () {
+      // The changes job runs the PR's own select-test-matrix.cjs, which isn't
+      // code-owned, so a PR that edits it could make it report "no code".
+      assert.equal(selectorTouched(["scripts/select-test-matrix.cjs"]), true);
+      assert.equal(selectorTouched(["docs/a.md", "scripts/select-test-matrix.cjs"]), true);
+      assert.equal(selectorTouched(["docs/a.md"]), false);
+      assert.equal(selectorTouched(null), true, "an unreadable file list distrusts it");
     });
 
     it("reads the changes job's fixtures-code annotation", function () {
@@ -186,8 +213,24 @@ describe("all-checks", function () {
     });
 
     it("passes when the expected fixture run completed", function () {
-      const r = evaluate([lint, run("fixtures / Select fixture bundles", "completed", "success")], [], { fixtures: "expect" });
+      const r = evaluate(
+        [lint, run("fixtures / Select fixture bundles", "completed", "success"), run("fixtures / general (ubuntu-latest)", "completed", "success")],
+        [],
+        { fixtures: "expect" }
+      );
       assert.equal(r.state, "pass");
+    });
+
+    it("waits when the selector is green but no fixture leg has registered yet", function () {
+      // The selector never picks zero bundles (fixtures.yml falls back to the
+      // full grid), so a run with no leg is one whose legs haven't started.
+      const r = evaluate(
+        [lint, run("fixtures / Select fixture bundles", "completed", "success"), run("fixtures / Queue the iOS legs first", "completed", "success")],
+        [],
+        { fixtures: "expect" }
+      );
+      assert.equal(r.state, "pending");
+      assert.ok(r.fixturesUnconfirmed);
     });
 
     it("still fails a fixture job that failed", function () {

@@ -87,6 +87,12 @@ jobs:
           # Set only in the merge queue, which has no PR to list files from.
           MG_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
+          # Changed filenames are PR-controlled. One named like a workflow
+          # command (`::notice title=fixtures-code::false`) would forge the
+          # annotation all-checks reads, so every listing runs with commands
+          # stopped under a random token, and the output heredoc's delimiter is
+          # random too (ADR 01323).
+          stop=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
           code=true
           # Fail-safe platform scope: every OS and both mobile leg sets, and no
           # file list, which runs every test.
@@ -114,7 +120,7 @@ jobs:
             # `|| true` keeps grep's no-match exit out of `set -e`.
             got=$(printf '%s\n' "$records" | grep -c '[^[:space:]]' || true)
             files=$(printf '%s\n' "$records" | tr '\t' '\n' | grep '[^[:space:]]' || true)
-            printf 'changed files:\n%s\n' "$files"
+            printf '::stop-commands::%s\nchanged files:\n%s\n::%s::\n' "$stop" "$files" "$stop"
             # The count must be TRUSTWORTHY before the list can be. A failed or
             # non-numeric metadata call must not read as "zero changed files":
             # that would skip the check below and hand a possibly-truncated list
@@ -142,7 +148,7 @@ jobs:
           # No truncation to worry about, and any git failure runs the matrix.
           elif [ -n "$MG_BASE" ] && git fetch --no-tags --depth=1 origin "$MG_BASE" \
             && files=$(git diff --name-only --no-renames "$MG_BASE" HEAD); then
-            printf 'changed files:\n%s\n' "$files"
+            printf '::stop-commands::%s\nchanged files:\n%s\n::%s::\n' "$stop" "$files" "$stop"
             if decision=$(printf '%s\n' "$files" | node scripts/select-test-matrix.cjs --json); then
               code=$(printf '%s' "$decision" | jq -r '.code')
               oses=$(printf '%s' "$decision" | jq -c '.oses')
@@ -173,7 +179,7 @@ jobs:
           # completely and is short enough to pass along. Empty runs every test.
           count=$(printf '%s\n' "$selectable" | grep -c '[^[:space:]]' || true)
           [ "${count:-0}" -le 300 ] || selectable=''
-          { echo 'files<<EOF_CHANGED_FILES'; printf '%s\n' "$selectable"; echo 'EOF_CHANGED_FILES'; } >> "$GITHUB_OUTPUT"
+          { echo "files<<EOF_CHANGED_FILES_$stop"; printf '%s\n' "$selectable"; echo "EOF_CHANGED_FILES_$stop"; } >> "$GITHUB_OUTPUT"
       # Full run (the fixture fan-out) or not (ADR 01323). A pull request waits
       # for an approval or the ci:full label. A review on a ci:full PR doesn't
       # start them: the label or push run covers that head. Read the CURRENT review state, not
