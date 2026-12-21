@@ -127,11 +127,15 @@ The PR gate runs a Linux-first slice. The release gate (`release.yml`) runs ever
 publishes: every OS, every test file, every fixture leg, and both coverage ratchets. See
 [ADR 01269](../adrs/01269-linux-first-pr-gate.md).
 
-- **Platforms.** Ubuntu always. Add a platform with a PR label. Adding or removing one re-runs the
-  gate:
+- **Fixtures wait for `ci:full` or an approval** ([ADR 01323](../adrs/01323-run-the-fixture-fan-out-on-approval-or-ci-full.md)).
+  A PR's mocha matrix runs on every push. Its fixture fan-out runs only once the PR is approved or labeled
+  `ci:full`. Until then, a code PR's `all-checks` fails fast, saying the fixtures haven't run.
+- **Platforms.** Ubuntu always. Add a platform with a PR label. Once fixtures run, the labels also choose
+  their platforms. Adding or removing one re-runs the gate:
 
   | Label | Adds |
   |---|---|
+  | `ci:full` | the fixture fan-out, before approval. Add it only to a PR that's about to merge |
   | `ci:windows` | Windows mocha cells and fixture legs |
   | `ci:macos` | macOS mocha cells and fixture legs |
   | `ci:ios` | macOS, plus the iOS fixture legs |
@@ -151,8 +155,9 @@ publishes: every OS, every test file, every fixture leg, and both coverage ratch
   path string, not an import, is invisible to it. Give the string a `dist/…` path, or accept that
   the release run catches it.
 - **Shards and legs.** Ubuntu node 24 runs 4 mocha shards on a PR (2 at release). The `general`
-  fixture bundle runs as two legs on a PR.
-- **A full run on demand.** Run the `Test` workflow by `workflow_dispatch` on your branch.
+  fixture bundle runs as two legs, on a PR and at release.
+- **A full run on demand.** Add `ci:full` to run the PR's fixtures, on the platforms its other labels pick.
+  For every OS and leg, run the `Test` workflow by `workflow_dispatch` on your branch.
 
 ## Coverage ratchets
 
@@ -201,7 +206,9 @@ Known flake signatures and dispositions:
 | `All providers failed for firefox nightly_<buildId>` in the install step | A per-runner download blip, since firefox `latest` resolves to a Nightly on rotating mirrors. It's not a buildId-gone or code regression. Sibling matrix jobs install the same build fine | `gh run rerun --job <jobId>`, or `gh run rerun <runId> --failed` once the run completes. A `non-functional` or `Refusing to execute` driver error is code, not a flake |
 | iOS leg fails with `POST /session ... aborted due to timeout` | Likely a cold WebDriverAgent build. The macOS runner pool serves mixed Xcode images with per-image WDA caches. A leg landing on the rarer image therefore pays a 10–25 min xcodebuild. The runner retries session timeouts when a slow-startup ceiling was declared (ADR 01033) | Check the WDA cache-restore line in the log, and whether the retry fired, before blaming the fixture |
 | An iOS leg passes but runs ~15 min long, and the log shows `Session start attempt 1 of 2 failed (... aborted due to timeout); retrying.` | WebDriverAgent was launched from the prebuilt products (ADR 01110) but never came up. The session start waited out its ceiling (900 s for mobile web), and the retry succeeded. Seen once in ~60 measured legs; the cause isn't known yet | Not a fixture or product regression. If it recurs, capture Appium's server log for that leg to see why WDA didn't start |
+| Any leg fails with `Appium server on port <n> failed to start within 120 seconds` (``Couldn't start Appium: …`` since [ADR 01305](../adrs/01305-recover-from-appium-startup-failures.md)) | Two causes reproduce on Windows: an abandoned `~/.cache/appium/locks/*.lock`, which blocks every later start, and an `EPERM` crash when servers start together. Doc Detective recovers from both | Read `Appium's last output` in the error. It names the cause. Don't assume a slow runner |
 | Windows legs: DLL-init crash `0xC0000142`, or a one-off goTo timeout | Transient runner issues | Rerun failed jobs after the run completes |
+| A `fixtures / recording (windows-latest)` shard fails one headed-Chrome test on its first `goTo` with ``the page didn't load within `timeout` (30000 ms)``, and the retry on a fresh session times out too | Chrome's own navigation to a local page hangs, before any `waitUntil` code runs. The cause isn't known. Seen in release runs 49859259001 (`annotate-transitions-and-duration`) and 50066020780 (`rec-perm-ffmpeg-uppercase-mp4`), and in none of about 20 earlier shards. The tests after it loaded the same pages | Rerun the failed job once the run completes. If it recurs, count it against the shards that passed, and capture Chrome's log before changing a timeout |
 | `npm test` dies with exit code 124 | Historically the runner-entrypoint self-kill watchdog leaked a timer into mocha (fixed in #368). Exit 124 here can be a literal `process.exit(124)`, so don't assume a GNU `timeout(1)` wrapper | Read the log tail for what actually exited |
 | TS2307 `Cannot find module 'webdriverio'` at compile | An optionalDependency install was silently skipped. Compile-time types must not reference optional packages through `typeof import(...)`. Local type stubs fixed this in #369, and `pngjs` is a latent twin | Fix the type coupling, don't chase npm |
 | `mobile-web-ios (macos)` (or another iOS leg) fails in a `wda-check` step with `Error: No elements matched selector or text` (``Couldn't find element `…`.`` since 5.0) (log tail also shows `Terminate orphan process … (Simulator)`) | iOS-simulator/WebDriverAgent timing flake: the WebView content hadn't rendered when the `find` ran. Distinct from the session-timeout row above (the session started fine here). Sibling legs and reruns pass. **Not code** when the diff can't touch iOS/mobile-web rendering (e.g. an install-script or diagnostic-string change) | Confirm the change class can't affect iOS mobile-web, then `gh run rerun --job <jobId>` once the run completes |
@@ -225,6 +232,7 @@ Known flake signatures and dispositions:
 | A `fixtures / general (windows-latest)` leg exits 1 with no results file. The log ends in `TypeError: Cannot set properties of undefined (setting 'readable') at WindowsPtyAgent._cleanUpProcess`, thrown from a timer. About 1 s earlier, a `tty` step SKIPPED with `PTY could not be created on this platform: Unsupported fd type: UNKNOWN` | node-pty's `WindowsPtyAgent` constructor threw before assigning `_inSocket`. Its conout worker still ran the process, and the orphan's deferred cleanup crashed the run. `guardOrphanedPtyAgentCleanup` in [src/core/ptyWatchdog.ts](../src/core/ptyWatchdog.ts) stubs the missing socket so that cleanup finishes | Should no longer recur. If it does, check that `spawnPtyBackgroundCommand` still guards the prototype, since the node-pty package layout may have changed. Then check whether the agent's cleanup reads another field the constructor sets late |
 | A `fixtures / general` leg fails `sessions/totp` (`totp-shape-and-same-window`) with `bad codes: <a> <b>`: two different 6-digit codes | **Root-caused, fixed.** The `codes` step started with under 3 s left in the 30 s window, so `waitForFreshTotpWindow()` slept until the boundary. Timers run on a monotonic clock and `Date.now()` on the wall clock, so the timer woke a millisecond before the wall clock crossed. Code A came from the old window, and B waited again and came from the new one. Seen in release run 47475805597. The wait now loops until 3 s or more remain | If it reappears, compute which windows the two codes belong to (the secret is the public RFC 6238 one). Adjacent windows alone don't prove the wait returned early. A runner stall of 3 s or more between the two evaluations does the same. Compare the step's start time in the debug log with the window boundary. Suspect `waitForFreshTotpWindow()` in `src/core/totp.ts` only when the step started with under 3 s left and no stall shows. Don't loosen the fixture to accept adjacent codes |
 | `fixtures / toolchains (windows-latest)` fails with `EPERM: operation not permitted, rename '...\dd-toolchains\tools\<tool>\<version>.tmp-<pid>-<ms>\a0\<tool>' -> '...\<tool>\<version>'`, a different toolchain (`go`, `php`, …) each time | **Fixed.** Windows briefly locks files a process just ran (antivirus, the indexer). The install's verify step runs the new binary just before the install moves the folder into place, and that move had no retry. `installToolchain` in [src/runtime/toolchains.ts](../src/runtime/toolchains.ts) now retries the move on `EPERM`, `EBUSY`, or `EACCES` for about 2 s, and the `rmSync` before it uses `maxRetries` | If it reappears, the lock outlasted the retry. Rerun the job once the run completes. If it recurs, lengthen `LOCK_RETRY_DELAYS_MS` rather than adding a sleep before the move |
+| A Node 26 unit shard fails one test with `Uncaught TypeError: Cannot read properties of undefined (reading 'Symbol(client)')` at `Timeout.onHttp2SessionIdleTimeout` in `node:internal/deps/undici`. The named test may use no network | Node's own HTTP/2 client (seen on 26.13.1) throws from an idle timer after an earlier `fetch` in the process. Mocha blames whichever test is running | Rerun the failed job, then `all-checks`. A stack that includes a Doc Detective frame is code |
 
 ## CI environment reference
 

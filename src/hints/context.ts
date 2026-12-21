@@ -140,6 +140,7 @@ export async function buildHintContext(
     recordingSerialized: options.results?.recordingSerialized === true,
     maskedNonSecretNames: new Set(maskedHitNames().filter((name) => !looksSecret(name))),
     hasStaleRecordings: walkData.hasStaleRecordings,
+    guessedNarrationWords: walkData.guessedNarrationWords,
     repeatedAppSurfaceRefs: walkData.repeatedAppSurfaceRefs,
   };
 }
@@ -388,6 +389,7 @@ interface WalkData {
   failedAnnotationTargetWithoutTimeout: boolean;
   ranIosContexts: boolean;
   hasStaleRecordings: boolean;
+  guessedNarrationWords: Set<string>;
   viewportFloored: boolean;
   ranMobileContexts: boolean;
   newFailureWithGeneratedTestId: boolean;
@@ -445,6 +447,7 @@ function emptyWalkData(): WalkData {
     failedAnnotationTargetWithoutTimeout: false,
     ranIosContexts: false,
     hasStaleRecordings: false,
+    guessedNarrationWords: new Set(),
     viewportFloored: false,
     ranMobileContexts: false,
     newFailureWithGeneratedTestId: false,
@@ -630,6 +633,13 @@ function inspectStep(step: any, data: WalkData): void {
   // when the committed baselines no longer match. Powers `refreshStaleRecording`.
   if (step.outputs?.stale === true) {
     data.hasStaleRecordings = true;
+  }
+  // Narrated recordings (ADR 01311): words the voice guessed. Powers
+  // `addPronunciations`.
+  if (Array.isArray(step.outputs?.guessedWords)) {
+    for (const word of step.outputs.guessedWords) {
+      if (typeof word === "string" && word !== "") data.guessedNarrationWords.add(word);
+    }
   }
   // A startSurface step that requested a viewport reports the realized size as
   // `outputs.viewport` (single-surface form) or under each entry of

@@ -1,6 +1,6 @@
 import path from "node:path";
 import { setConfig, applyCiAutoRecordDefault, getAvailableApps } from "./config.js";
-import { detectTests } from "./detectTests.js";
+import { detectTests, startRunDefaults, endRunDefaults } from "./detectTests.js";
 import { resolveTests } from "./resolveTests.js";
 import {
   log,
@@ -37,7 +37,7 @@ import {
 import { readFile, resolvePaths } from "./files.js";
 import { compareWithEarlierRun } from "./compareRuns.js";
 import { displayPath } from "../cliOutput.js";
-import { checkChangedRef } from "./affected.js";
+import { checkChangedRef, configDependencies } from "./affected.js";
 
 export { runTests, getRunner, detectTests, detectAndResolveTests, resolveTests, readFile, resolvePaths, awaitTelemetryFlush };
 
@@ -56,9 +56,11 @@ async function detectAndResolveTests({ config, detectApps = true }: any) {
 }
 
 // detectTests -> resolveTests for a config setConfig already produced.
-async function detectAndResolveFromConfig(config: any, { strictSpecs = false } = {}) {
+async function detectAndResolveFromConfig(config: any, { strictSpecs = false, run }: { strictSpecs?: boolean; run?: object } = {}) {
   // Non-enumerable, so it stays out of serialized payloads.
   Object.defineProperty(config, "_strictSpecs", { value: strictSpecs, enumerable: false, configurable: true });
+  // The run that owns the input defaults detection sets (ADR 01298).
+  Object.defineProperty(config, "_run", { value: run, enumerable: false, configurable: true });
   const detectedTests = await detectTests({ config });
   rejectInvalidSpecs(config, strictSpecs);
   if (!detectedTests || detectedTests.length === 0) {
@@ -96,10 +98,13 @@ function rejectInvalidSpecs(config: any, strictSpecs: boolean) {
 // the report, or the resolved test plan for a dry run. Prints nothing to stdout.
 async function runTests(config: any, options: any = {}) {
   let results: any;
+  const run = {};
+  startRunDefaults(run, Boolean(options.resolvedTests));
   try {
-    results = await runTestsAndReport(config, options);
+    results = await runTestsAndReport(config, options, run);
     return results ?? emptyReport();
   } finally {
+    endRunDefaults(run);
     // Every path that returns results has sent telemetry, and that send owns
     // the warm-up. Any other exit (no tests found, a throw) sends nothing, and
     // a programmatic caller may never call awaitTelemetryFlush, so cancel the
@@ -112,7 +117,7 @@ async function runTests(config: any, options: any = {}) {
 // as `_qualifiedFiles`.
 const copyPlan = (plan: any) => Object.defineProperties({}, Object.getOwnPropertyDescriptors(plan));
 
-async function runTestsAndReport(config: any, options: any) {
+async function runTestsAndReport(config: any, options: any, run: object) {
   let resolvedTests: any;
   let results: any;
   // The config file the caller loaded, read before any merge drops it: a
@@ -209,6 +214,7 @@ async function runTestsAndReport(config: any, options: any) {
     resolvedTests = await detectAndResolveFromConfig(effectiveConfig, {
       // Invalid specs reject unless `exitOnFail: false` (ADR 01199).
       strictSpecs: options.strictSpecs ?? effectiveConfig.exitOnFail !== false,
+      run,
     });
     if (!resolvedTests || resolvedTests.specs.length === 0) {
       // log() in src/core/utils.ts recognizes "warning", not "warn" —
@@ -221,9 +227,14 @@ async function runTestsAndReport(config: any, options: any) {
   // Affected selection narrows the filtered specs before sharding, so every
   // shard deals from the same list (ADR 01295). A change to the config file,
   // to the project `.env` the CLI loaded, or to the env file its
-  // `loadVariables` names, runs everything.
+  // `loadVariables` names, or to the config's pronunciation file, runs everything.
   const runConfig = resolvedTests.config;
-  const configFiles = [configFile, envFile, typeof runConfig?.loadVariables === "string" ? path.resolve(runConfig.loadVariables) : undefined];
+  const configFiles = [
+    configFile,
+    envFile,
+    typeof runConfig?.loadVariables === "string" ? path.resolve(runConfig.loadVariables) : undefined,
+    ...configDependencies(runConfig),
+  ];
   const affected: AffectedResult | undefined = await affectedSpecs(
     selectSpecsForRun(resolvedTests.specs, runConfig),
     runConfig,
@@ -617,11 +628,18 @@ function prepareMasking(resolvedTests: any, config: any) {
   for (const [name, value] of Object.entries(process.env)) {
     if (looksSecret(name)) registerEnvValue(name, value);
   }
-  // replaceEnvs registers each value it substitutes. It rewrites in place, so
-  // it works on a deep clone: the specs must stay unsubstituted until each step
-  // runs. The clone is thrown away. JSON is enough: resolved specs are plain
-  // JSON, parsed from spec files and inline statements.
-  replaceEnvs(JSON.parse(JSON.stringify(resolvedTests.specs ?? [])));
+  // replaceEnvs registers each value it substitutes. The specs must stay
+  // unsubstituted until each step runs, so this visits a clone's strings and
+  // throws the results away. JSON is enough: resolved specs are plain JSON,
+  // parsed from spec files and inline statements.
+  JSON.parse(JSON.stringify(resolvedTests.specs ?? []), (_key, value) => {
+    try {
+      if (typeof value === "string") replaceEnvs(value);
+    } catch {
+      // A variable that refers to itself fails the step that uses it, not the run.
+    }
+    return value;
+  });
   const names = maskedVariableNames();
   if (names.length > 0) {
     const noun = names.length === 1 ? "value of 1 variable" : `values of ${names.length} variables`;

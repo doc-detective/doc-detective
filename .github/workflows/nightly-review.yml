@@ -42,7 +42,7 @@ jobs:
         run: |
           dir=${DIR:-$(node scripts/review-eval.cjs nightly-target)}
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
-          echo "model=$(echo "$dir/" | node scripts/review-context.cjs model)" >> "$GITHUB_OUTPUT"
+          echo "model=$(node scripts/review-context.cjs model)" >> "$GITHUB_OUTPUT"
           gh label create review-nightly --force --color BFD4F2 \
             --description "Pre-existing bug found by the nightly review"
 

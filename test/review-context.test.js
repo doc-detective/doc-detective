@@ -10,13 +10,16 @@ const require = createRequire(import.meta.url);
 const {
   reviewRound,
   reviewEffort,
-  reviewModel,
   priorFindings,
   canApprove,
+  isPromptlessDocs,
+  needsSecurityPass,
+  sameDiff,
   openFindings,
   contextFile,
   wasPosted,
   missingAgents,
+  REVIEW_MODEL,
 } = require("../scripts/review-context.cjs");
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -93,13 +96,10 @@ describe("review-context", function () {
       }
     });
 
-    it("uses Opus for sensitive paths and Sonnet for the rest", function () {
-      assert.equal(reviewModel(["README.md", "src/core/tests.ts"]), "claude-opus-5-5");
-      for (const files of [["src/hints/hints.ts"], ["README.md"], []]) assert.equal(reviewModel(files), "claude-sonnet-5-5");
+    it("uses Opus for every review, whatever the paths", function () {
       const script = path.join(repoRoot, "scripts", "review-context.cjs");
-      const cli = (input) => execFileSync(process.execPath, [script, "model"], { input, encoding: "utf8" }).trim();
-      assert.equal(cli("README.md\nsrc/core/tests.ts\n"), "claude-opus-5-5");
-      assert.equal(cli("scripts/\n"), "claude-sonnet-5-5");
+      assert.equal(execFileSync(process.execPath, [script, "model"], { encoding: "utf8" }).trim(), "claude-opus-5-5");
+      assert.equal(REVIEW_MODEL, "claude-opus-5-5");
     });
 
     it("is standard for an empty list, so a lookup failure never skips review", function () {
@@ -155,8 +155,84 @@ describe("review-context", function () {
       for (const p of ["admin", "write"]) assert.equal(canApprove(pr(), p), true, p);
     });
 
-    it("never lets it approve a bot's PR, so Promptless PRs still need a person", function () {
+    it("never lets it approve another bot's PR", function () {
       assert.equal(canApprove(pr("Bot"), "admin"), false);
+      const page = [{ filename: "docs/fern/pages/docs/a.mdx" }];
+      assert.equal(canApprove(promptless({ login: "dependabot[bot]" }), undefined, "success", page), false);
+    });
+
+    // ADR 01327: Promptless, on published docs pages only.
+    const promptless = ({ login = "promptless[bot]", type = "Bot", head = "o/r", base = "main", changed = 1 } = {}) => ({
+      user: { login, type },
+      head: { sha: "abc", repo: { full_name: head } },
+      base: { ref: base, repo: { full_name: "o/r", default_branch: "main" } },
+      changed_files: changed,
+    });
+    const files = (...names) => names.map((filename) => ({ filename }));
+
+    it("lets it approve a Promptless PR that touches only published docs", function () {
+      const f = files("docs/fern/pages/docs/a.mdx", "docs/fern/pages/b.md", "CONTRIBUTIONS.md");
+      assert.equal(canApprove(promptless({ changed: 3 }), undefined, "success", f), true);
+      assert.equal(canApprove(promptless({ changed: 3 }), undefined, "failure", f), false);
+    });
+
+    it("doesn't, when any file could steer an agent, a check, a build, or a test", function () {
+      for (const name of [
+        "CLAUDE.md", "REVIEW.md", "AGENTS.md", "docs/AGENTS.md", "docs/fern/pages/AGENTS.md", "docs/fern/pages/docs/CLAUDE.md",
+        "docs/maintenance/release-operations.md", "docs/content-strategy/personas.md", "adrs/01327-x.md",
+        "docs/fern/docs.yml", "docs/fern/pages/docs/widget.js", "docs/fern/pages/docs/sample.spec.json",
+        "docs/.scripts/buildCliReference.js", "docs/docs-as-tests/examples/a/inline.md",
+        ".github/workflows/a.md", ".claude/skills/a/SKILL.md", "src/a.ts", "README.md",
+        "docs/fern/pages/../../../CLAUDE.md",
+        // Windows and macOS open these as CLAUDE.md and AGENTS.md.
+        "docs/fern/pages/claude.md", "docs/fern/pages/docs/Agents.md", "docs/fern/pages/claude.local.md",
+        "docs/fern/pages/.claude/a.md", "docs/fern/pages/docs/.hidden.md",
+      ]) {
+        const f = files("docs/fern/pages/docs/a.mdx", name);
+        assert.equal(canApprove(promptless({ changed: 2 }), undefined, "success", f), false, name);
+      }
+      // A rename out of another path counts as touching it.
+      const moved = [{ filename: "docs/fern/pages/docs/a.mdx", previous_filename: "docs/AGENTS.md" }];
+      assert.equal(isPromptlessDocs(promptless(), moved), false);
+    });
+
+    it("doesn't, when the author, the branch, or the file list isn't what it should be", function () {
+      const f = files("docs/fern/pages/docs/a.mdx");
+      assert.equal(isPromptlessDocs(promptless(), f), true);
+      assert.equal(isPromptlessDocs(promptless({ type: "User" }), f), false);
+      assert.equal(isPromptlessDocs(promptless({ login: "promptless" }), f), false);
+      assert.equal(isPromptlessDocs(promptless({ head: "someone/r" }), f), false);
+      assert.equal(isPromptlessDocs({ ...promptless(), head: { repo: null } }, f), false);
+      assert.equal(isPromptlessDocs(promptless({ changed: 2 }), f), false, "a partial list");
+      assert.equal(isPromptlessDocs(promptless({ base: "promptless/other" }), f), false, "a stacked PR");
+      for (const none of [[], undefined, null]) assert.equal(isPromptlessDocs(promptless({ changed: 0 }), none), false);
+    });
+
+    it("runs the security pass on them, though it skips other Markdown-only PRs", function () {
+      const f = files("docs/fern/pages/docs/a.mdx");
+      assert.equal(needsSecurityPass("light", promptless(), f), true);
+      assert.equal(needsSecurityPass("light", pr(), f), false);
+      // Every Promptless PR: a stacked one could be retargeted to main before
+      // the review reads it.
+      assert.equal(needsSecurityPass("light", promptless({ base: "promptless/other" }), f), true);
+      assert.equal(needsSecurityPass("light", promptless(), files("docs/maintenance/a.md")), true);
+      // Can't tell whose PR it is: run it.
+      assert.equal(needsSecurityPass("light", undefined, f), true);
+      for (const effort of ["standard", "deep"]) assert.equal(needsSecurityPass(effort, pr(), f), true);
+    });
+
+    it("holds the approval when the PR moved or was retargeted since the event", function () {
+      const live = promptless();
+      assert.equal(sameDiff(live, { head: "abc", baseRef: "main" }), true);
+      assert.equal(sameDiff(live, { head: "def", baseRef: "main" }), false);
+      assert.equal(sameDiff(live, { head: "abc", baseRef: "promptless/other" }), false);
+      // A maintainer's stacked PR can be retargeted mid-review: its approval
+      // doesn't rest on the file list, and a re-run would replay the old base.
+      const maintainers = { ...live, user: { login: "someone", type: "User" } };
+      assert.equal(sameDiff(maintainers, { head: "abc", baseRef: "feat/lower" }), true);
+      assert.equal(sameDiff(maintainers, { head: "def", baseRef: "main" }), false);
+      // Without the event's values it can't tell, so it doesn't approve.
+      for (const event of [{}, { head: "abc" }, { baseRef: "main" }]) assert.equal(sameDiff(live, event), false);
     });
 
     it("never lets it approve an outside contributor's PR", function () {
@@ -169,6 +245,60 @@ describe("review-context", function () {
     it("never lets it approve when the security pass didn't succeed", function () {
       assert.equal(canApprove(pr(), "admin", "success"), true);
       for (const r of ["failure", "cancelled", "skipped", ""]) assert.equal(canApprove(pr(), "admin", r), false, r);
+    });
+  });
+
+  // The whole script against a stub GitHub, so the rules above can't come unwired.
+  describe("the context step's output", function () {
+    const PAGE = [{ filename: "docs/fern/pages/docs/a.mdx" }];
+    const PROMPTLESS = { login: "promptless[bot]", type: "Bot" };
+    const PERSON = { login: "someone", type: "User" };
+    const context = ({ user = PROMPTLESS, files = PAGE, base = "main", fail = "", env = {} } = {}) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-review-context-"));
+      try {
+        const repo = { full_name: "o/r", default_branch: "main" };
+        const pull = { user, head: { sha: "abc", repo }, base: { ref: base, repo }, changed_files: files.length };
+        const threads = { data: { repository: { pullRequest: { reviewThreads: { nodes: [] } } } } };
+        fs.writeFileSync(path.join(dir, "gh.cjs"), `
+          const answers = ${JSON.stringify({ pull, files, threads })};
+          require("node:child_process").execFileSync = (cmd, args) => {
+            const url = args.find((a) => a.startsWith("repos/")) ?? "graphql";
+            if (${JSON.stringify(fail)} && url.endsWith(${JSON.stringify(fail)})) throw new Error("HTTP 502");
+            if (url === "graphql") return JSON.stringify([answers.threads]);
+            if (/\\/pulls\\/1$/.test(url)) return JSON.stringify([answers.pull]);
+            if (/\\/files/.test(url)) return JSON.stringify([answers.files]);
+            if (/\\/permission$/.test(url)) return JSON.stringify([{ permission: "admin" }]);
+            return "[[]]";
+          };`);
+        const r = spawnSync(process.execPath, ["-r", path.join(dir, "gh.cjs"), path.join(repoRoot, "scripts", "review-context.cjs"), "o/r", "1", path.join(dir, "findings.md")], {
+          encoding: "utf8",
+          env: { ...process.env, GITHUB_OUTPUT: "", SECURITY_RESULT: "success", HEAD_SHA: "abc", BASE_REF: "main", ...env },
+        });
+        assert.equal(r.status, 0, r.stderr);
+        const value = (name) => r.stdout.match(new RegExp(`^${name}=(.*)$`, "m"))?.[1];
+        return [value("approve_allowed"), value("security_pass")];
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    it("allows a Promptless docs PR, and asks for its security pass", function () {
+      assert.deepEqual(context(), ["true", "true"]);
+      assert.deepEqual(context({ files: [{ filename: "CLAUDE.md" }] }), ["false", "true"]);
+    });
+
+    it("holds it when the security pass failed, or the PR moved or was retargeted", function () {
+      for (const env of [{ SECURITY_RESULT: "failure" }, { HEAD_SHA: "def" }, { BASE_REF: "promptless/other" }])
+        assert.deepEqual(context({ env }), ["false", "true"], JSON.stringify(env));
+    });
+
+    it("holds it when the PR, its files, or its threads can't be read", function () {
+      for (const fail of ["/pulls/1", "/files?per_page=100", "graphql"]) assert.equal(context({ fail })[0], "false", fail);
+    });
+
+    it("still allows a maintainer's PR, retargeted or not, and skips the security pass on Markdown", function () {
+      assert.deepEqual(context({ user: PERSON }), ["true", "false"]);
+      assert.deepEqual(context({ user: PERSON, env: { BASE_REF: "feat/lower" } }), ["true", "false"]);
     });
   });
 

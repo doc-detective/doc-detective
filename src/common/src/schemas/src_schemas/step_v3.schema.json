@@ -20,6 +20,12 @@
           "description": {
             "$ref": "#/components/schemas/description"
           },
+          "caption": {
+            "type": "string",
+            "description": "The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
           "unsafe": {
             "$ref": "#/components/schemas/unsafe"
           },
@@ -266,6 +272,7 @@
     "resultDescription": {},
     "resultCode": {},
     "resultHint": {},
+    "caption": {},
     "stepId": {},
     "description": {},
     "unsafe": {},

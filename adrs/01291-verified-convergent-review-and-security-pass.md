@@ -138,3 +138,15 @@ always used Opus 5.5.
   * the install and publish scripts.
 * Good: the stronger model goes where a missed bug costs most.
 * Bad: the security pass uses the weaker model on a PR that touches no sensitive path.
+
+## Amendment: Opus for every review (2026-12-16)
+
+This replaces the choice of model above. The sensitive paths still set the effort.
+
+* **Why.** On the eval in [ADR 01294](01294-measure-and-improve-the-reviewer.md), Sonnet 5.5 ran all its
+  subagents and found 2 of 8 bugs. Opus 5.5 had found 4, with the earlier prompt. The bot's approval can
+  merge a PR, so a missed bug costs more than the tokens.
+* **Scope.** The bug review, the security pass, the nightly review, and the eval's default all use
+  `REVIEW_MODEL` in [scripts/review-context.cjs](../scripts/review-context.cjs).
+* Bad: in those runs, Opus logged about 3.5 times the cost of Sonnet.
+* Bad: each score is one run over 8 bugs, so the gap could be partly chance.

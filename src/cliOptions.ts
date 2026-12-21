@@ -330,6 +330,13 @@ export function addRunOptions(command: Command): Command {
 // its kebab-case spelling.
 export function cliArgv(command: Command): Record<string, any> {
   const argv: Record<string, any> = { ...command.optsWithGlobals() };
+  // Commander lets a parent's value win, even its default, so `run --no-env-file`
+  // would read the root's `true`. A flag someone typed wins, nearest command first.
+  const path: Command[] = [];
+  for (let at: Command | null = command; at; at = at.parent) path.unshift(at);
+  for (const level of path) {
+    for (const [key, value] of Object.entries(level.opts())) if (level.getOptionValueSource(key) === "cli") argv[key] = value;
+  }
   for (const [key, value] of Object.entries(argv)) {
     const kebab = key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
     if (kebab !== key) argv[kebab] = value;
