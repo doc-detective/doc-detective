@@ -12,15 +12,16 @@ import type { FileInfo } from "@apidevtools/json-schema-ref-parser";
 // Operation lookup and examples are portable (ADR 01301); every host runs the
 // same getOperation. Loading stays here: local files, YAML, and the guarded
 // fetch with the local-URL policy are Node's.
-import { getOperation } from "./portable/openapi.js";
+import { getOperation, resolveServers } from "./portable/openapi.js";
 
 /**
  * Dereferences an OpenAPI or Arazzo description
  *
  * @param {String} descriptionPath - The OpenAPI or Arazzo description to be dereferenced.
+ * @param {String} [origin] - The config's origin. A relative server joins it, and without one, the URL the description ended at (ADR 01304).
  * @returns {Promise<Object>} - The dereferenced OpenAPI or Arazzo description.
  */
-async function loadDescription(descriptionPath: string = "") {
+async function loadDescription(descriptionPath: string = "", origin?: string) {
   // Error handling
   if (!descriptionPath) {
     throw new Error("Description is required.");
@@ -52,6 +53,8 @@ async function loadDescription(descriptionPath: string = "") {
   // What the description's relative $refs resolve against: its own path or URL
   // (ADR 01296).
   let base = descriptionPath;
+  // What its relative servers resolve against: the URL it ended at (ADR 01304).
+  let servedFrom = /^https?:\/\//i.test(descriptionPath) ? descriptionPath : undefined;
   let definition: any;
   if (guard && /^https?:\/\//i.test(descriptionPath)) {
     // A remote root goes through the same guarded fetch as its $refs, so its
@@ -68,12 +71,14 @@ async function loadDescription(descriptionPath: string = "") {
     // one message, naming the cause.
     definition = parseFileContent(content, descriptionPath, { throwOnError: true });
     if (root.reachedPublic) lastPublic = docName(descriptionPath, root.url);
-    base = root.url;
+    base = servedFrom = root.url;
   } else {
     // A local path, or in allow mode a remote root through readFile's plain
     // axios. Allow mode turns the guard off, its 50 MB cap and 30 s timeout
     // included. A read or parse failure throws one message, naming the cause.
-    definition = await readFile({ fileURLOrPath: descriptionPath, throwOnError: true });
+    // Its redirects move `servedFrom`, not `base`: relative $refs here have
+    // always resolved against the URL asked for.
+    definition = await readFile({ fileURLOrPath: descriptionPath, throwOnError: true, onUrl: (url) => (servedFrom = url) });
   }
   // Only an object, not an array, is a description. Empty YAML parses to
   // null; text that isn't JSON or YAML stays a string, which the ref parser
@@ -174,7 +179,7 @@ async function loadDescription(descriptionPath: string = "") {
     },
   } as any);
 
-  return dereferencedDefinition;
+  return resolveServers(dereferencedDefinition, { base: servedFrom, pathsOnly: true, origin });
 }
 
 export { getOperation, loadDescription };

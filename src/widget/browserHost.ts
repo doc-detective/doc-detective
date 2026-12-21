@@ -136,6 +136,10 @@ export function createBrowserHost({
   return {
     name: "browser",
     env,
+    // For the page's author: why a condition was false, or an expression failed.
+    log: (level, message) => {
+      if (level === "error" || level === "warning") console[level === "error" ? "error" : "warn"](`doc-detective: ${message}`);
+    },
     openApi: {
       loadDescription,
       getOperation,

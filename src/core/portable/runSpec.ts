@@ -61,19 +61,12 @@ function runSpec(spec: any, opts: RunOptions): Promise<SpecReport> {
 async function runSpecNow(doc: any, opts: RunOptions): Promise<SpecReport> {
   const { host, config = {}, signal, locate, workflowId } = opts;
   const emit = (event: RunEvent) => opts.onEvent?.(event);
-  // Assertions, conditions, and schema checks all compile code. Without it every
-  // check would fail for a reason that has nothing to do with the API.
-  try {
-    new Function("");
-  } catch {
-    throw new Error("Couldn't run the spec: this page's Content Security Policy blocks `'unsafe-eval'`, which the checks need. Add `'unsafe-eval'` to the policy's `script-src`.");
-  }
   // A stopped run loads no more descriptions, to translate or for its steps.
   const openApi = host.openApi && {
     ...host.openApi,
-    loadDescription: async (path: string) => {
+    loadDescription: async (path: string, origin?: string) => {
       if (signal?.aborted) throw new Error("Couldn't run the spec: the run was stopped before its OpenAPI descriptions loaded.");
-      return host.openApi!.loadDescription(path);
+      return host.openApi!.loadDescription(path, origin ?? config.origin);
     },
   };
   const { spec, inputs } = await loadSpec(doc, { host: { name: host.name, openApi }, locate, workflowId });

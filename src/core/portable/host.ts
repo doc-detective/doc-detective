@@ -38,9 +38,14 @@ export interface Host {
     resolve(...p: string[]): string;
   };
   openApi?: {
-    loadDescription(path: string): Promise<any>;
+    /** `origin` is the config's. A host that joins relative servers to it needs it here (ADR 01304). */
+    loadDescription(path: string, origin?: string): Promise<any>;
     getOperation(definition: any, operationId: string, responseCode?: string, exampleKey?: string, server?: string): any;
   };
+  // Compiles an expression to a function of `names`, as `new Function` does. A host
+  // without it, such as a page whose policy blocks that, gets the interpreter,
+  // which runs only the syntax the docs describe (ADR 01303).
+  compileExpression?(names: string[], source: string): (...values: any[]) => any;
   // Not in the v1 contract: loads a dotenv file into `env` the way the host
   // always has. Node keeps dotenv's own parser through it; without it,
   // loadVariables parses the file it reads through `files`.

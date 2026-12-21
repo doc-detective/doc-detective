@@ -19,7 +19,7 @@ The widget calls your API straight from the reader's browser, so your API must a
 Make sure you have the following:
 
 - A docs site where you can add a `<script>` tag and HTML to a page. Any static site generator that passes HTML through works, including MDX-based sites.
-- Pages whose Content Security Policy allows the widget. If your site sends a policy, its `script-src` must allow the widget's whole folder, not only the script in Step 1. The widget loads more files from its `chunks/` folder as it needs them. `script-src` must also allow `'unsafe-eval'`, which the widget uses to evaluate assertions, conditions, and schemas. Its `connect-src` must allow every origin the widget reads from: your API, the site that hosts the spec file, and any that host OpenAPI descriptions. If your site can't allow `'unsafe-eval'`, the widget shows an error instead of running the test.
+- Pages whose Content Security Policy allows the widget. If your site sends a policy, its `script-src` must allow the widget's whole folder, not only the script in Step 1. The widget loads more files from its `chunks/` folder as it needs them. It doesn't need `'unsafe-eval'`. Its `connect-src` must allow every origin the widget reads from: your API, the site that hosts the spec file, and any that host OpenAPI descriptions.
 - An API that sends CORS headers for your docs origin. See [Make your API widget-ready](/docs/test-docs/widget-ready-api).
 - A Doc Detective spec that uses only `httpRequest`, `checkLink`, and `wait` steps. To write one, see [Test HTTP and APIs](/docs/test-docs/http-and-api).
 
@@ -129,7 +129,7 @@ Give the widget a description in any of these ways:
 
 A relative `descriptionPath` resolves against the spec's `src` URL, after any redirect, or against the page for an inline spec. The widget fetches the description, and every file its `$ref`s point to, without the reader's cookies. JSON and YAML both work. The server that hosts them must allow your docs origin, the same as your API. A description on your docs site needs no extra setup.
 
-A relative server URL in the description, such as `/api/v3`, resolves against the URL the description loaded from.
+A relative server URL in the description, such as `/api/v3`, resolves against the URL the description loaded from. Server variables, such as `{region}`, use their defaults.
 
 If a description in the attribute or an `openApi` array doesn't load, the widget leaves it out, as the CLI does. A step that needs it fails, and its message gives the reason, such as `the server returned 404 Not Found`. A step whose own `descriptionPath` doesn't load fails the same way. The widget gives each description, and each file it references, 60 seconds to load. Within one run, it loads each description once, so the requests it sends are the ones the reader confirmed.
 
@@ -211,6 +211,7 @@ The overall result doesn't list a workflow's `outputs`. To see a value, open the
 - **No `runOn`.** A browser page can't check the contexts in `runOn`. When a test or its spec sets a `runOn` that names platforms, browsers, or other requirements, the whole test shows as `SKIPPED` with the reason. Tests with no `runOn` still run.
 - **v3 specs only.** The widget shows an error for a spec whose steps use the v2 `action` key. Write each step in the v3 form, as on this page.
 - **No `$$platform`.** A condition that reads `$$platform` is false in the widget, because a browser page has no platform to report.
+- **Expressions only, not JavaScript.** The widget runs the [operators and functions](/reference/reference/expressions#operators) in the expressions reference, except `jq()`. The CLI also accepts other JavaScript, such as `Math.max()` or `.startsWith()`. In the widget, an assertion that uses it fails, and an `if` that uses it is false. The browser's console shows the reason. A `variables` entry that uses it beside `extract()` or `totp()` fails the step, and the step's row shows the reason.
 - **No `jq()`.** An assertion that calls `jq()` fails, and so does a step that calls it in `variables`. A step whose `if` calls it is `SKIPPED`. To read a value from a JSON response, use a path such as `$$response.body.customerId`.
 - **Your API must allow your docs origin.** The browser blocks the request otherwise, and the widget can't tell a blocked request from an unreachable server. See [Make your API widget-ready](/docs/test-docs/widget-ready-api).
 - **`checkLink` needs the same permission.** A `checkLink` step can read a page's status only when that site allows your docs origin. Most sites don't, so a `checkLink` to a typical web page fails in the widget even when the link works.

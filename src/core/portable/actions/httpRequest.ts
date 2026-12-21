@@ -1,8 +1,4 @@
 import { validate } from "../../../common/src/validate.js";
-import _Ajv from "ajv";
-const Ajv = _Ajv as unknown as typeof _Ajv.default;
-import _addFormats from "ajv-formats";
-const addFormats = _addFormats as unknown as typeof _addFormats.default;
 import {
   log,
   calculateFractionalDifference,
@@ -12,6 +8,7 @@ import {
   redactUrlForOutput,
   invalidStepMessage,
   bodyVariablesOf,
+  fillEmptyVariables,
 } from "../helpers.js";
 import { getHost, type Host } from "../host.js";
 import {
@@ -21,6 +18,7 @@ import {
 import type { ImplicitAssertionSpec } from "../../routing.js";
 import { maskDeep } from "../../masking.js";
 import { findResponse, responseSchema as schemaOf } from "../openapi.js";
+import { checkSchema, withoutCycles, withVariableTypes } from "../schemaCheck.js";
 
 export { httpRequest };
 
@@ -39,6 +37,7 @@ async function httpRequest({
   let result: any = { status: "", description: "", outputs: {} };
   let openApiDefinition: any;
   let operation: any;
+  let urlFromServer = false;
   // Why an entry the step could have used isn't among the definitions.
   const notLoaded = (name?: string) =>
     (config?.integrations?.openApiFailures ?? [])
@@ -59,7 +58,8 @@ async function httpRequest({
       // Load OpenAPI definition from step
       try {
         openApiDefinition = await openApi.loadDescription(
-          step.httpRequest.openApi.descriptionPath
+          step.httpRequest.openApi.descriptionPath,
+          config?.origin
         );
       } catch (error: any) {
         result.status = "FAIL";
@@ -140,7 +140,10 @@ async function httpRequest({
 
     // Set request info from OpenAPI config
     // URL
-    if (!step.httpRequest.url) step.httpRequest.url = operation.example.url;
+    if (!step.httpRequest.url) {
+      step.httpRequest.url = operation.example.url;
+      urlFromServer = !step.httpRequest.openApi.server && host.name !== "browser";
+    }
     // Method
     step.httpRequest.method = operation.method;
     // Headers: the step's request headers override the OpenAPI ones by name.
@@ -203,8 +206,18 @@ async function httpRequest({
     }
   }
 
+  // A local file's relative server has nothing to resolve against but an origin.
+  if (urlFromServer && !config?.origin && /^\.{0,2}\//.test(step.httpRequest.url)) {
+    if (!step.httpRequest.openApi.mockResponse) {
+      result.status = "FAIL";
+      result.description = `Couldn't send the request: the server in the OpenAPI description is relative, and the config has no \`origin\` to join \`${redactUrlForOutput(step.httpRequest.url)}\` to. Set \`server\` in the step's \`openApi\`, or set \`origin\` in the config.`;
+      return result;
+    }
+    // A mock sends nothing, so it needs no host. The report shows the path.
+    step.httpRequest.url = step.httpRequest.url.replace(/^(?:\.{0,2}\/)+/, "/");
+  }
   // A path joins the config's origin, and its originParams, like goTo's.
-  if (step.httpRequest.url?.startsWith("/")) {
+  else if (step.httpRequest.url?.startsWith("/")) {
     if (!config.origin) {
       result.status = "FAIL";
       result.description = `Couldn't send the request: \`${redactUrlForOutput(step.httpRequest.url)}\` is a path, ${host.name === "browser" ? "and the widget has no `origin` to join it to. Use" : "and the config has no `origin`. Set `origin` in the config, or use"} an absolute URL.`;
@@ -217,7 +230,7 @@ async function httpRequest({
   }
 
   // Make sure there's a protocol
-  if (step.httpRequest.url && !step.httpRequest.url.includes("://"))
+  if (step.httpRequest.url && !step.httpRequest.url.startsWith("/") && !step.httpRequest.url.includes("://"))
     step.httpRequest.url = "https://" + step.httpRequest.url;
 
   // Load environment variables
@@ -225,6 +238,7 @@ async function httpRequest({
   try {
     // Only the request: assertions and conditions bind their variables as data (ADR 01264).
     step.httpRequest = replaceEnvs(step.httpRequest);
+    fillEmptyVariables(step.httpRequest);
   } catch (error: any) {
     result.status = "FAIL";
     result.description = error.message;
@@ -303,9 +317,9 @@ async function httpRequest({
     // `false` is a schema too: it allows no body at all.
     operation.schemas.request !== undefined
   ) {
-    let { valid, errors, compileError } = await checkSchema(operation.schemas.request, step.httpRequest.request.body, { useDefaults: true });
-    if (!valid && !compileError) {
-      const body = await withVariableTypes(operation.schemas.request, step.httpRequest.request.body, bodyVariablesOf(authored));
+    let { valid, errors, invalidSchema, unsupported } = checkSchema(operation.schemas.request, step.httpRequest.request.body, { useDefaults: true });
+    if (!valid && !invalidSchema && !unsupported) {
+      const body = withVariableTypes(operation.schemas.request, step.httpRequest.request.body, bodyVariablesOf(authored));
       if (body) {
         valid = true;
         step.httpRequest.request.body = request.data = body;
@@ -313,9 +327,13 @@ async function httpRequest({
         if (authored.httpRequest?.request) authored.httpRequest.request.body = body;
       }
     }
-    if (compileError) {
+    if (invalidSchema || unsupported) {
       result.status = "FAIL";
-      result.description = `Couldn't check the request body against the OpenAPI schema, so the request wasn't sent: the schema isn't valid JSON Schema (${compileError}). Fix the request schema in the OpenAPI description.`;
+      result.description = `Couldn't check the request body against the OpenAPI schema, so the request wasn't sent: ${
+        unsupported
+          ? `it uses \`${unsupported}\`, which Doc Detective can't check. Set \`openApi.validateAgainstSchema\` to \`response\` or \`none\`.`
+          : `the schema isn't valid JSON Schema (${invalidSchema}). Fix the request schema in the OpenAPI description.`
+      }`;
       return result;
     }
     if (valid) {
@@ -452,18 +470,25 @@ async function httpRequest({
     const schemaName = inlineResponseSchema ? "response" : "OpenAPI";
     // A check, not a transform: useDefaults would fill a missing field before
     // `required` runs (a false PASS) and write defaults into the response.
-    const { valid, errors, compileError } = await checkSchema(responseSchema, response.data, { useDefaults: false });
+    const { valid, errors, invalidSchema, unsupported } = checkSchema(responseSchema, response.data);
     result.outputs.responseSchemaValid = valid;
     specs.push({
       statement: `$$outputs.responseSchemaValid == true`,
       severity: "fail",
     });
-    if (compileError) {
+    if (unsupported) {
+      const fix = inlineResponseSchema
+        ? "Remove it from `response.schema`."
+        : "Set `openApi.validateAgainstSchema` to `request` or `none`.";
+      descriptions.push(
+        `Couldn't check the response against the ${schemaName} schema because it uses \`${unsupported}\`, which Doc Detective can't check. ${fix}`
+      );
+    } else if (invalidSchema) {
       const fix = inlineResponseSchema
         ? "Fix `response.schema`."
         : "Fix the response schema in the OpenAPI description.";
       descriptions.push(
-        `Couldn't check the response against the ${schemaName} schema because the schema isn't valid JSON Schema: ${compileError}. ${fix}`
+        `Couldn't check the response against the ${schemaName} schema because the schema isn't valid JSON Schema: ${invalidSchema}. ${fix}`
       );
     } else if (valid) {
       descriptions.push(`Response data matched the ${schemaName} schema.`);
@@ -496,7 +521,7 @@ async function httpRequest({
     // {}), so only a non-empty expected object is checked; nested {} still
     // rejects extras. Value mismatches stay the concern of the body-match check.
     const unexpectedKeys =
-      isPlainObject(expectedBody) && Object.keys(expectedBody).length > 0
+      expectedBody && typeof expectedBody === "object" && Object.keys(expectedBody).length > 0
         ? findUnexpectedKeys(expectedBody, response.data)
         : [];
     const noUnexpectedFields = unexpectedKeys.length === 0;
@@ -855,87 +880,6 @@ function withExample(body: any, example: any): any {
   return isPlainObject(body) && isPlainObject(example) ? { ...example, ...body } : body;
 }
 
-/** Checks `data` against a JSON Schema. `compileError` says why an invalid schema couldn't check anything. */
-// `body` with the number or boolean type `schema` asks for in each value that
-// came from a variable, at `paths`: variables hold only text. Undefined unless
-// that makes the whole body match. Only text that converts back to itself counts,
-// so `007` and a number too long to hold stay text, and the mismatch stands.
-async function withVariableTypes(schema: any, body: any, paths: string[][]): Promise<any> {
-  if (!paths.length || !body || typeof body !== "object") return undefined;
-  const coerced = structuredClone(body);
-  await checkSchema(schema, coerced, { useDefaults: false, coerceTypes: true });
-  const typed = structuredClone(body);
-  const at = (root: any, path: string[]) => path.reduce((value, key) => (value && typeof value === "object" && Object.hasOwn(value, key) ? value[key] : undefined), root);
-  for (const path of paths) {
-    const [parent, key] = [at(typed, path.slice(0, -1)), path[path.length - 1]!];
-    const value = at(coerced, path);
-    if (["number", "boolean"].includes(typeof value) && typeof at(typed, path) === "string" && String(value) === parent[key]) parent[key] = value;
-  }
-  return (await checkSchema(schema, typed, { useDefaults: false })).valid ? typed : undefined;
-}
-
-async function checkSchema(schema: any, data: any, { useDefaults, coerceTypes = false }: { useDefaults: boolean; coerceTypes?: boolean }): Promise<{ valid: boolean; errors?: any; compileError?: string }> {
-  const ajv = new Ajv({
-    strictSchema: false,
-    logger: false,
-    useDefaults,
-    allErrors: true,
-    allowUnionTypes: true,
-    coerceTypes,
-  });
-  // Without formats, strictSchema: false silently ignores `format`.
-  addFormats(ajv);
-  // A schema can be invalid (`minimum: "x"`), which makes compile throw.
-  let validateFn: ReturnType<typeof ajv.compile>;
-  try {
-    validateFn = ajv.compile(schema);
-  } catch (error: any) {
-    return { valid: false, compileError: (ajv.errors ? ajv.errorsText(ajv.errors) : String(error?.message ?? error)) || "it doesn't compile" };
-  }
-  // A `$async` schema returns a promise that rejects with the errors, so
-  // await it rather than reading the promise as a pass. It resolves with the
-  // data itself (maybe `0` or `false`), so resolving at all means valid.
-  try {
-    const outcome = await validateFn(data);
-    return { valid: (validateFn as any).$async ? true : !!outcome, errors: validateFn.errors };
-  } catch (error: any) {
-    return { valid: false, errors: error?.errors ?? String(error?.message ?? error) };
-  }
-}
-
-// Keywords that hold a map of schemas, rather than a schema.
-const SCHEMA_MAPS = new Set(["properties", "patternProperties", "dependentSchemas", "definitions", "$defs"]);
-
-/**
- * A recursive schema dereferences to an object cycle, which Ajv can't compile.
- * Returns a copy where each repeated schema is a `$ref` to its first place. A
- * schema with no cycle comes back as it is.
- */
-function withoutCycles(schema: any): any {
-  try {
-    JSON.stringify(schema);
-    return schema;
-  } catch {
-    // It has one.
-  }
-  const places = new Map<object, string>();
-  const walk = (node: any, place: string, isMap: boolean): any => {
-    if (!node || typeof node !== "object") return node;
-    if (Array.isArray(node)) return node.map((item, i) => walk(item, `${place}/${i}`, false));
-    if (!isMap) {
-      if (places.has(node)) return { $ref: places.get(node) };
-      places.set(node, place);
-    }
-    return Object.fromEntries(
-      Object.entries(node).map(([key, value]) => [
-        key,
-        walk(value, `${place}/${encodeURIComponent(key.replace(/~/g, "~0").replace(/\//g, "~1"))}`, !isMap && SCHEMA_MAPS.has(key)),
-      ])
-    );
-  };
-  return walk(schema, "#", false);
-}
-
 function isPlainObject(value: any): boolean {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -947,9 +891,11 @@ function isPlainObject(value: any): boolean {
  * those the spec author declared in `response.body`. An empty array means "no
  * unexpected fields".
  *
- * Only object-vs-object shapes are compared key-by-key; when either side isn't a
- * plain object (primitive, array, null, mismatched shape) there is no object
- * key-set to compare, so it contributes no extra keys. Value comparison and
+ * Two arrays pair their items as the body-match check does (ADR 01304): by index
+ * at the root, and by containment below it, where an expected item passes if any
+ * item that matches it has no extras. An extra array item isn't a field. Any
+ * other two values that aren't both plain objects have no key-set to compare,
+ * so they contribute no extra keys. Value comparison and
  * type/shape matching are handled elsewhere (the body-match check); this
  * function is concerned solely with the presence of unexpected keys.
  *
@@ -959,7 +905,26 @@ function isPlainObject(value: any): boolean {
  * handled by the caller (`response.body` defaults to `{}`, which must impose no
  * constraint), not here.
  */
-function findUnexpectedKeys(expected: any, actual: any, prefix = ""): string[] {
+function findUnexpectedKeys(expected: any, actual: any, prefix = "", root = true): string[] {
+  if (Array.isArray(expected) && Array.isArray(actual)) {
+    const extras = expected.flatMap((item, index) => {
+      if (item === null || typeof item !== "object") return [];
+      const matches = (value: any) =>
+        (Array.isArray(item)
+          ? arrayExistsInArray(item, value)
+          : objectExistsInObject(item, value)
+        ).result.status === "PASS";
+      let first: string[] | undefined;
+      for (let at = root ? index : 0; at < (root ? index + 1 : actual.length); at++) {
+        if (!root && !matches(actual[at])) continue;
+        const keys = findUnexpectedKeys(item, actual[at], `${prefix}[${at}]`, false);
+        if (!keys.length) return [];
+        first ??= keys;
+      }
+      return first ?? [];
+    });
+    return [...new Set(extras)];
+  }
   if (!isPlainObject(expected) || !isPlainObject(actual)) {
     return [];
   }
@@ -969,9 +934,9 @@ function findUnexpectedKeys(expected: any, actual: any, prefix = ""): string[] {
     if (!Object.prototype.hasOwnProperty.call(expected, key)) {
       // `actual` has a key the author didn't declare -> unexpected field.
       extras.push(p);
-    } else if (isPlainObject(expected[key]) && isPlainObject(actual[key])) {
-      // Recurse into nested plain objects to flag extras at any depth.
-      extras.push(...findUnexpectedKeys(expected[key], actual[key], p));
+    } else {
+      // Recurse into nested objects and arrays to flag extras at any depth.
+      extras.push(...findUnexpectedKeys(expected[key], actual[key], p, false));
     }
   }
   return extras;

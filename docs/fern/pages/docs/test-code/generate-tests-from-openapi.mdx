@@ -185,7 +185,7 @@ When an operation defines more than one example, set `exampleKey` to choose whic
 
 ## Step 5: Validate the response and mock unfinished endpoints
 
-By default, Doc Detective validates both the request and the response against the operation's schema (`validateAgainstSchema` defaults to `both`). When the response doesn't match the schema, the step fails and exposes the result as `$$responseSchemaValid`. To narrow or turn off that check, set `validateAgainstSchema` to `request`, `response`, or `none`.
+By default, Doc Detective validates both the request and the response against the operation's schema (`validateAgainstSchema` defaults to `both`). When the response doesn't match the schema, the step fails and exposes the result as `$$responseSchemaValid`. To narrow or turn off that check, set `validateAgainstSchema` to `request`, `response`, or `none`. OpenAPI 3.0 and 3.1 schemas are both checked. To see which keywords that covers, see [Check types, formats, and patterns](/docs/actions/httprequest#check-types-formats-and-patterns).
 
 The response schema is the one for the status the API returned, then for the response's `Content-Type`. So a step that accepts a 404 checks the body against the operation's `404` response, or its `default` one.
 
@@ -213,7 +213,7 @@ If the endpoint isn't built yet, set `mockResponse` to `true`. Doc Detective ski
 
 ### Choose the server
 
-A step sends its request to the nearest server in the description. That's the operation's own `servers` entry, then its path's, then the description's. To use another one, such as a staging server, set `server` on the step's `openApi` or on the integration.
+A step sends its request to the nearest server in the description. That's the operation's own `servers` entry, then its path's, then the description's. Server variables use their defaults. A relative server joins your config's `origin`, or the URL the description loaded from when there's no `origin`. To use another one, such as a staging server, set `server` on the step's `openApi` or on the integration.
 
 ## Step 6: Run the test
 

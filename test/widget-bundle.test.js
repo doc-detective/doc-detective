@@ -43,6 +43,15 @@ describe("widget bundle", function () {
     assert.ok(gzipped < 60 * 1024, `the entry is ${(gzipped / 1024).toFixed(1)} kB gzipped`);
   });
 
+  it("compiles no code from text, so a page needn't allow `'unsafe-eval'`", function () {
+    const files = fs.globSync("dist/widget/{doc-detective-widget,chunks/*}.js", { cwd: root });
+    assert.ok(files.length > 5, "run `npm run build:widget` first");
+    for (const file of files) {
+      const found = fs.readFileSync(path.join(root, file), "utf8").match(/.{0,40}(?<![\w$])(?:Function|eval)(?![\w$]).{0,40}/g);
+      assert.equal(found, null, `${file}: ${found}`);
+    }
+  });
+
   it("ships the demo page", function () {
     assert.ok(fs.existsSync(path.join(root, "dist", "widget", "demo.html")));
   });

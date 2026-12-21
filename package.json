@@ -1,6 +1,6 @@
 {
   "name": "doc-detective",
-  "version": "5.18.0",
+  "version": "5.21.0",
   "description": "Treat doc content as testable assertions to validate doc accuracy and product UX.",
   "workspaces": [
     "src/common"
@@ -89,6 +89,7 @@
   "homepage": "https://github.com/doc-detective/doc-detective#readme",
   "dependencies": {
     "@apidevtools/json-schema-ref-parser": "^16.0.8",
+    "@cfworker/json-schema": "^4.1.8",
     "@inquirer/prompts": "^8.8.0",
     "adm-zip": "^0.6.1",
     "ajv": "^8.20.0",
@@ -116,6 +117,7 @@
   },
   "ddRuntimeDependencies": {
     "@appium/opencv": "6.0.0",
+    "@hawkeyexl/inference": "0.7.0",
     "@homebridge/node-pty-prebuilt-multiarch": "0.15.0",
     "appium": "4.0.0",
     "appium-chromium-driver": "4.0.2",

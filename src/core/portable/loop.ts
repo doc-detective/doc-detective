@@ -334,5 +334,8 @@ async function runStepLoop(steps: any[], hooks: StepLoopHooks): Promise<{ stoppe
       i++;
     }
   }
+  // A context retry or a `goToTest` revisit runs these steps again, so leave
+  // them as authored (ADR 01304). The reports keep the values they ran with.
+  authored.forEach((_step, index) => restore(index));
   return { stopped };
 }

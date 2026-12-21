@@ -300,6 +300,33 @@
           }
         }
       ]
+    },
+    {
+      "testId": "widget-openapi-server-variables",
+      "description": "A relative server with a variable takes the variable's default, and an empty variable is empty text (ADR 01304).",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-openapi.html"
+        },
+        {
+          "find": {
+            "selector": "#w-servers[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "click": {
+            "selector": ">>>#w-servers button.dd-run"
+          }
+        },
+        {
+          "description": "w-servers ends PASS.",
+          "find": {
+            "selector": "#w-servers[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        }
+      ]
     }
   ]
 }

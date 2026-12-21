@@ -60,10 +60,17 @@ export const nodeHost: Host = {
     resolve: (...p) => path.resolve(...p),
   },
   openApi: {
-    loadDescription: async (descriptionPath) => (await openApiModule()).loadDescription(descriptionPath),
+    loadDescription: async (...args) => (await openApiModule()).loadDescription(...args),
     getOperation: async (...args) => (await openApiModule()).getOperation(...args),
   },
+  compileExpression: (names, source) => new Function(...names, `return ${source};`) as (...values: any[]) => any,
   loadEnvFile: (file) => loadEnvs(file),
 };
+
+/** What `loadSpec` loads an Arazzo document's descriptions with, for a config with this `origin` (ADR 01304). */
+export const hostWithOrigin = (origin?: string) => ({
+  name: nodeHost.name,
+  openApi: { loadDescription: (path: string) => nodeHost.openApi!.loadDescription(path, origin) },
+});
 
 setHost(nodeHost);

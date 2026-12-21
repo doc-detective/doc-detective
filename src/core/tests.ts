@@ -92,6 +92,13 @@ import {
   resolveCheckpointsConfig,
   captureRecordingCheckpoints,
 } from "./tests/recordingCheckpoints.js";
+import {
+  markNarrationsDirty,
+  narrateAfterStep,
+  narrateBeforeStep,
+  prepareNarration,
+  startNarration,
+} from "./narration.js";
 import { startRecording, NO_SESSION_SKIP } from "./tests/startRecording.js";
 import { stopRecording, defaultedStopSkip } from "./tests/stopRecording.js";
 import {
@@ -217,6 +224,9 @@ import {
   appiumHomeForDriverPath,
   useDriversArgs,
   browserPoolDriverPackages,
+  clearAbandonedAppiumLock,
+  trackAppiumStartup,
+  startupOutput,
 } from "./appium.js";
 import {
   reuseAppiumEnabled,
@@ -324,6 +334,8 @@ export {
   warmBrowserInstall,
   prefetchMobileChromedriver,
   appiumIsReady,
+  awaitAppiumServer,
+  startAppiumServer,
   APPIUM_READY_POLL_MS,
   driverStart,
   BIDI_BROWSERS,
@@ -2293,6 +2305,8 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
     }
     const serverCount = Math.min(limit, browserPoolJobCount);
     log(config, "debug", `Starting ${serverCount} Appium server(s).`);
+    let stopping = false;
+    const appiumHome = process.env.APPIUM_HOME!;
     // Start servers one at a time rather than all at once: concurrent
     // findFreePort() calls share a close-to-rebind window (two could hand out
     // the same port), and spawning every Appium at once spikes CPU during
@@ -2304,7 +2318,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
       // protection + avoids a CPU spike), but collect their readiness polls and
       // await them together so the waits OVERLAP — total ≈ max(readiness)
       // instead of the sum of serial waits.
-      const readinessWaits: Promise<boolean>[] = [];
+      const readinessWaits: Promise<void>[] = [];
       // Load only the desktop browser drivers (ADR 01117): the shared home
       // also holds the mobile drivers, which roughly doubled startup.
       const poolDriverPackages = browserPoolDriverPackages(process.platform);
@@ -2348,18 +2362,23 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
           log(config, "debug", `Started Xvfb on ${display} for recording.`);
         }
         // A reusable server exits once this process dies (ADR 01125).
-        const server = await spawnAppiumServer(
-          appiumEntry,
-          config,
-          display,
-          undefined,
-          serverArgs,
-          reuseKey ? ["--import", APPIUM_WATCHDOG_IMPORT] : undefined
-        );
+        const start = () =>
+          spawnAppiumServer(
+            appiumEntry,
+            config,
+            display,
+            { APPIUM_HOME: appiumHome },
+            serverArgs,
+            reuseKey ? ["--import", APPIUM_WATCHDOG_IMPORT] : undefined
+          );
+        const server = await start();
         appiumServerCache.resetPort(server.port);
         appiumServers.push(server);
-        const wait = appiumIsReady(server.port, undefined, {
-          pollMs: APPIUM_READY_POLL_MS,
+        const wait = awaitAppiumServer(server, start, {
+          config,
+          appiumHome,
+          onRestart: (port) => appiumServerCache.resetPort(port),
+          cancelled: () => stopping,
         });
         // Attach a no-op catch so that once Promise.all rejects on the FIRST
         // failing server, the other still-pending readiness rejections don't
@@ -2376,6 +2395,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
         log(config, "debug", `Appium is ready on port ${server.port}.`);
       }
     } catch (error) {
+      stopping = true;
       await Promise.all(
         appiumServers.map((server) => {
           log(
@@ -5779,6 +5799,23 @@ async function runContext({
       // fallback keeps `state.sessionRegistry` reachable after every session
       // closed, so a later goTo can re-open a browser through it.
       runStep: async (step) => {
+        // Narrated recordings (ADR 01311): give the step its line before it
+        // runs, so a voiced line's length is known and the hold can follow.
+        const narrationHosts = [...sessionDrivers(browserSessions, driver), appSession?.recordingHost];
+        try {
+          await narrateBeforeStep({
+            config,
+            step,
+            contentPath: test.contentPath ?? spec.contentPath,
+            hosts: narrationHosts,
+          });
+        } catch (error: any) {
+          return {
+            status: "FAIL",
+            description: `Couldn't narrate this step: ${error?.message ?? error}`,
+            outputs: {},
+          };
+        }
         const r = await runStep({
           config: config,
           context: context,
@@ -5804,6 +5841,11 @@ async function runContext({
       // whatever the routing said, so the context retries on a fresh session.
       forceStop: navigationStuck,
       afterRun: async (step, stepIndex, stepReport) => {
+        // Hold until a narrated line has been spoken (ADR 01311). A FAILed
+        // step leaves every live span short of its later lines.
+        const narrationHosts = [...sessionDrivers(browserSessions, driver), appSession?.recordingHost];
+        markNarrationsDirty(narrationHosts, stepReport);
+        await narrateAfterStep(narrationHosts);
         // A post-step screenshot for autoScreenshot runs (final attempt only),
         // from the surface the step drove (ADR 01177). Failed steps too: the
         // failure frame is often the most useful. A capture failure only warns.
@@ -6413,14 +6455,26 @@ async function runStep({
     // Threaded into startRecording too, so its already-recording dedupe
     // checks consult the same store this block pushes into.
     const recordingHost = driver ?? appSession?.recordingHost;
-    actionResult = await startRecording({
-      config: config,
-      context: context,
-      step: step,
-      driver: driver,
-      recordingHost,
-      appSession,
-    });
+    // Captions and voice (ADR 01311): resolved, and the voice loaded, before
+    // the recording starts, so the first narrated step doesn't stall in it.
+    let narration: Awaited<ReturnType<typeof prepareNarration>> = null;
+    let narrationError: string | undefined;
+    try {
+      const recordPath = typeof (step.record as any)?.path === "string" ? (step.record as any).path : "out.mp4";
+      narration = await prepareNarration({ config, context, step, targetPath: recordPath });
+    } catch (error: any) {
+      narrationError = String(error?.message ?? error);
+    }
+    actionResult = narrationError
+      ? { status: "FAIL", description: narrationError, outputs: {} }
+      : await startRecording({
+          config: config,
+          context: context,
+          step: step,
+          driver: driver,
+          recordingHost,
+          appSession,
+        });
     // Push the started recording onto the per-context stack so several can
     // overlap. Carry the step's `id`/`name` so a later stopRecord can target
     // it (by name) and end-of-context cleanup can identify the synthetic one.
@@ -6480,6 +6534,13 @@ async function runStep({
           !isMobileTargetPlatform(context?.platform)
         ) {
           handle.pendingAppWindowCrop = true;
+        }
+      }
+      if (narration) {
+        handle.narration = startNarration(narration, handle.type === "phantom");
+        if (narration.warnings.length && actionResult.status === "PASS") {
+          actionResult.status = "WARNING";
+          actionResult.description = [actionResult.description, ...narration.warnings].filter(Boolean).join(" ");
         }
       }
       recordingHost.state.recordings.push(handle);
@@ -6765,11 +6826,60 @@ async function spawnAppiumServer(
       `Appium process error: ${err?.stack ?? err?.message ?? String(err)}`
     );
   });
-  proc.stdout.on("data", () => {});
-  proc.stderr.on("data", () => {});
   // Overlap webdriverio's ~350 ms import with Appium's boot (ADR 01135).
   prefetchHeavyDep("webdriverio", { cacheDir: config?.cacheDir });
-  return { port, process: proc, display };
+  return trackAppiumStartup({ port, process: proc, display });
+}
+
+// Wait for a spawned server. One that exits first is replaced once, in place,
+// so the caller's `server` always names the live process (ADR 01305).
+async function awaitAppiumServer(
+  server: AppiumServer,
+  respawn: () => Promise<AppiumServer>,
+  {
+    config,
+    appiumHome,
+    onRestart,
+    cancelled = () => false,
+    probe,
+    timeoutMs,
+  }: {
+    config: any;
+    appiumHome?: string;
+    onRestart?: (port: number) => void;
+    // True once the caller is tearing down: the process was ended on purpose,
+    // and nothing would end a replacement.
+    cancelled?: () => boolean;
+    probe?: (port: number) => Promise<boolean>;
+    timeoutMs?: number;
+  }
+): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    const ready = await appiumIsReady(server.port, timeoutMs, {
+      pollMs: APPIUM_READY_POLL_MS,
+      probe,
+      server,
+      clearLock: async () => {
+        const lock = appiumHome && (await clearAbandonedAppiumLock(appiumHome));
+        if (lock)
+          log(config, "warning", `Removed an abandoned Appium lock file: \`${lock}\`.`);
+      },
+    });
+    if (ready) {
+      server.startup = undefined;
+      return;
+    }
+    const problem = `Couldn't start Appium: the process ${server.startup?.ended} before it was ready.`;
+    if (attempt === 2 || cancelled())
+      throw new Error(problem + startupOutput(server));
+    log(config, "warning", `${problem} Trying once more.`);
+    Object.assign(server, await respawn());
+    if (cancelled()) {
+      await killTree(server.process?.pid);
+      throw new Error(problem);
+    }
+    onRestart?.(server.port);
+  }
 }
 
 async function startAppiumServer(
@@ -6781,19 +6891,19 @@ async function startAppiumServer(
   // chromedriver-autodownload opt-in for android mobile-web sessions.
   extraArgs?: string[]
 ): Promise<AppiumServer> {
-  const server = await spawnAppiumServer(
-    appiumEntry,
-    config,
-    display,
-    extraEnv,
-    extraArgs
-  );
+  // Fixed here: another runner in this process can change the variable before a
+  // restart (ADR 01305).
+  const env = { APPIUM_HOME: process.env.APPIUM_HOME!, ...extraEnv };
+  const start = () =>
+    spawnAppiumServer(appiumEntry, config, display, env, extraArgs);
+  const server = await start();
   try {
-    await appiumIsReady(server.port, undefined, {
-      pollMs: APPIUM_READY_POLL_MS,
+    await awaitAppiumServer(server, start, {
+      config,
+      appiumHome: env.APPIUM_HOME,
     });
   } catch (error) {
-    // appiumIsReady threw or timed out — the spawned child is still alive and
+    // awaitAppiumServer threw or timed out — the spawned child is still alive and
     // would leak (orphan process, port still bound). Tear it down before
     // propagating so subsequent runs don't trip on the stale state. Awaited
     // so the process is confirmed gone before this function returns control
@@ -6812,8 +6922,9 @@ const STATUS_PROBE_TIMEOUT_MS = 10000;
 
 // Delay execution until Appium server is available. Probe `/status`
 // IMMEDIATELY, then poll on a short 250ms interval until ready or the overall
-// timeout — a server that is already up returns in ~one round-trip instead of
+// timeout. A server that is already up returns in ~one round-trip instead of
 // paying a fixed leading 1s sleep (the old loop slept before its first probe).
+// Returns false as soon as `server`'s process ends (ADR 01305).
 // `probe`/`sleep` are injectable for hermetic unit tests; the overall timeout
 // cap (default 120s) is unchanged.
 async function appiumIsReady(
@@ -6823,8 +6934,11 @@ async function appiumIsReady(
     probe?: (port: number) => Promise<boolean>;
     sleep?: (ms: number) => Promise<void>;
     pollMs?: number;
+    server?: AppiumServer;
+    // Runs before the first probe and then about once a second.
+    clearLock?: () => Promise<void>;
   } = {}
-) {
+): Promise<boolean> {
   const pollMs = deps.pollMs ?? 250;
   const probe =
     deps.probe ??
@@ -6844,11 +6958,17 @@ async function appiumIsReady(
   const sleep =
     deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const start = Date.now();
+  let lockCheckedAt = -Infinity;
   while (true) {
+    if (deps.clearLock && Date.now() - lockCheckedAt >= 1000) {
+      lockCheckedAt = Date.now();
+      await deps.clearLock();
+    }
+    if (deps.server?.startup?.ended) return false;
     if (await probe(port)) return true;
     if (Date.now() - start > timeoutMs) {
       throw new Error(
-        `Appium server on port ${port} failed to start within ${timeoutMs / 1000} seconds`
+        `Couldn't start Appium: the server on port ${port} wasn't ready within ${timeoutMs / 1000} seconds.${deps.server ? startupOutput(deps.server) : ""}`
       );
     }
     await sleep(pollMs);
@@ -7195,64 +7315,25 @@ async function getRunner(options: any = {}) {
   // Set Appium home directory
   setAppiumHome({ cacheDir: config?.cacheDir });
 
-  // Start Appium server on a free ephemeral port. Same `node <entry>`
-  // pattern as the runSpecs spawn above — see comment there.
-  const appiumPort = await findFreePort();
   const appiumEntry = resolveHeavyDepPath("appium", { cacheDir: config?.cacheDir });
   if (!appiumEntry) {
     throw new Error(
       "appium is not installed. Run `doc-detective install runtime appium` to install it."
     );
   }
-  const appium = spawn(
-    process.execPath,
-    [
-      appiumEntry,
-      "-a",
-      "127.0.0.1",
-      "-p",
-      String(appiumPort),
-      // Load only the desktop browser drivers (ADR 01117).
-      ...useDriversArgs(
-        process.env.APPIUM_HOME!,
-        browserPoolDriverPackages(process.platform)
-      ),
-    ],
-    {
-      windowsHide: true,
-      // As in spawnAppiumServer: cwd is incidental to Appium, so an unknown
-      // package root (undefined) lets spawn use process.cwd() rather than fail.
-      cwd: packageRoot(),
-    }
+  const server = await startAppiumServer(
+    appiumEntry,
+    config,
+    undefined,
+    undefined,
+    // Load only the desktop browser drivers (ADR 01117).
+    useDriversArgs(
+      process.env.APPIUM_HOME!,
+      browserPoolDriverPackages(process.platform)
+    )
   );
-  // Without a listener an "error" event from spawn (e.g. ENOENT, EACCES)
-  // would crash the process before appiumIsReady's timeout could surface
-  // a meaningful failure.
-  appium.on("error", (err: any) => {
-    log(config, "warning", `Appium process error: ${err?.stack ?? err?.message ?? String(err)}`);
-  });
-  // Appium logs every command. Unread, its output fills the pipe and Appium
-  // stops answering, a hundred or so commands in.
-  appium.stdout?.on("data", () => {});
-  appium.stderr?.on("data", () => {});
-  prefetchHeavyDep("webdriverio", { cacheDir: config?.cacheDir }); // ADR 01135
-
-  // Wait for Appium to be ready. Same kill-on-throw guard as in
-  // runSpecs above — without it, a startup timeout would leave an
-  // orphan Appium child holding the ephemeral port.
-  try {
-    await appiumIsReady(appiumPort, undefined, {
-      pollMs: APPIUM_READY_POLL_MS,
-    });
-  } catch (error) {
-    try {
-      if (appium && appium.pid) kill(appium.pid);
-    } catch {
-      // best-effort cleanup; the parent error is what matters
-    }
-    throw error;
-  }
-  log(config, "debug", `Appium is ready for external driver on port ${appiumPort}.`);
+  const appium = server.process!;
+  const appiumPort = server.port;
 
   // Get Chrome driver capabilities
   const caps: any = getDriverCapabilities({

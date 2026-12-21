@@ -365,18 +365,32 @@ describe("runSpec (portable)", function () {
     assert.equal(tests[0].steps[0].attempts, undefined);
   });
 
-  it("stops before anything runs when the page blocks compiling code, and says why", async function () {
-    const host = fakeHost(() => ok({}));
+  it("runs assertions, conditions, and schema checks where compiling code is blocked", async function () {
+    const host = fakeHost(() => ok({ id: "ord-42", card: "4" }));
+    const spec = {
+      tests: [
+        {
+          steps: [
+            { stepId: "a", httpRequest: "https://api.test/", assertions: ["$$outputs.response.body.id matches /^ord-/", "$$outputs.response.statusCode == 200 && !($$outputs.response.statusCode > 300)"], variables: { N: 'extract($$response.body.id, "ord-([0-9]+)")' } },
+            { if: "$N == 42", httpRequest: "https://api.test/" },
+            { if: "$$steps.a.outputs.response.statusCode == 404", httpRequest: "https://api.test/" },
+            { httpRequest: { url: "https://api.test/", response: { schema: { dependentRequired: { card: ["cvc"] } } } } },
+          ],
+        },
+      ],
+    };
     const real = globalThis.Function;
     globalThis.Function = function () {
       throw new EvalError("blocked");
     };
+    let report;
     try {
-      await assert.rejects(runSpec({ tests: [{ steps: [{ httpRequest: "https://api.test/" }] }] }, { host }), /Content Security Policy blocks `'unsafe-eval'`/);
+      report = await runSpec(spec, { host });
     } finally {
       globalThis.Function = real;
     }
-    assert.equal(host.requests.length, 0);
+    assert.deepEqual(report.tests[0].steps.map((s) => s.result), ["PASS", "PASS", "SKIPPED", "FAIL"]);
+    assert.match(report.tests[0].steps[3].resultDescription, /didn't match the response schema.*dependentRequired/s);
   });
 
   describe("OpenAPI steps", function () {

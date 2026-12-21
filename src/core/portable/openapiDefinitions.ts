@@ -37,7 +37,7 @@ async function openApiDefinitionsFor({
     let pending = cache.get(key);
     if (!pending) {
       // A failed load isn't cached, so the next test tries again (as resolveTests does).
-      pending = host.openApi!.loadDescription(key).catch((error) => {
+      pending = host.openApi!.loadDescription(key, config.origin).catch((error) => {
         cache.delete(key);
         throw error;
       });

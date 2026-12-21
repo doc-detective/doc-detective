@@ -264,6 +264,14 @@ describe("widget helpers", function () {
     assert.deepEqual(writeSteps(spec, undefined, { ORDER_ID: "123" }), [{ method: "PUT", url: "http://x/orders/123/$OTHER" }]);
   });
 
+  it("shows the URL a blank input really sends, and `$NAME` where the run keeps or sets it", function () {
+    const write = (url, more = {}) => ({ httpRequest: { url, method: "post" }, ...more });
+    const steps = [write("https://api.test/orders$NOTE?after=$CURSOR&id=$ID"), write("https://$HOST/orders"), write("$HOST/orders"), write("https://api.test/$LATER")];
+    const spec = { tests: [{ steps: [...steps, { wait: 1, variables: { LATER: "$$outputs.x" } }] }] };
+    const urls = writeSteps(spec, undefined, { NOTE: "", CURSOR: "", HOST: "", LATER: "", ID: "7" }).map((w) => w.url);
+    assert.deepEqual(urls, ["https://api.test/orders?after=&id=7", "https://$HOST/orders", "$HOST/orders", "https://api.test/$LATER"]);
+  });
+
   it("asks about a whole-request variable, since it can hold a write", function () {
     const spec = { tests: [{ steps: [{ httpRequest: "$REQUEST" }, { httpRequest: "http://x/$PATH" }] }] };
     assert.deepEqual(writeSteps(spec), [{ method: "", url: "$REQUEST" }]);

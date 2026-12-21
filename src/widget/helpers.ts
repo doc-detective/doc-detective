@@ -1,6 +1,6 @@
 // Pure helpers for the <doc-detective-run> element: no DOM, so they unit-test in Node.
 import { encodeBody, withParams } from "./browserHost.js";
-import { limitsContexts, parseHeaders } from "../core/portable/helpers.js";
+import { fillEmptyUrl, limitsContexts, parseHeaders } from "../core/portable/helpers.js";
 import { isWholeVariable } from "../common/src/normalize/helpers.js";
 
 // A `$VAR` reference, as the runner substitutes it, but not a `$$meta.value`.
@@ -213,8 +213,11 @@ export function writeSteps(
   // The reader's input values, so the confirmation shows the URLs that will run.
   env: Record<string, string | undefined> = {}
 ): Array<{ method: string; url: string }> {
+  // A blank input that a step sets isn't known to be empty when it's sent.
+  const set = new Set((spec?.tests ?? []).flatMap((test: any) => test?.steps ?? []).flatMap((step: any) => Object.keys(step?.variables ?? {})));
+  const blank = Object.fromEntries(Object.entries(env).filter(([name, value]) => value === "" && !set.has(name)));
   const fill = (url: any) =>
-    typeof url === "string" ? url.replace(VARIABLE, (whole, name) => (env[name] ? env[name]! : whole)) : url;
+    typeof url === "string" ? fillEmptyUrl(url.replace(VARIABLE, (whole, name) => (env[name] ? env[name]! : whole)), blank) : url;
   const writes = [];
   for (const test of spec?.tests ?? []) {
     for (const step of test?.steps ?? []) {
