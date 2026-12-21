@@ -341,9 +341,9 @@ docs/fern/pages/docs/test-docs/find-elements-by-image.mdx:
         integrity: sha256-21968968ea858e91f7c75b253ff87738c6d0b980eb3dbc3473ab6c2b5a65d52d
       source:
         file: src/core/tests/findStrategies.ts
-        lines: 148
+        lines: 149
         integrity: sha256-b5d2fc06efcca8c3726aec4abe4283852af6c4fc62a3c486dbbb19ce1576feb6
-        commit-sha: c18521222363df0107480e0970d90a5dfb4c44b7
+        commit-sha: d4418817ed02b8ee627fc9d7bc2385e9e2bd53a2
     - id: image-outputs-proof
       claim:
         integrity: sha256-21968968ea858e91f7c75b253ff87738c6d0b980eb3dbc3473ab6c2b5a65d52d
