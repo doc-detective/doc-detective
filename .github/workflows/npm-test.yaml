@@ -175,7 +175,8 @@ jobs:
           [ "${count:-0}" -le 300 ] || selectable=''
           { echo 'files<<EOF_CHANGED_FILES'; printf '%s\n' "$selectable"; echo 'EOF_CHANGED_FILES'; } >> "$GITHUB_OUTPUT"
       # Full run (the fixture fan-out) or not (ADR 01323). A pull request waits
-      # for an approval or the ci:full label. Read the CURRENT review state, not
+      # for an approval or the ci:full label. A review on a ci:full PR doesn't
+      # start them: the label or push run covers that head. Read the CURRENT review state, not
       # the event's, so a dismissed approval holds back again. A failed read
       # leaves the decision empty, which the selector treats as run.
       - name: Decide whether this is a full run

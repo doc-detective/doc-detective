@@ -52,7 +52,8 @@ realities around them.
   branch is checked out in another worktree; the remote branch still gets deleted.
 - **Risk tiers** ([ADR 01292](../../adrs/01292-risk-tiered-approval.md)). `.github/CODEOWNERS` lists
   the High paths: workflows, actions, `.releaserc.json`, the two gate scripts (`review-context.cjs` and `all-checks.cjs`), `bin/`, `src/runtime/`, schemas, and
-  telemetry. Code-owner review is required, so a PR that touches one needs a maintainer as well as the
+  telemetry. A gate script must not require another repository script, which a lower-tier PR could edit.
+  `all-checks.cjs` keeps its own copy of the `ci:full` and approval rule for that reason. Code-owner review is required, so a PR that touches one needs a maintainer as well as the
   bot. Everything else is Low or Medium, and the bot's approval is enough. Every tier needs `all-checks`,
   which fails if any check on the head commit failed, not just a required one. That makes `vale` a blocker too. After re-running a failed
   check, re-run `all-checks` too.
@@ -65,7 +66,8 @@ realities around them.
   feature-fixture fan-out runs only once `reviewDecision` is `APPROVED` or the PR has the `ci:full` label. Until
   then, a code PR's `all-checks` fails in about a minute with "Couldn't pass all-checks: fixtures haven't run". That's
   on purpose. A docs-only PR stays green without fixtures.
-  - **Admin-merge procedure.** Add `ci:full` (`gh pr edit <n> --add-label ci:full`, or the API if that fails). That
+  - **Admin-merge procedure.** If `all-checks` is already green on the head, for example after an approval ran
+    the fixtures, skip `ci:full` and merge. Otherwise, add `ci:full` (`gh pr edit <n> --add-label ci:full`, or the API if that fails). That
     re-runs `Test`, which starts the fixtures, and `all-checks`, which waits for them. Wait for a green
     `all-checks`, then run `gh pr merge <n> --merge --admin --delete-branch --match-head-commit <sha>`. Never
     admin-merge a code PR whose `all-checks` isn't green: `--admin` skips the queue, so nothing else runs the

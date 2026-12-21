@@ -65,6 +65,10 @@ The `fixtures` job adds `needs.changes.outputs.full != 'false'` to its `if:`. Th
 unchanged on `pull_request`. On a review event it's skipped. The `pull_request` run already reported the required
 contexts on that commit, and a skipped caller emits no nested check runs, so they stand.
 
+An approval or dismissal on a PR that already has `ci:full` runs `changes`, but its `gate` returns `false`
+(`startsFixtures()` in `select-full-ci.cjs`). The label or push run already covers that head, so a second fan-out
+would be waste. `all-checks` still expects the fixtures, and finds the label run's.
+
 A review that isn't an approval or a dismissal skips `changes`, so the run does nothing. Its concurrency group is
 its own, so it can't cancel the run in progress. Approvals and dismissals share a separate `-review` group for the
 same reason.
@@ -76,6 +80,10 @@ same reason.
 
 `all-checks.yml` gains the same `pull_request_review` trigger, with no job-level `if:`. A skipped `all-checks` run
 would land on the required context.
+
+`all-checks.cjs` is code-owned, and `select-full-ci.cjs` isn't. So `all-checks.cjs` keeps its own copy of
+`fullRun()` instead of requiring it. Otherwise a lower-tier pull request could edit the unowned script to exit
+early and turn the required gate green. A test keeps the two copies in agreement.
 
 `all-checks` decides from live API reads, not timing, what this head needs. `changes` reports whether the change
 set has code as a `fixtures-code` notice annotation. `all-checks` reads it from the newest `Detect code changes`
@@ -110,6 +118,9 @@ cancellation once, for both.
 * Neutral, because `all-checks` is red on every code pull request until it gets `ci:full` or an approval. The
   message says how to start the fixtures.
 * Bad, because fixture failures now surface just before merge rather than on the first push.
+* Good, because an approval on a pull request that already has `ci:full` doesn't start a second fan-out.
+* Neutral, because `fullRun()` lives in two files. A test checks they agree on every event, label set, and
+  decision.
 * Bad, because each pull request labeled `ci:full` runs the full fan-out on every push. Add it only to a pull
   request that's about to merge, or the backlog comes back.
 * Bad, because a fixture run that never starts fails `all-checks` only after a 30-minute wait.
@@ -131,6 +142,9 @@ cancellation once, for both.
   `reviewDecision`. `fixtures` is gated by `full != 'false'`. `test` skips review events. `all-checks` has no
   job-level `if:`, gets the event and PR number, and may read pull requests. `changes` emits the `fixtures-code`
   annotation.
+* `startsFixtures()` returns `false` for a review on a `ci:full` pull request, and `fullRun()` otherwise. The copy in
+  `all-checks.cjs` isn't required from `select-full-ci.cjs`, and it agrees with it over a table of events, label
+  sets, and decisions. `cancel-closed-pr-runs.yml` cancels `pull_request_review` runs too.
 * Adding `ci:full`, end to end: both workflows re-run on the label. A `ci:*` label keeps the main concurrency group
   and runs `changes`. The gate reads labels, `ci:full` makes the run full, `fixtures` opens, and `all-checks` plans
   `expect`.

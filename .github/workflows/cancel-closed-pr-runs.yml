@@ -45,11 +45,15 @@ jobs:
             | select((.pull_requests | length) == 0 or any(.pull_requests[]; .number == $PR))
             | select((.run_started_at // .created_at) < \"$CLOSED_AT\")
             | .id"
-          for status in queued in_progress waiting pending; do
-            # -f with GET builds the query string, so the branch name is encoded.
-            gh api -X GET "repos/$REPO/actions/runs" --paginate \
-              -f event=pull_request -f status="$status" -f branch="$BRANCH" -f per_page=100 \
-              --jq "$filter"
+          # pull_request_review too: an approval starts the fixture fan-out and
+          # all-checks (ADR 01323).
+          for event in pull_request pull_request_review; do
+            for status in queued in_progress waiting pending; do
+              # -f with GET builds the query string, so the branch name is encoded.
+              gh api -X GET "repos/$REPO/actions/runs" --paginate \
+                -f event="$event" -f status="$status" -f branch="$BRANCH" -f per_page=100 \
+                --jq "$filter"
+            done
           done | sort -u > ids.txt
           failed=0
           while read -r id; do

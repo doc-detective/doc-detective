@@ -8,7 +8,18 @@
 "use strict";
 
 const { execFileSync } = require("node:child_process");
-const { fullRun } = require("./select-full-ci.cjs");
+
+// The full-CI gate, copied from scripts/select-full-ci.cjs rather than
+// required: this file is code-owned and that one isn't, so loading it would
+// let an unowned edit steer the required gate (ADR 01323).
+// test/select-full-ci.test.js keeps the two in agreement.
+const FULL_LABEL = "ci:full";
+const HOLD = new Set(["REVIEW_REQUIRED", "CHANGES_REQUESTED"]);
+function fullRun({ event, labels, reviewDecision }) {
+  if (event !== "pull_request" && event !== "pull_request_review") return true;
+  if ((labels || []).some((l) => String(l).trim() === FULL_LABEL)) return true;
+  return !HOLD.has(String(reviewDecision ?? "").trim());
+}
 
 // Itself, and the Claude reviews: they report through review threads, which
 // the ruleset requires resolved. Matched by check-run name, which is the job id.
@@ -220,6 +231,7 @@ module.exports = {
   evaluate,
   IGNORE,
   fixturePlan,
+  fullRun,
   codeFromAnnotations,
   newestChanges,
   fixtureWaitExpired,

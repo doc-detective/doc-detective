@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const { fullRun } = require(path.join(repoRoot, "scripts", "select-full-ci.cjs"));
+const { fullRun, startsFixtures } = require(path.join(repoRoot, "scripts", "select-full-ci.cjs"));
 const workflow = (name) => parseYaml(fs.readFileSync(path.join(repoRoot, ".github", "workflows", name), "utf8"));
 
 // ADR 01323: a pull request runs the fixture fan-out only once it's approved or
@@ -37,6 +37,46 @@ describe("full-CI gate (ADR 01323)", function () {
     it("fails safe to running when the review state can't be read", function () {
       for (const reviewDecision of ["", undefined, null, "null", "SOMETHING_NEW"])
         assert.equal(fullRun({ event: "pull_request", labels: [], reviewDecision }), true, String(reviewDecision));
+    });
+  });
+
+  describe("startsFixtures", function () {
+    it("lets the label or push run cover a ci:full head, so an approval doesn't start a second fan-out", function () {
+      assert.equal(startsFixtures({ event: "pull_request_review", labels: ["ci:full"], reviewDecision: "APPROVED" }), false);
+      assert.equal(startsFixtures({ event: "pull_request", labels: ["ci:full"], reviewDecision: "APPROVED" }), true);
+      assert.equal(startsFixtures({ event: "pull_request_review", labels: [], reviewDecision: "APPROVED" }), true);
+      assert.equal(startsFixtures({ event: "pull_request_review", labels: [], reviewDecision: "REVIEW_REQUIRED" }), false);
+      assert.equal(startsFixtures({ event: "merge_group", labels: ["ci:full"], reviewDecision: "" }), true);
+    });
+  });
+
+  describe("all-checks.cjs keeps its own copy of the gate", function () {
+    // all-checks.cjs is code-owned and select-full-ci.cjs isn't, so the
+    // required gate must not load it: an unowned edit could exit 0 from it.
+    it("doesn't require select-full-ci.cjs", function () {
+      const src = fs.readFileSync(path.join(repoRoot, "scripts", "all-checks.cjs"), "utf8");
+      assert.doesNotMatch(src, /require\([^)]*select-full-ci/);
+    });
+
+    it("agrees with select-full-ci.cjs on every event, label set and decision", function () {
+      const ours = require(path.join(repoRoot, "scripts", "all-checks.cjs")).fullRun;
+      const events = ["pull_request", "pull_request_review", "merge_group", "workflow_dispatch", "push", "", undefined];
+      const labelSets = [[], ["ci:full"], [" ci:full "], ["ci:windows"], ["ci:windows", "ci:full"], [""], undefined];
+      const decisions = ["APPROVED", "REVIEW_REQUIRED", "CHANGES_REQUESTED", "", "null", null, undefined, "NEW"];
+      for (const event of events)
+        for (const labels of labelSets)
+          for (const reviewDecision of decisions) {
+            const args = { event, labels, reviewDecision };
+            assert.equal(ours(args), fullRun(args), JSON.stringify(args));
+          }
+    });
+  });
+
+  describe("cancel-closed-pr-runs.yml", function () {
+    it("cancels a closed PR's review-triggered runs too", function () {
+      const step = workflow("cancel-closed-pr-runs.yml").jobs.cancel.steps.at(-1);
+      for (const event of ["pull_request", "pull_request_review"]) assert.match(String(step.run), new RegExp(`\\b${event}\\b`), event);
+      assert.match(String(step.run), /-f event="\$event"/);
     });
   });
 
