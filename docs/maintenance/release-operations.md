@@ -74,8 +74,10 @@ realities around them.
     fixtures.
   - Add `ci:full` only when a PR is about to merge. A labeled PR runs the full fan-out on every push.
   - An approval starts the fixtures the same way, by re-running `Test` and `all-checks` on the same commit.
-  - If the expected fixtures stay missing or cancelled for 30 minutes, `all-checks` fails with "Couldn't confirm
-    the fixture run". Re-run the `labeled` `Test` run from adding `ci:full`, or
+  - `all-checks` waits as long as another workflow on the commit is queued or running, up to its 3-hour timeout.
+    Once they've finished, it gives missing or cancelled fixtures 30 more minutes
+    ([ADR 01324](../../adrs/01324-all-checks-ignores-time-in-the-runner-queue.md)). Then it fails with "Couldn't
+    confirm the fixture run". Re-run the `labeled` `Test` run from adding `ci:full`, or
     push. An older `pull_request` run replays its old payload, without the label, and a review-triggered run on a
     `ci:full` PR skips the fixtures. Then re-run `all-checks`.
 - **What counts as approval.** An `APPROVED` review from the Claude review bot (`claude[bot]`, the "Claude
