@@ -70,8 +70,8 @@ function newestRuns(runs) {
 const FIXTURE_PREFIX = "fixtures / ";
 const FIXTURE_SETUP = ["Select fixture bundles", "Queue the iOS legs first"];
 // How long fixtures may stay missing, or a check cancelled without a
-// replacement, before this gives up. Running jobs wait as long as the job's
-// timeout allows.
+// replacement, once nothing on the head is queued or running, before this
+// gives up (ADR 01324). Until then it waits as long as the job's timeout allows.
 const FIXTURE_WAIT_MS = 30 * 60_000;
 
 // What all-checks needs from the fixtures on this head:
@@ -137,6 +137,18 @@ function expiryMessage(result, sha) {
   if (reasons.includes("files"))
     lines.push("Couldn't read the PR's file list to tell whether it has code. Re-run this check.");
   return lines;
+}
+
+// Whether a workflow other than this one is still queued or running on the
+// head. Its jobs may not have registered yet, so what's missing may still come.
+function workflowsActive(workflowRuns) {
+  return workflowRuns.some((w) => w.status !== "completed" && !String(w.path).includes("/all-checks.yml"));
+}
+
+// When the wait's clock started, or null while it's stopped. Time spent in the
+// runner queue doesn't count: the clock restarts once the head goes idle.
+function waitingSince(since, { unconfirmed, active, now }) {
+  return unconfirmed && !active ? since ?? now : null;
 }
 
 function fixtureWaitExpired(since, now) {
@@ -247,30 +259,30 @@ async function main() {
   const settleMs = 3 * 60_000;
   const start = Date.now();
   let passedBefore = false;
-  // When the expected fixtures first went missing or cancelled, or null.
+  // When the head went idle with something still missing or cancelled, or null.
   let fixturesSince = null;
   for (;;) {
     let result;
     try {
+      const workflowRuns = gh(`repos/${repo}/actions/runs?head_sha=${sha}&per_page=100`).flatMap((p) => p.workflow_runs);
       // A check run doesn't name its workflow. Its check suite links the two.
-      const workflows = new Map(
-        gh(`repos/${repo}/actions/runs?head_sha=${sha}&per_page=100`)
-          .flatMap((p) => p.workflow_runs)
-          .map((w) => [w.check_suite_id, w.workflow_id])
-      );
+      const workflows = new Map(workflowRuns.map((w) => [w.check_suite_id, w.workflow_id]));
       const runs = gh(`repos/${repo}/commits/${sha}/check-runs?per_page=100`)
         .flatMap((p) => p.check_runs)
         .map((r) => ({ ...r, workflow: workflows.get(r.check_suite?.id) }));
       const statuses = gh(`repos/${repo}/commits/${sha}/status?per_page=100`).flatMap((p) => p.statuses);
       const prEvent = ["pull_request", "pull_request_review"].includes(process.env.EVENT);
       result = evaluate(runs, statuses, { fixtures: planFixtures(repo), waitOnCancelled: prEvent });
+      // Only here, so an API blip leaves the clock as it was.
+      fixturesSince = waitingSince(fixturesSince, {
+        unconfirmed: result.unconfirmed,
+        active: workflowsActive(workflowRuns),
+        now: Date.now(),
+      });
     } catch (err) {
       console.log(`Couldn't read checks, retrying: ${err.message}`);
       result = { state: "pending", failing: [], pending: ["(API error)"] };
     }
-    if (result.unconfirmed) fixturesSince ??= Date.now();
-    // An API blip keeps the clock running rather than resetting it.
-    else if (!result.pending.includes("(API error)")) fixturesSince = null;
     if (result.state !== "fail" && fixtureWaitExpired(fixturesSince, Date.now())) {
       for (const line of expiryMessage(result, sha)) console.log(line);
       process.exit(1);
@@ -306,6 +318,8 @@ module.exports = {
   fullRun,
   hasCode,
   codeFromFiles,
+  workflowsActive,
+  waitingSince,
   fixtureWaitExpired,
   expiryMessage,
   FIXTURE_WAIT_MS,
