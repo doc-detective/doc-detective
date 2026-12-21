@@ -18,7 +18,8 @@ realities around them.
   `test / Coverage ratchet (root, cross-platform)` runs in the release gate only and isn't
   required ([ADR 01269](../../adrs/01269-linux-first-pr-gate.md)). On a pull request it shows as
   skipped.
-  `require_code_owner_review` is vacuous, because there's no CODEOWNERS file.
+  `require_code_owner_review` is on, so a PR that touches a path in `.github/CODEOWNERS` also needs
+  a code owner's approval. See **Risk tiers** below.
 - **A required check that never reports blocks the PR with nothing failing.** `mergeStateStatus`
   reads `BLOCKED` while every check shown is green, `mergeable` is `MERGEABLE`, and
   `gh pr merge` refuses with "the base branch policy prohibits the merge". That is not a flake and
