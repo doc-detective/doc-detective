@@ -284,7 +284,9 @@ function runBrowserCase(name, c) {
   };
   if (run.error) fail(`didn't finish: ${run.error.message}`);
   const report = JSON.parse(fs.readFileSync(path.join(dir, "results.json"), "utf8"));
-  const context = report.specs?.[0]?.tests?.[0]?.contexts?.[0];
+  // The context for this host: the others are SKIPPED for their platform.
+  const host = { win32: "windows", darwin: "mac" }[process.platform] ?? "linux";
+  const context = report.specs?.[0]?.tests?.[0]?.contexts?.find((ctx) => ctx.platform === host);
   if (!context) fail("the results file has no context.");
   if (context.result !== c.context) fail(`context ${context.result} (${context.resultDescription}), expected ${c.context}.`);
   if (c.description && context.resultDescription !== c.description) fail(`description ${JSON.stringify(context.resultDescription)}.`);
