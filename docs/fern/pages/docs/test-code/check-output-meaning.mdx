@@ -118,6 +118,7 @@ When the model runs but can't answer, the check fails, because the fix is yours.
 - **The model isn't a local model**: the model name belongs to a server. Set `baseUrl` to call it.
 - **The server rejected the request, failed, or returned a response Doc Detective can't read**: check the server's own logs.
 - **The `@hawkeyexl/inference` that loaded can't run a decision model**: the pinned version is installed, but the copy in the cache can't serve. Its files might be damaged. Delete the `runtime` folder in your [cache directory](/docs/get-started/installation#override-the-cache-location), then run again. Doc Detective reinstalls what it needs.
+- **The installed `@hawkeyexl/inference` couldn't be loaded**: the copy in the cache is damaged. Delete the `runtime` folder, as for the previous cause.
 
 ## What's next
 

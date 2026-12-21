@@ -171,6 +171,8 @@ Step descriptions, by verdict:
   - the `@hawkeyexl/inference` that loaded can't run a decision model; it needs version 0.8.0 or later.
     The install worked, but the copy it left can't serve. npm doesn't repair a damaged package that's
     already at the pinned version, so the fix is to delete `<cacheDir>/runtime`;
+  - the installed `@hawkeyexl/inference` couldn't be loaded. The install worked, but importing the copy failed, such as
+    for a missing file. The same fix applies, and the debug log has the import error;
   - the decision model couldn't answer (any other library error);
   - an unexpected error stopped the check (an error that isn't the library's; the debug log has it).
 
@@ -198,7 +200,7 @@ Everything goes under Doc Detective's cache directory (`getCacheDir()`):
 
 | What | Where | How |
 |---|---|---|
-| `@hawkeyexl/inference` 0.8.0 | Doc Detective's managed runtime | `ddRuntimeDependencies`, loaded as narration loads it. After a forced reinstall, the loader imports the installed version under its own URL. So Node's module cache can't hand back the old copy. The load fails if the new copy still can't serve |
+| `@hawkeyexl/inference` 0.8.0 | Doc Detective's managed runtime | `ddRuntimeDependencies`, loaded as narration loads it. A cached copy that can't serve or can't be imported is reinstalled. The loader imports each installed copy under its own URL, from its version and its file's change time. So Node's module cache can't hand back the old copy, or the error it threw. The load fails if the new copy still can't serve |
 | `node-llama-cpp`, which the library installs on first use | `<cacheDir>/inference/runtime` | `INFERENCE_RUNTIME_DIR`, set on the first in-process check unless the user set it. 0.8.0 takes the directory only from the environment, so it's process-wide: child processes inherit it, and the first run's `cacheDir` wins |
 | model weights | `<cacheDir>/inference/models` | the provider spec's `llamaCpp.modelsDirectory` |
 

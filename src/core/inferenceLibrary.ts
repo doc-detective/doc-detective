@@ -9,8 +9,8 @@ const INFERENCE = "@hawkeyexl/inference";
 
 /** The install worked, but the copy that loaded can't serve the caller: `why` says how. */
 export class InferenceUnusableError extends Error {
-  constructor(message: string, readonly why: string) {
-    super(message);
+  constructor(message: string, readonly why: string, options?: { cause?: unknown }) {
+    super(message, options);
     this.name = "InferenceUnusableError";
   }
 }
@@ -31,28 +31,36 @@ export async function importInference(
   deps: { install?: () => Promise<unknown> } = {}
 ): Promise<any> {
   // Node caches an ES module by URL, and a reinstall replaces the package at
-  // the same path. The version in the URL makes each installed version its
-  // own module, so a forced reinstall doesn't hand back the old one.
+  // the same path. The version and the file's change time in the URL make each
+  // installed copy its own module, so a forced reinstall doesn't hand back the
+  // old one, or the error it threw, even at the same version.
   // ponytail: the package's own chunk imports keep their URLs; a chunk name
-  // shared across versions would still come from the cache.
+  // shared across copies would still come from the cache.
   const load = async (file: string) => {
-    const version = versionAt(file);
-    const m: any = await import(pathToFileURL(file).href + (version ? `?v=${encodeURIComponent(version)}` : ""));
+    const copy = `${versionAt(file) ?? ""}-${fs.statSync(file).ctimeMs}`;
+    const m: any = await import(`${pathToFileURL(file).href}?v=${encodeURIComponent(copy)}`);
     return m.default ?? m;
   };
   const found = await loadHeavyDep<any>(INFERENCE, { ctx }).then((m) => m.default ?? m, () => undefined);
   if (found && !unusable(found)) return found;
   let cached = resolveHeavyDepPathInCache(INFERENCE, ctx);
   if (cached) {
-    const lib = await load(cached);
-    if (!unusable(lib)) return lib;
+    // A damaged copy rejects; the install below may replace it.
+    const lib = await load(cached).catch(() => undefined);
+    if (lib && !unusable(lib)) return lib;
   }
   await (deps.install ?? (() => ensureRuntimeInstalled([INFERENCE], { ctx, force: true })))();
   cached = resolveHeavyDepPathInCache(INFERENCE, ctx);
-  if (!cached) throw new Error(`Couldn't load ${INFERENCE} after installing it into the runtime cache.`);
-  const lib = await load(cached);
+  // The install worked, so from here a copy that can't load or serve is unusable.
+  const fail = (why: string, cause?: unknown) =>
+    new InferenceUnusableError(`Couldn't load ${INFERENCE} after installing it into the runtime cache: ${why}`, why, { cause });
+  const notLoaded = `the installed \`${INFERENCE}\` couldn't be loaded.`;
+  if (!cached) throw fail(notLoaded);
+  const lib = await load(cached).catch((error) => {
+    throw fail(notLoaded, error);
+  });
   const why = unusable(lib);
-  if (why) throw new InferenceUnusableError(`Couldn't load ${INFERENCE} after installing it into the runtime cache: ${why}`, why);
+  if (why) throw fail(why);
   return lib;
 }
 

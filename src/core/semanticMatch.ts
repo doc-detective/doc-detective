@@ -123,7 +123,7 @@ async function semanticMatch(
     streams: input.streams.map((s) => ({ ...s, text: maskString(s.text) })),
   };
   try {
-    const makeProvider = deps.makeProvider ?? (await libraryFactory(resolved, config, deps.loadLibrary ?? loadLibrary));
+    const makeProvider = deps.makeProvider ?? (await libraryFactory(resolved, config, deps.loadLibrary ?? loadLibrary, log));
     try {
       return { ...(await judge(await makeProvider(resolved.spec), masked)), ...named };
     } catch (error: any) {
@@ -138,7 +138,7 @@ async function semanticMatch(
 }
 
 // The real library's provider factory, cached per spec.
-async function libraryFactory(resolved: ReturnType<typeof resolveProviderSpec>, config: any, load: (config: any) => Promise<any>) {
+async function libraryFactory(resolved: ReturnType<typeof resolveProviderSpec>, config: any, load: (config: any) => Promise<any>, log: typeof defaultLog) {
   if (resolved.inProcess) {
     // ponytail: process-wide, since 0.8.0 reads its runtime directory only
     // from the environment. Child processes inherit it, and the first run's
@@ -150,7 +150,10 @@ async function libraryFactory(resolved: ReturnType<typeof resolveProviderSpec>, 
     lib = await load(config);
   } catch (error) {
     // Installed but unusable is the author's to fix; a failed install is the machine's.
-    if (error instanceof InferenceUnusableError) throw new Outcome({ failed: error.why.replace(/\.$/, "") });
+    if (error instanceof InferenceUnusableError) {
+      if (error.cause) log(config, "debug", `semanticMatch error: ${(error.cause as any)?.stack ?? error.cause}`);
+      throw new Outcome({ failed: error.why.replace(/\.$/, "") });
+    }
     throw new Outcome({ skipped: "`@hawkeyexl/inference` couldn't be installed" });
   }
   return (spec: any) => {

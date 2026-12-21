@@ -450,11 +450,15 @@ describe("semanticMatch: errors (ADR 01312)", function () {
   // named, and the check fails instead of skipping as if offline.
   it("a library that loaded but can't serve fails the check, naming why", async function () {
     const { InferenceUnusableError } = await import("../dist/core/inferenceLibrary.js");
+    const lines = [];
+    const log = (_config, level, message) => lines.push([level, message]);
     const r = await semanticMatch(
       { statement: STATEMENT, streams: streams("hello"), config: server() },
-      { log: silent, loadLibrary: async () => { throw new InferenceUnusableError("Couldn't load it: it's too old.", "it's too old."); } }
+      { log, loadLibrary: async () => { throw new InferenceUnusableError("Couldn't load it: it's too old.", "it's too old.", { cause: new Error("missing chunk") }); } }
     );
     assert.deepEqual(r, { failed: "it's too old", integration: "s" });
+    // The import error behind it goes to the debug log, never the result.
+    assert.ok(lines.some(([level, message]) => level === "debug" && message.includes("missing chunk")), JSON.stringify(lines));
   });
 
   // A bug, not a model or config problem: it fails instead of skipping, names
