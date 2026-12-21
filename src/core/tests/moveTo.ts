@@ -62,7 +62,9 @@ async function instantiateCursor(driver: any, options: any = { position: "curren
       styleElement.textContent = `
       dd-mouse-pointer {
         pointer-events: none;
-        position: absolute;
+        /* fixed: mousemove places it from viewport coordinates (clientX/Y),
+           and moveTo scrolls the page before it moves (ADR 01321). */
+        position: fixed;
         top: 0;
         z-index: 10000;
         left: 0;

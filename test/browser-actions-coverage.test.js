@@ -244,10 +244,15 @@ describe("moveTo action (coverage)", function () {
     });
     driver.isMobile = true;
     driver.capabilities = { browserName: "safari" };
+    driver.execute = async (_fn, el) => {
+      driver.events.push(["scroll"]);
+      return { ...(await el.getLocation()), ...(await el.getSize()) };
+    };
     const result = await moveTo({ config, step: { alignment: "center" }, driver, element: makeElement() });
     assert.equal(result.status, "PASS");
     assert.equal(result.description, "Scrolled the element into view. A mobile browser has no pointer to move.");
-    assert.deepEqual(driver.events, []);
+    // The scroll ran; the pointer move didn't.
+    assert.deepEqual(driver.events.map(([kind]) => kind), ["scroll"]);
   });
 
   it("returns FAIL when the scroll-and-read script throws", async () => {
@@ -275,6 +280,8 @@ describe("instantiateCursor (coverage)", function () {
   // to driver.execute (readyState probe, viewport probe, cursor-creation body,
   // display toggle) in-process. This exercises the real function bodies rather
   // than skipping them — nothing here touches a real browser.
+  // Every element the cursor script creates, for assertions on its style.
+  let createdEls = [];
   function installDomStub({
     ready = "complete",
     innerWidth = 800,
@@ -288,7 +295,11 @@ describe("instantiateCursor (coverage)", function () {
     });
     global.document = {
       readyState: ready,
-      createElement: () => makeEl(),
+      createElement: () => {
+        const el = makeEl();
+        createdEls.push(el);
+        return el;
+      },
       head: { appendChild() {} },
       body: { appendChild() {} },
       // Immediately invoke each registered listener with a fake event so the
@@ -338,6 +349,16 @@ describe("instantiateCursor (coverage)", function () {
     };
     return driver;
   }
+
+  // moveTo scrolls before it moves (ADR 01321) and the mousemove handler
+  // places the overlay from clientX/clientY, so the overlay must be fixed to
+  // the viewport, or a scrolled page draws it above the visible area.
+  it("draws the cursor overlay fixed to the viewport", async () => {
+    createdEls = [];
+    await instantiateCursor(makeDriver({}));
+    const css = createdEls.map((el) => el.textContent || "").join("\n");
+    assert.match(css, /dd-mouse-pointer\s*\{[^}]*position:\s*fixed/);
+  });
 
   it("cursor already present: skips instantiation, PASS", async () => {
     const performActions = sinon.spy(async () => {});
