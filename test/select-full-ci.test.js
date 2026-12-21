@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parse as parseYaml } from "yaml";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const { fullRun } = require(path.join(repoRoot, "scripts", "select-full-ci.cjs"));
+const workflow = (name) => parseYaml(fs.readFileSync(path.join(repoRoot, ".github", "workflows", name), "utf8"));
+
+// ADR 01323: a pull request runs the fixture fan-out only once it's approved or
+// labeled ci:full. Everything else keeps the full run.
+describe("full-CI gate (ADR 01323)", function () {
+  describe("fullRun", function () {
+    it("runs everything off pull requests", function () {
+      for (const event of ["merge_group", "workflow_dispatch", "push", ""])
+        assert.equal(fullRun({ event, labels: [], reviewDecision: "REVIEW_REQUIRED" }), true, event);
+    });
+
+    it("holds an unapproved pull request back", function () {
+      for (const event of ["pull_request", "pull_request_review"])
+        for (const reviewDecision of ["REVIEW_REQUIRED", "CHANGES_REQUESTED"])
+          assert.equal(fullRun({ event, labels: ["ci:windows"], reviewDecision }), false, `${event} ${reviewDecision}`);
+    });
+
+    it("runs an approved pull request", function () {
+      assert.equal(fullRun({ event: "pull_request", labels: [], reviewDecision: "APPROVED" }), true);
+      assert.equal(fullRun({ event: "pull_request_review", labels: [], reviewDecision: "APPROVED" }), true);
+    });
+
+    it("runs a pull request labeled ci:full, approved or not", function () {
+      assert.equal(fullRun({ event: "pull_request", labels: [" ci:full "], reviewDecision: "REVIEW_REQUIRED" }), true);
+    });
+
+    it("fails safe to running when the review state can't be read", function () {
+      for (const reviewDecision of ["", undefined, null, "null", "SOMETHING_NEW"])
+        assert.equal(fullRun({ event: "pull_request", labels: [], reviewDecision }), true, String(reviewDecision));
+    });
+  });
+
+  describe("npm-test.yaml wiring", function () {
+    let wf;
+    before(function () {
+      wf = workflow("npm-test.yaml");
+    });
+
+    it("re-runs on a submitted review", function () {
+      assert.deepEqual(wf.on.pull_request_review.types, ["submitted"]);
+    });
+
+    it("starts nothing for a review that isn't an approval, and doesn't cancel the PR run", function () {
+      assert.match(String(wf.jobs.changes.if), /github\.event\.review\.state == 'approved'/);
+      const group = String(wf.concurrency.group);
+      assert.match(group, /pull_request_review/);
+      assert.match(group, /-review/);
+      assert.match(group, /github\.event\.pull_request\.head\.ref/, "head_ref is empty on review events");
+    });
+
+    it("exposes the gate decision from the selector", function () {
+      assert.ok(wf.jobs.changes.outputs.full, "changes.full output missing");
+      const step = wf.jobs.changes.steps.find((s) => s.id === "gate");
+      assert.ok(step, "gate step missing");
+      assert.match(String(step.run), /select-full-ci\.cjs/);
+      assert.match(String(step.run), /reviewDecision/);
+    });
+
+    it("gates the fixtures on it, failing safe", function () {
+      assert.match(String(wf.jobs.fixtures.if), /needs\.changes\.outputs\.full != 'false'/);
+    });
+
+    it("doesn't re-run the required matrix on an approval", function () {
+      // The pull_request run already reported the required contexts on this
+      // commit. A skipped caller emits no nested check runs, so they stand.
+      assert.match(String(wf.jobs.test.if), /github\.event_name != 'pull_request_review'/);
+    });
+  });
+
+  describe("all-checks.yml wiring", function () {
+    it("re-evaluates on every submitted review, so it waits for the fixtures an approval starts", function () {
+      const wf = workflow("all-checks.yml");
+      assert.deepEqual(wf.on.pull_request_review.types, ["submitted"]);
+      // Never job-level `if:`-gated: a skipped `all-checks` run would land on
+      // the required context.
+      assert.equal(wf.jobs["all-checks"].if, undefined);
+    });
+  });
+});

@@ -15,6 +15,11 @@ on:
     # A ci:* label starts more checks on the same commit (ADR 01269), so a label
     # change re-runs this. So does a title edit, which re-runs commitlint.
     types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled, edited]
+  # An approval starts the fixture fan-out on the same commit (ADR 01323), so
+  # re-evaluate and wait for it. Every review re-runs this, approving or not:
+  # a job-level `if:` would leave a SKIPPED `all-checks` on the required context.
+  pull_request_review:
+    types: [submitted]
   # Required, so it must report on the queue's commit too (ADR 01293). There it
   # waits only for what runs in the queue.
   merge_group:

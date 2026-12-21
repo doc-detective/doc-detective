@@ -60,6 +60,12 @@ realities around them.
   adds an approved PR to the queue instead of merging it. The queue runs `lint`, the Ubuntu test shards, and
   `all-checks` on the merged result, then merges. Fixtures don't re-run there. `--admin` still merges
   directly and skips the queue.
+- **Fixtures wait for approval** ([ADR 01323](../../adrs/01323-run-the-fixture-fan-out-on-approval-or-ci-full.md)).
+  On a pull request, the feature-fixture fan-out runs only once `reviewDecision` is `APPROVED`, or the PR has the
+  `ci:full` label. Before that, the `fixtures` job shows as skipped and `all-checks` passes without it. To get a full
+  run early, add `ci:full`. An approving review re-runs `Test` and `all-checks` on the same commit to start the
+  fixtures. Before merging, wait for that `all-checks` run to pass: until it registers, the earlier pass still
+  stands. If an approval starts nothing, add `ci:full`.
 - **What counts as approval.** An `APPROVED` review from the Claude review bot (`claude[bot]`, the "Claude
   PR Review - Auto" workflow) on the PR's current head. It approves only a maintainer's PR with no open
   **Important** finding, and never submits `CHANGES_REQUESTED`. A step in the workflow dismisses any bot
