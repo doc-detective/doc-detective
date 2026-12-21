@@ -47,13 +47,16 @@ function newestRuns(runs) {
   }
   return [...groups.values()].flatMap((group) => {
     let newest = group.reduce((a, b) => (newer(b, a) ? b : a));
-    // A cancellation on this same head never hides an older pass of the same
-    // check: a run that cancelled another may start nothing to replace it
-    // (ADR 01323). Only a cancellation: a newer failure still wins.
+    // A cancellation on this same head doesn't hide the latest substantive
+    // verdict of the same check: a run that cancelled another may start
+    // nothing to replace it (ADR 01323). Fall back to the newest suite that
+    // isn't all cancelled, whatever its result: a failure still fails, and a
+    // running check still waits. Only all-cancelled stays cancelled.
     const ofSuite = (x) => group.filter((r) => suite(r) === suite(x));
-    if (ofSuite(newest).every((r) => r.status === "completed" && r.conclusion === "cancelled")) {
-      const passes = group.filter((r) => r.status === "completed" && PASS.has(r.conclusion));
-      if (passes.length) newest = passes.reduce((a, b) => (newer(b, a) ? b : a));
+    const allCancelled = (x) => ofSuite(x).every((r) => r.status === "completed" && r.conclusion === "cancelled");
+    if (allCancelled(newest)) {
+      const substantive = group.filter((r) => !allCancelled(r));
+      if (substantive.length) newest = substantive.reduce((a, b) => (newer(b, a) ? b : a));
     }
     return ofSuite(newest);
   });

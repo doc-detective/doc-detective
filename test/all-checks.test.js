@@ -164,6 +164,21 @@ describe("all-checks", function () {
       assert.equal(evaluate([lint, cancelled, later], [], { fixtures: "expect" }).state, "pass");
     });
 
+    it("falls back past a cancellation to the latest substantive verdict, whatever it is", function () {
+      const t = (c, id, status = "completed") => at({ ...leg(c), status }, id, `2026-12-01T10:0${id}:00Z`);
+      const opts = { fixtures: "expect", waitOnCancelled: true };
+      // success, then failure, then cancel: the failure is the verdict.
+      assert.equal(evaluate([lint, t("success", 1), t("failure", 2), t("cancelled", 3)], [], opts).state, "fail");
+      // success, then still running, then cancel: wait for the running one.
+      assert.equal(evaluate([lint, t("success", 1), t(null, 2, "in_progress"), t("cancelled", 3)], [], opts).state, "pending");
+      // success, then cancel: the success stands.
+      assert.equal(evaluate([lint, t("success", 1), t("cancelled", 2)], [], opts).state, "pass");
+      // cancel only: waits (and fails once the wait runs out).
+      const only = evaluate([lint, t("cancelled", 1)], [], opts);
+      assert.equal(only.state, "pending");
+      assert.ok(only.unconfirmed);
+    });
+
     it("words the expiry by its cause", function () {
       const sha = "abc123";
       const cancelled = evaluate([lint, run("vale", "completed", "cancelled")], [], { fixtures: "none", waitOnCancelled: true });

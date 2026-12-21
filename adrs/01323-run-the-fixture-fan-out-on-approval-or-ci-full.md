@@ -65,9 +65,9 @@ The `fixtures` job adds `needs.changes.outputs.full != 'false'` to its `if:`. Th
 unchanged on `pull_request`. On a review event it's skipped. The `pull_request` run already reported the required
 contexts on that commit, and a skipped caller emits no nested check runs, so they stand.
 
-An approval or dismissal on a PR that already has `ci:full` runs `changes`, but its `gate` returns `false`
-(`startsFixtures()` in `select-full-ci.cjs`). The label or push run already covers that head, so a second fan-out
-would be waste. `all-checks` still expects the fixtures, and finds the label run's.
+An approval or dismissal on a PR that already has `ci:full` starts no fixtures. Its `changes` job skips, so the
+`gate` step doesn't run. The label or push run already covers that head, so a second fan-out would be waste. As a
+backstop, `startsFixtures()` in `select-full-ci.cjs` returns `false` for such a review if its `gate` runs anyway. `all-checks` still expects the fixtures, and finds the label run's.
 
 A review that isn't an approval or a dismissal skips `changes`, so the run does nothing. Its concurrency group is
 its own, so it can't cancel the run in progress. Approvals and dismissals share a separate `-review` group for the
@@ -127,8 +127,9 @@ fixtures stay missing, or a check stays cancelled, for 30 minutes, `all-checks` 
 A review on a pull request that already has `ci:full` starts no fixtures, so it must not cancel a run that did. It
 gets a throwaway `-ignored-<run_id>` group and skips `changes`, as a non-approving review does. Otherwise a second
 review would cancel the first review's fixture legs, and nothing would replace them. As a second guard,
-`newestRuns()` lets an older pass of a check on the same head stand over a newer cancellation of it. It never lets an
-older pass stand over a newer failure. When the wait runs out, the message names its cause. The causes are a check
+`newestRuns()` looks past a newer cancellation of a check on the same head to the latest substantive verdict. That's
+the newest run of the check that wasn't cancelled, whatever its result. An older pass never stands over a newer
+failure, and a running check still waits. When the wait runs out, the message names its cause. The causes are a check
 cancelled with no replacement, fixtures not confirmed, and a file list it couldn't read.
 
 A dismissal keeps the approval's `-review` group rather than a group of its own. A group of its own wouldn't remove
