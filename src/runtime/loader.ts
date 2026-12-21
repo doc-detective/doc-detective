@@ -26,15 +26,15 @@ export type Logger = (msg: string, level?: LogLevel) => void;
 
 // The default logger gates `debug` output OFF so call sites that omit a
 // logger (the JIT pre-flight, the CLI startup self-update check) don't
-// flood stdout with npm child-process stdout/stderr on every run. Set
+// flood the terminal with npm child-process stdout/stderr on every run. Set
 // DOC_DETECTIVE_DEBUG=1 to opt back in for debugging the
 // installer itself. Real callers (the install CLI commands) inject a
 // logger that respects --silent/--verbose explicitly.
 // Read when a debug line is logged, not at import, so importing has no side effects.
 const defaultLogger: Logger = (msg, level = "info") => {
   if (level === "debug" && !isDebugRequested()) return;
-  if (level === "error") console.error(msg);
-  else console.log(msg);
+  // Every level goes to stderr: stdout carries command results only (ADR 01146).
+  console.error(msg);
 };
 
 export type SpawnFn = (

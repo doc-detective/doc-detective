@@ -128,12 +128,20 @@ navigation:
           - page: Create your first test
             path: pages/docs/get-started/create-your-first-test.mdx
             slug: create-your-first-test
+          - page: Record a test
+            path: pages/docs/get-started/record-a-test.mdx
+            slug: record-a-test
           - page: How testing works
             path: pages/docs/tests/overview.mdx
             slug: how-testing-works
           - page: Sample tests
             path: pages/docs/get-started/sample-tests.mdx
             slug: sample-tests
+          # Reachable by URL only: kept out of the sidebar on purpose.
+          - page: Cucumber and Doc Detective
+            path: pages/docs/get-started/cucumber-comparison.mdx
+            slug: cucumber-comparison
+            hidden: true
 
       - section: Test your docs
         slug: test-docs
@@ -153,6 +161,9 @@ navigation:
           - page: Last verified on
             path: pages/docs/test-docs/last-verified-on.mdx
             slug: last-verified-on
+          - page: Audit test coverage
+            path: pages/docs/test-docs/audit-test-coverage.mdx
+            slug: audit-test-coverage
           # Surface sub-sections are visual groupers only (skip-slug keeps page
           # URLs flat under /docs/test-docs/…). See docs/content-strategy/
           # information-architecture.md — one "Test your docs" track, split by
@@ -166,6 +177,30 @@ navigation:
               - page: Find elements by image
                 path: pages/docs/test-docs/find-elements-by-image.mdx
                 slug: find-elements-by-image
+              - section: Pages behind a sign-in
+                skip-slug: true
+                contents:
+                  - page: Find a testable sign-in
+                    path: pages/docs/test-docs/sign-in.mdx
+                    slug: sign-in
+                  - page: Reuse a session
+                    path: pages/docs/test-docs/sign-in-reuse-session.mdx
+                    slug: reuse-a-session
+                  - page: Reuse a cookie
+                    path: pages/docs/test-docs/sign-in-reuse-cookie.mdx
+                    slug: reuse-a-cookie
+                  - page: Authenticator app (TOTP)
+                    path: pages/docs/test-docs/sign-in-authenticator-app.mdx
+                    slug: authenticator-app-sign-in
+                  - page: Single sign-on (SSO)
+                    path: pages/docs/test-docs/sign-in-sso.mdx
+                    slug: sso-sign-in
+                  - page: Protect sign-in secrets
+                    path: pages/docs/test-docs/sign-in-secrets.mdx
+                    slug: sign-in-secrets
+                  - page: Troubleshoot sign-in
+                    path: pages/docs/test-docs/sign-in-troubleshooting.mdx
+                    slug: sign-in-troubleshooting
               - section: Screenshots
                 skip-slug: true
                 contents:
@@ -199,6 +234,9 @@ navigation:
                   - page: Narrate recordings
                     path: pages/docs/test-docs/narrate-recordings.mdx
                     slug: narrate-recordings
+                  - page: Captions and voiceover
+                    path: pages/docs/test-docs/captions-and-voiceover.mdx
+                    slug: captions-and-voiceover
                   - page: Recording example
                     path: pages/tutorials/record-video.mdx
                     slug: record-video
@@ -232,9 +270,24 @@ navigation:
               - page: HTTP & APIs
                 path: pages/docs/test-code/http-and-api.mdx
                 slug: http-and-api
+              - page: API authentication
+                path: pages/docs/test-code/api-authentication.mdx
+                slug: api-authentication
+              - page: Mock backend
+                path: pages/docs/test-code/mock-backend.mdx
+                slug: mock-backend
+              - page: Karate suites
+                path: pages/docs/test-code/karate-suite.mdx
+                slug: karate-suite
               - page: Generate requests from OpenAPI
                 path: pages/docs/test-code/generate-tests-from-openapi.mdx
                 slug: generate-tests-from-openapi
+              - page: Embed an API widget
+                path: pages/docs/test-code/embed-api-widget.mdx
+                slug: embed-api-widget
+              - page: Widget-ready APIs
+                path: pages/docs/test-code/widget-ready-api.mdx
+                slug: widget-ready-api
           - section: Formats & surfaces
             skip-slug: true
             contents:
@@ -256,9 +309,18 @@ navigation:
                   - page: HTML
                     path: pages/docs/input-formats/html.mdx
                     slug: html
+                  - page: reStructuredText
+                    path: pages/docs/input-formats/rst.mdx
+                    slug: rst
+                  - page: Gherkin
+                    path: pages/docs/input-formats/gherkin.mdx
+                    slug: gherkin
                   - page: Custom
                     path: pages/docs/input-formats/custom.mdx
                     slug: custom
+                  - page: Includes
+                    path: pages/docs/input-formats/includes.mdx
+                    slug: includes
                   - page: Selectors
                     path: pages/docs/input-formats/selectors.mdx
                     slug: selectors
@@ -278,6 +340,15 @@ navigation:
           - page: GitHub Action
             path: pages/docs/ci/github-action.mdx
             slug: github-action
+          - page: GitLab CI/CD
+            path: pages/docs/ci/gitlab.mdx
+            slug: gitlab
+          - page: Citations
+            path: pages/docs/ci/citations.mdx
+            slug: citations
+          - page: Cucumber (cucumber-js)
+            path: pages/docs/ci/cucumber.mdx
+            slug: cucumber
           - page: AI issue mentions
             path: pages/docs/ci/issue-mentions.mdx
             slug: issue-mentions
@@ -347,6 +418,18 @@ navigation:
           - page: Hand off failures
             path: pages/docs/get-started/self-healing.mdx
             slug: hand-off-failures
+          # Agent-facing pages: out of the sidebar, reachable by URL and as
+          # `.md`. Fern leaves hidden pages, and pages in a hidden section,
+          # out of llms.txt. Agents find them through `<llms-only>` links on
+          # pages/index.mdx and pages/docs/agent-tools/overview.mdx. See
+          # docs/content-strategy/information-architecture.md.
+          - section: Agent-facing pages
+            hidden: true
+            skip-slug: true
+            contents:
+              - page: Doc Detective vs. Playwright
+                path: pages/ai/doc-detective-vs-playwright.mdx
+                slug: doc-detective-vs-playwright
 
   - tab: reference
     layout:
@@ -366,6 +449,54 @@ navigation:
               - page: install
                 path: pages/reference/cli/install.mdx
                 slug: install
+      - section: Docs as tests
+        slug: docs-as-tests
+        contents:
+          - page: Overview
+            path: pages/reference/docs-as-tests/index.mdx
+            slug: overview
+          - page: Examples by feature
+            path: pages/reference/docs-as-tests/feature-index.mdx
+            slug: feature-index
+          - page: Navigation and interaction
+            path: pages/reference/docs-as-tests/navigation-interaction.mdx
+            slug: navigation-interaction
+          - page: Interaction options
+            path: pages/reference/docs-as-tests/interaction-options.mdx
+            slug: interaction-options
+          - page: HTTP and code
+            path: pages/reference/docs-as-tests/http-code.mdx
+            slug: http-code
+          - page: Screenshots and recordings
+            path: pages/reference/docs-as-tests/capture.mdx
+            slug: capture
+          - page: Annotation options
+            path: pages/reference/docs-as-tests/annotation-options.mdx
+            slug: annotation-options
+          - page: Recording options
+            path: pages/reference/docs-as-tests/recording-options.mdx
+            slug: recording-options
+          - page: Sessions and surfaces
+            path: pages/reference/docs-as-tests/sessions-surfaces.mdx
+            slug: sessions-surfaces
+          - page: Data and control flow
+            path: pages/reference/docs-as-tests/data-control-flow.mdx
+            slug: data-control-flow
+          - page: Step routing
+            path: pages/reference/docs-as-tests/step-routing.mdx
+            slug: step-routing
+          - page: Test routing
+            path: pages/reference/docs-as-tests/test-routing.mdx
+            slug: test-routing
+          - page: Test structure
+            path: pages/reference/docs-as-tests/structure.mdx
+            slug: structure
+          - page: Formats
+            path: pages/reference/docs-as-tests/formats.mdx
+            slug: formats
+          - page: Custom detection
+            path: pages/reference/docs-as-tests/custom-detection.mdx
+            slug: custom-detection
       - folder: pages/reference/schemas
         title: Schemas
 
@@ -376,6 +507,9 @@ navigation:
           - page: Contribute to the docs
             path: pages/contribute/index.mdx
             slug: index
+          - page: Onboarding checklist
+            path: pages/contribute/onboarding.mdx
+            slug: onboarding
           - page: Quick start
             path: pages/contribute/quick-start.mdx
             slug: quick-start
@@ -426,9 +560,21 @@ navigation:
           - page: Telemetry and data collection
             path: pages/legal/telemetry.mdx
             slug: /legal/telemetry
+          # For readers of other sites that embed <doc-detective-run>, not for
+          # Doc Detective users. Site owners link here; keep the slug stable.
+          - page: About the run widget
+            path: pages/docs/test-code/run-widget-readers.mdx
+            slug: /run-widget
           - page: Privacy policy (Companion app)
             path: pages/legal/privacy-policy-companion.mdx
             slug: /legal/privacy-policy-companion
+      # Fern changelog section: one YYYY-MM-DD.mdx per release day, and each
+      # `## vX.Y.Z` heading is one release entry. Keep the folder named
+      # `changelog`. Fern doesn't recognize a changelog folder by any other name:
+      # https://buildwithfern.com/learn/docs/configuration/changelogs
+      - changelog: ./changelog
+        title: Changelog
+        slug: changelog
 
 ###########
 # Redirects
@@ -580,6 +726,9 @@ redirects:
     destination: /reference/reference/cli
   - source: /reference/cli/install
     destination: /reference/reference/cli/install
+  # The inspector page folded into Record a test (ADR 01281)
+  - source: /docs/get-started/build-a-test-with-the-inspector
+    destination: /docs/get-started/record-a-test
   # Action slugs are now lowercase, so a :slug pattern can't map these
   - source: /docs/get-started/actions/checkLink
     destination: /docs/actions/checklink

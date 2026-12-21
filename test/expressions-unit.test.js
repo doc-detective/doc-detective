@@ -3,6 +3,8 @@ import {
   evaluateAssertion,
   resolveExpression,
 } from "../dist/core/expressions.js";
+// The CLI's evaluator. test/expressions-parity.test.js covers the widget's.
+import "../dist/core/nodeHost.js";
 
 describe("expressions: evaluateAssertion (condition path, allowOperators)", function () {
   const ctx = {
@@ -566,5 +568,29 @@ describe("expressions: compiled-evaluator cache correctness (1.4)", function () 
     assert.equal(await evaluateAssertion("$$outputs.a == 1", ctx), true);
     assert.equal(await evaluateAssertion("$$outputs.b == 1", ctx), false);
     assert.equal(await evaluateAssertion("$$outputs.a == 1", ctx), true);
+  });
+});
+
+// A lone reference resolves to its value as data. Whether to compile depends
+// on the author's expression, never on operator-like text inside a value.
+describe("expressions: a lone reference's value is never compiled", function () {
+  afterEach(function () {
+    delete globalThis.__ddLoneInjected;
+  });
+  const payload = "(globalThis.__ddLoneInjected = 1) == 1";
+  it("evaluateAssertion on a lone $$ reference doesn't run the value", async function () {
+    await evaluateAssertion("$$outputs.value", { outputs: { value: payload } });
+    assert.equal(globalThis.__ddLoneInjected, undefined);
+  });
+  it("resolveExpression on a lone $$ reference returns the value as text", async function () {
+    const resolved = await resolveExpression({
+      expression: "$$outputs.value",
+      context: { outputs: { value: "a == b" } },
+    });
+    assert.equal(resolved, "a == b");
+  });
+  it("a lone reference to a non-false value is still true", async function () {
+    assert.equal(await evaluateAssertion("$$outputs.value", { outputs: { value: "yes" } }), true);
+    assert.equal(await evaluateAssertion("$$outputs.value", { outputs: { value: "false" } }), false);
   });
 });

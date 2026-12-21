@@ -1,0 +1,37 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "A relative server with a variable (ADR 01304 fixture)",
+    "version": "0.0.1"
+  },
+  "servers": [
+    {
+      "url": "/api/{version}",
+      "variables": {
+        "version": {
+          "default": "v2"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/users/{id}": {
+      "get": {
+        "operationId": "getUser",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "example": "7"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Echoed by the test server. `x-echo-path` is the path it got."
+          }
+        }
+      }
+    }
+  }
+}

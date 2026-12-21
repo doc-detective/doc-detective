@@ -15,7 +15,6 @@ import {
   detectOutputDirGitignored,
   gitignoreCovers,
   parseNodeMajor,
-  detectRstFiles,
   detectManagedWdaProducts,
   runInvokesDocDetective,
   VIEWPORT_FLOOR_TOLERANCE_PX,
@@ -1276,100 +1275,6 @@ describe("hints/context", function () {
     });
   });
 
-  describe("detectRstFiles", function () {
-    it("returns false when no .rst files present", function () {
-      const root = makeTmpDir();
-      try {
-        fs.writeFileSync(path.join(root, "readme.md"), "# md");
-        fs.writeFileSync(path.join(root, "guide.mdx"), "# mdx");
-        // .mdx and .adoc are NOT scanned: they're already covered by
-        // the default markdown / asciidoc file types in core config.
-        fs.writeFileSync(path.join(root, "spec.adoc"), "= adoc");
-        expect(detectRstFiles(root)).to.equal(false);
-      } finally {
-        rmTmpDir(root);
-      }
-    });
-
-    it("returns true when an .rst file exists in a nested directory", function () {
-      const root = makeTmpDir();
-      try {
-        const sub = path.join(root, "docs", "guides");
-        fs.mkdirSync(sub, { recursive: true });
-        fs.writeFileSync(path.join(sub, "intro.rst"), "Title\n=====\n");
-        expect(detectRstFiles(root)).to.equal(true);
-      } finally {
-        rmTmpDir(root);
-      }
-    });
-
-    it("ignores node_modules and dotfiles", function () {
-      const root = makeTmpDir();
-      try {
-        const nm = path.join(root, "node_modules", "pkg");
-        const dot = path.join(root, ".cache");
-        fs.mkdirSync(nm, { recursive: true });
-        fs.mkdirSync(dot, { recursive: true });
-        fs.writeFileSync(path.join(nm, "x.rst"), "x");
-        fs.writeFileSync(path.join(dot, "y.rst"), "x");
-        expect(detectRstFiles(root)).to.equal(false);
-      } finally {
-        rmTmpDir(root);
-      }
-    });
-
-    it("walks up to the repo root and scans from there", function () {
-      // Doc Detective run from a subdirectory of a repo should still
-      // see `.rst` files in sibling packages. Mirrors the walk-up
-      // behavior of detectDocDetectiveWorkflow and
-      // findPackageJsonUpward.
-      const root = makeTmpDir();
-      try {
-        // Repo root marker.
-        fs.mkdirSync(path.join(root, ".git"), { recursive: true });
-        // Sibling package with the .rst file.
-        const sibling = path.join(root, "packages", "manual");
-        fs.mkdirSync(sibling, { recursive: true });
-        fs.writeFileSync(path.join(sibling, "intro.rst"), "Title\n=====\n");
-        // Where doc-detective is invoked from.
-        const cwd = path.join(root, "packages", "site");
-        fs.mkdirSync(cwd, { recursive: true });
-        expect(detectRstFiles(cwd)).to.equal(true);
-      } finally {
-        rmTmpDir(root);
-      }
-    });
-
-    it("falls back to cwd when no .git is found in any parent", function () {
-      const root = makeTmpDir();
-      try {
-        fs.writeFileSync(path.join(root, "spec.rst"), "");
-        expect(detectRstFiles(root)).to.equal(true);
-      } finally {
-        rmTmpDir(root);
-      }
-    });
-
-    it("enforces the 100-file budget even on a flat directory", function () {
-      // Regression for the per-recursion vs per-entry budget bug. With
-      // the broken per-recursion counter, a flat dir of 200 files would
-      // be fully walked. With the per-entry counter, the scan must
-      // bail out before reaching a .rst file placed past entry 100.
-      const root = makeTmpDir();
-      try {
-        // 150 non-matching files, then a .rst at the end. With a
-        // working budget, the .rst is never reached.
-        for (let i = 0; i < 150; i++) {
-          fs.writeFileSync(path.join(root, `pad-${i}.md`), "");
-        }
-        fs.writeFileSync(path.join(root, "zzz-late.rst"), "");
-        expect(detectRstFiles(root)).to.equal(false);
-      } finally {
-        rmTmpDir(root);
-      }
-    });
-  });
-
   describe("parseNodeMajor", function () {
     it("extracts the major version", function () {
       expect(parseNodeMajor("20.11.0")).to.equal(20);
@@ -1852,7 +1757,6 @@ function fakeCtx(partial = {}) {
     hasRelativeUrls: false,
     hasCurlInRunShell: false,
     hasNodeOrPythonInRunShell: false,
-    hasRstFiles: false,
     recordingSerialized: false,
     usedCustomAssertions: false,
     usedRetry: false,
@@ -1863,6 +1767,8 @@ function fakeCtx(partial = {}) {
     hasStaleRecordings: false,
     viewportFloored: false,
     ranMobileContexts: false,
+    newFailureWithGeneratedTestId: false,
+    guessedNarrationWords: new Set(),
     ...partial,
   };
 }
@@ -2079,6 +1985,44 @@ describe("useMobilePlatforms hint", function () {
   });
 });
 
+// ADR 01244: editing a test without a `testId` changes its generated ID, so the
+// comparison reads its failure as new.
+describe("setStableTestIds hint", function () {
+  const run = (testId, failureStatus) => ({
+    specs: [{ specId: "s", tests: [{ testId, contexts: [null, { contextId: "c", result: "FAIL", failureStatus }] }] }],
+  });
+
+  it("walkResults flags a new failure only on a generated test ID", function () {
+    expect(walkResults(run("s~1a2b3c4d", "new")).newFailureWithGeneratedTestId).to.equal(true);
+    expect(walkResults(run("s~1a2b3c4d-2", "new")).newFailureWithGeneratedTestId).to.equal(true);
+    expect(walkResults(run("install", "new")).newFailureWithGeneratedTestId).to.equal(false);
+    expect(walkResults(run("e2e~smoke", "new")).newFailureWithGeneratedTestId).to.equal(false);
+    expect(walkResults(run("s~1a2b3c4d", "existing")).newFailureWithGeneratedTestId).to.equal(false);
+    expect(walkResults(run("s~1a2b3c4d", undefined)).newFailureWithGeneratedTestId).to.equal(false);
+    expect(walkResults({ specs: [{ tests: [{ contexts: [{ failureStatus: "new" }] }] }] }).newFailureWithGeneratedTestId).to.equal(false);
+  });
+
+  it("buildHintContext carries the signal", async function () {
+    const ctx = await buildHintContext({ results: run("s~1a2b3c4d", "new"), adapters: [] });
+    expect(ctx.newFailureWithGeneratedTestId).to.equal(true);
+  });
+
+  it("fires on the signal, and not without it", function () {
+    const hint = findHint("setStableTestIds");
+    expect(hint.when(fakeCtx({ newFailureWithGeneratedTestId: true }))).to.equal(true);
+    expect(hint.when(fakeCtx({ newFailureWithGeneratedTestId: false }))).to.equal(false);
+  });
+
+  it("is a current-run-problem hint (priority 20) that names `testId` and links the docs", function () {
+    const hint = findHint("setStableTestIds");
+    expect(hint.priority).to.equal(20);
+    expect(hint.markdown).to.include("`testId`");
+    expect(hint.markdown).to.include(
+      "https://docs.doc-detective.com/docs/ci/reporters-and-artifacts#compare-with-an-earlier-run"
+    );
+  });
+});
+
 describe("hints/index pickByPriority + priorityWeight", function () {
   it("returns the only hint when there is exactly one eligible", function () {
     const h = { id: "x", markdown: "x", when: () => true, priority: 50 };
@@ -2141,10 +2085,6 @@ describe("hints/index pickByPriority + priorityWeight", function () {
 
 describe("hints/hints (registry)", function () {
   it("every hint has stable id, body, predicate, and a numeric priority when set", function () {
-    // (`useFileTypesForRst` is commented out in the registry but its
-    // `RST_EXTENSIONS` constant, `detectRstFiles` helper, and `hasRstFiles`
-    // context field are kept in place so the hint can be re-enabled without
-    // re-plumbing — so it isn't in HINTS and isn't covered below.)
     const ids = new Set();
     // Ids are camelCase, matching the convention used everywhere else
     // in the project (step names like `goTo`, config fields like
@@ -2211,6 +2151,9 @@ describe("hints/hints (registry)", function () {
   it("prebuildWebDriverAgent: fires when an iOS context ran without managed WDA products", function () {
     const h = findHint("prebuildWebDriverAgent");
     expect(h.priority).to.equal(50);
+    // The build's time depends on the host, so the hint names no figure (#1008).
+    expect(h.markdown).to.include("which can take several minutes.");
+    expect(h.markdown).to.not.match(/\d+ minutes/);
     expect(
       h.when(fakeCtx({ ranIosContexts: true, hasManagedWdaProducts: false }))
     ).to.equal(true);
@@ -2716,6 +2659,18 @@ describe("hints/hints (registry)", function () {
         })
       )
     ).to.equal(false);
+    // Already using loadState -> skip.
+    expect(
+      h.when(
+        fakeCtx({
+          usedBrowserContexts: new Set(["chrome"]),
+          usedStepTypes: new Set(["loadVariables", "type", "click", "loadState"]),
+        })
+      )
+    ).to.equal(false);
+    // It suggests the whole login, in a step that validates.
+    expect(h.markdown).to.include('{ "saveState": "auth.json" }');
+    expect(h.markdown).to.include('{ "loadState": "auth.json" }');
     // No browser -> skip (not a login-driven flow).
     expect(
       h.when(
@@ -2912,45 +2867,6 @@ describe("hints/hints (registry)", function () {
     ).to.equal(false);
   });
 
-  // Skipped while the `useFileTypesForRst` hint is commented out in
-  // the registry. Re-enable both together — the test body still
-  // exercises the (preserved) `hasRstFiles` context field and the
-  // custom-extension normalization logic.
-  it.skip("useFileTypesForRst: fires when .rst files exist and fileTypes lacks them", function () {
-    const h = findHint("useFileTypesForRst");
-    expect(h.when(fakeCtx({ hasRstFiles: true, config: {} }))).to.equal(true);
-    // Already declared as a custom extension (no-dot form, matching the
-    // schema/runtime convention) -> skip.
-    expect(
-      h.when(
-        fakeCtx({
-          hasRstFiles: true,
-          config: {
-            fileTypes: [
-              { extends: "markdown", extensions: ["rst"] },
-            ],
-          },
-        })
-      )
-    ).to.equal(false);
-    // Author wrote ".rst" with a leading dot — also recognized as a
-    // custom-extension declaration (defensive normalization).
-    expect(
-      h.when(
-        fakeCtx({
-          hasRstFiles: true,
-          config: {
-            fileTypes: [
-              { extends: "markdown", extensions: [".rst"] },
-            ],
-          },
-        })
-      )
-    ).to.equal(false);
-    // No matching files -> skip.
-    expect(h.when(fakeCtx({ hasRstFiles: false }))).to.equal(false);
-  });
-
   it("enableTelemetryUserIdForTeam: fires for github repos with telemetry on but userId missing", function () {
     const h = findHint("enableTelemetryUserIdForTeam");
     expect(
@@ -3138,5 +3054,49 @@ describe("listPublicVariables hint", function () {
     } finally {
       rmTmpDir(root);
     }
+  });
+});
+
+// ADR 01311: words a recording's voice had to guess, from stopRecord outputs.
+describe("addPronunciations hint", function () {
+  it("is registered at priority 30", function () {
+    expect(findHint("addPronunciations").priority).to.equal(30);
+  });
+
+  it("fires only when a voice guessed a word", function () {
+    const hint = findHint("addPronunciations");
+    expect(hint.when(fakeCtx({ guessedNarrationWords: new Set(["kubectl"]) }))).to.equal(true);
+    expect(hint.when(fakeCtx({ guessedNarrationWords: new Set() }))).to.equal(false);
+  });
+
+  it("names the words and shows the entries to add", function () {
+    const md = findHint("addPronunciations").markdown(fakeCtx({ guessedNarrationWords: new Set(["kubectl", "Grafana"]) }));
+    expect(md).to.include("`kubectl` and `Grafana`");
+    expect(md).to.include("voiceover.pronunciations");
+    expect(md).to.include('"kubectl": "');
+  });
+
+  it("collects guessed words from stopRecord outputs across the run", function () {
+    const data = walkResults({
+      specs: [
+        {
+          tests: [
+            {
+              contexts: [
+                {
+                  steps: [
+                    { stopRecord: true, outputs: { guessedWords: ["kubectl", "Grafana"] } },
+                    { stopRecord: true, outputs: { guessedWords: ["kubectl"] } },
+                    { stopRecord: true, outputs: {} },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect([...data.guessedNarrationWords]).to.deep.equal(["kubectl", "Grafana"]);
+    expect(walkResults({ specs: [] }).guessedNarrationWords.size).to.equal(0);
   });
 });

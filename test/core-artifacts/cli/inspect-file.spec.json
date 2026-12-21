@@ -1,0 +1,19 @@
+{
+  "specId": "cli-inspect-file",
+  "description": "`doc-detective inspect <file URL> --stdio` (ADR 01286). Runs the fileUrl case of cli/inspect.cjs, which copies the test server's index page to .tmp/inspect/fileUrl/ and opens it in headless Chrome by its file:// URL, on every OS.",
+  "tests": [
+    {
+      "testId": "inspect-file-url",
+      "description": "The file URL opens, `steps` starts with its `goTo`, a `find` runs on the page, `save` writes both steps, and the saved spec passes under `run`.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs fileUrl",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    }
+  ]
+}

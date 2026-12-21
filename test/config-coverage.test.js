@@ -577,6 +577,38 @@ describe("config.ts — setConfig", function () {
     assert.ok(config.concurrentRunners >= 1);
   });
 
+  // ADR 01251: unset autoRecord resolves off in CI, and stays unset (lenient on)
+  // elsewhere. An explicit value always wins.
+  describe("autoRecord CI default", function () {
+    let savedCI;
+    beforeEach(function () {
+      savedCI = process.env.CI;
+    });
+    afterEach(function () {
+      if (savedCI === undefined) delete process.env.CI;
+      else process.env.CI = savedCI;
+    });
+    const run = (extra = {}) =>
+      setConfig({ config: { logLevel: "silent", dryRun: true, input: ["./README.md"], ...extra } });
+
+    it("turns an unset autoRecord off in CI", async function () {
+      process.env.CI = "true";
+      assert.equal((await run()).autoRecord, false);
+    });
+    it("leaves an unset autoRecord unset outside CI", async function () {
+      delete process.env.CI;
+      assert.equal((await run()).autoRecord, undefined);
+    });
+    it("keeps an explicit autoRecord in CI and out", async function () {
+      for (const ci of ["true", undefined]) {
+        if (ci === undefined) delete process.env.CI;
+        else process.env.CI = ci;
+        assert.equal((await run({ autoRecord: true })).autoRecord, true);
+        assert.equal((await run({ autoRecord: false })).autoRecord, false);
+      }
+    });
+  });
+
   it("throws on an invalid config object", async function () {
     await assert.rejects(
       () =>
@@ -606,7 +638,7 @@ describe("config.ts — setConfig", function () {
         logLevel: "silent",
         dryRun: true,
         input: ["./README.md"],
-        fileTypes: ["markdown", "asciidoc", "html", "dita"],
+        fileTypes: ["markdown", "asciidoc", "html", "dita", "rst", "gherkin"],
       },
     });
     assert.deepEqual(config.fileTypes, [
@@ -614,6 +646,8 @@ describe("config.ts — setConfig", function () {
       defaultFileTypes.asciidoc,
       defaultFileTypes.html,
       defaultFileTypes.dita,
+      defaultFileTypes.rst,
+      defaultFileTypes.gherkin,
     ]);
   });
 
@@ -774,6 +808,77 @@ describe("config.ts — setConfig", function () {
     assert.equal(warn.callCount, 1);
   });
 
+  // The deprecated `debug` key does nothing, so it's dropped with one warning (ADR 01308).
+  it("drops debug from every source that sets it, and warns once", function () {
+    const warn = sinon.spy();
+    const file = { debug: true };
+    const env = { debug: "stepThrough" };
+    renameDeprecatedConfigKeys([file, env], warn);
+    assert.deepEqual(file, {});
+    assert.deepEqual(env, {});
+    assert.equal(warn.callCount, 1);
+    assert.equal(warn.firstCall.args[0], "`debug` is deprecated and does nothing. Remove it.");
+  });
+
+  it("warns about debug: false too", function () {
+    const warn = sinon.spy();
+    const source = { debug: false };
+    renameDeprecatedConfigKeys([source], warn);
+    assert.deepEqual(source, {});
+    assert.equal(warn.callCount, 1);
+  });
+
+  // Validation coerces these to booleans, so they count as set.
+  it("drops and warns about values validation coerces to a boolean", function () {
+    for (const debug of ["true", "false", 1, 0]) {
+      const warn = sinon.spy();
+      const source = { debug };
+      renameDeprecatedConfigKeys([source], warn);
+      assert.deepEqual(source, {}, String(debug));
+      assert.equal(warn.callCount, 1, String(debug));
+    }
+  });
+
+  it("treats a null debug as absent, and drops it", function () {
+    const warn = sinon.spy();
+    const source = { debug: null };
+    renameDeprecatedConfigKeys([source], warn);
+    assert.deepEqual(source, {});
+    assert.equal(warn.callCount, 0);
+  });
+
+  // The schema allows only a boolean or "stepThrough", so a bad value still fails validation.
+  it("keeps an invalid debug value, so validation still rejects it", async function () {
+    const warn = sinon.spy();
+    for (const debug of [42, "banana"]) {
+      const source = { debug };
+      renameDeprecatedConfigKeys([source], warn);
+      assert.deepEqual(source, { debug });
+    }
+    assert.equal(warn.callCount, 0);
+    await assert.rejects(
+      setConfig({ config: { logLevel: "silent", dryRun: true, input: "./README.md", debug: 42 } }),
+      /debug/
+    );
+  });
+
+  it("warns about beforeAny and debug separately", function () {
+    const warn = sinon.spy();
+    renameDeprecatedConfigKeys([{ beforeAny: "./a.json", debug: true }], warn);
+    assert.equal(warn.callCount, 2);
+  });
+
+  it("warns once on stderr when the runner's config sets debug", async function () {
+    const { result: config, lines } = await captureConsoleError(() =>
+      setConfig({
+        config: { logLevel: "warning", dryRun: true, input: "./README.md", debug: true, beforeAny: "./a.json" },
+      })
+    );
+    assert.equal("debug" in config, false);
+    assert.equal(lines.filter((line) => /`debug` is deprecated/.test(line)).length, 1);
+    assert.equal(lines.filter((line) => /`beforeAny` is deprecated/.test(line)).length, 1);
+  });
+
   it("accepts beforeAll beside a null beforeAny", async function () {
     const config = await setConfig({
       config: { logLevel: "silent", dryRun: true, input: "./README.md", beforeAll: "./a.json", beforeAny: null },
@@ -913,6 +1018,23 @@ describe("config.ts — setConfig", function () {
     assert.deepEqual(ft.inlineStatements.step, ["STEP (.*)"]);
   });
 
+  it("normalizes a string includeStatements to an array, with and without extends", async function () {
+    const config = await setConfig({
+      config: {
+        logLevel: "silent",
+        dryRun: true,
+        input: ["./README.md"],
+        fileTypes: [
+          { extends: "markdown", includeStatements: "\\{% include \"([^\"]+)\" %\\}" },
+          { name: "rst", extensions: ["rst"], includeStatements: ["^\\.\\. include:: (\\S+)"] },
+        ],
+      },
+    });
+    assert.deepEqual(config.fileTypes[0].includeStatements, ['\\{% include "([^"]+)" %\\}']);
+    assert.deepEqual(config.fileTypes[1].includeStatements, ["^\\.\\. include:: (\\S+)"]);
+    assert.equal(config.resolveIncludes, true);
+  });
+
   it("extends a default definition when the extending fileType omits inlineStatements and markup", async function () {
     // Exercises the `fileType.inlineStatements === undefined` init branch and
     // the `fileType.markup = fileType.markup || []` init branch during merge.
@@ -934,6 +1056,24 @@ describe("config.ts — setConfig", function () {
     assert.ok(ft.extensions.includes("mdbare"));
   });
 
+  it("normalizes a string `extensions` to an array, with and without `extends`", async function () {
+    const config = await setConfig({
+      config: {
+        logLevel: "silent",
+        dryRun: true,
+        input: ["./README.md"],
+        fileTypes: [
+          { name: "cjs", extensions: "cjs", runShell: "node $1" },
+          { extends: "markdown", extensions: "mdbare" },
+        ],
+      },
+    });
+    assert.deepEqual(config.fileTypes[0].extensions, ["cjs"]);
+    // Not spread into characters on merge.
+    assert.equal(config.fileTypes[1].extensions.at(-1), "mdbare");
+    assert.ok(!config.fileTypes[1].extensions.includes("m"));
+  });
+
   it("rejects a fileType that extends an unknown definition", async function () {
     await assert.rejects(
       () =>
@@ -945,7 +1085,7 @@ describe("config.ts — setConfig", function () {
             fileTypes: [{ extends: "nope-nope", extensions: ["z"] }],
           },
         }),
-      /fileTypes\[0\]\.extends: must be one of markdown, asciidoc, html, dita \(got "nope-nope"\)\./
+      /fileTypes\[0\]\.extends: must be one of markdown, asciidoc, html, dita, rst, gherkin \(got "nope-nope"\)\./
     );
   });
 

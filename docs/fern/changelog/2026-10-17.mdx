@@ -1,0 +1,8 @@
+## v4.40.6
+
+This version was tagged but not published to npm. Its changes first shipped in v4.41.4.
+
+### Bug fixes
+
+- `doc-detective install android` now retries after a temporary `sdkmanager` failure. Previously, the process could exit with code `0` during the retry wait, without retrying.
+- `find` with `all: true` is faster when many elements match.

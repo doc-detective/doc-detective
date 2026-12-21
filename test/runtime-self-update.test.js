@@ -6,6 +6,7 @@ import {
   selfUpdate,
   updateCheckAllowed,
 } from "../dist/runtime/selfUpdate.js";
+import { isCI } from "../dist/envFlag.js";
 import { EventEmitter } from "node:events";
 
 before(async function () {
@@ -270,6 +271,15 @@ describe("runtime/selfUpdate", function () {
       const childEnv = spawner.calls[0].opts.env;
       expect(childEnv[REEXEC_MARKER]).to.equal("1");
       expect(updateCheckAllowed({ autoUpdate: true }, childEnv)).to.equal(false);
+    });
+  });
+
+  describe("isCI", function () {
+    it("is true when CI is set to anything non-empty", function () {
+      expect(isCI({ CI: "true" })).to.equal(true);
+      expect(isCI({ CI: "1" })).to.equal(true);
+      expect(isCI({ CI: "" })).to.equal(false);
+      expect(isCI({})).to.equal(false);
     });
   });
 

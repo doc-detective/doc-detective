@@ -16,7 +16,8 @@ const {
 
 // Directories under test/core-artifacts/ that are NOT fixture-gate groups:
 // they hold specs/data consumed by the mocha suite, not this matrix.
-const NON_GROUP_DIRS = new Set(["ordering", "output"]);
+// cucumber-recipe is the sample suite that docs/fern/pages/docs/ci/cucumber.mdx runs.
+const NON_GROUP_DIRS = new Set(["ordering", "output", "cucumber-recipe"]);
 
 describe("select-fixture-bundles", function () {
   describe("selectBundles (names)", function () {
@@ -72,7 +73,7 @@ describe("select-fixture-bundles", function () {
       // fixtures run in 2-4 min, so splitting them spent more on setup than on
       // tests and filled the 5-slot macOS pool ahead of the iOS critical path.
       const fast = ["navigation", "capture", "interactions", "routing", "http",
-        "guards", "reporters", "cli", "process", "sessions"];
+        "guards", "reporters", "cli", "process", "sessions", "emulation", "gherkin"];
       const owners = new Set(
         fast.map((dir) => BUNDLES.find((b) => b.dirs.includes(dir))?.name)
       );
@@ -198,8 +199,9 @@ describe("select-fixture-bundles", function () {
     });
 
     it("splits the full OS x bundle grid with nothing lost or doubled", function () {
-      const { ios, rest } = selectLegs([]);
-      const all = [...ios, ...rest].map(key);
+      const { ios, rest, merges } = selectLegs([]);
+      // A sharded bundle's merge leg stands for it (ADR 01277).
+      const all = [...ios, ...rest, ...merges].map(key);
       assert.equal(new Set(all).size, all.length, "no leg in both lists");
       const grid = OSES.flatMap((os) => selectMatrix([]).map((b) => `${os}|${b.name}`));
       assert.deepEqual(all.sort(), grid.sort());
@@ -210,6 +212,13 @@ describe("select-fixture-bundles", function () {
       assert.deepEqual(ios, []);
       assert.deepEqual(rest.map(key).sort(), OSES.map((os) => `${os}|general`).sort());
     });
+  });
+
+  it("gives the general bundle 10+ min over its slowest measured leg (ADR 01249)", function () {
+    // macOS and Windows general legs ran 20–29.6 min after the bundle grew to
+    // 14 groups, and timed out at 30 min twice on release runs.
+    const general = selectMatrix([]).find((b) => b.name === "general");
+    assert.ok(general.timeout >= 40, `general timeout is ${general.timeout} min`);
   });
 
   it("keeps fixtures.yml wired to the script's leg lists (drift guard)", function () {
@@ -241,7 +250,46 @@ describe("select-fixture-bundles", function () {
       .join("\n");
     assert.match(selectRun, /select-fixture-bundles\.cjs --legs-ios/);
     assert.match(selectRun, /select-fixture-bundles\.cjs --legs-rest/);
+    assert.match(selectRun, /select-fixture-bundles\.cjs --legs-shards/);
+    assert.match(selectRun, /select-fixture-bundles\.cjs --legs-merges/);
     assert.match(selectRun, /select-fixture-bundles\.cjs --android-legs/);
+  });
+
+  describe("sharded bundles (ADR 01277)", function () {
+    const wf = () =>
+      parseYaml(fs.readFileSync(path.join(process.cwd(), ".github", "workflows", "fixtures.yml"), "utf8"));
+
+    it("runs the shard legs with the fixture steps, and merges them per bundle and OS", function () {
+      const { jobs } = wf();
+      assert.equal(jobs["fixtures-sharded"].strategy.matrix, "${{ fromJSON(needs.select.outputs.shardLegs) }}");
+      assert.deepEqual(jobs["fixtures-sharded"].steps, jobs.fixtures.steps);
+      const merge = jobs["fixtures-merge"];
+      assert.equal(merge.strategy.matrix, "${{ fromJSON(needs.select.outputs.mergeLegs) }}");
+      assert.deepEqual(merge.needs, ["select", "fixtures-sharded"]);
+      assert.match(merge.if, /!cancelled\(\)/);
+      assert.equal(merge["runs-on"], "ubuntu-latest");
+    });
+
+    it("passes the leg's shard to the Action, and merges with the same config and input", function () {
+      const { jobs } = wf();
+      const action = (steps) => steps.find((s) => String(s.uses).startsWith("doc-detective/github-action@"));
+      const run = action(jobs.fixtures.steps);
+      assert.match(run.uses, /# v2\.5\.0$|@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9/);
+      assert.equal(run.with.shard, "${{ matrix.shard }}");
+      assert.equal(run.with.compare_to, "false");
+      const merge = action(jobs["fixtures-merge"].steps);
+      assert.equal(merge.uses, run.uses);
+      assert.equal(merge.with.merge_shards, "true");
+      for (const k of ["version", "config", "input", "compare_to", "exit_on_fail"])
+        assert.equal(merge.with[k], run.with[k], k);
+    });
+
+    it("requires named PASSes only on whole runs: unsharded and merge legs", function () {
+      const { jobs } = wf();
+      const gate = (steps) => steps.find((s) => s.name === "Gate on results");
+      for (const v of Object.values(gate(jobs.fixtures.steps).env)) assert.match(v, /!matrix\.shard/);
+      assert.ok(gate(jobs["fixtures-merge"].steps), "the merge leg gates the merged results");
+    });
   });
 
   describe("iOS leg setup (ADR 01116)", function () {
@@ -268,6 +316,72 @@ describe("select-fixture-bundles", function () {
       assert.ok(names.indexOf("Prebuild WebDriverAgent") < names.indexOf("Save WebDriverAgent products"));
     });
 
+    it("leaves one iOS leg cold, so its run builds WebDriverAgent on first use (ADR 01214)", function () {
+      // One leg proves the first-use build. The other keeps the prebuild, so
+      // it proves a cached build is used as before.
+      const firstUse = BUNDLES.filter((b) => b.wdaFirstUse);
+      assert.deepEqual(firstUse.map((b) => b.name), ["mobile-web-ios"]);
+      assert.equal(firstUse[0].prebootIos, true);
+      assert.equal(selectMatrix([]).find((b) => b.name === "mobile-web-ios").wdaFirstUse, true);
+      assert.equal(selectMatrix([]).find((b) => b.name === "apps-ios").wdaFirstUse, undefined);
+
+      // That leg skips every step that would put a build in the cache. The
+      // whole condition is compared, so an `||` can't let the leg back in.
+      const prebuilt = `${iosOnly} && !matrix.bundle.wdaFirstUse`;
+      for (const name of [
+        "Restore WebDriverAgent products",
+        "Prebuild WebDriverAgent",
+        "Key the WebDriverAgent products",
+      ]) {
+        assert.equal(byName(name).if, prebuilt, `${name} must skip the first-use leg`);
+      }
+      assert.equal(
+        byName("Save WebDriverAgent products").if,
+        `${prebuilt} && steps.wda-key.outputs.key != steps.wda-restore.outputs.cache-matched-key`
+      );
+
+      // The weekly dd-cache entry can carry a build too, so the leg clears it
+      // after that restore and before the run.
+      const all = steps();
+      const at = (find) => all.findIndex(find);
+      const clear = byName("Clear WebDriverAgent products");
+      assert.ok(clear, "the clear step exists");
+      assert.equal(clear.if, "runner.os == 'macOS' && matrix.bundle.wdaFirstUse");
+      assert.equal(clear.run.trim(), "rm -rf ~/.dd-cache/ios/wda");
+      const ddCache = at((s) => s.uses === "./.github/actions/dd-cache");
+      const cleared = at((s) => s.name === "Clear WebDriverAgent products");
+      assert.ok(ddCache >= 0, "the dd-cache step exists");
+      assert.ok(ddCache < cleared, "clear after the dd-cache restore");
+      assert.ok(
+        cleared < at((s) => s.name === "Run ${{ matrix.bundle.name }} fixtures"),
+        "clear before the fixture run"
+      );
+      // With the cache clear, the leg interrupts a build (#1005). The fixture
+      // run after it then has to finish the half-built directory.
+      const interrupt = byName("Interrupt a WebDriverAgent build");
+      assert.equal(interrupt.if, clear.if);
+      assert.match(interrupt.run, /check-wda-build-interrupt\.cjs SIGINT install ios --yes/);
+      assert.match(interrupt.run, /check-wda-build-interrupt\.cjs SIGTERM .*--input /);
+      assert.equal(
+        at((s) => s.name === "Interrupt a WebDriverAgent build"),
+        cleared + 1,
+        "interrupt right after the clear"
+      );
+      // The leg's bundle-wide PASS rule would let this one spec skip, so the
+      // gate names it.
+      // The general bundle also names its runCode specs (ADR 01259).
+      const requirePass = byName("Gate on results").env.DD_FIXTURES_REQUIRE_PASS_SPECS;
+      assert.match(requirePass, /\(matrix\.os == 'macos-latest' && matrix\.bundle\.wdaFirstUse && 'ios-wda-first-use' \|\| ''\)/);
+      assert.match(requirePass, /^\$\{\{ !matrix\.shard && matrix\.bundle\.name == 'general' && 'runCode-[^']+' \|\| \(/);
+      const spec = JSON.parse(
+        fs.readFileSync(
+          path.join(process.cwd(), "test", "core-artifacts", "mobile-web-ios", "wda-first-use.spec.json"),
+          "utf8"
+        )
+      );
+      assert.equal(spec.specId, "ios-wda-first-use");
+    });
+
     it("bounds the simulator boot wait without GNU timeout, which macOS runners lack", function () {
       const run = byName("Wait for pre-booted simulator").run;
       assert.doesNotMatch(run, /\btimeout\s+\d/);
@@ -286,9 +400,9 @@ describe("select-fixture-bundles", function () {
     assert.equal(debug.jobs.fixtures.strategy.matrix, "${{ fromJSON(needs.select.outputs.leg) }}");
     assert.equal(debug.jobs.fixtures["timeout-minutes"], gate.jobs.fixtures["timeout-minutes"]);
     // The leg comes from the selector, so bundle attributes can't drift either.
+    // A sharded bundle runs whole, as its merge leg (ADR 01277).
     const selectRun = debug.jobs.select.steps.map((s) => s.run || "").join("\n");
-    assert.match(selectRun, /select-fixture-bundles\.cjs --legs-ios/);
-    assert.match(selectRun, /select-fixture-bundles\.cjs --legs-rest/);
+    assert.match(selectRun, /for list in --legs-ios --legs-rest --legs-merges; do .*select-fixture-bundles\.cjs "\$list"/);
   });
 
   it("gates all three android KVM legs on the select job's androidLegs output", function () {

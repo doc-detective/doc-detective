@@ -3,18 +3,35 @@
 # one on ubuntu-latest and one on windows-latest, each run all tests under
 # docs/fern/pages through the Doc Detective Action and fail on any FAIL
 # (exit_on_fail). The Windows job also fails when a Windows test is skipped.
+# The sharded docs-as-tests examples run in docs-as-tests.yml.
+#
+# Internal working docs (design notes, content strategy, maintenance runbooks,
+# the docs/ root's README, AGENTS.md, and CONTRIBUTING.md) hold no tests, so a
+# change confined to them skips this workflow (ADR 01250).
 #
 # It runs the repo's OWN build (build + `npm link`, then the Action with an empty
 # `version` so bare `npx doc-detective` resolves the linked local build) rather
 # than the published package: the docs describe the code in this repo, so they
 # must be tested against it — not against whatever happens to be released.
+#
+# Pull requests run only the specs the change affects (`changed`, ADR 01297), so
+# checkout fetches full history for git to find the merge base. A pull request
+# that adds a test to a page with no citation fails
+# (scripts/check-uncited-changes.cjs). The nightly schedule and manual runs run
+# every spec, which catches what citations miss.
 name: Test docs
 
 on:
   pull_request:
     paths:
       - "docs/**"
+      - "!docs/design/**"
+      - "!docs/content-strategy/**"
+      - "!docs/maintenance/**"
+      - "!docs/*.md"
       - ".github/workflows/test-docs.yml"
+  schedule:
+    - cron: "23 7 * * *" # 07:23 UTC, every spec
   workflow_dispatch:
 
 concurrency:
@@ -34,6 +51,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -46,13 +64,27 @@ jobs:
       - name: Link local build
         run: npm link
 
+      # The docs-as-tests reference shows each example as prose, detected,
+      # inline, and standalone files. Its snippets must match the files, and
+      # the variants must resolve to the same steps.
+      - name: Check docs-as-tests examples
+        run: |
+          npm run docs:build-docs-as-tests -- --check
+          npm run docs:check-docs-as-tests
+          npm run docs:coverage-docs-as-tests -- --check
+
       - name: Run Doc Detective on the docs
-        uses: doc-detective/github-action@d4754e923691878e777b1266ccb65260bc559bdc # v2.0.0
+        uses: doc-detective/github-action@48a27a39e02c367bd9a7839268397ba5d91b4864 # v2.7.0
         with:
           version: "" # bare npx doc-detective -> the linked local build above
           config: docs/.doc-detective.json
           input: docs/fern/pages
+          changed: ${{ github.event_name == 'pull_request' }}
           exit_on_fail: true
+
+      - name: Require citations for new tests
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: node scripts/check-uncited-changes.cjs "${{ runner.temp }}/doc-detective-output.json"
 
   # Runs the same docs suite on a Windows runner, so the Windows-only inline
   # tests (runOn platforms windows: native app surfaces, PowerShell commands)
@@ -68,6 +100,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       # Keep npm's cache on D:, before setup-node restores into it. C: is slow
       # at small-file I/O (see the dd-cache action).
@@ -96,13 +129,14 @@ jobs:
       # can't boot here: turn off the lazy SDK install so the Android test
       # skips on this runner instead of downloading the SDK and timing out.
       - name: Run Doc Detective on the docs
-        uses: doc-detective/github-action@d4754e923691878e777b1266ccb65260bc559bdc # v2.0.0
+        uses: doc-detective/github-action@48a27a39e02c367bd9a7839268397ba5d91b4864 # v2.7.0
         env:
           DOC_DETECTIVE_NO_ANDROID_AUTOINSTALL: '1'
         with:
           version: "" # bare npx doc-detective -> the linked local build above
           config: docs/.doc-detective.json
           input: docs/fern/pages
+          changed: ${{ github.event_name == 'pull_request' }}
           exit_on_fail: true
           android: 'false'
 
@@ -112,7 +146,9 @@ jobs:
       # context that targets Windows was SKIPPED. On this runner every Windows
       # test must run. A spec skipped at spec level (for example a spec-level
       # runOn for another platform) reports no contexts, so it counts toward
-      # neither list.
+      # neither list. A pull request runs only the affected specs (`affected` in
+      # the results), which may include no Windows tests, so then only a skipped
+      # Windows context fails.
       - name: Require every Windows test to run
         if: always()
         shell: node {0}
@@ -124,8 +160,12 @@ jobs:
             console.error(`No results file at ${file}.`);
             process.exit(1);
           }
-          const specs = JSON.parse(fs.readFileSync(file, "utf8")).specs || [];
-          if (specs.length === 0) {
+          const results = JSON.parse(fs.readFileSync(file, "utf8"));
+          const specs = results.specs || [];
+          const affected = results.affected;
+          // `all` says why every spec ran anyway, so then nothing was selected.
+          const selected = Boolean(affected && !affected.all && affected.runSpecs > 0);
+          if (specs.length === 0 && !selected) {
             console.error("No specs ran. Check the input path.");
             process.exit(1);
           }
@@ -144,7 +184,7 @@ jobs:
               }
             }
           }
-          if (ran.length === 0 && skipped.length === 0) {
+          if (ran.length === 0 && skipped.length === 0 && !selected) {
             console.error("No Windows contexts in the results. Expected at least one Windows test to run.");
             process.exit(1);
           }
@@ -155,6 +195,10 @@ jobs:
             for (const row of skipped) console.error(`  ${row}`);
             process.exit(1);
           }
+
+      - name: Require citations for new tests
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: node scripts/check-uncited-changes.cjs "${{ runner.temp }}/doc-detective-output.json"
 
       - if: always()
         continue-on-error: true

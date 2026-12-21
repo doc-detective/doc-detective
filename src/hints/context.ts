@@ -93,7 +93,6 @@ export async function buildHintContext(
     hasPackageJson && hasDocDetectiveScriptInPackageJson(packageJsonPath);
   const outputDirGitignored = detectOutputDirGitignored(cwd, config.outputDir);
   const nodeMajor = parseNodeMajor(process.versions.node);
-  const hasRstFiles = detectRstFiles(cwd);
 
   return {
     config,
@@ -128,19 +127,20 @@ export async function buildHintContext(
     ranIosContexts: walkData.ranIosContexts,
     viewportFloored: walkData.viewportFloored,
     ranMobileContexts: walkData.ranMobileContexts,
+    newFailureWithGeneratedTestId: walkData.newFailureWithGeneratedTestId,
     hasManagedWdaProducts: detectManagedWdaProducts(config),
     agentDetections,
     hasPackageJson,
     hasDocDetectiveNpmScript,
     outputDirGitignored,
     nodeMajor,
-    hasRstFiles,
     // Set by the runner on the results object when it serialized the run's
     // ffmpeg recordings on the shared display (other contexts still ran in
     // parallel). Defensive read — results may be partial/absent.
     recordingSerialized: options.results?.recordingSerialized === true,
     maskedNonSecretNames: new Set(maskedHitNames().filter((name) => !looksSecret(name))),
     hasStaleRecordings: walkData.hasStaleRecordings,
+    guessedNarrationWords: walkData.guessedNarrationWords,
     repeatedAppSurfaceRefs: walkData.repeatedAppSurfaceRefs,
   };
 }
@@ -389,8 +389,10 @@ interface WalkData {
   failedAnnotationTargetWithoutTimeout: boolean;
   ranIosContexts: boolean;
   hasStaleRecordings: boolean;
+  guessedNarrationWords: Set<string>;
   viewportFloored: boolean;
   ranMobileContexts: boolean;
+  newFailureWithGeneratedTestId: boolean;
   // True when >= 3 surface-sensitive steps (find/click/type/screenshot/swipe)
   // explicitly referenced the SAME app surface — redundant under the
   // active-surface default (ADR 01081). Powers `omitSurfaceForActiveApp`.
@@ -445,8 +447,10 @@ function emptyWalkData(): WalkData {
     failedAnnotationTargetWithoutTimeout: false,
     ranIosContexts: false,
     hasStaleRecordings: false,
+    guessedNarrationWords: new Set(),
     viewportFloored: false,
     ranMobileContexts: false,
+    newFailureWithGeneratedTestId: false,
     repeatedAppSurfaceRefs: false,
     appSurfaceRefCounts: new Map(),
   };
@@ -539,6 +543,7 @@ export const SURFACE_SENSITIVE_HINT_KEYS = [
   "screenshot",
   "swipe",
   "type",
+  "upload",
 ];
 
 // Test/step routing handler keys.
@@ -573,6 +578,11 @@ export function walkResults(results: any): WalkData {
           // realized size, so the runner stamps the context when it floors one.
           if (context?.viewportFloored === true) {
             data.viewportFloored = true;
+          }
+          // A generated testId is `<specId>~<8 hex>`, plus `-<n>` for a
+          // duplicate (ADR 01244). An authored ID can contain `~` too.
+          if (context?.failureStatus === "new" && /~[0-9a-f]{8}(-\d+)?$/.test(String(test?.testId ?? ""))) {
+            data.newFailureWithGeneratedTestId = true;
           }
           // The automatic recording isn't a step (ADR 01179).
           if (context?.autoRecording?.recordingPath) {
@@ -623,6 +633,13 @@ function inspectStep(step: any, data: WalkData): void {
   // when the committed baselines no longer match. Powers `refreshStaleRecording`.
   if (step.outputs?.stale === true) {
     data.hasStaleRecordings = true;
+  }
+  // Narrated recordings (ADR 01311): words the voice guessed. Powers
+  // `addPronunciations`.
+  if (Array.isArray(step.outputs?.guessedWords)) {
+    for (const word of step.outputs.guessedWords) {
+      if (typeof word === "string" && word !== "") data.guessedNarrationWords.add(word);
+    }
   }
   // A startSurface step that requested a viewport reports the realized size as
   // `outputs.viewport` (single-surface form) or under each entry of
@@ -1065,74 +1082,3 @@ export function parseNodeMajor(versionString: string): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-// ---------------------------------------------------------------------
-// RST file presence (powers useFileTypesForRst)
-//
-// `.mdx` and `.adoc` are intentionally NOT scanned here: both are
-// already covered by the default `markdown` and `asciidoc` file-type
-// templates in `src/core/config.ts` (extensions `mdx`, `adoc`,
-// `asciidoc`, `asc`). Suggesting users extend `fileTypes` for those
-// would be wrong. `.rst` is the only common documentation extension
-// that doesn't have a default template.
-// ---------------------------------------------------------------------
-
-/** Single source of truth for the RST extension(s) we scan and refer to. */
-export const RST_EXTENSIONS = [".rst"];
-const RST_FILE_SCAN_LIMIT = 100;
-
-/**
- * Returns true if any file under the repo root (or `cwd` if no
- * `.git` directory is found in any parent) ends with a `.rst`
- * suffix. Walks up from `cwd` to locate `.git`, then scans
- * downward from that directory. This keeps the probe consistent
- * with `detectDocDetectiveWorkflow` and `findPackageJsonUpward` —
- * doc-detective run from a monorepo subdirectory still sees `.rst`
- * files in sibling packages. Caps at 100 file inspections to bound
- * the worst case on huge monorepos. Skips dotted entries and
- * `node_modules`. Failures are caught and treated as "not found"
- * so a permission error never breaks the post-run summary.
- */
-export function detectRstFiles(cwd: string): boolean {
-  let scanned = 0;
-  try {
-    // Find the repo root (the directory containing `.git`). Fall
-    // back to cwd if we're not inside a git repo.
-    const gitDir = findUpward(cwd, ".git");
-    const scanRoot = gitDir !== null ? path.dirname(gitDir) : cwd;
-    return scanForExtensions(scanRoot, RST_EXTENSIONS, () => {
-      scanned += 1;
-      return scanned >= RST_FILE_SCAN_LIMIT;
-    });
-  } catch {
-    return false;
-  }
-}
-
-function scanForExtensions(
-  dir: string,
-  extensions: string[],
-  isOverBudget: () => boolean
-): boolean {
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return false;
-  }
-  // Tick the budget per entry inspected, not per recursive call — that
-  // way a single flat directory of N files can never bypass the cap.
-  // The closure-held `scanned` counter (in `detectRstFiles`) increments
-  // exactly once per dirent considered here.
-  for (const entry of entries) {
-    if (isOverBudget()) return false;
-    if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
-    const full = path.join(dir, entry.name);
-    if (entry.isFile()) {
-      const lower = entry.name.toLowerCase();
-      if (extensions.some((ext) => lower.endsWith(ext))) return true;
-    } else if (entry.isDirectory()) {
-      if (scanForExtensions(full, extensions, isOverBudget)) return true;
-    }
-  }
-  return false;
-}

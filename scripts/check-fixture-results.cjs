@@ -30,6 +30,17 @@ try {
 }
 
 const specs = Array.isArray(data.specs) ? data.specs : [];
+// A `--shard` slice can be empty when the run has fewer specs than shards.
+// That's fine as long as the run had specs: the merge leg gates the whole run
+// (ADR 01277).
+const shard = data.shard;
+if (specs.length === 0 && shard?.runSpecs > 0) {
+  const noun = shard.runSpecs === 1 ? "spec" : "specs";
+  console.log(
+    `Skipped: shard \`${shard.index}/${shard.total}\` got no specs, because the run has ${shard.runSpecs} ${noun}.`
+  );
+  process.exit(0);
+}
 if (specs.length === 0) {
   console.error(
     `No specs ran — check the --input path. Results file: ${resultsPath}`
@@ -57,6 +68,24 @@ const skipped = specs.filter((s) => s.result === "SKIPPED").length;
 if (process.env.DD_FIXTURES_REQUIRE_PASS === "1" && passed === 0) {
   console.error(
     `All ${specs.length} spec(s) were SKIPPED but this leg requires at least one PASS (DD_FIXTURES_REQUIRE_PASS=1). A skip-everything run here means the runner environment regressed — read the skip reasons in ${resultsPath}.`
+  );
+  process.exit(1);
+}
+
+// Opt-in (DD_FIXTURES_REQUIRE_PASS_SPECS=<specId>,<specId>): each named spec
+// must PASS. The rule above is met by one PASS anywhere in the bundle, so a
+// leg that exists to prove one spec names it here. A skip of that spec then
+// fails the job.
+const mustPass = (process.env.DD_FIXTURES_REQUIRE_PASS_SPECS || "")
+  .split(",")
+  .map((id) => id.trim())
+  .filter(Boolean);
+const notPassed = mustPass.filter(
+  (id) => !specs.some((s) => s.specId === id && s.result === "PASS")
+);
+if (notPassed.length > 0) {
+  console.error(
+    `This leg requires these spec(s) to PASS (DD_FIXTURES_REQUIRE_PASS_SPECS), and they skipped or didn't run: ${notPassed.join(", ")}. Read the skip reasons in ${resultsPath}.`
   );
   process.exit(1);
 }
