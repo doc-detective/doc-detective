@@ -6,6 +6,8 @@ import { loadHeavyDep } from "../../runtime/loader.js";
 import { isRecordingActive } from "./ffmpegRecorder.js";
 import { log, waitForOutputMatch, invalidStepMessage } from "../utils.js";
 import { hideTypedSecret } from "./hideSecrets.js";
+import { isFileInput } from "./upload.js";
+import { frameConflict, enterFrames } from "./frames.js";
 import {
   parseSurfaceRef,
   switchToSurface,
@@ -37,9 +39,11 @@ import {
   evaluateImplicitAssertions,
 } from "../routing.js";
 import type { ImplicitAssertionSpec } from "../routing.js";
+import { redactElementImage } from "./imageMatch.js";
 
 export {
   typeKeys,
+  waitForBrowserReadiness,
   translateProcessKeys,
   splitKeyRuns,
   resolveSurface,
@@ -376,6 +380,7 @@ async function typeKeys({
   processRegistry,
   appSession,
   surfaceTracker,
+  scope,
 }: {
   config: any;
   step: any;
@@ -383,6 +388,8 @@ async function typeKeys({
   processRegistry?: Map<string, any>;
   appSession?: any;
   surfaceTracker?: ActiveSurfaceTracker;
+  // The frame that `find` already entered, when its `type` runs here.
+  scope?: any;
 }) {
   // `assertions` starts empty: the no-criteria (active-element) path types into
   // the focused element with no existence check, so zero applicable specs roll
@@ -428,9 +435,15 @@ async function typeKeys({
     result.description = target.message;
     return result;
   }
+  const conflict = frameConflict(step.type, target.kind);
+  if (conflict) {
+    result.status = "FAIL";
+    result.description = conflict;
+    return result;
+  }
   // App-surface path (native app phase A1): type into an element on the
   // app session's driver. Element criteria are required on desktop —
-  // focused-window typing and the device $KEY$ vocabulary are mobile-only.
+  // focused-window typing is mobile-only, and desktops press only five $KEY$ tokens.
   if (target.kind === "app") {
     const appRef = { entry: target.entry, window: target.window };
     // Window selectors (ADR 01036): resolve to a real window before any
@@ -465,14 +478,24 @@ async function typeKeys({
     }
     const platform = appRef.entry!.platform ?? "windows";
     const isMobile = platform === "android" || platform === "ios";
+    // Windows presses these through NovaWindows, which takes WebDriver key code
+    // points in typed text (ADR 01272, ADR 01285).
+    const desktopKeys: Record<string, string> =
+      platform === "windows"
+        ? { $ENTER$: "\uE007", $TAB$: "\uE004", $ESCAPE$: "\uE00C", $DELETE$: "\uE017", $BACKSPACE$: "\uE003" }
+        : // Mac2 types through XCTest, which presses XCUIKeyboardKey characters
+          // (Return, Tab, Escape, ForwardDelete, Delete) in typed text (ADR 01282, ADR 01285).
+          platform === "mac"
+          ? { $ENTER$: "\r", $TAB$: "\t", $ESCAPE$: "\u001B", $DELETE$: "\uF728", $BACKSPACE$: "\u007F" }
+          : {};
     const specialTokens = (step.type.keys as any[]).filter(
       // Digits included so F-key/numpad tokens ($F11$, $NUMPAD_0$) are
       // recognized and rejected on desktop app surfaces like the rest.
-      (key) => typeof key === "string" && /^\$[A-Z0-9_]+\$$/.test(key)
+      (key) => typeof key === "string" && /^\$[A-Z0-9_]+\$$/.test(key) && !desktopKeys[key]
     );
     if (specialTokens.length && !isMobile) {
       result.status = "FAIL";
-      result.description = `Special key tokens (${specialTokens.join(", ")}) aren't supported on Windows/macOS app surfaces yet — the device key vocabulary is mobile-only in this phase.`;
+      result.description = `Special key tokens (${specialTokens.join(", ")}) aren't supported on Windows/macOS app surfaces yet — the device key vocabulary is mobile-only in this phase, except \`$ENTER$\`, \`$TAB$\`, \`$ESCAPE$\`, \`$DELETE$\`, and \`$BACKSPACE$\` on Windows and macOS.`;
       return result;
     }
     // Phase A6: mobile surfaces split keys into text/token runs; desktop
@@ -481,14 +504,15 @@ async function typeKeys({
       { kind: "text"; text: string } | { kind: "token"; token: string }
     > = isMobile
       ? splitKeyRuns(step.type.keys, platform as "android" | "ios")
-      : [{ kind: "text", text: step.type.keys.join("") }];
+      : [{ kind: "text", text: step.type.keys.map((key: string) => desktopKeys[key] ?? key).join("") }];
     const textRuns = runs.filter((run) => run.kind === "text");
     const hasAppElementCriteria =
       step.type.selector ||
       step.type.elementText ||
       step.type.elementId ||
       step.type.elementTestId ||
-      step.type.elementAria;
+      step.type.elementAria ||
+      step.type.elementImage;
     if (!hasAppElementCriteria && textRuns.length) {
       // Text needs a destination. Android can type into the focused element
       // (mobile: type); iOS can't (XCUITest's mobile: keys is iPad-only), and
@@ -611,35 +635,93 @@ async function typeKeys({
         "Process readiness conditions (stdio/delayMs) don't apply to a browser surface.";
       return result;
     }
+    const before = scope && (await driver.getWindowHandle().catch(() => undefined));
     const switched = await switchToSurface(driver, target.surface);
     if (!switched.ok) {
       result.status = "FAIL";
       result.description = switched.message;
       return result;
     }
+    // The scope `find` passed belongs to the page it searched, not to this one.
+    if (switched.driver !== driver || switched.handle !== before) scope = undefined;
     driver = switched.driver ?? driver;
   }
+
+  const entered = await enterFrames({ driver, frame: step.type.frame, timeout: step.type.timeout });
+  try {
+    await typeInBrowser({ config, step, driver, scope, entered, result });
+  } finally {
+    await entered.leave?.();
+  }
+  if (result.status !== "PASS") return result;
+
+  // Browser readiness (Phase 3): after typing into an EXPLICITLY referenced
+  // browser surface, wait on the requested page conditions. Unlike goTo,
+  // nothing applies by default — only the conditions the author names run,
+  // all bounded by `timeout`. (Surface-less types never ran these
+  // pre-ADR-01081 and still don't.)
+  if (target.surface !== undefined && step.type.waitUntil) {
+    const readiness = await waitForBrowserReadiness({
+      driver,
+      waitUntil: step.type.waitUntil,
+      timeout: step.type.timeout,
+      cacheDir: config?.cacheDir,
+    });
+    if (!readiness.ok) {
+      result.status = "FAIL";
+      result.description = `Typed keys, but readiness conditions weren't met: ${readiness.message}`;
+      return result;
+    }
+    result.description = "Typed keys; readiness conditions met.";
+  }
+
+  // PASS
+  return result;
+}
+
+// Focuses the element, if the step names one, and types. `scope` is the page or
+// the frame that holds it. The keys go through `driver`, to whatever is focused.
+async function typeInBrowser({
+  config,
+  step,
+  driver,
+  scope,
+  entered,
+  result,
+}: {
+  config: any;
+  step: any;
+  driver: any;
+  scope?: any;
+  entered: Awaited<ReturnType<typeof enterFrames>>;
+  result: any;
+}) {
+  scope ??= entered.scope ?? driver;
 
   // Find element to type into if any criteria are specified
   let element: any = null;
   const hasElementCriteria = step.type.selector || step.type.elementText ||
                              step.type.elementId || step.type.elementTestId ||
                              step.type.elementClass || step.type.elementAttribute ||
-                             step.type.elementAria;
+                             step.type.elementAria || step.type.elementImage;
 
   if (hasElementCriteria) {
-    const { element: foundElement, error } = await findElementByCriteria({
-      selector: step.type.selector,
-      elementText: step.type.elementText,
-      elementId: step.type.elementId,
-      elementTestId: step.type.elementTestId,
-      elementClass: step.type.elementClass,
-      elementAttribute: step.type.elementAttribute,
-      elementAria: step.type.elementAria,
-      // The step's own timeout bounds the search, so `0` checks once (ADR 01188).
-      timeout: step.type.timeout,
-      driver,
-    });
+    const { element: foundElement, error } = entered.error !== undefined
+      ? { element: null, error: entered.error }
+      : await findElementByCriteria({
+          selector: step.type.selector,
+          elementText: step.type.elementText,
+          elementId: step.type.elementId,
+          elementTestId: step.type.elementTestId,
+          elementClass: step.type.elementClass,
+          elementAttribute: step.type.elementAttribute,
+          elementAria: step.type.elementAria,
+          elementImage: step.type.elementImage,
+          // The step's own timeout bounds the search, so `0` checks once (ADR 01188).
+          timeout: entered.timeout,
+          driver: scope,
+          cacheDir: config?.cacheDir,
+        });
 
     // Compute the existence output and evaluate the implicit assertion through
     // the shared engine: found→PASS, not-found→FAIL.
@@ -666,6 +748,11 @@ async function typeKeys({
       await element.click();
     } catch (error: any) {
       result.status = "FAIL";
+      // WebDriver refuses to click a file input (ADR 01254).
+      if (await scope.execute(isFileInput, element).catch(() => false)) {
+        result.description = "Couldn't type into a file input. Use `upload` to set its file.";
+        return result;
+      }
       result.description = `Couldn't focus on element: ${error.message}`;
       return result;
     }
@@ -720,7 +807,7 @@ async function typeKeys({
   // clicked it above, and without criteria `driver.keys` types into whatever
   // is focused. A page that rejects the style doesn't fail the step.
   try {
-    await hideTypedSecret(driver, step.type.keys);
+    await hideTypedSecret(scope, step.type.keys);
   } catch (error: any) {
     log(config, "debug", `Couldn't hide the field that receives a secret: ${error?.message ?? error}`);
   }
@@ -746,25 +833,6 @@ async function typeKeys({
     return result;
   }
 
-  // Browser readiness (Phase 3): after typing into an EXPLICITLY referenced
-  // browser surface, wait on the requested page conditions. Unlike goTo,
-  // nothing applies by default — only the conditions the author names run,
-  // all bounded by `timeout`. (Surface-less types never ran these
-  // pre-ADR-01081 and still don't.)
-  if (target.surface !== undefined && step.type.waitUntil) {
-    const readiness = await waitForBrowserReadiness({
-      driver,
-      waitUntil: step.type.waitUntil,
-      timeout: step.type.timeout,
-    });
-    if (!readiness.ok) {
-      result.status = "FAIL";
-      result.description = `Typed keys, but readiness conditions weren't met: ${readiness.message}`;
-      return result;
-    }
-    result.description = "Typed keys; readiness conditions met.";
-  }
-
   // PASS
   return result;
 }
@@ -777,10 +845,12 @@ async function waitForBrowserReadiness({
   driver,
   waitUntil,
   timeout,
+  cacheDir,
 }: {
   driver: any;
   waitUntil: any;
   timeout: number;
+  cacheDir?: string;
 }): Promise<{ ok: boolean; message: string }> {
   const failures: string[] = [];
   const checks: Promise<void>[] = [];
@@ -819,11 +889,13 @@ async function waitForBrowserReadiness({
           elementClass: find.elementClass,
           elementAttribute: find.elementAttribute,
           elementAria: find.elementAria,
+          elementImage: find.elementImage,
           timeout,
           driver,
+          cacheDir,
         });
         if (!element) {
-          const message = `element not found (${JSON.stringify(waitUntil.find)})`;
+          const message = `element not found (${JSON.stringify(redactElementImage(waitUntil.find))})`;
           failures.push(error ? `${message}: ${error}` : message);
           throw new Error(message);
         }

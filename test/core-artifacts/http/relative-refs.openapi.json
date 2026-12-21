@@ -1,0 +1,18 @@
+{
+  "openapi": "3.0.0",
+  "info": { "title": "Relative refs", "version": "1.0.0" },
+  "servers": [{ "url": "http://localhost:8092/api" }],
+  "paths": {
+    "/widgets": {
+      "get": {
+        "operationId": "getWidget",
+        "responses": {
+          "200": {
+            "description": "A widget, defined in another file.",
+            "content": { "application/json": { "schema": { "$ref": "./openapi-models/widget.json" } } }
+          }
+        }
+      }
+    }
+  }
+}

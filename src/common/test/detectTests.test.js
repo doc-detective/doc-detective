@@ -49,6 +49,21 @@ function readFixture(filename) {
   };
     // ========== parseXmlAttributes ==========
     describe("parseXmlAttributes", function () {
+      // CodeQL js/polynomial-redos (alert 102): the key pattern restarted
+      // inside every run of `[\w.]`, so a long dotted run with no `=` took
+      // quadratic time.
+      it("parses a long run of dots with no `=` in linear time", function () {
+        const start = Date.now();
+        expect(parseXmlAttributes({ stringifiedObject: ".".repeat(50000) })).to.be.null;
+        expect(Date.now() - start).to.be.below(100);
+      });
+
+      it("still matches a dotted key that follows other text", function () {
+        expect(
+          parseXmlAttributes({ stringifiedObject: 'x httpRequest.url="https://example.com"' })
+        ).to.deep.equal({ httpRequest: { url: "https://example.com" } });
+      });
+
       it("should return null for non-string input", function () {
         expect(parseXmlAttributes({ stringifiedObject: 123 })).to.be.null;
         expect(parseXmlAttributes({ stringifiedObject: null })).to.be.null;
@@ -994,6 +1009,18 @@ function readFixture(filename) {
         // Test survives because of seeded step; markup checkLink with origin is invalid v3
         expect(result).to.have.lengthOf(1);
         expect(result[0].steps).to.have.lengthOf(1);
+      });
+
+      it("accepts a markup `actions` string as a single action", async function () {
+        const fileType = { ...markdownFileType, markup: [{ regex: ["\\[[^\\]]+\\]\\(([^)]+)\\)"], actions: "checkLink" }] };
+        const result = await parseContent({
+          config: { detectSteps: true },
+          content: "[Link](https://other.com)",
+          filePath: "test.md",
+          fileType,
+        });
+        expect(result).to.have.lengthOf(1);
+        expect(result[0].steps.map((s) => s.checkLink)).to.deep.equal(["https://other.com"]);
       });
 
       it("should skip runCode actions in markup", async function () {
@@ -2526,6 +2553,45 @@ function readFixture(filename) {
             expect(languages).to.deep.equal([language]);
           });
         }
+
+        // ADR 01259: languages added to runCode don't make existing docs run code.
+        const newLanguages = ["typescript", "ts", "go", "java", "csharp", "cs", "ruby", "rb", "php", "rust", "rs", "powershell", "pwsh", "kotlin", "kt", "c", "cpp", "c++"];
+        for (const language of newLanguages) {
+          it(`leaves a ${language} fence unrun by default`, async function () {
+            const result = await parseContent({
+              config: { detectSteps: true, codeLanguages: { lua: { file: "main.lua", run: "lua {file}" } } },
+              content: "```" + language + "\nx\n```\n",
+              filePath: "fence.md",
+              fileType: defaultFileTypes.markdown,
+            });
+            const steps = result.flatMap((t) => t.steps ?? []).filter((s) => s.runCode);
+            expect(steps).to.deep.equal([]);
+          });
+        }
+
+        it("runs new-language fences that a fileTypes rule opts in", async function () {
+          const fileType = {
+            ...defaultFileTypes.markdown,
+            markup: [
+              ...defaultFileTypes.markdown.markup,
+              {
+                name: "runSdkSamples",
+                codeBlock: { language: newLanguages, metaExcludes: "testIgnore" },
+                captures: ["language", "content"],
+                actions: [{ unsafe: true, runCode: { language: "$1", code: "$2" } }],
+              },
+            ],
+          };
+          const result = await parseContent({
+            config: { detectSteps: true },
+            content: newLanguages.map((l) => "```" + l + "\nx\n```\n").join("\n"),
+            filePath: "fence.md",
+            fileType,
+          });
+          const languages = result[0].steps.filter((s) => s.runCode).map((s) => s.runCode.language);
+          expect(languages).to.deep.equal(newLanguages);
+          expect(result[0].steps.every((s) => !s.runCode || s.unsafe)).to.be.true;
+        });
       });
 
       describe("dita-data-inline-tests.dita (DITA <data> element inline tests)", function () {

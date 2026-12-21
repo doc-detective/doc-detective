@@ -89,16 +89,19 @@ const REFERENCE_DESCRIPTIONS = {
   "input": "Path to test specifications and documentation source files. May be paths to specific files or to directories to scan for files. `-` reads a spec or document from stdin. Give one comma-separated list, once. Repeating the flag is a usage error.",
   "output": "Path of the JSON results file. It's overwritten on each run. `-` prints the results to stdout, the same as `--json`. Beats config `output`. With `--dry-run`, the file gets the test plan. A folder isn't valid here: use `--output-dir`.",
   "plain": "Print one line per test context, with four tab-separated columns: result, spec ID, test ID, and platform and browser, such as `linux/chrome`.",
-  "output-dir": "Path of the folder that holds the run folder (`.doc-detective/runs/<runId>/`) and the html, junit, and markdown reports.",
+  "output-dir": "Path of the folder that holds the run folder (`.doc-detective/runs/<runId>/`) and the html, junit, markdown, and cucumber reports.",
   "allow-unsafe": "Allow execution of potentially unsafe tests",
+  "compare-to": "The earlier run's results to compare failures with: `previous` (the default, the newest other run folder under `<outputDir>/.doc-detective/runs/`), a results JSON file, or a folder that holds `testResults.json`. A relative path resolves against the current directory. Beats config `compareTo`. `--no-compare-to` turns comparison off. Not with `--dry-run`.",
+  "fail-on": "Which failures exit `1`: `any` (the default) or `new`, only failures that weren't failing in the run this one was compared with. With no comparison, every failure counts as new. `--no-exit-on-fail` still wins. Beats config `failOn`. `--fail-on new` needs a comparison, so it doesn't combine with `--no-compare-to`.",
   "dry-run": "Resolve tests fully (file detection, inline-test extraction, config merge) and emit the resolved test plan as JSON, but do not execute any steps.",
-  "reporters": "Reporters to use for output. Built-in reporters: terminal, json, html, runFolder (archives results in <outputDir>/.doc-detective/runs/<runId>/, beside any screenshots from the run), junit (JUnit XML written as junit.xml in the output directory, or beside <output> when it names a file), markdown (a run summary written as doc-detective-summary.md in the output directory, or beside <output> when it names a file). Give one comma-separated list, once (e.g. --reporters terminal,html). Repeating the flag is a usage error.",
+  "reporters": "Reporters to use for output. Built-in reporters: terminal, json, html, runFolder (archives results in <outputDir>/.doc-detective/runs/<runId>/, beside any screenshots from the run), junit (JUnit XML written as junit.xml in the output directory), markdown (a run summary written as doc-detective-summary.md in the output directory), cucumber (Cucumber JSON written as cucumber.json in the output directory). Give one comma-separated list, once (e.g. --reporters terminal,html). Repeating the flag is a usage error.",
   "test": "Run only tests whose testId matches the given regex (case-insensitive). Give one comma-separated list of patterns, once; a test passes if any pattern matches.",
   "spec": "Run only specs whose specId matches the given regex (case-insensitive). Give one comma-separated list of patterns, once; a spec passes if any pattern matches.",
   "hints": "After a test run, show one applicable post-run hint with code samples and links. Some hints intentionally fire on failures (e.g. enableDebugLog). Disable with --no-hints.",
   "verification": "What to write back into source files after a run: `existing` (default) fills only the verified-by entries and badge tests a page declares, `true` also declares them on passing pages and inline tests, `false` writes nothing back. Overrides `verification.write`.",
+  "overwrite-screenshots": "Set `overwrite` for every `screenshot` step in the run: `true` replaces every reference, `false` never replaces one, and `aboveVariation` replaces a reference only when the capture differs by more than `maxVariation`, or `maxDiffPixels` when set. Given with no value, it means `true`. Beats config `overwriteScreenshots`, which beats each step's own `overwrite`. Any other value exits `2` with `error: option '--overwrite-screenshots [mode]' argument 'maybe' is invalid. Allowed choices are true, false, aboveVariation.`",
   "auto-screenshot": "On by default. Capture a screenshot after every step that drives a browser, native app, or device. Images are saved in the per-run artifact folder (<output>/.doc-detective/runs/<runId>/) under the nested resource tree specs/<specId>/tests/<testId>/contexts/<contextId>/screenshots/, named with each step's order, action, and ID, so the same step lands on the same relative path in every run's folder for run-over-run comparison. While it's on, the runFolder reporter runs even if --reporters leaves it out. Use --no-auto-screenshot to turn it off; it sets the config level, so a spec's or test's autoScreenshot: true still wins.",
-  "auto-record": "On by default. Record a video of every context that drives a browser, native app, or device, in addition to any explicit record steps: headless Chrome with the browser engine, headed browsers and desktop apps with the ffmpeg engine, and Android and iOS devices on the device. Headless Firefox runs headed so it can be recorded, when the host can capture the screen. Passing --auto-record makes it strict: a recording the host can't make is SKIPPED, and one that fails to start fails. Videos are saved in the per-run artifact folder (<output>/.doc-detective/runs/<runId>/) under specs/<specId>/tests/<testId>/contexts/<contextId>/recordings/. While it's on, the runFolder reporter runs even if --reporters leaves it out. Use --no-auto-record to turn it off; it sets the config level, so a spec's or test's autoRecord: true still wins.",
+  "auto-record": "On by default, and off by default in CI (when the CI environment variable is non-empty). Record a video of every context that drives a browser, native app, or device, in addition to any explicit record steps: headless Chrome with the browser engine, headed browsers and desktop apps with the ffmpeg engine, and Android and iOS devices on the device. Headless Firefox runs headed so it can be recorded, when the host can capture the screen. Passing --auto-record makes it strict: a recording the host can't make is SKIPPED, and one that fails to start fails. Videos are saved in the per-run artifact folder (<output>/.doc-detective/runs/<runId>/) under specs/<specId>/tests/<testId>/contexts/<contextId>/recordings/. While it's on, the runFolder reporter runs even if --reporters leaves it out. Use --no-auto-record to turn it off; it sets the config level, so a spec's or test's autoRecord: true still wins.",
   "auto-update": "Check the npm registry on startup for a newer doc-detective and self-update before running. Use --no-auto-update (or set autoUpdate: false in config) to pin to the installed version.",
   "cache-dir": "Directory for lazy-installed runtime assets (heavy npm packages, browser binaries, ffmpeg). Beats `DOC_DETECTIVE_CACHE_DIR` and config `cacheDir`. Defaults to `$XDG_CACHE_HOME/doc-detective` (`%LOCALAPPDATA%\\doc-detective` on Windows), or an existing `~/.doc-detective`.",
   "concurrent-runners": "Number of test contexts to run concurrently (default 1). Pass a number (for example, --concurrent-runners 4), or `auto` (or `true`, as in config) to use the CPU core count (capped at 4). With more than 1 runner, log lines from different contexts interleave and cross-context variable dependencies are unsupported.",
@@ -120,25 +123,27 @@ const REFERENCE_DESCRIPTIONS = {
 
 // A commander Option in the shape the tables below render. Hidden options (the
 // `--no-` forms and alternate spellings) aren't documented as rows.
-function readOption(option) {
+// `own`: use the command's own help text, not the run-flag reference text of a
+// flag with the same name.
+function readOption(option, own = false) {
   const name = option.long.replace(/^--/, "");
   return {
     name,
     alias: option.short ? option.short.replace(/^-/, "") : undefined,
     type: option.required || option.optional ? "string" : "boolean",
     array: option.variadic,
-    description: REFERENCE_DESCRIPTIONS[name] ?? option.description,
+    description: (!own && REFERENCE_DESCRIPTIONS[name]) || option.description,
     default: option.defaultValue,
   };
 }
 
-function readOptions(command, { except = new Set() } = {}) {
+function readOptions(command, { except = new Set(), own = false } = {}) {
   return command.options
     .filter(
       (option) =>
         !option.hidden && option.long !== "--version" && !except.has(option.long)
     )
-    .map(readOption);
+    .map((option) => readOption(option, own));
 }
 
 // A command's help description, without the examples and line breaks that are
@@ -281,7 +286,7 @@ function installSummary(subcommands) {
 }
 
 function buildPage(data) {
-  const { runFlags, lsp, debug, installSubcommands, configSchema } = data;
+  const { runFlags, audit, lsp, debug, merge, record, installSubcommands, configSchema } = data;
 
   const negatable = negatableFlags(runFlags);
 
@@ -317,7 +322,7 @@ function buildPage(data) {
     "npx doc-detective [command] [options]",
     "```",
     "",
-    "A bare invocation with no command runs tests; the available commands are `run`, `install`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
+    "A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `merge`, `inspect`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
     ""
   );
 
@@ -393,6 +398,25 @@ function buildPage(data) {
     ""
   );
 
+  // audit.
+  parts.push(
+    "### audit",
+    "",
+    escapeMdxBraces(audit.describe),
+    "",
+    "`audit` takes files and folders as arguments, like `run`, with `-` to read a document from stdin. It also accepts `--config`, `--input`, `--no-env-file`, and the global flags. It exits 0 whenever it prints a report, and 2 for bad usage, a bad config, or no files to audit. For what it counts, see [Audit test coverage](/docs/test-docs/audit-test-coverage).",
+    ""
+  );
+  if (audit.options.length > 0) {
+    parts.push(optionTable(audit.options), "");
+  }
+  parts.push(
+    "```bash",
+    "npx doc-detective audit docs/ --json",
+    "```",
+    ""
+  );
+
   // install (summary + deep link).
   parts.push(installSummary(installSubcommands));
 
@@ -436,14 +460,76 @@ function buildPage(data) {
     ""
   );
 
+  // inspect.
+  parts.push(
+    "### inspect",
+    "",
+    record.describe
+      ? escapeMdxBraces(record.describe)
+      : "Record clicks and typing on a web page in Chrome, and save them as a test.",
+    "",
+    "Opens the page in Chrome. Interactive runs open the Recorder window beside it, where you edit the steps, add more by picking elements, run or step through the test, and save. With `--input`, it opens a spec's test instead, runs the test's opening `goTo` or `startSurface` steps, and saves the whole spec back to the file, or to `--output`. An Arazzo document is never written to: its test saves to `recording.spec.json`, or to `--output`. Without the window, the test runs to the end before recording starts. Press Enter in the terminal, or close the page window, to stop and save. With `--no-editor`, interactive runs show a checklist of the recorded steps to keep instead. `--yes` or `--no-input` saves them all with no review. With `--stdio`, no window opens and Chrome runs headless: an agent builds the test step by step, sending one JSON request per line on stdin and reading one JSON reply per line on stdout. Only steps that pass join the test, and `--app` then takes any app `startSurface` starts. `inspect --help` lists the protocol's requests. For the full workflow, see [Record a test](/docs/get-started/record-a-test).",
+    ""
+  );
+  if (record.options.length > 0) {
+    parts.push(optionTable(record.options), "");
+  }
+  parts.push(
+    "```bash",
+    "npx doc-detective inspect https://example.com --output sign-in.spec.json",
+    "npx doc-detective inspect https://example.com --stdio --output example.spec.json",
+    "```",
+    ""
+  );
+
+  // validate.
+  parts.push(
+    "### validate",
+    "",
+    "Check that spec files and inline tests are valid, without running them. `validate` finds files the same way a run does, from positional inputs, `--input`, and `--config`, and also accepts the global flags.",
+    "",
+    "For each invalid file, stdout names the file and each problem. The last line counts the files checked. With `--json`, stdout carries one JSON document instead: `valid`, and a `files` array of `{ path, valid, errors }`.",
+    "",
+    "| Code | Meaning |",
+    "|------|---------|",
+    "| `0` | At least one test was found, and every test is valid |",
+    "| `1` | At least one spec or inline test is invalid |",
+    "| `2` | A usage error, invalid config, or no tests found |",
+    "",
+    "```bash",
+    "npx doc-detective validate docs/",
+    "npx doc-detective validate --json docs/ tests/login.spec.json",
+    "```",
+    ""
+  );
+
+  // merge.
+  parts.push(
+    "### merge",
+    "",
+    escapeMdxBraces(merge.describe),
+    "",
+    "Each argument is a results file from a `--shard` run, or a folder whose `.json` files are all read. A folder works on Windows, where the shell doesn't expand `results/*.json`. Before writing anything, `merge` checks that each file is a `--shard` result with an index from `1` to its total and whole-number summary counts. Its spec counts must match its `shard.specKeys`. It checks that every file has the same `shard.total` and `shard.runKey`. `runKey` covers which specs the run has, by file and `specId`, and each spec file's content. It checks that every shard from `1` to the total appears exactly once, that no spec (by its `shard.specKeys` entry) ran in two shards, and that together the shards ran exactly the run's specs. Any problem exits `2` and names the file, shard, or spec. It also checks that every shard ran with the same config (`shard.configKey`), apart from per-shard settings such as `shard`, `output`, and `reporters`.",
+    "",
+    "The merged result has the same shape as a single run's, with `shards` in place of `shard` and a `shardIndex` on each spec. It goes through the same reporters, `--output`, verdict line, and exit codes as a run. It gets its own run folder, holding `testResults.json`, so a later run's `--compare-to` can use it, and automatic screenshot and recording paths are rewritten to point from that folder to each shard's files. `merge` takes `--config`, `--output`, `--output-dir`, `--reporters`, `--fail-on`, `--no-exit-on-fail`, and the global flags, which work as they do in a run.",
+    "",
+    "```bash",
+    "npx doc-detective merge results --output results.json",
+    "npx doc-detective merge results -r junit --output-dir report --fail-on new",
+    "```",
+    ""
+  );
+
   // Exit codes.
   parts.push(
     "## Exit codes",
     "",
+    "A test run exits with these codes. `validate` has its own codes, listed under [`validate`](#validate).",
+    "",
     "| Code | Meaning |",
     "|------|---------|",
-    "| `0` | No spec failed, and at least one passed or warned |",
-    "| `1` | At least one spec failed |",
+    "| `0` | No spec failed (with `--fail-on new`, no failure is new), and at least one spec ran, or this shard got no specs from a run that has some (`--shard`), or the change affected none of the run's specs (`--changed`, `--related`) |",
+    "| `1` | At least one spec failed (with `--fail-on new`, at least one failure is new) |",
     "| `2` | Nothing valid was tested, or the CLI couldn't proceed: a usage error, invalid config, no specs, every spec skipped, an invalid spec, a declined install, or a crash |",
     "| `130`, `143` | Interrupted by `SIGINT` or `SIGTERM` |",
     "",
@@ -500,6 +586,7 @@ function buildPage(data) {
     "| `DOC_DETECTIVE_DEBUG` | Boolean | Off | Shows debugging output, like `-d`. |",
     "| `DEBUG` | `1`, `true`, `*`, or a comma-separated list with `doc-detective` or `doc-detective:*` | Unset | Shows debugging output, like `-d`. A pattern for another package leaves it off. |",
     "| `DOC_DETECTIVE_SKIP_AUTO_UPDATE` | Boolean | Off | Sets `autoUpdate: false`. `--auto-update` beats it. |",
+    "| `DOC_DETECTIVE_SKIP_BROWSER_UPDATE` | Boolean | Off | Keeps the cached browsers and drivers, and makes no network call to check for newer builds. A missing browser still installs, and `install browsers --force` still reinstalls. |",
     "| `DO_NOT_TRACK` | Any value | Unset | Sets `telemetry.send: false`. |",
     "| `DOC_DETECTIVE_NO_COLOR` | Boolean | Off | Turns off color, like `--no-color`. `NO_COLOR` and `FORCE_COLOR` keep their usual meaning. |",
     "| `DOC_DETECTIVE_NO_INPUT` | Boolean | Off | Never prompts, like `--no-input`. |",
@@ -507,6 +594,8 @@ function buildPage(data) {
     "| `DOC_DETECTIVE_BLOCK_LOCAL_URLS` | Boolean | Off | Refuses every private and loopback address for screenshot reference images and OpenAPI `$ref`s, including direct ones. For shared runners. |",
     "| `DOC_DETECTIVE_REUSE_APPIUM` | Boolean | Off | Keeps the Appium server running after a run, so the next run with the same setup skips its startup. |",
     "| `DOC_DETECTIVE_NO_ANDROID_AUTOINSTALL` | Boolean | Off | Skips an Android context instead of installing the Android toolchain on first use. |",
+    "| `DOC_DETECTIVE_NO_IOS_AUTOINSTALL` | Boolean | Off | Leaves the WebDriverAgent build to Appium during the session instead of building it into the cache on first use. The iOS context still runs. |",
+    "| `DOC_DETECTIVE_IOS_WDA_DERIVED_DATA_PATH` | A path | Unset | Uses the WebDriverAgent build in this DerivedData directory instead of the managed build, and turns off the first-use build. |",
     "| `DOC_DETECTIVE_AUTOINSTALL` | Boolean | On | Off stops `npm install` from also installing browsers and runtime dependencies. |",
     "| `DOC_DETECTIVE_SKIP_AGENT_PROMPT` | Boolean | Off | Stops `npm install` from asking to install agent tools. |",
     "| `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` | Paths | Platform defaults | Where the user config and the cache live. |",
@@ -567,6 +656,10 @@ async function main() {
   const { buildProgram } = await import(
     pathToFileURL(path.join(repoRoot, "dist", "cliProgram.js")).href
   );
+  const { addGlobalOptions } = await import(
+    pathToFileURL(path.join(repoRoot, "dist", "cliOptions.js")).href
+  );
+  const { Command } = await import("commander");
   const program = buildProgram({ runTests: () => {} });
   const runFlags = readOptions(program);
   const runFlagNames = new Set(program.options.map((option) => option.long));
@@ -585,14 +678,38 @@ async function main() {
     options: readOptions(debugCommand, { except: runFlagNames }),
   };
 
+  const recordCommand = subcommand(program, "inspect");
+  const record = {
+    describe: prose(recordCommand.description()),
+    // `inspect --output` is its own flag (the spec file), not the run flag, so
+    // only the global flags, documented once above, are left out.
+    options: readOptions(recordCommand, {
+      except: new Set(
+        addGlobalOptions(new Command()).options.map((option) => option.long)
+      ),
+      own: true,
+    }),
+  };
+
+  const merge = { describe: prose(subcommand(program, "merge").description()) };
+
+  const auditCommand = subcommand(program, "audit");
+  const audit = {
+    describe: prose(auditCommand.description()),
+    options: readOptions(auditCommand, { except: runFlagNames }),
+  };
+
   const installSubcommands = subcommand(program, "install")
     .commands.map((command) => ({ name: command.name() }));
 
   const content =
     buildPage({
       runFlags,
+      audit,
       lsp,
       debug,
+      merge,
+      record,
       installSubcommands,
       configSchema,
     })

@@ -90,6 +90,17 @@ describe("goTo originParams / params", function () {
     assert.equal(qs.get("not_mine"), null, "config params must not leak onto absolute URLs");
   });
 
+  it("opens a file:// URL as absolute: no origin, no originParams, step params appended (ADR 01286)", async function () {
+    const { driver, calls } = stubDriver();
+    const step = { goTo: { url: "file:///C:/docs/page.html", params: { lang: "en" } } };
+    await goTo({
+      config: { origin: "https://my-app.com", originParams: { not_mine: "n" } },
+      step,
+      driver,
+    });
+    assert.equal(calls.url, "file:///C:/docs/page.html?lang=en");
+  });
+
   it("substitutes $VAR in originParams via replaceEnvs", async function () {
     process.env.TEST_DD_GOTO_TOKEN = "goto-env-xyz";
     try {
@@ -769,6 +780,37 @@ describe("goTo wait logic: network/DOM monitors + find (live execute)", function
     assert.equal(result.status, "FAIL");
     assert.match(result.description, /Network idle timeout: Network idle timeout exceeded/);
     assert.match(result.description, /Element found \(selector: "#ready"\)/);
+  });
+
+  it("a waitUntil.find that misses names every criterion it looked for", async function () {
+    installBrowserStub({ ready: "complete" });
+    const driver = makeLiveDriver();
+    const result = await goTo({
+      config: {},
+      step: {
+        goTo: {
+          url: "https://example.com",
+          timeout: 150,
+          waitUntil: {
+            networkIdleTime: 0,
+            domIdleTime: 0,
+            find: {
+              elementId: "ready",
+              elementTestId: "go",
+              elementAria: "Go",
+              elementClass: ["primary", "large"],
+              elementAttribute: { role: "button" },
+            },
+          },
+        },
+      },
+      driver,
+    });
+    assert.equal(result.status, "FAIL");
+    assert.match(
+      result.description,
+      /Element not found \(id: "ready", test ID: "go", accessible name: "Go", class: "primary large", attributes: role="button"\)/
+    );
   });
 
   it("DOM poll loop: an unexpected (non-timeout) execute failure hits the catch cleanup with the monitor still present", async function () {

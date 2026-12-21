@@ -1,6 +1,6 @@
 {
   "name": "doc-detective-common",
-  "version": "5.0.0",
+  "version": "5.21.0",
   "description": "Shared components for Doc Detective projects.",
   "type": "module",
   "files": [
@@ -9,7 +9,7 @@
   "main": "dist/index.cjs",
   "types": "dist/index.d.ts",
   "engines": {
-    "node": ">=24.15.0"
+    "node": "^24.22.1 || >=26.12.1"
   },
   "exports": {
     ".": {
@@ -21,13 +21,14 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
-    }
+    },
+    "./editor": "./dist/editor/index.js"
   },
   "scripts": {
     "generate:types": "node scripts/generateTypes.cjs",
     "dereferenceSchemas": "node ./src/schemas/dereferenceSchemas.cjs",
     "clean": "node -e \"require('fs').rmSync('dist', {recursive: true, force: true})\"",
-    "compile": "npm run clean && tsc && node scripts/generateValidators.js && node scripts/createCjsWrapper.js",
+    "compile": "npm run clean && tsc && node scripts/generateValidators.js && node scripts/createCjsWrapper.js && node scripts/buildEditor.js",
     "build": "npm run dereferenceSchemas && npm run generate:types && npm run compile",
     "build:ci": "npm run dereferenceSchemas && npm run compile",
     "test": "mocha",
@@ -47,8 +48,8 @@
   },
   "homepage": "https://github.com/doc-detective/doc-detective/tree/main/src/common#readme",
   "devDependencies": {
-    "@apidevtools/json-schema-ref-parser": "^16.0.5",
-    "@types/node": "^26.6.5",
+    "@apidevtools/json-schema-ref-parser": "^16.0.8",
+    "@types/node": "^26.6.6",
     "c8": "^12.0.0",
     "chai": "^6.3.0",
     "esbuild": "^0.28.2",

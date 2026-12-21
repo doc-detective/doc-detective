@@ -20,7 +20,7 @@ For quick fixes (typos, small wording changes), use the [browser-based workflow]
 
 ## System requirements
 
-- [Node.js](https://nodejs.org/) version 24.15 or later
+- [Node.js](https://nodejs.org/) v24.22.1 or later on the 24 line, or v26.12.1 or later
 - [Git](https://git-scm.com/) for version control
 - [VS Code](https://code.visualstudio.com/) recommended as code editor
 - [Vale](https://vale.sh/) 3.20.0 or later (optional) for style checking
@@ -33,7 +33,7 @@ For quick fixes (typos, small wording changes), use the [browser-based workflow]
 node --version
 ```
 
-Should show `v24.15.0` or higher.
+Should show `v24.22.1` or higher on the 24 line, or `v26.12.1` or higher. Node.js 25 isn't supported.
 
 ## Fork and clone the repository
 
@@ -114,7 +114,7 @@ To make changes,
 3. **Commit regularly**:
    ```bash
    git add .
-   git commit -m "Descriptive commit message"
+   git commit -m "docs: describe the change in a short subject"
    ```
 
 ### Check the site
@@ -217,9 +217,9 @@ Use fenced code blocks with language identifiers:
 If your documentation includes testable procedures:
 
 1. Create a test file (like `docs/your-feature.spec.json`)
-2. Run tests:
+2. Run tests from the `docs/` folder:
    ```bash
-   npm run doc-detective
+   npm test
    ```
 
 See [Testing the docs](testing) for details. */}
@@ -271,7 +271,7 @@ The configuration file is `docs/.vale.ini`, not a `.vale.ini` at the repository 
 1. Check Node.js version:
 
    ```bash
-   node --version  # Should be 24.15 or higher
+   node --version  # Should be 24.22.1 or higher on the 24 line, or 26.12.1 or higher
    ```
 
    If needed, update [Node.js](https://nodejs.org/).
@@ -310,7 +310,7 @@ Make small, focused commits:
 
 ```bash
 git add fern/pages/path/to/changed-file.mdx
-git commit -m "Add troubleshooting section for X"
+git commit -m "docs: add a troubleshooting section for X"
 ```
 
 ### Push changes

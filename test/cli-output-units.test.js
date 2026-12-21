@@ -88,6 +88,13 @@ describe("verdictLine", function () {
   it("reports nothing run", function () {
     expect(verdictLine(null)).to.include("No tests ran");
   });
+  // ADR 01275.
+  it("names the shard before its counts", function () {
+    const tests = { pass: 1, fail: 0, warning: 0, skipped: 0 };
+    const line = verdictLine({ summary: { tests }, shard: { index: 2, total: 4, specs: 1, runSpecs: 5 } });
+    expect(line.replace(/\x1b\[[0-9;]*m/g, "")).to.match(/^Shard 2\/4: 1 of 1 test passed./);
+    expect(verdict(tests)).to.not.include("Shard");
+  });
 });
 
 // One line format for every schema error, config and spec alike (ADR 01150).
@@ -190,7 +197,7 @@ describe("summarizeSchemaErrors", function () {
 
   it("drops a branch's missing key when another branch went deeper", function () {
     expect(summarize({ fileTypes: [{ extends: "nope" }] }, "config_v3")).to.equal(
-      'fileTypes[0].extends: must be one of markdown, asciidoc, html, dita (got "nope").'
+      'fileTypes[0].extends: must be one of markdown, asciidoc, html, dita, rst, gherkin (got "nope").'
     );
   });
 
@@ -430,6 +437,25 @@ describe("createInterruptHandler", function () {
     expect(lines[1]).to.match(/may still be running/);
   });
 
+  it("names what may still be running, when told", async function () {
+    const lines = [];
+    const options = {
+      cleanup: () => new Promise(() => {}),
+      exit: () => {},
+      print: (line) => lines.push(line),
+      stragglers: "`xcodebuild`",
+      deadlineMs: 5,
+    };
+    const handler = createInterruptHandler(options);
+    handler("SIGINT");
+    handler("SIGINT");
+    expect(lines[1]).to.equal("Stopping now. `xcodebuild` may still be running.");
+
+    createInterruptHandler(options)("SIGTERM");
+    await flush();
+    expect(lines.at(-1)).to.equal("Cleanup didn't finish in time. `xcodebuild` may still be running.");
+  });
+
   it("gives up on cleanup at the deadline", async function () {
     const exits = [];
     const lines = [];
@@ -659,6 +685,29 @@ describe("beforeAll in the CLI config", function () {
     expect(result).to.not.have.property("beforeAny");
     expect(lines.filter((line) => line.includes("beforeAny"))).to.deep.equal([
       "Warning: `beforeAny` is deprecated. Rename it to `beforeAll`.",
+    ]);
+  });
+
+  // ADR 01308: the deprecated `debug` key warns once and is dropped, beside other deprecations.
+  it("warns once about a debug key and drops it", async function () {
+    const { result, lines } = await captureConsoleError(() =>
+      withConfig({ debug: true, beforeAny: "setup.spec.json" })
+    );
+    expect(result).to.not.have.property("debug");
+    expect(lines.filter((line) => line.includes("`debug`"))).to.deep.equal([
+      "Warning: `debug` is deprecated and does nothing. Remove it.",
+    ]);
+    expect(lines.filter((line) => line.includes("`beforeAny`"))).to.have.lengthOf(1);
+  });
+
+  // A v2 config migrates from a copy without `debug`, so the warning must survive the migration.
+  it("warns once about debug in a v2 config file", async function () {
+    const { result, lines } = await captureConsoleError(() =>
+      withConfig({ defaultCommand: "runTests", debug: true })
+    );
+    expect(result).to.not.have.property("debug");
+    expect(lines.filter((line) => line.includes("`debug`"))).to.deep.equal([
+      "Warning: `debug` is deprecated and does nothing. Remove it.",
     ]);
   });
 

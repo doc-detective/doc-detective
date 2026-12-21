@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { isDebugRequested } from "../envFlag.js";
+import { envFlag, isDebugRequested } from "../envFlag.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,6 +8,7 @@ import {
   readInstalledRecord,
   writeInstalledRecord,
   type CacheDirContext,
+  type InstalledBrowser,
 } from "./cacheDir.js";
 import { loadHeavyDep, type Logger } from "./loader.js";
 
@@ -392,8 +393,8 @@ export interface BrowserDeps {
 // Read when a debug line is logged, not at import, so importing has no side effects.
 const defaultLogger: Logger = (msg, level = "info") => {
   if (level === "debug" && !isDebugRequested()) return;
-  if (level === "error") console.error(msg);
-  else console.log(msg);
+  // Every level goes to stderr: stdout carries command results only (ADR 01146).
+  console.error(msg);
 };
 
 async function loadPuppeteerBrowsers(deps: BrowserDeps, ctx: CacheDirContext) {
@@ -415,6 +416,70 @@ function isStillFresh(latestCheckedAt: string | undefined, now: Date): boolean {
   const t = Date.parse(latestCheckedAt);
   if (Number.isNaN(t)) return false;
   return now.getTime() - t < FRESHNESS_TTL_MS;
+}
+
+// Opt-out for replacing an outdated cached build (ADR 01209). A missing asset
+// still installs, and `--force` still reinstalls.
+function browserUpdatesSkipped(): boolean {
+  return envFlag("DOC_DETECTIVE_SKIP_BROWSER_UPDATE");
+}
+
+/**
+ * Whether a cached asset's channel check is due: it's recorded in the cache,
+ * updates aren't turned off, and the last check is older than the TTL. Reads
+ * only installed.json, so a run can ask cheaply before loading any heavy dep.
+ */
+export function browserRefreshDue(
+  name: BrowserAssetName,
+  ctx: CacheDirContext = {},
+  now: Date = new Date()
+): boolean {
+  const entry = readInstalledRecord(ctx).browsers[name];
+  if (!entry || browserUpdatesSkipped()) return false;
+  return !isStillFresh(entry.latestCheckedAt, now);
+}
+
+// Write one asset's entry onto the record as it is now. Installs of other
+// assets run concurrently, so writing back a record read before a long await
+// would undo their entries.
+function writeBrowserEntry(name: BrowserAssetName, entry: InstalledBrowser, ctx: CacheDirContext) {
+  const current = readInstalledRecord(ctx);
+  current.browsers[name] = entry;
+  writeInstalledRecord(current, ctx);
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+// Errors that mean the update check couldn't reach the network, so it's
+// skipped quietly (ADR 01310). Node puts the code on the error or, for fetch,
+// on its `cause`. The channel check's own timeout counts too.
+const NETWORK_ERROR_CODES = new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "ENETUNREACH",
+  "EHOSTUNREACH",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+export function isNetworkError(err: unknown): boolean {
+  for (let e: any = err, depth = 0; e && depth < 3; e = e.cause, depth++) {
+    if (NETWORK_ERROR_CODES.has(e.code)) return true;
+    if (typeof e.message === "string" && / timed out after \d+ms$/.test(e.message)) return true;
+  }
+  return false;
+}
+
+function outdatedWarning(
+  name: BrowserAssetName,
+  installed: string,
+  latest: string,
+  cacheDir: string
+): string {
+  return `\`${name}\` ${installed} is installed in ${cacheDir}, and the \`${BROWSER_CHANNELS[name]}\` channel is now ${latest}. Unset \`DOC_DETECTIVE_SKIP_BROWSER_UPDATE\`, or run \`doc-detective install browsers ${name} --force\`, to update.`;
 }
 
 async function resolveChannelBuildId(
@@ -478,9 +543,12 @@ const inFlightInstalls = new Map<string, Promise<EnsureBrowserResult>>();
  * Install (or refresh) a browser asset into <cacheDir>/browsers.
  *
  * Missing → install latest channel buildId. Present and matches channel →
- * no-op. Present and outdated → warn (with update instructions) and proceed
- * with the installed version. force=true reinstalls and prunes the old
- * buildId from the cache.
+ * no-op. Present and outdated → install the new build and prune the old one;
+ * on failure, warn and keep the installed build. A check runs at most once
+ * per TTL, and a failed check or update waits out the TTL too. A check that
+ * can't reach the network is skipped quietly (ADR 01310).
+ * DOC_DETECTIVE_SKIP_BROWSER_UPDATE makes no check for an installed build.
+ * force=true reinstalls and prunes regardless (ADR 01209).
  *
  * Concurrent calls for the same (name, cacheDir) share a single
  * in-flight promise so parallel installs can't corrupt each other.
@@ -537,142 +605,163 @@ async function ensureBrowserInstalledImpl(
     );
   }
 
-  // Fast path: present and the freshness check says we already know the
-  // current channel buildId — no resolveBuildId network call needed.
-  if (!force && existing && isStillFresh(existing.latestCheckedAt, now)) {
-    if (existing.latestKnownVersion === existing.installedVersion) {
-      const path = await locateExecutable(
-        browsersModule,
-        name,
-        existing.installedVersion,
-        cacheDir,
-        platform
-      );
-      return { path, version: existing.installedVersion, outdated: false };
-    }
-    // Cached metadata says we're stale.
-    const path = await locateExecutable(
-      browsersModule,
-      name,
-      existing.installedVersion,
+  // Download, locate, and (for chromedriver) validate one build. Throws on
+  // failure, leaving any previous build in place.
+  const installBuild = async (latest: string): Promise<string> => {
+    await browsersModule.install({
+      browser: name,
+      buildId: latest,
       cacheDir,
-      platform
-    );
-    logger(
-      `${name} ${existing.installedVersion} installed in ${cacheDir}; "${BROWSER_CHANNELS[name]}" channel is now ${existing.latestKnownVersion}. Run \`doc-detective install browsers ${name} --force\` to update.`,
-      "warning"
-    );
-    return { path, version: existing.installedVersion, outdated: true };
-  }
+    });
 
-  // Slow path: re-resolve the channel buildId. Bounded by a short timeout so
-  // a network hiccup never blocks the run — we degrade to "still current."
-  let latest: string;
-  try {
-    latest = await resolveChannelBuildId(browsersModule, name, platform);
-  } catch (err) {
-    logger(`Channel resolution for ${name} skipped: ${String(err)}`, "debug");
-    if (existing) {
-      const path = await locateExecutable(
-        browsersModule,
-        name,
-        existing.installedVersion,
-        cacheDir,
-        platform
-      );
-      return { path, version: existing.installedVersion, outdated: false };
-    }
-    throw err;
-  }
-
-  if (!force && existing && existing.installedVersion === latest) {
-    record.browsers[name] = {
-      ...existing,
-      latestKnownVersion: latest,
-      latestCheckedAt: now.toISOString(),
-    };
-    writeInstalledRecord(record, ctx);
-    const path = await locateExecutable(
+    let path = await locateExecutable(
       browsersModule,
       name,
       latest,
       cacheDir,
       platform
     );
-    return { path, version: latest, outdated: false };
-  }
 
-  if (!force && existing) {
-    // Present but stale — warn-only, do NOT replace.
-    record.browsers[name] = {
-      ...existing,
-      latestKnownVersion: latest,
-      latestCheckedAt: now.toISOString(),
-    };
-    writeInstalledRecord(record, ctx);
-    logger(
-      `${name} ${existing.installedVersion} installed in ${cacheDir}; "${BROWSER_CHANNELS[name]}" channel is now ${latest}. Run \`doc-detective install browsers ${name} --force\` to update.`,
-      "warning"
-    );
-    const path = await locateExecutable(
-      browsersModule,
-      name,
-      existing.installedVersion,
-      cacheDir,
-      platform
-    );
-    return { path, version: existing.installedVersion, outdated: true };
-  }
+    // Validate chromedriver by execution before recording the install (this
+    // branch only handles @puppeteer/browsers assets; geckodriver validation
+    // lives in ensureGeckodriver, and Safari's driver ships with macOS). A
+    // browser binary (chrome/firefox) is launched by the driver and self-checks
+    // at session start, but the driver itself is the thing that, when partially
+    // downloaded, runs and fails — so confirm it actually reports a version. On
+    // failure, reinstall exactly once (force a clean extract), then give up.
+    //
+    // Only when we actually located a chromedriver executable: locateExecutable
+    // falls back to the bare cacheDir when computeExecutablePath is unavailable
+    // (older/alternate @puppeteer/browsers), and validating a directory path
+    // would always fail and turn a best-effort install into a hard failure.
+    if (name === "chromedriver" && isAllowedDriverPath(path)) {
+      let verify = await verifyDriverBinary(name, path, { exec: deps.verifyExec });
+      if (!verify.ok) {
+        logger(
+          `Installed ${name} ${latest} failed validation (${verify.error}); reinstalling once.`,
+          "warning"
+        );
+        try {
+          await browsersModule.uninstall({ browser: name, buildId: latest, cacheDir });
+        } catch (err) {
+          logger(`Failed to prune broken ${name} ${latest}: ${errorText(err)}`, "debug");
+        }
+        await browsersModule.install({ browser: name, buildId: latest, cacheDir });
+        path = await locateExecutable(browsersModule, name, latest, cacheDir, platform);
+        verify = await verifyDriverBinary(name, path, { exec: deps.verifyExec });
+      }
+      if (!verify.ok) {
+        throw new Error(
+          `${name} ${latest} is present but non-functional after a reinstall (${verify.error}). It may be a partial or corrupt download; delete ${path} or reinstall.`
+        );
+      }
+    }
+    return path;
+  };
 
-  // Install path (missing OR force).
-  logger(`Installing ${name} ${latest} into ${cacheDir}`, "info");
-  await browsersModule.install({
-    browser: name,
-    buildId: latest,
-    cacheDir,
+  const skipUpdate = browserUpdatesSkipped();
+  const locate = (buildId: string) =>
+    locateExecutable(browsersModule, name, buildId, cacheDir, platform);
+  const keepExisting = async (outdated: boolean): Promise<EnsureBrowserResult> => ({
+    path: await locate(existing.installedVersion),
+    version: existing.installedVersion,
+    outdated,
   });
+  // Record a channel check. Touches only the check fields, never
+  // `installedVersion`/`installedAt`: the GitHub Action hashes those to decide
+  // whether to save a new cache entry (ADR 01209).
+  const noteCheck = (
+    latestKnownVersion?: string,
+    extra: Pick<InstalledBrowser, "updateFailedAt"> = {}
+  ) =>
+    writeBrowserEntry(name, {
+      ...existing,
+      ...(latestKnownVersion ? { latestKnownVersion } : {}),
+      latestCheckedAt: now.toISOString(),
+      ...extra,
+    }, ctx);
 
-  let path = await locateExecutable(
-    browsersModule,
-    name,
-    latest,
-    cacheDir,
-    platform
-  );
+  // Updates off: an installed build makes no network call at all (ADR 01310).
+  // It warns only when an earlier check already learned of a newer build.
+  if (!force && existing && skipUpdate) {
+    const known = existing.latestKnownVersion;
+    if (known && known !== existing.installedVersion) {
+      logger(outdatedWarning(name, existing.installedVersion, known, cacheDir), "warning");
+      return await keepExisting(true);
+    }
+    return await keepExisting(false);
+  }
 
-  // Validate chromedriver by execution before recording the install (this
-  // branch only handles @puppeteer/browsers assets; geckodriver validation
-  // lives in ensureGeckodriver, and Safari's driver ships with macOS). A
-  // browser binary (chrome/firefox) is launched by the driver and self-checks
-  // at session start, but the driver itself is the thing that, when partially
-  // downloaded, runs and fails — so confirm it actually reports a version. On
-  // failure, reinstall exactly once (force a clean extract), then give up.
-  //
-  // Only when we actually located a chromedriver executable: locateExecutable
-  // falls back to the bare cacheDir when computeExecutablePath is unavailable
-  // (older/alternate @puppeteer/browsers), and validating a directory path
-  // would always fail and turn a best-effort install into a hard failure.
-  if (name === "chromedriver" && isAllowedDriverPath(path)) {
-    let verify = await verifyDriverBinary(name, path, { exec: deps.verifyExec });
-    if (!verify.ok) {
+  // Fast path: checked within the TTL, so no resolveBuildId network call. A
+  // record that already knows it's outdated re-checks and updates, unless an
+  // update failed within the TTL.
+  if (!force && existing && isStillFresh(existing.latestCheckedAt, now)) {
+    const known = existing.latestKnownVersion;
+    if (known === existing.installedVersion) return await keepExisting(false);
+    // Outdated only when a check actually learned a newer build.
+    if (isStillFresh(existing.updateFailedAt, now)) return await keepExisting(Boolean(known));
+  }
+
+  // Slow path: re-resolve the channel buildId. Bounded by a short timeout so
+  // a network hiccup never blocks the run. A failed check keeps the installed
+  // build and waits out the TTL before trying again.
+  let latest: string;
+  try {
+    latest = await resolveChannelBuildId(browsersModule, name, platform);
+  } catch (err) {
+    if (!existing) throw err;
+    // Offline is normal (a laptop, a locked-down runner), so say it only at debug.
+    if (isNetworkError(err)) {
       logger(
-        `Installed ${name} ${latest} failed validation (${verify.error}); reinstalling once.`,
+        `Couldn't reach the network to check for a newer \`${name}\` build: ${errorText(err)}. Using the installed ${existing.installedVersion}.`,
+        "debug"
+      );
+    } else {
+      logger(
+        `Couldn't check for a newer \`${name}\` build: ${errorText(err)}. Using the installed ${existing.installedVersion}.`,
         "warning"
       );
-      try {
-        await browsersModule.uninstall({ browser: name, buildId: latest, cacheDir });
-      } catch (err) {
-        logger(`Failed to prune broken ${name} ${latest}: ${String(err)}`, "debug");
-      }
-      await browsersModule.install({ browser: name, buildId: latest, cacheDir });
-      path = await locateExecutable(browsersModule, name, latest, cacheDir, platform);
-      verify = await verifyDriverBinary(name, path, { exec: deps.verifyExec });
     }
-    if (!verify.ok) {
-      throw new Error(
-        `${name} ${latest} is present but non-functional after a reinstall (${verify.error}). It may be a partial or corrupt download; delete ${path} or reinstall.`
-      );
+    // Mark the failure so a known-outdated record also waits out the TTL.
+    noteCheck(undefined, { updateFailedAt: now.toISOString() });
+    return await keepExisting(false);
+  }
+
+  if (!force && existing && existing.installedVersion === latest) {
+    noteCheck(latest);
+    return await keepExisting(false);
+  }
+
+  // Install path: missing, outdated, or force.
+  const updating = Boolean(existing) && !force;
+  let path: string;
+  try {
+    logger(
+      updating
+        ? `Updating ${name} ${existing.installedVersion} to ${latest} in ${cacheDir}`
+        : `Installing ${name} ${latest} into ${cacheDir}`,
+      "info"
+    );
+    path = await installBuild(latest);
+  } catch (err) {
+    if (!updating) throw err;
+    // Keep the working build. Remove the failed one so it can't pile up. A
+    // download host the runner can't reach is as normal as offline (ADR 01310).
+    logger(
+      isNetworkError(err)
+        ? `Couldn't reach the network to update \`${name}\` to ${latest}: ${errorText(err)}. Using the installed ${existing.installedVersion}.`
+        : `Couldn't update \`${name}\` to ${latest}: ${errorText(err)}. Using the installed ${existing.installedVersion}.`,
+      isNetworkError(err) ? "debug" : "warning"
+    );
+    try {
+      await browsersModule.uninstall({ browser: name, buildId: latest, cacheDir });
+    } catch (cleanupErr) {
+      logger(`Failed to remove the partial ${name} ${latest}: ${errorText(cleanupErr)}`, "debug");
     }
+    // A known-outdated record re-checks on the fast path, so mark the failure
+    // to make the retry wait out the TTL.
+    noteCheck(latest, { updateFailedAt: now.toISOString() });
+    return await keepExisting(true);
   }
 
   // Prune the previous buildId only after the replacement is known-good, so a
@@ -687,19 +776,18 @@ async function ensureBrowserInstalledImpl(
       });
     } catch (err) {
       logger(
-        `Failed to prune old ${name} buildId ${existing.installedVersion}: ${String(err)}`,
+        `Failed to prune old ${name} buildId ${existing.installedVersion}: ${errorText(err)}`,
         "debug"
       );
     }
   }
 
-  record.browsers[name] = {
+  writeBrowserEntry(name, {
     installedVersion: latest,
     installedAt: now.toISOString(),
     latestKnownVersion: latest,
     latestCheckedAt: now.toISOString(),
-  };
-  writeInstalledRecord(record, ctx);
+  }, ctx);
   return { path, version: latest, outdated: false };
 }
 
@@ -965,7 +1053,13 @@ async function ensureGeckodriver(
       ? downloaded
       : resolveBinaryPath(gecko);
 
-  if (!ctxBag.force && existing && isStillFresh(existing.latestCheckedAt, ctxBag.now)) {
+  // Within the TTL, or with updates off, use the recorded binary without the
+  // network check `download()` makes.
+  if (
+    !ctxBag.force &&
+    existing &&
+    (isStillFresh(existing.latestCheckedAt, ctxBag.now) || browserUpdatesSkipped())
+  ) {
     // Load the geckodriver module so the returned `path` is the actual
     // binary path, not just the cache directory — matches the contract
     // EnsureBrowserResult documents. Tests can inject `geckodriverModule`
@@ -998,8 +1092,7 @@ async function ensureGeckodriver(
   // the module (otherwise resolveBinaryPath(gecko) can point at the wrong path).
   // Serialized so two installs for different cache dirs can't clobber the
   // process-wide env across the awaits below.
-  return await withGeckodriverCacheDir(cacheDir, async () => {
-    const gecko = await loadGeckodriver(ctxBag.deps, ctxBag.ctx);
+  async function downloadValidated(gecko: any): Promise<EnsureBrowserResult> {
     logger(`Installing geckodriver into ${cacheDir}`, "info");
     let downloaded = await gecko.download();
     // Validate by execution, not just presence: a partial download (seen on
@@ -1043,19 +1136,74 @@ async function ensureGeckodriver(
     // The validated binary's own --version output is the source of truth —
     // never record "unknown".
     const installedVersion: string = verify.version as string;
-    record.browsers.geckodriver = {
+    const unchanged = existing?.installedVersion === installedVersion;
+    writeBrowserEntry("geckodriver", {
       installedVersion,
-      installedAt: ctxBag.now.toISOString(),
+      // The GitHub Action hashes installed.json to decide cache saves (ADR 01209).
+      installedAt: unchanged ? existing.installedAt : ctxBag.now.toISOString(),
       latestKnownVersion: installedVersion,
       latestCheckedAt: ctxBag.now.toISOString(),
-    };
-    writeInstalledRecord(record, ctxBag.ctx);
+    }, ctxBag.ctx);
+    if (binaryPath) pruneOtherGeckodrivers(cacheDir, binaryPath, logger);
     return {
       path: binaryPath,
       version: installedVersion,
       outdated: false,
     };
+  }
+  return await withGeckodriverCacheDir(cacheDir, async () => {
+    const gecko = await loadGeckodriver(ctxBag.deps, ctxBag.ctx);
+    // Resolve the kept binary before downloading: afterwards the newest
+    // version-suffixed file may be the rejected download.
+    const keptPath = existing ? resolveBinaryPath(gecko) : undefined;
+    try {
+      return await downloadValidated(gecko);
+    } catch (err) {
+      if (ctxBag.force || !existing) throw err;
+      // Keep the working binary, and wait out the TTL before trying again.
+      // A fresh latestCheckedAt alone throttles geckodriver: its fast path
+      // has no known-outdated branch, so it needs no updateFailedAt.
+      logger(
+        isNetworkError(err)
+          ? `Couldn't reach the network to check for a newer \`geckodriver\`: ${errorText(err)}. Using the installed ${existing.installedVersion}.`
+          : `Couldn't update \`geckodriver\`: ${errorText(err)}. Using the installed ${existing.installedVersion}.`,
+        isNetworkError(err) ? "debug" : "warning"
+      );
+      writeBrowserEntry("geckodriver", {
+        ...existing,
+        latestCheckedAt: ctxBag.now.toISOString(),
+      }, ctxBag.ctx);
+      // Remove a rejected download so later lookups can't pick it up.
+      if (keptPath) pruneOtherGeckodrivers(cacheDir, keptPath, logger);
+      return {
+        path: keptPath,
+        version: existing.installedVersion,
+        outdated: false,
+      };
+    }
   });
+
+}
+
+// Delete every other `geckodriver-<version>` binary at the cache root, so a
+// cache restored and saved run after run holds one build (ADR 01209). The
+// package's staging dirs share the prefix but aren't files, so they're skipped.
+function pruneOtherGeckodrivers(cacheDir: string, keep: string, logger: Logger) {
+  for (const entry of readDirEntries(cacheDir)) {
+    const file = path.join(cacheDir, entry.name);
+    if (
+      !GECKODRIVER_VERSIONED_NAME.test(entry.name) ||
+      !isRegularFileEntry(cacheDir, entry) ||
+      path.resolve(file) === path.resolve(keep)
+    ) {
+      continue;
+    }
+    try {
+      fs.rmSync(file, { force: true });
+    } catch (err) {
+      logger(`Failed to remove the old ${file}: ${errorText(err)}`, "debug");
+    }
+  }
 }
 
 /**

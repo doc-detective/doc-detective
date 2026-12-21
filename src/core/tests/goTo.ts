@@ -11,11 +11,13 @@ import {
 } from "../utils.js";
 import { findElement } from "./findElement.js";
 import { waitForNetworkIdle, waitForDOMStable } from "./browserWait.js";
+import { referenceLabel } from "./imageMatch.js";
 import {
   switchToSurface,
   syncHandles,
   registerOpenedHandle,
   ensureSurfaceState,
+  windowLeadOf,
 } from "./browserSurface.js";
 import { RENDER_SETTLE_MS } from "./timing.js";
 
@@ -126,14 +128,10 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
         return result;
       }
       // Record the parent window (the current tab's window lead) for tabs we
-      // open, so `window`-scoped selectors can find them later. A page-opened
-      // current tab has no recorded parent — the new tab is then parentless too.
-      let parentWindow: string | undefined;
-      if (newTab) {
-        const current = await driver.getWindowHandle();
-        const entry = state.windows.find((w) => w.handle === current);
-        parentWindow = entry?.parentWindow ?? (entry?.isWindowLead ? entry.handle : undefined);
-      }
+      // open, so `window`-scoped selectors can find them later.
+      const parentWindow = newTab
+        ? windowLeadOf(state, await driver.getWindowHandle())
+        : undefined;
       const created = await driver.createWindow(newTab ? "tab" : "window");
       registerOpenedHandle(
         driver,
@@ -167,7 +165,24 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
     // evaluated against the real page — retrying afterwards would leave the step
     // reporting "all wait conditions met" for conditions that were only ever
     // checked against the blank document.
-    const retriedNavigation = await issueNavigation(driver, step.goTo.url);
+    // `timeout` bounds the navigation too (ADR 01252). Chrome can leave a
+    // navigation paused under a request intercept, and the navigate command
+    // then waits out the 180-second BiDi timeout (ADR 01233). The flag tells
+    // the runner to retry on a fresh session without probing this one.
+    const navigation = issueNavigation(driver, step.goTo.url);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => resolve("timeout"), step.goTo.timeout);
+    });
+    const outcome = await Promise.race([navigation, timedOut]).finally(() => clearTimeout(timer));
+    if (outcome === "timeout") {
+      navigation.catch(() => {}); // It rejects later, when the session gives up.
+      if (driver.state) driver.state.navigationTimedOut = true;
+      result.status = "FAIL";
+      result.description = `Couldn't open URL: the page didn't load within \`timeout\` (${step.goTo.timeout} ms). Raise \`timeout\` if the page is slow.`;
+      return result;
+    }
+    const retriedNavigation = outcome;
 
     // Wait for page to load with wait logic
     const waitStartTime = Date.now();
@@ -294,30 +309,12 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
 
               if (findResult.status === "PASS") {
                 waitResults.elementFound.passed = true;
-                const selectorMsg = step.goTo.waitUntil.find.selector
-                  ? `selector: "${step.goTo.waitUntil.find.selector}"`
-                  : "";
-                const textMsg = step.goTo.waitUntil.find.elementText
-                  ? `text: "${step.goTo.waitUntil.find.elementText}"`
-                  : "";
-                const combinedMsg = [selectorMsg, textMsg]
-                  .filter((m: any) => m)
-                  .join(", ");
-                waitResults.elementFound.message = `Element found (${combinedMsg})`;
+                waitResults.elementFound.message = `Element found (${describeFind(step.goTo.waitUntil.find)})`;
               } else {
                 throw new Error(findResult.description);
               }
             } catch (error: any) {
-              const selectorMsg = step.goTo.waitUntil.find.selector
-                ? `selector: "${step.goTo.waitUntil.find.selector}"`
-                : "";
-              const textMsg = step.goTo.waitUntil.find.elementText
-                ? `text: "${step.goTo.waitUntil.find.elementText}"`
-                : "";
-              const combinedMsg = [selectorMsg, textMsg]
-                .filter((m: any) => m)
-                .join(", ");
-              waitResults.elementFound.message = `Element not found (${combinedMsg})`;
+              waitResults.elementFound.message = `Element not found (${describeFind(step.goTo.waitUntil.find)}): ${error.message}`;
               throw error;
             }
           })()
@@ -472,4 +469,20 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
 
   // PASS
   return result;
+}
+
+function describeFind(find: any): string {
+  return [
+    find.selector && `selector: "${find.selector}"`,
+    find.elementText && `text: "${find.elementText}"`,
+    find.elementId && `id: "${find.elementId}"`,
+    find.elementTestId && `test ID: "${find.elementTestId}"`,
+    find.elementAria && `accessible name: "${find.elementAria}"`,
+    find.elementClass && `class: "${[].concat(find.elementClass).join(" ")}"`,
+    find.elementAttribute &&
+      `attributes: ${Object.entries(find.elementAttribute).map(([k, v]) => `${k}="${v}"`).join(" ")}`,
+    find.elementImage && `image: ${referenceLabel(find.elementImage)}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }

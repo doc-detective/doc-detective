@@ -202,10 +202,10 @@ Verification, red to green in the Action repository:
 
 | Release | Change | Notes |
 |---|---|---|
-| v2.1 | Sticky PR comment through `comment_on_pr`, off by default | Needs `pull-requests: write`. Fork PRs get a read-only token, so a 403 warns and continues. Summary and annotations need no extra permission |
 | v2.2 | Runtime and browser caching ([#77](https://github.com/doc-detective/github-action/issues/77), [#45](https://github.com/doc-detective/github-action/issues/45)) | Key on CLI version and OS. Evaluate the Docker fast path ([#78](https://github.com/doc-detective/github-action/issues/78)) afterward |
 | v2.3 | Mark failures as new or already failing | Compares against the base branch's last results. Needs the run fingerprint and 5.4 |
-| v2.4 | Comment on product PRs with the docs they affect | Needs 5.5, plus a documented `repository_dispatch` recipe |
+| v2.4 | Sticky PR comment with the run's summary ([github-action#120](https://github.com/doc-detective/github-action/pull/120)). No `comment_on_pr` input: `pull-requests: write` turns it on | Without write access, as on fork PRs, the action logs an info line and continues. Other API errors warn. The comment never changes the job result. A job summary and annotations aren't built, and [#81](https://github.com/doc-detective/github-action/pull/81) was closed |
+| v2.5 | Comment on product PRs with the docs they affect | Needs 5.5, plus a documented `repository_dispatch` recipe |
 
 ## Phase 0: safety on 4.x
 
@@ -501,8 +501,8 @@ In order:
 **Rollback:** Fix forward with 5.0.x first. If 5.0 is unusable, follow "Roll back a major release" in
 [release-operations.md](../maintenance/release-operations.md#roll-back-a-major-release).
 
-**4.x support:** Security fixes only, as `fix:` commits on `4.x`, through the date from open decision 5.
-When support ends, run `npm deprecate` on 4.x so installs say so.
+**4.x support:** No promise (open decision 5). A fix can still ship as a `fix:` commit on `4.x`, but
+nothing tells users to expect one.
 
 ### Final 4.x update
 
@@ -527,11 +527,9 @@ Print this after the reporters finish, next to `maybeShowHint` (`src/cli.ts:267`
 also means it works in CI, where the update check doesn't run (`src/cli.ts:188`).
 
 ```text
-Doc Detective 5 is available. 4.x now gets security fixes only, through <end-of-support date>.
+Doc Detective 5 is available.
 
-What changes: a failed test now fails the run with exit code 1, logs move to stderr, and --output
-is now a results file, and Node 24.15 or later is required. The guide lists every change.
-To keep today's exit codes while you triage, use --no-exit-on-fail, or exit_on_fail: false in the Action.
+What changes: a failed test fails the run with exit code 1, logs go to stderr, `--output` names a results file, and Node.js 24.15 or later is required. The guide lists every change. To keep today's exit codes while you triage, use `--no-exit-on-fail`, or `exit_on_fail: false` in the GitHub Action.
 
 Upgrade:
   npm            npm i doc-detective@5
@@ -541,7 +539,7 @@ Upgrade:
 Guide: https://docs.doc-detective.com/docs/ci/upgrade-to-v5
 ```
 
-Fill in the date from open decision 5 before drafting this release's PR.
+It names no end-of-support date, per open decision 5 ([ADR 01200](../../adrs/01200-final-4x-update-points-to-doc-detective-5.md)).
 
 When `GITHUB_ACTIONS` is `true`, also print `::notice title=Doc Detective 5 is available::`, followed by
 the first line and the guide link. The runner reads workflow commands from stdout, so it appears on the
@@ -574,7 +572,7 @@ All additive and ordered by who's blocked and what later work depends on.
 |---|---|---|---|
 | 5.1 | Login ([#307](https://github.com/doc-detective/doc-detective/issues/307)) | Wren, W1, W2 | `saveState` and `loadState` for cookies plus `localStorage`, building on `saveCookie` and `loadCookie`. A TOTP expression using `node:crypto`, with no new dependency. A documented `beforeAll` login pattern, and a stated limit for SSO |
 | 5.1 | File upload and iframes | Wren, W2 | Both block real UI procedures, and both sit near the login work |
-| 5.2 | Screenshot variants and reuse | Wren, W2, W3 | `locale`, `colorScheme`, `timezone`, and `deviceScaleFactor` on contexts. One generic `matrix` for user-defined dimensions, instead of a key per dimension. `include` for reusable steps |
+| 5.2 | Screenshot variants and reuse | Wren, W2, W3 | `locale`, `colorScheme`, `timezone`, and `deviceScaleFactor` on contexts. One generic `matrix` for user-defined dimensions, instead of a key per dimension. `includeSteps` for reusable steps ([ADR 01267](../../adrs/01267-include-steps-from-another-test.md)) |
 | 5.3 | `doc-detective audit` | Wren, W1 | Read-only: broken links, screenshots no test produces, untested procedures, and a rot ranking. Gives value before any test is written. Adds the coverage figures in [coverage.md](coverage.md), which verification can report. Replaces the `runCoverage` leftovers |
 | 5.4 | Source fidelity and run history | Wren, Diego, Priya; X1 | Resolve includes and conrefs in detection. Persistent `runShell` sessions so a documented `cd` or `export` carries over. More `runCode` languages ([#200](https://github.com/doc-detective/doc-detective/issues/200)). Compare runs through the existing run folder |
 | 5.5 | Docs impact map | Priya, Wren; P1, W2 | Invert specs into an index from URL, selector, and endpoint to pages. `doc-detective impact --changed` reports affected pages. Also reports OpenAPI endpoints with no documented example |
@@ -651,7 +649,7 @@ answer. Add fixtures where the gate can express them, and a hint where the featu
 | Secrets reaching issues and agents | 5.0 masking, Action v1.7 cap, Action v2.0 summary |
 | Badges overclaim | 0.4, then 5.3 |
 | Login | 5.1 |
-| PR feedback | Action v1.7 annotations, Action v2.1 comment |
+| PR feedback | Action v2.4 PR comment ([github-action#120](https://github.com/doc-detective/github-action/pull/120)) |
 | Why a test failed | 1.1 |
 | Recorder | Phase 5, capture once |
 | Screenshot variants | 5.2 |
@@ -663,7 +661,7 @@ answer. Add fixtures where the gate can express them, and a hint where the featu
 | Shell state | 5.4 |
 | Online gaps | Online product track |
 | Agents can't run tests through MCP | Online product track |
-| Gate in the wrong repository | Phase 1 recipe, 5.5, Action v2.4 |
+| Gate in the wrong repository | Phase 1 recipe, 5.5, Action v2.5 |
 | Four causes of a red test | 0.2, 1.1, 1.2, 5.4, Action v2.3 |
 | Prose can be wrong while tests pass | 5.3 flags untested procedures. Judging the prose itself is out of scope (see [Not in v5](#not-in-v5)) |
 | Tests know what readers don't | Out of scope (see [Not in v5](#not-in-v5)) |
@@ -713,7 +711,6 @@ answer. Add fixtures where the gate can express them, and a hint where the featu
    sets that override, so a mistyped `input` reports `failed` there.
 3. **Badge rule.** Proposed: `goTo` and `checkLink` alone don't qualify under `write: true`.
 4. **Issue reuse in Action v2.** Proposed: on by default.
-5. **4.x end of support.** Proposed: six months after GA. The notice states the date, so
-   it has to be settled before the final 4.x update's PR is drafted. It doesn't block GA.
+5. **4.x end of support.** Settled: no promise. The notice names no date and no support window.
 6. **What coverage measures.** Proposed in [coverage.md](coverage.md): separate counts by kind, led by
    procedure steps, with no model or combined score. Item 5.3 and verified answers both depend on it.

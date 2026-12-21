@@ -18,8 +18,6 @@
 //   - Order entries alphabetically by id within this file.
 
 import type { Hint } from "./types.js";
-// Note: when re-enabling `useFileTypesForRst` below, also restore:
-//   import { RST_EXTENSIONS } from "./context.js";
 
 export const HINTS: Hint[] = [
   // ------------------------------------------------------------------
@@ -89,6 +87,34 @@ export const HINTS: Hint[] = [
     // to add it to. Non-Node projects shouldn't see this hint.
     when: (ctx) =>
       ctx.hasPackageJson === true && ctx.hasDocDetectiveNpmScript === false,
+  },
+
+  // ------------------------------------------------------------------
+  // addPronunciations (current-run problems)
+  // ------------------------------------------------------------------
+  {
+    id: "addPronunciations",
+    priority: 30,
+    markdown: (ctx) => {
+      const words = [...ctx.guessedNarrationWords];
+      const quoted = words.map((w) => `\`${w}\``);
+      const list =
+        quoted.length <= 2 ? quoted.join(" and ") : `${quoted.slice(0, -1).join(", ")}, and ${quoted[quoted.length - 1]}`;
+      return [
+        `A recording's voice guessed how to say ${list} from the spelling. To fix how ${words.length === 1 ? "it's" : "they're"} spoken, add entries to a pronunciation file and set it in \`voiceover.pronunciations\` in your config. A value is ordinary words that sound right, or exact phonemes:`,
+        "",
+        "```json",
+        "{",
+        words.map((w) => `  ${JSON.stringify(w)}: "<words that sound right>"`).join(",\n"),
+        "}",
+        "```",
+        "",
+        "The captions keep the words as written. Each recording's `.cues.json` lists the phonemes the voice guessed.",
+        "",
+        "More: [Captions and voiceover](https://docs.doc-detective.com/docs/test-docs/captions-and-voiceover#pronunciations)",
+      ].join("\n");
+    },
+    when: (ctx) => ctx.guessedNarrationWords.size > 0,
   },
 
   // ------------------------------------------------------------------
@@ -287,7 +313,7 @@ export const HINTS: Hint[] = [
     id: "prebuildWebDriverAgent",
     priority: 50,
     markdown: [
-      "This run drove an iOS simulator. The first iOS session on a cold environment compiles WebDriverAgent with `xcodebuild` — around 10 minutes. Prebuild it once and every later run (and every parallel job sharing the cache) skips that cost:",
+      "This run drove an iOS simulator. The first iOS session on a cold environment compiles WebDriverAgent with `xcodebuild`, which can take several minutes. Prebuild it once and every later run (and every parallel job sharing the cache) skips that cost:",
       "",
       "```bash",
       "doc-detective install ios --yes",
@@ -381,10 +407,10 @@ export const HINTS: Hint[] = [
     id: "setInputScope",
     priority: 20,
     markdown: [
-      "You're scanning 100+ specs. Scoping `input` to a directory or two is usually faster than recursing the whole repo:",
+      "You're scanning 100+ specs. Scoping `input` with a pattern, and leaving folders out with `ignore`, is usually faster than recursing the whole repo:",
       "",
       "```json",
-      "{ \"input\": [\"docs\", \"reference\"] }",
+      "{ \"input\": [\"docs/**/*.md\"], \"ignore\": [\"docs/drafts/**\"] }",
       "```",
     ].join("\n"),
     when: (ctx) => ctx.config?.recursive !== false && ctx.totalSpecs > 100,
@@ -456,6 +482,26 @@ export const HINTS: Hint[] = [
   },
 
   // ------------------------------------------------------------------
+  // setStableTestIds (current-run problems)
+  // ------------------------------------------------------------------
+  {
+    id: "setStableTestIds",
+    priority: 20,
+    markdown: [
+      "A failure in this run reads as new, but its test has no `testId`. Doc Detective generates that test's ID from its content, so editing the test changes the ID, and the comparison with the earlier run can't match its history.",
+      "",
+      "Set `testId` to keep the test's history across edits, in a spec file or in an inline test comment:",
+      "",
+      "```json",
+      '{ "testId": "install-the-cli", "steps": [{ "runShell": "npm i -g doc-detective" }] }',
+      "```",
+      "",
+      "More: [Compare with an earlier run](https://docs.doc-detective.com/docs/ci/reporters-and-artifacts#compare-with-an-earlier-run)",
+    ].join("\n"),
+    when: (ctx) => ctx.newFailureWithGeneratedTestId,
+  },
+
+  // ------------------------------------------------------------------
   // sponsorProject (community)
   // ------------------------------------------------------------------
   {
@@ -497,11 +543,12 @@ export const HINTS: Hint[] = [
     id: "upgradeNodeVersion",
     priority: 20,
     markdown: [
-      "You're on Node 23 or older. Doc Detective needs Node 24.15 or later — older runtimes hit obscure bugs in the browser stack and the schema parser. Upgrade and retry:",
+      "You're on Node 23 or older. Doc Detective needs Node 24.22.1 or later on the 24 line, or 26.12.1 or later — older runtimes hit obscure bugs in the browser stack and the schema parser. Upgrade and retry:",
       "",
       "More: [Node.js release schedule](https://nodejs.org/en/about/previous-releases)",
     ].join("\n"),
-    // Major version only, so 24.0 to 24.14 rely on npm's EBADENGINE warning.
+    // Major version only, so 24.0 to 24.22.0, 25, and 26.0 to 26.12.0 rely on
+    // npm's EBADENGINE warning.
     when: (ctx) => ctx.nodeMajor > 0 && ctx.nodeMajor < 24,
   },
 
@@ -622,61 +669,6 @@ export const HINTS: Hint[] = [
   },
 
   // ------------------------------------------------------------------
-  // useFileTypesForRst (advanced)
-  //
-  // Targets `.rst` only because `.mdx` and `.adoc` are already covered
-  // by the default `markdown` / `asciidoc` file-type templates in
-  // `src/core/config.ts`. `extensions` values use the no-dot form
-  // because file detection in `src/common/src/detectTests.ts` compares
-  // against `filePath.split('.').pop().toLowerCase()`.
-  // ------------------------------------------------------------------
-  // {
-  //   id: "useFileTypesForRst",
-  //   priority: 50,
-  //   markdown: [
-  //     "Doc Detective doesn't have a built-in `reStructuredText` (`.rst`) file type. Extend `fileTypes` so its detector picks them up:",
-  //     "",
-  //     "```json",
-  //     "{",
-  //     "  \"fileTypes\": [",
-  //     "    \"markdown\", \"asciidoc\", \"html\", \"dita\",",
-  //     "    { \"extends\": \"markdown\", \"extensions\": [\"rst\"] }",
-  //     "  ]",
-  //     "}",
-  //     "```",
-  //   ].join("\n"),
-  //   when: (ctx) => {
-  //     // Strip leading dots so "rst" (the schema/runtime form) and
-  //     // ".rst" (the dotted form some authors might still write) both
-  //     // count as a custom-extension declaration.
-  //     const targetExtensions = RST_EXTENSIONS.map((e) =>
-  //       e.startsWith(".") ? e.slice(1) : e
-  //     );
-  //     const declared = ctx.config?.fileTypes;
-  //     const hasCustomExtensions = Array.isArray(declared)
-  //       ? declared.some((entry: any) => {
-  //           if (!entry || typeof entry !== "object") return false;
-  //           const exts = entry.extensions;
-  //           const normalize = (e: any): string =>
-  //             typeof e === "string"
-  //               ? (e.startsWith(".") ? e.slice(1) : e).toLowerCase()
-  //               : "";
-  //           if (typeof exts === "string") {
-  //             return targetExtensions.includes(normalize(exts));
-  //           }
-  //           if (Array.isArray(exts)) {
-  //             return exts.some((e: any) =>
-  //               targetExtensions.includes(normalize(e))
-  //             );
-  //           }
-  //           return false;
-  //         })
-  //       : false;
-  //     return !hasCustomExtensions && ctx.hasRstFiles;
-  //   },
-  // },
-
-  // ------------------------------------------------------------------
   // useHttpRequestStep (feature discovery)
   // ------------------------------------------------------------------
   {
@@ -708,16 +700,17 @@ export const HINTS: Hint[] = [
     id: "useLoadCookieSaveCookie",
     priority: 20,
     markdown: [
-      "Tests that log in over and over slow your suite down. Capture the session once with `saveCookie` and reuse it with `loadCookie`:",
+      "Tests that log in over and over slow your suite down. Save the signed-in state once with `saveState`, then load it with `loadState` after a `goTo` to the same site:",
       "",
       "```json",
-      "{ \"saveCookie\": { \"path\": \"./cookies.json\" } }",
-      "{ \"loadCookie\": { \"path\": \"./cookies.json\" } }",
+      "{ \"saveState\": \"auth.json\" }",
+      "{ \"loadState\": \"auth.json\" }",
       "```",
     ].join("\n"),
     when: (ctx) =>
       ctx.usedBrowserContexts.size > 0 &&
       !ctx.usedStepTypes.has("loadCookie") &&
+      !ctx.usedStepTypes.has("loadState") &&
       ctx.usedStepTypes.has("loadVariables") &&
       ctx.usedStepTypes.has("type") &&
       ctx.usedStepTypes.has("click"),

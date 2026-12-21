@@ -23,9 +23,12 @@ const reason = (text?: string) => {
 async function readFile({
   fileURLOrPath,
   throwOnError = false,
+  onUrl,
 }: {
   fileURLOrPath: string;
   throwOnError?: boolean;
+  /** Gets the URL a remote read ended at, after any redirect. */
+  onUrl?: (url: string) => void;
 }) {
   if (!fileURLOrPath) {
     throw new Error("fileURLOrPath is required");
@@ -59,6 +62,7 @@ async function readFile({
     try {
       const response = await (await import("axios")).default.get(fileURLOrPath);
       content = response.data;
+      if (response.request?.res?.responseUrl) onUrl?.(response.request.res.responseUrl);
     } catch (error: any) {
       return fail(`Couldn't read ${redactUrlForOutput(fileURLOrPath)}${reason(error.message)}`);
     }
@@ -135,6 +139,9 @@ function parseFileContent(
   }
 }
 
+// Actions whose file `path` joins `outputDir` when it has no `directory`.
+const STATE_FILE_ACTIONS = new Set(["saveCookie", "loadCookie", "saveState", "loadState"]);
+
 /**
  * Convert recognized relative path properties in a config or spec object to absolute paths.
  *
@@ -154,6 +161,7 @@ async function resolvePaths({
   nested = false,
   objectType,
   isStep = false,
+  isTest = false,
 }: {
   config: any;
   object: any;
@@ -161,11 +169,13 @@ async function resolvePaths({
   nested?: boolean;
   objectType?: string;
   isStep?: boolean;
+  isTest?: boolean;
 }) {
   // Config properties that contain paths. Not `output` or `cacheDir`: the
   // CLI anchors those itself, keeping `-` and a trailing separator (ADR 01192).
   const configPaths = [
     "input",
+    "ignore",
     "outputDir",
     "loadVariables",
     "setup",
@@ -177,7 +187,6 @@ async function resolvePaths({
     "apiKeyFile",
     "apiTokenFile",
     "mediaDirectory",
-    "downloadDirectory",
     "descriptionPath",
     "path",
   ];
@@ -196,12 +205,14 @@ async function resolvePaths({
     "specPath",
     "descriptionPath",
     "workingDirectory",
+    "elementImage",
   ];
   // Spec objects that are configurable by the user and shouldn't be resolved:
   // httpRequest's `request` and `response`, and their v2 names.
   const specNoResolve = [
     "request",
     "response",
+    "responses",
     "requestData",
     "responseData",
     "requestHeaders",
@@ -215,7 +226,7 @@ async function resolvePaths({
   // `path`/`directory` handling above; only the bare-string form needs this
   // separate list. Scoped to `isStep` so a coincidentally-named field nested
   // inside request/response data (not a step) is never mistaken for one.
-  const stepShorthandPathProperties = ["screenshot", "record"];
+  const stepShorthandPathProperties = ["screenshot", "record", "checkFile", "includeSteps"];
 
   function resolve(baseType: string, relativePath: string, filePath: string) {
     // If the path is an http:// or https:// URL, or a heretto: URI, return it
@@ -291,7 +302,20 @@ async function resolvePaths({
   }
 
   for (const property of Object.keys(object)) {
+    // A `matrix` key can be named like a path key, such as `path`, but its
+    // values are data, not paths (ADR 01240). Only a `{ file }` source is a
+    // path, resolved against the file that declares it (ADR 01241).
+    // `includeSteps` `with` values are data too (ADR 01267).
+    if (property === "with") continue;
+    if (property === "matrix") {
+      for (const source of Object.values(object.matrix ?? {}) as any[]) {
+        if (typeof source?.file === "string") source.file = resolve(relativePathBase, source.file, filePath);
+      }
+      continue;
+    }
     if (Array.isArray(object[property])) {
+      // A mock's `responses` hold user payloads; their `bodyPath` resolves below.
+      if (objectType === "spec" && specNoResolve.includes(property)) continue;
       for (let i = 0; i < object[property].length; i++) {
         const item = object[property][i];
 
@@ -302,7 +326,11 @@ async function resolvePaths({
             filePath: filePath,
             nested: true,
             objectType: objectType,
-            isStep: property === "steps",
+            // A test's inline `before`/`after` steps are steps too (ADR 01261),
+            // but not an `after` key nested in arbitrary data like script args.
+            isStep: property === "steps" || (isTest && (property === "before" || property === "after")),
+            // Only the spec's own `tests`, not a `tests` key nested in data.
+            isTest: objectType === "spec" && !nested && property === "tests",
           });
         } else if (
           typeof item === "string" &&
@@ -324,13 +352,13 @@ async function resolvePaths({
       ((objectType === "spec" && !specNoResolve.includes(property)) ||
         objectType === "config")
     ) {
-      // A cookie file `path` without `directory` belongs under outputDir, which
-      // the cookie handlers join at run time (ADR 01174). The recursive call
-      // below resolves every `path` against the spec, so save this one first
-      // and put it back afterward, undoing that resolution.
+      // A cookie or state file `path` without `directory` belongs under
+      // outputDir, which the handlers join at run time (ADR 01174). The
+      // recursive call below resolves every `path` against the spec, so save
+      // this one first and put it back afterward, undoing that resolution.
       const cookie = object[property];
       const cookiePath =
-        isStep && (property === "saveCookie" || property === "loadCookie") && cookie?.path && !cookie.directory
+        isStep && STATE_FILE_ACTIONS.has(property) && cookie?.path && !cookie.directory
           ? cookie.path
           : undefined;
       object[property] = await resolvePaths({
@@ -341,6 +369,17 @@ async function resolvePaths({
         objectType: objectType,
       });
       if (cookiePath !== undefined) object[property].path = cookiePath;
+      // A mock's file paths aren't path properties, so resolve them here,
+      // against the spec (ADR 01225, ADR 01242).
+      const mock = isStep && property === "mockRequest" ? object[property] : undefined;
+      for (const mockResponse of [mock?.response, ...(Array.isArray(mock?.responses) ? mock.responses : [])]) {
+        if (typeof mockResponse?.bodyPath === "string") {
+          mockResponse.bodyPath = resolve(relativePathBase, mockResponse.bodyPath, filePath);
+        }
+      }
+      if (typeof mock?.harPath === "string") {
+        mock.harPath = resolve(relativePathBase, mock.harPath, filePath);
+      }
     } else if (typeof object[property] === "string") {
       if (
         object[property].startsWith("https://") ||
@@ -349,10 +388,12 @@ async function resolvePaths({
       ) {
         continue;
       }
-      if (
-        pathProperties!.includes(property) ||
-        (isStep && stepShorthandPathProperties.includes(property))
-      ) {
+      // A shorthand that starts with an environment variable resolves after
+      // substitution, at run time; joining `$VAR` into a spec path first would
+      // break an absolute value.
+      const shorthand = isStep && stepShorthandPathProperties.includes(property);
+      if (shorthand && object[property].startsWith("$")) continue;
+      if (pathProperties!.includes(property) || shorthand) {
         if (property === "path" && object.directory) {
           const directory = path.isAbsolute(object.directory)
             ? object.directory
@@ -376,4 +417,4 @@ async function resolvePaths({
   return object;
 }
 
-export { readFile, parseFileContent, locationOf, resolvePaths };
+export { readFile, parseFileContent, locationOf, resolvePaths, reason };

@@ -173,6 +173,8 @@ Two hazards come with generation:
 4. Run `npm run build`, which sequences `dereferenceSchemas`, `generate:types`, and `compile`. It does NOT run tests. Run `npm run test:coverage` separately, per ADR 01057.
 5. A new v3 schema is published to `dist/schemas/` automatically. A new step action lands in `stepActions` automatically; commit the regenerated `src/stepActions.ts`.
 
+**Lines in a widely used schema multiply.** Dereferencing inlines a schema everywhere it's referenced, so one source line can generate thousands. In `elementImage_v3`, a 3-line `pattern` change added 14,000 generated lines, and a 10-line `examples` block added 60,000 lines and 2.3 MB. Both were reverted. After building, check `git diff --shortstat $(git merge-base origin/main HEAD)`, which counts committed changes too. It skips untracked files, so list those with `git status --short --untracked-files=all`. Very large diffs also fail the `vale` job (see the flake playbook in [test/AGENTS.md](../../test/AGENTS.md)).
+
 ### Dual-build requirement (schema edits aren't live until BOTH builds run)
 
 Schemas compile to **two separate dist artifacts**, and a schema edit isn't fully live until both
@@ -291,25 +293,17 @@ Releases are driven end-to-end by **semantic-release** from conventional-commit 
 
 #### Release channels
 
-Each branch maps to an npm dist-tag:
-
-| Branch | Version shape | npm dist-tag | Install |
-|---|---|---|---|
-| `main` | `X.Y.Z` | `latest` | `npm i doc-detective-common` |
-| `next` | `X.Y.Z-next.N` | `next` | `npm i doc-detective-common@next` |
-| `feat/**` (any depth) | `X.Y.Z-<slug>.N` | `<slug>` | `npm i doc-detective-common@<slug>` |
-
-Dist-tags for `feat/**` branches are **automatically removed** when the branch is deleted, through [.github/workflows/cleanup-dist-tag.yml](../../.github/workflows/cleanup-dist-tag.yml). The pattern matches any depth, such as `feat/foo` and `feat/team/foo-bar`. Slug normalization lowercases the name and replaces any non-`[a-z0-9-]` character with `-`, so the resulting dist-tag is npm-safe.
+Only `main` publishes, as `X.Y.Z` on the `latest` dist-tag. `4.x`, `next`, and feature branches publish nothing ([ADR 01325](../../adrs/01325-publish-only-from-main.md)). Dist-tags that `feat/**` branches published before that are removed when the branch is deleted, through [.github/workflows/cleanup-dist-tag.yml](../../.github/workflows/cleanup-dist-tag.yml).
 
 #### Release pipeline (`.github/workflows/release.yml`)
 
-Triggered by push to `main`, `next`, or any `feat/**` branch. Steps:
+Triggered by push to `main`. Steps:
 1. `npm ci` → `npm run build` → `npm test`
 2. `npx semantic-release` analyzes commits since the last tag, then:
    - Computes the next semver from commit types (`fix` → patch, `feat` → minor, `!` or `BREAKING CHANGE` → major)
    - Updates `CHANGELOG.md` (root)
    - Runs [scripts/sync-common-version.js](../../scripts/sync-common-version.js) to mirror the new version into this package's `package.json`. It then rebuilds `src/common/package-lock.json` so its dependency tree matches that manifest, and verifies the root lockfile still installs. See [ADR 01091](../../adrs/01091-rebuild-the-common-lockfile-during-release.md).
-   - Publishes both `doc-detective` (root) and `doc-detective-common` (this package) to the channel's dist-tag
+   - Publishes both `doc-detective` (root) and `doc-detective-common` (this package) to a staging dist-tag, which `promote.yml` moves to `latest`
    - Commits the version bump + changelog back to the branch with `chore(release): X.Y.Z [skip ci]`
    - Creates the git tag `vX.Y.Z` and a GitHub Release
 
@@ -445,13 +439,6 @@ Use `escapeRegExp()` helper when converting user strings to regex patterns (see 
 - Merge a PR into `main` whose commits include at least one `fix:`, `feat:`, or breaking change (`!`/`BREAKING CHANGE`).
 - `release.yml` runs semantic-release, which bumps both packages, publishes to `@latest`, tags, and cuts a GitHub Release.
 - Triggers the Docker build downstream once `@latest` has been promoted.
-
-**Cut a prerelease from `next`:**
-- Merge to `next` (or push to `next` directly). Same flow, but publishes to the `next` dist-tag as `X.Y.Z-next.N`.
-
-**Cut a per-feature prerelease:**
-- Push to a branch matching `feat/**` (any depth, e.g., `feat/new-api` or `feat/team/new-api`). The dist-tag is the slugified + lowercased branch suffix (e.g., `feat/new-api` → `@new-api`, `feat/team/New-API` → `@team-new-api`).
-- When the branch is deleted, the dist-tag is cleaned up automatically.
 
 **Preview the next release locally (no publish):**
 ```bash

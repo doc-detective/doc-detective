@@ -5,6 +5,8 @@ import { loadHeavyDep } from "../dist/runtime/loader.js";
 import assert from "node:assert/strict";
 import path from "node:path";
 import os from "node:os";
+import crypto from "node:crypto";
+import { freezeAllowanceMs } from "./freeze-allowance.js";
 
 const artifactPath = path.resolve("./test/core-artifacts");
 const config_base = JSON.parse(fs.readFileSync(`${artifactPath}/config.json`, "utf8"));
@@ -85,6 +87,135 @@ describe("Run tests successfully", function () {
       assert.deepEqual(result.warm, { durationMs: 0, tasks: [] });
     } finally {
       fs.unlinkSync(tempFilePath);
+    }
+  });
+
+  it("A `matrix` runs one context per value, each reporting its ID and values (ADR 01240)", async () => {
+    const spec = {
+      tests: [
+        {
+          testId: "matrix-ran",
+          runOn: [{ matrix: { word: ["alpha", "beta"] } }],
+          steps: [{ runShell: { command: "echo $$matrix.word", stdio: "$$matrix.word" } }],
+        },
+        {
+          testId: "matrix-skipped",
+          runOn: [{ requires: "doc-detective-no-such-binary-xyz", matrix: { n: [1, 2] } }],
+          steps: [{ runShell: "echo $$matrix.n" }],
+        },
+      ],
+    };
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "matrix-report-"));
+    const tempFilePath = path.join(tempDir, "matrix.spec.json");
+    fs.writeFileSync(tempFilePath, JSON.stringify(spec, null, 2));
+    try {
+      const result = await runTests({ input: tempFilePath, logLevel: "error" });
+      const [ran, skipped] = result.specs[0].tests;
+      assert.deepEqual(ran.contexts.map((c) => c.contextId), ["default~word=alpha", "default~word=beta"]);
+      assert.deepEqual(ran.contexts.map((c) => c.matrix), [{ word: "alpha" }, { word: "beta" }]);
+      assert.deepEqual(ran.contexts.map((c) => c.result), ["PASS", "PASS"]);
+      assert.deepEqual(skipped.contexts.map((c) => [c.result, c.matrix]), [["SKIPPED", { n: 1 }], ["SKIPPED", { n: 2 }]]);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("An include's `if` and `unsafe` skip each included step, for its reason (ADR 01267)", async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "include-guards-"));
+    const write = (name, tests) => fs.writeFileSync(path.join(tempDir, name), JSON.stringify({ tests }, null, 2));
+    // Each included step fails if it runs, so only a skip passes it.
+    write("shared.json", [{ testId: "shared", steps: [{ runShell: "exit 1" }, { runShell: "exit 1" }] }]);
+    write("main.spec.json", [
+      { testId: "if-false", steps: [{ includeSteps: "shared.json", if: "$$platform == nonexistentos" }] },
+      { testId: "unsafe", steps: [{ includeSteps: "shared.json", unsafe: true }] },
+    ]);
+    try {
+      const result = await runTests({ input: path.join(tempDir, "main.spec.json"), logLevel: "error" });
+      const steps = (testId) => result.specs[0].tests.find((t) => t.testId === testId).contexts[0].steps;
+      for (const [testId, reason] of [
+        ["if-false", "Skipped: guard `if` condition not met."],
+        ["unsafe", "Skipped: unsafe steps aren't allowed. Pass `--allow-unsafe` to run them."],
+      ]) {
+        assert.deepEqual(
+          steps(testId).map((s) => [s.runShell.command, s.result, s.resultDescription]),
+          [["exit 1", "SKIPPED", reason], ["exit 1", "SKIPPED", reason]],
+          testId
+        );
+      }
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("An included repeated step ID reads its latest run, as the steps as written do (ADR 01267)", async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "include-repeated-"));
+    const write = (name, tests) => fs.writeFileSync(path.join(tempDir, name), JSON.stringify({ tests }, null, 2));
+    // The caller has `a` too, so both included `a` steps are renamed.
+    write("shared.json", [{ steps: [
+      { stepId: "a", runShell: "echo first" },
+      { stepId: "a", runShell: { command: "exit 2", exitCodes: [2] } },
+      { if: "$$steps.a.outputs.exitCode == 2", runShell: "echo latest" },
+      { if: "$$steps.a.outputs.exitCode == 0", runShell: "exit 1" },
+    ] }]);
+    write("main.spec.json", [{ steps: [{ stepId: "a", runShell: "echo own" }, { includeSteps: "shared.json" }] }]);
+    try {
+      const result = await runTests({ input: path.join(tempDir, "main.spec.json"), logLevel: "error" });
+      const steps = result.specs[0].tests[0].contexts[0].steps;
+      assert.deepEqual(steps.slice(0, 3).map((s) => s.stepId), ["a", "a-2", "a-2"]);
+      assert.deepEqual(steps.map((s) => s.result), ["PASS", "PASS", "PASS", "PASS", "SKIPPED"]);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("A `matrix` mistake rejects the run before anything runs (ADR 01240)", async () => {
+    const spec = {
+      tests: [{ testId: "t", runOn: [{ matrix: { theme: ["a", "b"] } }], steps: [{ runShell: "echo hi" }] }],
+    };
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "matrix-invalid-"));
+    const tempFilePath = path.join(tempDir, "matrix.spec.json");
+    fs.writeFileSync(tempFilePath, JSON.stringify(spec, null, 2));
+    try {
+      await assert.rejects(runTests({ input: tempFilePath, logLevel: "error" }), (error) => {
+        assert.match(error.message, /^Invalid test specifications, so nothing ran:/);
+        assert.match(error.message, /tests\[0\]: `matrix` key `theme` isn't used\. Reference it as `\$\$matrix\.theme` or remove it\./);
+        return true;
+      });
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("Page emulation a browser can't do SKIPs the context before any browser starts (ADR 01223)", async () => {
+    const platform = { win32: "windows", darwin: "mac" }[process.platform] ?? "linux";
+    const spec = {
+      tests: [
+        {
+          testId: "firefox-clock",
+          runOn: [
+            {
+              platforms: platform,
+              browsers: { name: "firefox", clock: "2026-12-03T09:00:00Z" },
+            },
+          ],
+          steps: [{ goTo: "http://localhost:8092" }],
+        },
+      ],
+    };
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "emulation-skip-"));
+    const tempFilePath = path.join(tempDir, "emulation-skip.spec.json");
+    fs.writeFileSync(tempFilePath, JSON.stringify(spec, null, 2));
+    try {
+      const result = await runTests({ input: tempFilePath, logLevel: "error" });
+      const contexts = result.specs[0].tests[0].contexts;
+      assert.equal(contexts.length, 1);
+      assert.equal(contexts[0].result, "SKIPPED");
+      assert.equal(
+        contexts[0].resultDescription,
+        "Skipped: `firefox` can't set `clock`."
+      );
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
     }
   });
 
@@ -651,6 +782,52 @@ describe("Run tests successfully", function () {
     }
   });
 
+  it("DOC_DETECTIVE_NO_IOS_AUTOINSTALL never skips an ios context or warns on its own (ADR 01214)", async function () {
+    // The Android variable SKIPs the context and names itself in the reason.
+    // The iOS one only turns off the first-use WebDriverAgent build, so the
+    // context resolves exactly as it would without it. On a non-mac host that
+    // is the toolchain SKIP, with no warning. On macOS the context opens a
+    // real simulator session, which the mobile-web-ios fixture leg covers.
+    // The build decisions themselves are unit-tested in ios-installer.test.js.
+    if (process.platform === "darwin") this.skip();
+    const prevNoInstall = process.env.DOC_DETECTIVE_NO_IOS_AUTOINSTALL;
+    const iosTest = {
+      tests: [
+        {
+          testId: "ios-no-autoinstall",
+          runOn: [{ platforms: "ios" }],
+          steps: [{ startSurface: { app: "com.apple.Preferences" } }],
+        },
+        {
+          testId: "ios-web-no-autoinstall",
+          runOn: [{ platforms: "ios", browsers: "safari" }],
+          steps: [{ goTo: "https://example.com" }],
+        },
+      ],
+    };
+    const tempFilePath = path.resolve("./test/temp-ios-no-autoinstall-test.json");
+    try {
+      // Inside the try, so a failed write can't leave the variable set.
+      process.env.DOC_DETECTIVE_NO_IOS_AUTOINSTALL = "1";
+      fs.writeFileSync(tempFilePath, JSON.stringify(iosTest, null, 2));
+      const result = await runTests({ input: tempFilePath, logLevel: "debug" });
+      const contexts = result.specs[0].tests.flatMap((test) => test.contexts);
+      assert.equal(contexts.length, 2, "one context per test");
+      for (const ctx of contexts) {
+        assert.equal(ctx.result, "SKIPPED");
+        assert.match(ctx.resultDescription, /macOS|Xcode|simctl/);
+        assert.doesNotMatch(ctx.resultDescription, /DOC_DETECTIVE_NO_IOS_AUTOINSTALL/);
+        assert.equal(ctx.warnings, undefined);
+      }
+      assert.equal(result.summary.specs.fail, 0);
+    } finally {
+      if (prevNoInstall === undefined)
+        delete process.env.DOC_DETECTIVE_NO_IOS_AUTOINSTALL;
+      else process.env.DOC_DETECTIVE_NO_IOS_AUTOINSTALL = prevNoInstall;
+      fs.rmSync(tempFilePath, { force: true });
+    }
+  });
+
   it("Shorthand find returns without waiting out the timeout on a hit, and FAILs after the full timeout on a miss (ADR 01130)", async () => {
     // The not-found permutation of interactions/find-shorthand.spec.json: it
     // FAILs by design, so the PASS/SKIPPED fixture gate can't carry it.
@@ -693,6 +870,93 @@ describe("Run tests successfully", function () {
         miss.durationMs >= 5000,
         `shorthand miss returned after ${miss.durationMs}ms; it must poll the full 5s timeout`
       );
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("saveState's string form won't replace a file, and loadState before goTo FAILs (sessions/state.spec.json's expected FAILs)", async () => {
+    // These FAIL by design, so the PASS/SKIPPED fixture gate can't carry them.
+    // A fresh outputDir lets the string-form save run first and then hit its
+    // own file.
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "state-fails-"));
+    const spec = {
+      tests: [
+        {
+          steps: [
+            { goTo: "http://localhost:8092/cookies/set/dd_state_fail/1" },
+            { saveState: "auth.json" },
+            { saveState: "auth.json" },
+          ],
+        },
+        { steps: [{ loadState: "seeded.json" }] },
+      ],
+    };
+    fs.writeFileSync(
+      path.join(tempDir, "seeded.json"),
+      JSON.stringify({ cookies: [{ name: "sid", value: "1", domain: "localhost", path: "/" }], origins: [] })
+    );
+    const tempFilePath = path.join(tempDir, "state-fails.spec.json");
+    fs.writeFileSync(tempFilePath, JSON.stringify(spec, null, 2));
+    try {
+      const result = await runTests({ input: tempFilePath, outputDir: tempDir, logLevel: "debug", ...NO_AUTO_CAPTURE });
+      const ran = (test) => test.contexts.find((c) => c.steps && c.steps.length);
+      const file = path.join(tempDir, "auth.json");
+
+      const [, saved, again] = ran(result.specs[0].tests[0]).steps;
+      assert.equal(saved.result, "PASS", saved.resultDescription);
+      assert.equal(saved.outputs.path, file);
+      assert.equal(again.result, "FAIL");
+      assert.equal(again.resultDescription, `Couldn't save state: \`${file}\` exists. Set \`overwrite\` to \`true\` to replace it.`);
+
+      const [load] = ran(result.specs[0].tests[1]).steps;
+      assert.equal(load.result, "FAIL");
+      assert.equal(load.resultDescription, "Couldn't load state: no site is open. Use `goTo` first.");
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("A cropped screenshot shows the element, not a fixed header that overlaps it (#145)", async () => {
+    // The page's red fixed header covers the top of the viewport. Scrolling the
+    // crop target to the top edge put it under the header, so the crop showed
+    // the banner instead of the blue button.
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "crop-sticky-"));
+    const crop = (text, file) => ({
+      screenshot: { path: file, directory: tempDir, crop: { elementText: text, padding: 5 } },
+    });
+    const spec = {
+      tests: [
+        {
+          steps: [
+            { goTo: "http://localhost:8092/crop-sticky-header.html" },
+            crop("Get started", "get-started.png"),
+            { find: { elementText: "Learn more", moveTo: true } },
+            crop("Learn more", "learn-more.png"),
+          ],
+        },
+      ],
+    };
+    const tempFilePath = path.join(tempDir, "crop-sticky.spec.json");
+    fs.writeFileSync(tempFilePath, JSON.stringify(spec, null, 2));
+    try {
+      const result = await runTests({ input: tempFilePath, logLevel: "silent", ...NO_AUTO_CAPTURE });
+      const context = result.specs[0].tests[0].contexts.find((c) => c.steps && c.steps.length);
+      assert.ok(context, "expected a context that ran steps");
+      for (const step of context.steps) assert.equal(step.result, "PASS", step.resultDescription);
+      const { PNG } = await loadHeavyDep("pngjs");
+      for (const file of ["get-started.png", "learn-more.png"]) {
+        const png = PNG.sync.read(fs.readFileSync(path.join(tempDir, file)));
+        let red = 0;
+        let blue = 0;
+        for (let i = 0; i < png.data.length; i += 4) {
+          const [r, g, b] = png.data.subarray(i, i + 3);
+          if (r > 200 && g < 60 && b < 60) red++;
+          if (b > 200 && r < 60 && g < 60) blue++;
+        }
+        assert.equal(red, 0, `${file} shows the red header`);
+        assert.ok(blue > 0, `${file} doesn't show the blue button`);
+      }
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
@@ -1173,11 +1437,16 @@ describe("Run tests successfully", function () {
     const hostPlatform = { win32: "windows", darwin: "mac" }[process.platform] ?? "linux";
     const headlessChrome = [{ platforms: [hostPlatform], browsers: { name: "chrome", headless: true } }];
 
+    // A default run outside CI: in CI, unset autoRecord is off (ADR 01251).
+    let savedCI;
     beforeEach(function () {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-auto-recording-"));
+      savedCI = process.env.CI;
+      delete process.env.CI;
     });
     afterEach(function () {
       fs.rmSync(tempDir, { recursive: true, force: true });
+      if (savedCI !== undefined) process.env.CI = savedCI;
     });
 
     it("reports a default run's recording on its context, with no synthetic step or marker", async function () {
@@ -1232,6 +1501,125 @@ describe("Run tests successfully", function () {
     });
   });
 
+  it("goTo FAILs a navigation that outlives `timeout` and retries on a fresh session (ADR 01252)", async function () {
+    const spec = {
+      tests: [
+        {
+          runOn: [
+            {
+              platforms: ["windows", "mac", "linux"],
+              browsers: [{ name: "chrome", headless: true }],
+            },
+          ],
+          steps: [{ goTo: { url: "http://localhost:8092/slow", timeout: 1000 } }],
+        },
+      ],
+    };
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "goto-nav-timeout-"));
+    const tempFilePath = path.join(tempDir, "spec.json");
+    fs.writeFileSync(tempFilePath, JSON.stringify(spec, null, 2));
+    try {
+      const result = await runTests({ input: tempFilePath, outputDir: tempDir, logLevel: "silent", retries: 1 });
+      const context = result.specs[0].tests[0].contexts.find((c) => c.result !== "SKIPPED");
+      const [step] = context.steps;
+      assert.equal(context.result, "FAIL");
+      assert.equal(
+        step.resultDescription,
+        "Couldn't open URL: the page didn't load within `timeout` (1000 ms). Raise `timeout` if the page is slow."
+      );
+      assert.equal(context.retries, 1, "the timed-out navigation retried once on a fresh session");
+      // Wall-clock, so a Windows CI runner freeze (ADR 01105) could fail it.
+      // The message above already proves the timeout fired.
+      if (!freezeAllowanceMs(process.platform, process.env)) {
+        assert.ok(step.durationMs < 5000, `step took ${step.durationMs} ms`);
+      }
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("a timed-out navigation stops the test even under `onFail: continue` (ADR 01252)", async function () {
+    // The next step would queue behind the stuck navigate command.
+    const spec = {
+      tests: [
+        {
+          runOn: [
+            {
+              platforms: ["windows", "mac", "linux"],
+              browsers: [{ name: "chrome", headless: true }],
+            },
+          ],
+          steps: [
+            { goTo: { url: "http://localhost:8092/slow", timeout: 1000 }, onFail: [{ continue: true }] },
+            { runBrowserScript: { script: "return 1;" } },
+          ],
+        },
+      ],
+    };
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "goto-nav-timeout-continue-"));
+    const tempFilePath = path.join(tempDir, "spec.json");
+    fs.writeFileSync(tempFilePath, JSON.stringify(spec, null, 2));
+    try {
+      const result = await runTests({ input: tempFilePath, outputDir: tempDir, logLevel: "silent", retries: 1, autoRecord: false });
+      const context = result.specs[0].tests[0].contexts.find((c) => c.result !== "SKIPPED");
+      assert.deepEqual(
+        context.steps.map((s) => s.result),
+        ["FAIL", "SKIPPED"],
+        JSON.stringify(context.steps.map((s) => s.resultDescription))
+      );
+      assert.equal(context.retries, 1);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("a timed-out navigation skips browser cleanup steps but runs the rest (ADR 01252)", async function () {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "goto-nav-timeout-after-"));
+    fs.writeFileSync(
+      path.join(tempDir, "cleanup.json"),
+      JSON.stringify({
+        tests: [
+          {
+            steps: [
+              { runBrowserScript: { script: "return 1;" } },
+              { type: { keys: "x", surface: { process: "cleanup-proc" } } },
+              { runShell: "node -e 0" },
+            ],
+          },
+        ],
+      })
+    );
+    const spec = {
+      tests: [
+        {
+          after: "cleanup.json",
+          runOn: [
+            {
+              platforms: ["windows", "mac", "linux"],
+              browsers: [{ name: "chrome", headless: true }],
+            },
+          ],
+          steps: [{ goTo: { url: "http://localhost:8092/slow", timeout: 1000 } }],
+        },
+      ],
+    };
+    const tempFilePath = path.join(tempDir, "spec.json");
+    fs.writeFileSync(tempFilePath, JSON.stringify(spec, null, 2));
+    try {
+      const result = await runTests({ input: tempFilePath, outputDir: tempDir, logLevel: "silent", retries: 0, autoRecord: false });
+      const context = result.specs[0].tests[0].contexts.find((c) => c.result !== "SKIPPED");
+      const stuck = "Skipped: the browser is stuck on a navigation that outlived `timeout`.";
+      const descriptions = context.steps.map((s) => s.resultDescription);
+      assert.equal(context.steps[1].result, "SKIPPED", JSON.stringify(descriptions));
+      assert.equal(descriptions[1], stuck);
+      // A step that targets a process isn't held back by the stuck browser.
+      assert.notEqual(descriptions[2], stuck);
+      assert.equal(context.steps[3].result, "PASS", JSON.stringify(descriptions));
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
   it("autoRecord config-level injects a synthetic recording end-to-end", async function () {
     this.retries(2); // browser startup between sequential runTests calls can be flaky
     const spec = {
@@ -1250,7 +1638,15 @@ describe("Run tests successfully", function () {
     const config = { input: tempFilePath, logLevel: "silent", autoRecord: true };
     try {
       const result = await runTests(config);
-      assert.equal(result.summary.specs.fail, 0);
+      // Explicit `autoRecord: true` is strict: a recording this host can't
+      // start or save FAILs the context. That's host-dependent (#955) and
+      // pinned elsewhere, so gate on the authored steps, not the spec result.
+      const context = result.specs?.[0]?.tests?.[0]?.contexts?.[0];
+      assert.deepEqual(
+        context?.steps?.map((s) => s.result),
+        ["PASS", "PASS"],
+        JSON.stringify({ steps: context?.steps?.map((s) => s.resultDescription), autoRecording: context?.autoRecording })
+      );
       assert.ok(
         hasSyntheticRecord(result),
         "config-level autoRecord should inject the synthetic recording step"
@@ -3493,5 +3889,235 @@ describe("Screenshots hide secret values", function () {
     // Inside the 400×80 box at any device pixel ratio, and well below it.
     assert.ok(differing(10, 10, 390, 70) > 0.05, "the secret's box wasn't blurred");
     assert.ok(differing(0, a.height - 100, a.width, a.height) < 0.01, "pixels outside the box changed");
+  });
+});
+
+// ADR 01275: --shard runs one slice of the filtered main specs.
+describe("Sharding a run", function () {
+  this.timeout(120000);
+  let dir;
+  const quiet = { logLevel: "error", telemetry: { send: false }, ...NO_AUTO_CAPTURE };
+  const write = (name, spec) => {
+    const p = path.join(dir, name);
+    fs.writeFileSync(p, JSON.stringify(spec));
+    return p;
+  };
+  const shell = (specId) => ({ specId, tests: [{ testId: `${specId}-test`, steps: [{ runShell: "echo ok" }] }] });
+  const mainIds = (result) => result.specs.map((s) => s.specId).filter((id) => !["setup", "teardown"].includes(id));
+  // The counts; `specKeys`, `specDigests`, `runKey`, and `configKey` are checked on their own.
+  const counts = ({ specKeys, specDigests, runKey, configKey, ...rest }) => rest;
+  // `runKey`: the SHA-256 of the sorted `[key, digest]` pairs.
+  const hashOf = (keys, digests = []) =>
+    crypto
+      .createHash("sha256")
+      .update(JSON.stringify(keys.map((key, i) => [key, digests[i] ?? ""]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0))))
+      .digest("hex");
+
+  beforeEach(function () {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-shard-"));
+  });
+  afterEach(function () {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("runs beforeAll and afterAll on every shard, and each main spec once", async function () {
+    const input = ["a", "b", "c", "d", "e"].map((id) => write(`${id}.spec.json`, shell(id)));
+    const beforeAll = [write("setup.json", shell("setup"))];
+    const afterAll = [write("teardown.json", shell("teardown"))];
+    const seen = [];
+    const keys = [];
+    const digests = [];
+    const runKeys = new Set();
+    const configKeys = new Set();
+    for (const shard of ["1/2", "2/2"]) {
+      const result = await runTests({ ...quiet, input, beforeAll, afterAll, shard });
+      keys.push(...result.shard.specKeys);
+      digests.push(...result.shard.specDigests);
+      runKeys.add(result.shard.runKey);
+      configKeys.add(result.shard.configKey);
+      const ids = result.specs.map((s) => s.specId);
+      assert.equal(ids[0], "setup");
+      assert.equal(ids[ids.length - 1], "teardown");
+      assert.deepEqual(counts(result.shard), { index: Number(shard[0]), total: 2, specs: mainIds(result).length, runSpecs: 5 });
+      seen.push(...mainIds(result));
+    }
+    assert.deepEqual(seen.sort(), ["a", "b", "c", "d", "e"]);
+    // Both shards ran one config, so they share one `configKey` (ADR 01276).
+    assert.equal(configKeys.size, 1);
+    // Each main spec's key once, and one run identity: the hash of them all.
+    const rel = (id) => `${path.relative(process.cwd(), path.join(dir, `${id}.spec.json`)).split(path.sep).join("/")}#${id}`;
+    assert.deepEqual([...keys].sort(), ["a", "b", "c", "d", "e"].map(rel).sort());
+    assert.deepEqual([...runKeys], [hashOf(keys, digests)]);
+  });
+
+  it("applies spec filters before sharding", async function () {
+    const input = ["api-1", "api-2", "api-3", "ui-1"].map((id) => write(`${id}.spec.json`, shell(id)));
+    const result = await runTests({ ...quiet, input, specFilter: ["^api"], shard: "3/3" });
+    assert.deepEqual(counts(result.shard), { index: 3, total: 3, specs: 1, runSpecs: 3 });
+    assert.deepEqual(mainIds(result), ["api-3"]);
+  });
+
+  it("runs nothing on an empty shard, prints the skip line, and exits 0", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    const beforeAll = [write("setup.json", shell("setup"))];
+    const lines = [];
+    const original = process.stderr.write;
+    process.stderr.write = (chunk, ...rest) => {
+      lines.push(String(chunk));
+      return true;
+    };
+    let result;
+    try {
+      result = await runTests({ ...quiet, input, beforeAll, shard: "2/2" });
+    } finally {
+      process.stderr.write = original;
+    }
+    assert.deepEqual(result.specs, []);
+    assert.deepEqual(counts(result.shard), { index: 2, total: 2, specs: 0, runSpecs: 1 });
+    assert.deepEqual(result.shard.specKeys, []);
+    const full = await runTests({ ...quiet, input, beforeAll, shard: "1/2" });
+    assert.equal(result.shard.runKey, full.shard.runKey);
+    assert.ok(
+      lines.join("").includes("Skipped: shard `2/2` got no specs, because the run has 1 spec for 2 shards."),
+      lines.join("")
+    );
+    const { runExitCode } = await import("../dist/core/utils.js");
+    assert.equal(runExitCode(result, {}), 0);
+  });
+
+  it("still exits 2 when the run is empty before sharding", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    const result = await runTests({ ...quiet, input, specFilter: ["nothing-matches"], shard: "1/2" });
+    const { runExitCode } = await import("../dist/core/utils.js");
+    assert.equal(runExitCode(result, {}), 2);
+    // Sharded results always carry `shard`, even when filters left nothing.
+    assert.deepEqual(counts(result.shard), { index: 1, total: 2, specs: 0, runSpecs: 0 });
+    assert.deepEqual(result.shard.specKeys, []);
+    assert.equal(result.shard.runKey, hashOf([]));
+  });
+
+  it("leaves `shard` out of an unsharded run", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    const result = await runTests({ ...quiet, input });
+    assert.equal("shard" in result, false);
+  });
+
+  it("reports the shard in a dry run's plan", async function () {
+    const input = ["a", "b", "c"].map((id) => write(`${id}.spec.json`, shell(id)));
+    const plan = await runTests({ ...quiet, input, shard: "1/2", dryRun: true });
+    assert.deepEqual(counts(plan.shard), { index: 1, total: 2, specs: 2, runSpecs: 3 });
+    assert.deepEqual(plan.specs.map((s) => s.specId), ["a", "c"]);
+  });
+
+  // A spec whose runtime needs include the browser packages. Safari has no
+  // downloadable assets, so even a preflight that sees it installs nothing.
+  const browserSpec = (specId) => ({
+    specId,
+    tests: [
+      {
+        testId: `${specId}-test`,
+        runOn: [{ platforms: ["mac"], browsers: ["safari"] }],
+        steps: [{ goTo: "http://localhost:1" }],
+      },
+    ],
+  });
+
+  it("installs runtime packages only for this shard's specs", async function () {
+    const input = [write("a.spec.json", shell("a")), write("b.spec.json", browserSpec("b"))];
+    const installs = [];
+    const result = await runTests({ ...quiet, input, shard: "1/2" }, { installRuntime: async (packages) => installs.push(packages) });
+    assert.deepEqual(mainIds(result), ["a"]);
+    assert.deepEqual(installs, []);
+  });
+
+  it("installs nothing on an empty shard", async function () {
+    const input = [write("b.spec.json", browserSpec("b"))];
+    const installs = [];
+    const result = await runTests({ ...quiet, input, shard: "2/2" }, { installRuntime: async (packages) => installs.push(packages) });
+    assert.deepEqual(counts(result.shard), { index: 2, total: 2, specs: 0, runSpecs: 1 });
+    assert.deepEqual(installs, []);
+  });
+
+  it("keys two spec files that share a `specId` and a page apart", async function () {
+    const page = path.join(dir, "page.md");
+    fs.writeFileSync(page, "# Page\n");
+    const input = ["one", "two"].map((name) => write(`${name}.spec.json`, { ...shell("same"), contentPath: page }));
+    const keys = [];
+    for (const shard of ["1/2", "2/2"]) keys.push(...(await runTests({ ...quiet, input, shard, dryRun: true })).shard.specKeys);
+    const rel = (name) => `${path.relative(process.cwd(), path.join(dir, name)).split(path.sep).join("/")}#same`;
+    assert.deepEqual(keys.sort(), [rel("one.spec.json"), rel("two.spec.json")]);
+  });
+
+  it("digests each spec's file the same way every time, and a changed step changes `runKey`", async function () {
+    const file = write("a.spec.json", shell("a"));
+    const plan = async () => (await runTests({ ...quiet, input: [file], shard: "1/1", dryRun: true })).shard;
+    const first = await plan();
+    const again = await plan();
+    assert.match(first.specDigests[0], /^[0-9a-f]{64}$/);
+    assert.deepEqual(again.specDigests, first.specDigests);
+    assert.equal(again.runKey, first.runKey);
+    // A Windows checkout of the same file has CRLF line endings and the same digest.
+    fs.writeFileSync(file, JSON.stringify(shell("a"), null, 2).replace(/\n/g, "\r\n"));
+    const crlf = await plan();
+    fs.writeFileSync(file, JSON.stringify(shell("a"), null, 2));
+    assert.deepEqual((await plan()).specDigests, crlf.specDigests);
+    // A changed step keeps the key but changes the digest and the run's identity.
+    fs.writeFileSync(file, JSON.stringify({ specId: "a", tests: [{ testId: "a-test", steps: [{ runShell: "echo changed" }] }] }));
+    const changed = await plan();
+    assert.deepEqual(changed.specKeys, first.specKeys);
+    assert.notEqual(changed.runKey, first.runKey);
+  });
+
+  it("prints no running line when filters leave only a setup spec", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    const beforeAll = [write("setup.json", shell("setup"))];
+    const lines = [];
+    const original = process.stderr.write;
+    process.stderr.write = (chunk, ...rest) => {
+      lines.push(String(chunk));
+      return true;
+    };
+    let result;
+    try {
+      result = await runTests({ ...quiet, logLevel: "info", input, beforeAll, specFilter: ["^setup$"], shard: "1/2" });
+    } finally {
+      process.stderr.write = original;
+    }
+    assert.equal(result.shard.runSpecs, 0);
+    assert.ok(!lines.join("").includes("Shard `1/2`: running"), lines.join(""));
+  });
+
+  it("keeps a setup-only plan's specs in a dry run, as the run would", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    const beforeAll = [write("setup.json", shell("setup"))];
+    const plan = await runTests({ ...quiet, input, beforeAll, specFilter: ["^setup$"], shard: "1/2", dryRun: true });
+    assert.deepEqual(counts(plan.shard), { index: 1, total: 2, specs: 0, runSpecs: 0 });
+    assert.deepEqual(plan.specs.map((s) => s.specId), ["setup"]);
+  });
+
+  it("keeps remote specs' tie-break when given pre-resolved tests", async function () {
+    // A caller that resolves in-process and passes the result keeps the
+    // download map, so the tie breaks on the download name, not the copy.
+    const config = { ...quiet, shard: "1/2", dryRun: true };
+    const resolvedConfig = { ...quiet };
+    Object.defineProperty(resolvedConfig, "_remoteFiles", {
+      value: new Map([
+        [path.resolve("/tmp/x9/a.json"), path.resolve("/dl/1111_a.json")],
+        [path.resolve("/tmp/x0/b.json"), path.resolve("/dl/2222_b.json")],
+      ]),
+    });
+    const specs = [
+      { specId: "same", contentPath: "/tmp/x9/a.json", tests: [{ testId: "a", contexts: [] }] },
+      { specId: "same", contentPath: "/tmp/x0/b.json", tests: [{ testId: "b", contexts: [] }] },
+    ];
+    const plan = await runTests(config, { resolvedTests: { config: resolvedConfig, specs } });
+    assert.deepEqual(plan.specs.map((s) => s.tests[0].testId), ["a"]);
+  });
+
+  it("refuses a `shard` index above its total", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    await assert.rejects(runTests({ ...quiet, input, shard: "5/4" }), {
+      message: "Couldn't start the run: `shard` index 5 is above its total, 4. Set `shard` to a value from `1/4` to `4/4`.",
+    });
   });
 });

@@ -32,27 +32,36 @@ A husky commit-msg hook validates commit messages locally, and GitHub Actions va
 |---|---|
 | `fix:` | patch (X.Y.**Z+1**) |
 | `feat:` | minor (X.**Y+1**.0) |
-| `feat!:` or `BREAKING CHANGE:` footer | major (**X+1**.0.0) |
-| `chore:`, `docs:`, `ci:`, `style:`, `test:`, `refactor:`, `build:`, `perf:` | no release |
+| Any type with `!` before the colon, such as `feat!:` or `refactor(agents)!:`, or with a `BREAKING CHANGE:` footer | major (**X+1**.0.0) |
+| `chore:`, `docs:`, `ci:`, `style:`, `test:`, `refactor:`, `build:`, `perf:`, with no `!` and no `BREAKING CHANGE:` footer | no release |
 
 ### Examples
 
 ```
 fix(parser): handle empty input gracefully
 feat(actions): add screenshot cropping support
+refactor(agents)!: rename the agent output directory
 feat!: remove deprecated --legacy flag
 
 BREAKING CHANGE: The --legacy flag is no longer supported.
 ```
 
+## Tests on pull requests
+
+To give quick feedback, a pull request runs its tests on Ubuntu only. It runs only the test files that import the code you changed. A change to shared code, such as a test helper, a schema, or most of the test runner, runs every test file. Before each release, the release workflow runs the full set: every test on Ubuntu, Windows, and macOS, and the iOS and Android fixtures. A failure there blocks the release.
+
+If your change could behave differently on another platform, ask a maintainer in a comment on your pull request to add one of these labels. Adding or removing one re-runs the tests.
+
+| Label | Adds |
+|---|---|
+| `ci:windows` | Windows |
+| `ci:macos` | macOS |
+| `ci:ios` | macOS and the iOS fixtures |
+| `ci:android` | The Android fixtures |
+| `ci:all-os` | All of these |
+
+A changed file whose path names a platform adds that platform without a label. For example, a change to `appWindows.ts` or to a `.ps1` file adds Windows.
+
 ## Release channels
 
-Doc Detective uses semantic-release with multiple npm dist-tags:
-
-| Branch | npm dist-tag | Install command |
-|---|---|---|
-| `main` | `@latest` | `npm i doc-detective` |
-| `next` | `@next` | `npm i doc-detective@next` |
-| `feat/<slug>` | `@<slug>` | `npm i doc-detective@<slug>` |
-
-Stable releases come from `main`. Pre-release versions come from `next` when that branch exists. Feature branches (`feat/*`) publish ephemeral pre-releases that are automatically cleaned up when the branch is deleted.
+Doc Detective uses semantic-release. Only `main` publishes, to the `@latest` npm dist-tag. Other branches don't publish. To try one, check out the branch and build it.

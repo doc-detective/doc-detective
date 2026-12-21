@@ -299,7 +299,7 @@ async function closeSurface({
     // Remove any deferred temp script (runCode background) now that it's dead.
     if (entry.tempPath) {
       try {
-        fs.unlinkSync(entry.tempPath);
+        fs.rmSync(entry.tempPath, { recursive: true, force: true });
       } catch {
         // best-effort; the file may already be gone
       }

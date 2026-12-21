@@ -6,8 +6,8 @@ const DOCS = "https://docs.doc-detective.com/reference/cli";
 const ISSUES = "https://github.com/doc-detective/doc-detective/issues";
 
 const RUN_EXIT_CODES = `Exit codes:
-  0  No test failed, and at least one passed or warned
-  1  At least one test failed
+  0  No test failed (with --fail-on new, no failure is new), and at least one test ran
+  1  At least one test failed (with --fail-on new, at least one failure is new)
   2  Nothing was tested: bad usage, bad config, no tests, or an internal error
   130, 143  Interrupted by SIGINT or SIGTERM`;
 
@@ -126,6 +126,22 @@ Examples:
   doc-detective install status --json`,
     after: `Docs: ${DOCS}/install#install-status`,
   },
+  audit: {
+    usage: "[inputs...] [options]",
+    description: `Report which procedure steps, code blocks, links, and images in your docs have
+a test step. It runs no tests.
+
+Examples:
+  doc-detective audit                   Audit the configured inputs
+  doc-detective audit docs/             Audit one folder
+  doc-detective audit docs/ --json      Print the report as JSON
+  doc-detective audit docs/ -q          Print only the procedure-steps line`,
+    after: `Exit codes:
+  0  Report printed, whatever the coverage
+  2  Bad usage, bad config, or no files to audit
+
+Docs: ${DOCS}#audit`,
+  },
   debug: {
     description: `Print diagnostics about your system, install, and config, without running
 tests. Secrets are redacted on a best-effort basis, so review the output before
@@ -142,6 +158,22 @@ Examples:
 Docs: ${DOCS}#debug
 Issues: ${ISSUES}`,
   },
+  validate: {
+    usage: "[inputs...] [options]",
+    description: `Check that spec files and inline tests are valid, without running them. Finds
+files the same way a run does.
+
+Examples:
+  doc-detective validate                    Check the tests in the current directory
+  doc-detective validate docs/ a.spec.json  Check a folder and a spec
+  doc-detective validate --json docs/       Print the result as JSON`,
+    after: `Exit codes:
+  0  Every test is valid
+  1  At least one test is invalid
+  2  Bad usage, bad config, or no tests found
+
+Docs: ${DOCS}#validate`,
+  },
   lsp: {
     description: `Start the language server over stdio, for editors and AI agents. You normally
 don't run this yourself: your editor or agent starts it. Press Ctrl-C to stop.
@@ -155,8 +187,10 @@ Examples:
 // The summary shown for a command in its parent's list.
 const SUMMARIES: Record<string, string> = {
   run: "Run tests on specific files or folders",
+  audit: "Report which docs content has a test step",
   install: "Install browsers, runtimes, and agent tools",
   debug: "Print diagnostics for a bug report",
+  validate: "Check test files without running them",
   lsp: "Start the language server for editors and agents",
   help: "Show help for a command",
   "install all": "Install runtimes, browsers, and Git Bash on Windows",
@@ -236,9 +270,15 @@ export function nearestCommand(word: string, names: string[]): string | undefine
   return best;
 }
 
+// Commands that are gone, and the one that does their job now (ADR 01284).
+const REMOVED: Record<string, string> = { record: "inspect" };
+
 // Rewrite the root's "too many arguments" as what it almost always is: a command
 // that doesn't exist, or a path that needs `-i`.
 export function rewriteRootError(message: string, commandNames: string[], argv: string[] = []): string {
+  // A removed command is the problem even when the root first trips on one of its flags.
+  const first = argv.find((arg) => !arg.startsWith("-"));
+  if (first && REMOVED[first]) return `error: unknown command '${first}'. (Did you mean ${REMOVED[first]}?)\n`;
   // A list option's bad choice: name the first bad item, not the whole list.
   const choice = /^(error: option '[^']+' argument )'([^']*,[^']*)'( is invalid\. Allowed choices are (.*)\.\s*)$/s.exec(message);
   if (choice) {
@@ -246,7 +286,8 @@ export function rewriteRootError(message: string, commandNames: string[], argv: 
     const bad = choice[2].split(",").map((item) => item.trim()).find((item) => item && !allowed.includes(item));
     if (bad) return `${choice[1]}'${bad}'${choice[3]}`;
   }
-  const match = /too many arguments\b.*: ([^,\s]+)[^:]*\.\s*$/.exec(message);
+  // The first extra argument, even when a later one holds a colon, as a URL does.
+  const match = /too many arguments\b.*?: ([^,\s]+?)(?:,|\.\s*$)/.exec(message);
   if (!match) return message;
   const word = match[1];
   // `-r terminal html`, the 4.x form: reporters after the first one.
@@ -257,7 +298,7 @@ export function rewriteRootError(message: string, commandNames: string[], argv: 
     const list = [argv[flagAt + 1], ...extra].join(",");
     return `error: unknown command '${word}'. To use several reporters, give one comma-separated list: ${argv[flagAt]} ${list}\n`;
   }
-  const near = nearestCommand(word, commandNames);
+  const near = REMOVED[word] ?? nearestCommand(word, commandNames);
   const hint = near ? ` (Did you mean ${near}?)` : ` To test a path, use: doc-detective run ${word}`;
   return `error: unknown command '${word}'.${hint}\n`;
 }

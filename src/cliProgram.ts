@@ -1,6 +1,7 @@
 import { Command, Option } from "commander";
 import { applyHelpText, rewriteRootError } from "./cliHelp.js";
 import { buildInstallAgentsCommand } from "./agents/command.js";
+import { buildAuditCommand } from "./audit/command.js";
 import {
   addGlobalOptions,
   addRunOptions,
@@ -11,7 +12,10 @@ import {
 } from "./cliOptions.js";
 import { buildDebugCommand } from "./debug/command.js";
 import { buildLspCommand } from "./lsp/command.js";
+import { buildInspectCommand } from "./recorder/command.js";
+import { buildMergeCommand } from "./merge/command.js";
 import { buildInstallCommand } from "./runtime/installCommand.js";
+import { buildValidateCommand } from "./validate/command.js";
 import { ownVersion } from "./runtime/heavyDeps.js";
 
 type RunHandler = (args: Record<string, any>) => Promise<void> | void;
@@ -55,9 +59,13 @@ export function buildProgram({ runTests }: { runTests: RunHandler }): Command {
   addRunCommand("runTests", `Run tests. ${DEPRECATED_COMMAND_LABEL}`);
   addRunCommand("runtests", `Run tests. ${DEPRECATED_COMMAND_LABEL}`);
 
+  program.addCommand(buildAuditCommand());
   program.addCommand(buildInstallCommand());
   program.addCommand(buildLspCommand());
   program.addCommand(buildDebugCommand());
+  program.addCommand(buildInspectCommand());
+  program.addCommand(buildMergeCommand());
+  program.addCommand(buildValidateCommand());
 
   // No global flags: the hosted runner reports to its API, not to stdout, and
   // reads its settings from the environment (ADR 01193).

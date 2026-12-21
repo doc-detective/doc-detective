@@ -16,14 +16,14 @@ Validation applies the defaults shown here.
 
 Field | Type | Description | Default
 :-- | :-- | :-- | :--
-url | string | Optional. An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`. A path is joined to `origin`.<br/><br/>Pattern: `^(https?://|/(?!/)|\$[A-Za-z0-9_]+)` | —
+url | string | Optional. An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.<br/><br/>Pattern: `^(https?://|/(?!/)|\$[A-Za-z0-9_]+|\$\$(matrix|with)\.[A-Za-z0-9_]+)` | —
 openApi | one of:<br/>- string<br/>- object([openApi](/reference/schemas/openapi)) | Optional. No description provided. | —
 statusCodes | one of:<br/>- integer<br/>- array of integer | Optional. Accepted status codes. If the specified URL returns a code other than what is specified here, the action fails. A single integer is treated as a one-item list. | ``[200,201]``
 method | string | Optional. Method of the HTTP request<br/><br/>Accepted values: `get`, `put`, `post`, `patch`, `delete` | `get`
 timeout | integer | Optional. Maximum time in milliseconds to wait for the response. If exceeded, the step fails. At least 1.<br/><br/>Minimum: 1 | `60000`
 request | object([Request](/reference/schemas/request)) | Optional. No description provided. | —
 response | object([Response](/reference/schemas/response)) | Optional. No description provided. | —
-allowAdditionalFields | boolean | Optional. If `false`, the step fails when the response data contains fields not specified in the response body. | `true`
+allowAdditionalFields | boolean | Optional. If `false`, the step fails when the response data contains fields not specified in the response body, in objects and in the objects inside arrays. Extra array items aren't fields. | `true`
 path | string | Optional. File path to save the response body, relative to `directory`. Specify a file extension that matches the expected response type, such as `.json` for JSON content or `.txt` for strings. | —
 directory | string | Optional. Directory to save the response in. If the directory doesn't exist, creates the directory. A relative `directory`, or a relative `path` without one, resolves against the spec file's folder. | —
 maxVariation | number | Optional. Allowed variation as a fraction (0 to 1) of text different between the current output and previously saved output. For example, 0.1 means 10%. If the difference between the current output and the previous output is greater than `maxVariation`, the step returns a warning. If output doesn't exist at `path`, this value is ignored.<br/><br/>Minimum: 0. Maximum: 1 | `0`
@@ -40,6 +40,32 @@ overwrite | string | Optional. If `true`, overwrites the existing output at `pat
   ],
   "method": "get",
   "timeout": 60000,
+  "request": {
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer $TOKEN"
+    },
+    "parameters": {
+      "page": 2
+    },
+    "body": {
+      "name": "Example user",
+      "role": "admin"
+    }
+  },
+  "response": {
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "id": 42,
+      "name": "Example user"
+    },
+    "required": [
+      "id",
+      "name"
+    ]
+  },
   "allowAdditionalFields": true,
   "path": "example",
   "directory": "example",
