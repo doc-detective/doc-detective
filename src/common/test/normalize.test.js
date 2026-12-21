@@ -267,6 +267,7 @@ describe("normalization", function () {
       httpRequest: { url: "https://x.com", statusCodes: 200, request: { headers: {} }, response: {} },
       loadCookie: { name: "session", path: "session.txt" },
       loadState: { path: "auth.json" },
+      includeSteps: { path: "a.spec.json" },
       loadVariables: "vars.env",
       record: { directory: "d" },
       runBrowserScript: { script: "return 1" },
@@ -280,6 +281,7 @@ describe("normalization", function () {
       stopRecord: { name: "demo" },
       swipe: { direction: "up" },
       type: { keys: "abc", elementClass: "field" },
+      upload: { path: "a.png", elementClass: "file" },
       wait: 500,
     };
     for (const action of Object.keys(normalizers)) {
@@ -615,6 +617,7 @@ describe("normalization", function () {
       ["find with click and type", { find: { selector: "#a", click: "right", type: "x", elementClass: "b" } }],
       ["type shorthand", { type: "abc" }],
       ["dragAndDrop", { dragAndDrop: { source: "a", target: "b" } }],
+      ["upload", { upload: { path: "a.png", elementClass: "file" } }],
       ["swipe shorthand", { swipe: "down" }],
       ["swipe point to point", { swipe: { from: { x: 1, y: 2 }, to: { x: 3, y: 4 } } }],
       ["httpRequest with an operation ID", { httpRequest: { openApi: "getUsers", statusCodes: 200 } }],
@@ -695,8 +698,8 @@ describe("normalization", function () {
       (key) => !(key in schemas.step_v3.components.schemas.common.properties)
     );
 
-    it("has one normalizer for each of the 25 actions", function () {
-      expect(actions).to.have.lengthOf(25);
+    it("has one normalizer for each of the 27 actions", function () {
+      expect(actions).to.have.lengthOf(27);
       expect(Object.keys(normalizers)).to.have.members(actions);
     });
 
@@ -720,11 +723,13 @@ describe("normalization", function () {
       find: { selector: "#a" },
       type: { keys: ["a"] },
       dragAndDrop: { source: "a", target: "b" },
+      upload: { selector: "#a", path: "a.png" },
       swipe: { direction: "up" },
       loadCookie: { name: "session", variable: "session" },
       saveCookie: { name: "session", path: "session.txt" },
       saveState: { path: "auth.json" },
       loadState: { path: "auth.json" },
+      includeSteps: { path: "a.spec.json" },
       stopRecord: { name: "demo" },
       startSurface: [
         ["processDescriptor", { process: "node server.js", name: "api" }],
@@ -751,13 +756,14 @@ describe("normalization", function () {
     const NO_OBJECT_FORM = ["wait", "closeSurface"];
     // Where an action's own defaults live, when it isn't the `object` component (or
     // screenshot's `objectShape`, since its object branch is allOf[$ref objectShape, guard]):
-    // dragAndDrop is always an object, and swipe's directional form has the most.
+    // dragAndDrop and upload are always objects, and swipe's directional form has the most.
     const BRANCH = {
       dragAndDrop: (schema) => ({ properties: schema.properties }),
+      upload: (schema) => ({ properties: schema.properties }),
       swipe: (schema) => schema.components.schemas.directional,
     };
     // Moved actions whose schemas declare no defaults.
-    const NO_DEFAULTS = ["loadCookie", "loadState", "stopRecord"];
+    const NO_DEFAULTS = ["includeSteps", "loadCookie", "loadState", "stopRecord"];
     for (const action of actions) {
       it(`fills every plain schema default: ${action}`, function () {
         if (normalizers[action] === passthrough || NO_OBJECT_FORM.includes(action)) this.skip();

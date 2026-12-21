@@ -1,0 +1,197 @@
+{
+  "specId": "toolchains",
+  "description": "Where runCode gets a toolchain, by `codeToolchains` mode (ADR 01260). Each test runs one case of toolchains-nested.cjs with its own config. CI caches `<cacheDir>/tools` by the pins file.",
+  "runOn": [
+    {
+      "platforms": [
+        "windows",
+        "mac",
+        "linux"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "testId": "managed-python",
+      "description": "Under `managed`, `python` code runs on the pinned toolchain.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs managed-python",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "managed-php",
+      "description": "Under `managed`, `php` code runs on the pinned toolchain.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs managed-php",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "managed-go",
+      "description": "Under `managed`, `go` code runs on the pinned toolchain.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs managed-go",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "managed-java",
+      "description": "Under `managed`, `java` code runs on the pinned toolchain.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs managed-java",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "managed-kotlin",
+      "description": "Under `managed`, `kotlin` code runs on the pinned toolchain.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs managed-kotlin",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "managed-csharp",
+      "description": "Under `managed`, `csharp` code runs on the pinned toolchain.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs managed-csharp",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "managed-powershell",
+      "description": "Under `managed`, `powershell` code runs on the pinned toolchain.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs managed-powershell",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "managed-ruby",
+      "description": "Under `managed`, `ruby` code runs on the pinned toolchain.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs managed-ruby",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "managed-rust",
+      "description": "Under `managed`, `rust` code runs on the pinned toolchain.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs managed-rust",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "managed-c",
+      "description": "Under `managed`, `c` code runs on the pinned toolchain.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs managed-c",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "managed-cpp",
+      "description": "Under `managed`, `cpp` code runs on the pinned toolchain.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs managed-cpp",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "mise-tools",
+      "description": "A `codeLanguages` language runs on the mise `tools` it sets.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs mise-tools",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "installed-missing",
+      "description": "Under `installed`, a tool missing from PATH fails, and the message names `codeToolchains`.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs installed-missing",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "path-unchanged",
+      "description": "A later step sees the PATH the run started with.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs path-unchanged",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    }
+  ]
+}

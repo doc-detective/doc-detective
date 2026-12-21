@@ -1091,6 +1091,8 @@ describe("debug/provenance", function () {
     expect(collectCliOverrides({ spec: "," }).map((o) => o.flag)).to.not.include(
       "spec"
     );
+    expect(collectCliOverrides({ shard: "2/4" }).find((o) => o.flag === "shard")?.configKey).to.equal("shard");
+    expect(collectCliOverrides({}).map((o) => o.flag)).to.not.include("shard");
     // concurrent-runners: "" / "true" / positive int override; "abc"/"0" don't.
     for (const v of ["", "true", "TRUE", "4"]) {
       expect(
@@ -1116,6 +1118,8 @@ describe("debug/provenance", function () {
       logLevel: "info",
       allowUnsafe: true,
       dryRun: true,
+      compareTo: "previous",
+      failOn: "new",
       reporters: ["html"],
       test: "a",
       spec: "b",
@@ -1132,6 +1136,8 @@ describe("debug/provenance", function () {
       "logLevel",
       "allow-unsafe",
       "dry-run",
+      "compare-to",
+      "fail-on",
       "reporters",
       "test",
       "spec",

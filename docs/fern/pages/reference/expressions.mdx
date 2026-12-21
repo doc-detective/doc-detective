@@ -92,6 +92,20 @@ Write word operators between the operands, with a space on each side.
   $$response.body.email matches /.+@.+/
   ```
 
+### Logical operators
+
+Combine comparisons with `&&` (and) and `||` (or). Group them with parentheses, and negate a group with `!`. Put a space on each side of `&&` and `||`:
+
+```text
+$$response.statusCode == 200 && $$response.body.total > 0
+($$exitCode == 0 || $$exitCode == 1) && !($$outputs.count > 5)
+($$exitCode == 0 || $$exitCode == 1) && $$stdio.stdout contains "ready"
+```
+
+Compare every value. A condition with no comparison, word, or function operator in it isn't evaluated, so `$$response.body.ok && $$response.body.verified` is true whenever both values exist, whatever they hold. Write `$$response.body.ok == true && $$response.body.verified == true` instead.
+
+Keep parentheses and `!` off the operands of `contains`, `matches`, and `oneOf`: `!($$stdio.stderr contains "fatal")` gives the same answer whatever `stderr` holds. Put `oneOf` last, because its list runs to the end of the expression. For conditions that must all be true, you can also give `if` or `assertions` an array.
+
 ### Function operators
 
 These function operators are always available, including in a plain variable assignment:
@@ -100,6 +114,8 @@ These function operators are always available, including in a plain variable ass
 - **`extract(value, pattern)`**: Return the first capture group of a regular expression match against a string, or the full match when the pattern has no capture group. Returns `null` if the pattern doesn't match. Unlike `matches`, write `pattern` as a bare or quoted string (`"[0-9a-f]+"`), not a `/pattern/` literal. `extract` passes `pattern` straight to `new RegExp()`. Wrapping it in slashes makes the slashes part of the literal text to match, which won't find what you expect.
 - **`totp(secret)`**: Return the current 6-digit time-based one-time password (TOTP) for a base32 `secret`, the code an authenticator app shows. It uses RFC 6238 with SHA-1 and a 30-second window, the settings most sites use. The secret can contain spaces, lowercase letters, and `=` padding. If fewer than 3 seconds remain in the current window, `totp()` waits for the next one. That way the code doesn't expire before a step submits it. A secret that isn't base32 leaves the `{{...}}` text in place. Doc Detective then logs ``Couldn't generate a TOTP code: the secret isn't valid base32.`` A bare `totp()` in a step's `variables` fails the step instead. In a step's `variables`, Doc Detective substitutes `$NAME` environment variables before it evaluates the expression. So `totp("$TOTP_SECRET")` reads the secret from the environment. For a sign-in example, see [Sign in with a one-time code](/docs/ci/secrets#sign-in-with-a-one-time-code).
 
+Expressions aren't general JavaScript. Only the syntax on this page works everywhere a spec runs, including the [widget](/docs/test-docs/embed-api-widget). The exception is `jq()`, which the widget doesn't run.
+
 ## When a condition is false
 
 A condition is an `if` guard on a spec, test, or step, the `if` of an `onPass`, `onFail`, `onWarning`, or `onSkip` routing entry, or a custom assertion. Doc Detective treats a condition as false in these cases, so an assertion fails and an `if` skips its spec, test, or step:
@@ -107,7 +123,24 @@ A condition is an `if` guard on a spec, test, or step, the `if` of an `onPass`, 
 - It references a `$$` value that doesn't exist. Doc Detective logs a warning.
 - A `jq()` query in it fails, for example because of a syntax error in the query.
 - It evaluates to `null`, such as a `jq()` query that finds nothing.
-- It's plain text, with no `$$` reference, operator, or function. Examples are `"1"`, `"yes"`, and an environment variable reference such as `$FEATURE_FLAG`. An `if` condition doesn't substitute environment variables, so `$FEATURE_FLAG` there is plain text even when the variable is set. A custom assertion substitutes a variable that's set, but an unset one stays plain text. Doc Detective logs a warning. Write a comparison instead, such as `$$outputs.exitCode == 0`.
+- It's plain text, with no `$$` reference, operator, or function. Examples are `"1"`, `"yes"`, and an unset environment variable such as `$FEATURE_FLAG`. Doc Detective logs a warning. Write a comparison instead, such as `$FEATURE_FLAG == true` or `$$outputs.exitCode == 0`.
+- It's a lone environment variable that's empty, set to `false` or `null`, or holds a JSON object or array. A lone variable set to anything else is true, including `no` and `0`, so compare it instead.
+
+### Environment variables in conditions
+
+An `if` condition reads `$NAME` environment variables, including ones an earlier step saved with its `variables` field. Doc Detective inserts each value as data, never as code. Write the variable bare, as a whole operand: `$RECORD_STATE == missing`.
+
+- **Unset:** a bare unset variable makes the condition false. Quoted, as `"$NAME"`, or inside a larger string, such as `"id-$NAME"`, it stays as written. It's compared as that literal text, so the result depends on the other side: `"$NAME" != "x"` is true. Use the bare form.
+- **Text:** a value is compared as text, so spaces and quotes are safe: `$COMPANY_NAME == "Bayline Service Division"`.
+- **Numbers and booleans:** a number, `true`, `false`, or `null` is compared as that value. `==` uses JavaScript's loose equality, so when `$FLAG` is `0`, `$FLAG == false` is true. Compare a flag with `$FLAG == true`, not `$FLAG == "true"`.
+
+When the variable is checked depends on where the condition is:
+
+- A step `if` and a routing entry's `if` are checked when the step runs. They see variables that earlier steps saved, including steps in earlier tests.
+- A test `if` that reads a variable is checked when the test starts. It sees variables that `beforeAll` specs saved.
+- A spec `if` is checked before any test runs. It sees only variables set before the run started, such as from your shell or CI.
+
+For example, a setup test saves `RECORD_STATE` from a lookup, and a later step runs only when `$RECORD_STATE == missing`. The saving test must finish first. Put it in a [`beforeAll`](/docs/get-started/how-testing-works#set-up-and-tear-down-the-whole-run) spec, which finishes before your other tests no matter how many concurrent runners you configure. Otherwise a later test can check the condition before the variable is set, and the condition is false.
 
 ## Regular expressions in `matches`
 
