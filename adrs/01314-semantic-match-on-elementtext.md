@@ -79,10 +79,10 @@ A preflight runs when the test starts, after `beforeAll`, so a decision server t
 When any step in the test uses `elementText.semanticMatch`, it asks the host whether a decision model can run. The
 probe asks one short question, since a server can't be shown to answer without a request, and its answer is cached
 per run. A probe from a `beforeAll` test isn't cached, since a later `beforeAll` spec may still start the server. The preflight scans step locators only, so an `elementText` key
-inside an `httpRequest` body doesn't count. When a test's guard waits for runtime variables, this skip wins: the
-test is `SKIPPED` either way. When it can't, every context of the test
+inside an `httpRequest` body doesn't count. When it can't, every context of the test
 is recorded `SKIPPED`: ``Skipped: test `<testId>` locates an element by `elementText.semanticMatch`, and Doc
-Detective couldn't run the decision model, because <cause>.`` The causes are ADR 01312's skip causes. A config
+Detective couldn't run the decision model, because <cause>.`` A test whose `if` guard isn't met is skipped by the
+guard first, and the model isn't probed. The causes are ADR 01312's skip causes. A config
 mistake (ADR 01312's fail causes) isn't a skip: the step fails with ``Couldn't find an element: <cause>.``
 
 ### Results
