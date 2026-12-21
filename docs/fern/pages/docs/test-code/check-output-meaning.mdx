@@ -42,7 +42,7 @@ Set `stdio` to an object with `semanticMatch`, and write the claim your docs mak
 
 Write the statement the way your docs would, as a claim about the content. Doc Detective asks about stdout and stderr separately, so either can satisfy it. A string `stdio` still works as before, as a substring or a `/regex/`.
 
-The model reads the output the way reports show it, with secrets masked as `***NAME***`. A value Doc Detective masks never reaches the model or a decision server. See [Keep secrets out of logs, reports, and captures](/docs/ci/secrets).
+The model reads the output and your statement the way reports show them, with secrets masked as `***NAME***`. A value Doc Detective masks never reaches the model or a decision server. See [Keep secrets out of logs, reports, and captures](/docs/ci/secrets).
 
 ## Step 2: Run the test
 
@@ -117,7 +117,7 @@ When the model runs but can't answer, the check fails, because the fix is yours.
 - **The model isn't a decision model**: set `models.decision` to a decision model, such as `nemotron-3.5-decision-8b`.
 - **The model isn't a local model**: the model name belongs to a server. Set `baseUrl` to call it.
 - **The server rejected the request, failed, or returned a response Doc Detective can't read**: check the server's own logs.
-- **The `@hawkeyexl/inference` that loaded can't run a decision model**: the copy in Doc Detective's cache is older than 0.8.0. Run `doc-detective install runtime` to replace it with the pinned version.
+- **The `@hawkeyexl/inference` that loaded can't run a decision model**: the pinned version is installed, but the copy in the cache can't serve. Its files might be damaged. Delete the `runtime` folder in your [cache directory](/docs/get-started/installation#override-the-cache-location), then run again. Doc Detective reinstalls what it needs.
 
 ## What's next
 

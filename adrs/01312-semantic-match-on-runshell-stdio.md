@@ -168,8 +168,9 @@ Step descriptions, by verdict:
   - the model isn't a decision model (HTTP 501, or in process);
   - the model isn't a local model; set `baseUrl` to call a decision server (a server's model name without
     `baseUrl`);
-  - the `@hawkeyexl/inference` that loaded can't run a decision model in process; it needs version 0.8.0 or later
-    (the install worked, but the copy it left can't serve);
+  - the `@hawkeyexl/inference` that loaded can't run a decision model; it needs version 0.8.0 or later.
+    The install worked, but the copy it left can't serve. npm doesn't repair a damaged package that's
+    already at the pinned version, so the fix is to delete `<cacheDir>/runtime`;
   - the decision model couldn't answer (any other library error);
   - an unexpected error stopped the check (an error that isn't the library's; the debug log has it).
 
@@ -182,8 +183,11 @@ run logs at `info`: ``Loading the decision model `<model>`. The first run downlo
 entry, it names it: ``Loading the decision model `<model>` for `integrations.inference` entry `<name>`. The first
 run downloads it into `<path>`.``
 
-The output reaches the model as reports show it: registered secrets are masked first
-([ADR 01178](01178-mask-environment-variable-values-in-every-output-by-default.md)), in process and on a server alike.
+The output and the statement reach the model as reports show them, in process and on a server alike. Registered
+values are masked first ([ADR 01178](01178-mask-environment-variable-values-in-every-output-by-default.md)).
+A variable substituted into the statement is a registered value too. Masking only the output would send that value
+to the model, and leave the statement naming a value the output shows as a placeholder. With both sides masked, the
+placeholders match.
 
 The library prints its own lines to stderr while it installs `node-llama-cpp` and loads a model. They bypass
 Doc Detective's log levels.
