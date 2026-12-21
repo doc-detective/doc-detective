@@ -14,7 +14,7 @@ npm install doc-detective-common@next
 
 ## 🚀 Releases
 
-This package publishes in lockstep with `doc-detective`, at the same version and dist-tags. `main` publishes `latest`, `next` publishes `next`, and each `feat/**` branch publishes its own tag.
+This package publishes in lockstep with `doc-detective`, at the same version and dist-tags. `main` publishes `latest`, and `next` publishes `next`. Feature branches don't publish.
 
 ## 📚 API
 

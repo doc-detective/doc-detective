@@ -69,7 +69,7 @@ describe("scripts/sync-common-version buildSyncCommands", function () {
   });
 
   it("threads any valid semver through unchanged, including prereleases", function () {
-    // Prerelease versions reach this script on the `next` and `feat/**` channels.
+    // Prerelease versions reach this script on the `next` channel.
     const [versionStep] = buildSyncCommands("5.0.0-next.3", ROOT);
     expect(versionStep.args).to.include("5.0.0-next.3");
   });

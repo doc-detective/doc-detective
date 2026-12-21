@@ -7,8 +7,9 @@
 #                   with `version: X.Y.Z` to recover a release whose
 #                   smoke test failed)
 #
-# Prerelease branches (`next`, `feat/**`) publish to their own dist-tag and
-# skip smoke/promote/docker — those channels don't feed @latest.
+# The prerelease branch (`next`) publishes to its own dist-tag and skips
+# smoke/promote/docker — that channel doesn't feed @latest. Feature branches
+# publish nothing (ADR 01325).
 #
 # The `4.x` maintenance branch publishes to `release-4.x` and skips them too,
 # because promote runs only on main.
@@ -21,7 +22,6 @@ on:
       - main
       - 4.x
       - next
-      - 'feat/**'
     # A push confined to these is prose: it can't change what ships, and its
     # `docs:` commit cuts no release, so the full test matrix would be wasted.
     paths-ignore:

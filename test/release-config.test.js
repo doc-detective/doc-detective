@@ -57,6 +57,14 @@ describe(".releaserc.json branches", function () {
     expect(rc().branches).to.deep.include({ name: "4.x", range: "4.x", channel: "release-4.x" });
   });
 
+  it("publishes nothing from feature branches (ADR 01325)", async function () {
+    const { parse } = await import("yaml");
+    const names = rc().branches.map((b) => (typeof b === "string" ? b : b.name));
+    expect(names).to.deep.equal(["main", "4.x", "next"]);
+    const wf = parse(fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/release.yml"), "utf8"));
+    expect(wf.on.push.branches).to.deep.equal(names);
+  });
+
   it("release.yml runs on 4.x and passes ALLOW_MAJOR_RELEASE from a repository variable", async function () {
     const { parse } = await import("yaml");
     const wf = parse(fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/release.yml"), "utf8"));

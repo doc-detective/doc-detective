@@ -417,7 +417,9 @@ docs changelog. Specs they save or embed aren't in preview.
 |---|---|---|
 | `main` | `latest` | `npm i doc-detective` |
 | `next` | `next` | `npm i doc-detective@next` |
-| `feat/**` (any depth) | `<slug>` (lowercased branch suffix, non-alphanumeric → `-`) | `npm i doc-detective@<slug>` |
+
+Feature branches publish nothing ([ADR 01325](adrs/01325-stop-publishing-from-feature-branches.md)). To try one,
+check it out and run `npm ci && npm run build`.
 
 Both `doc-detective` and `doc-detective-common` are **always published in lockstep** at the same version. Never edit a `version` field in either `package.json`. [scripts/sync-common-version.js](scripts/sync-common-version.js) and semantic-release manage it.
 
@@ -473,5 +475,5 @@ Every user-facing knob flows through the merged `config` object: flags override 
 - [.husky/commit-msg](.husky/commit-msg): local hook
 - [.github/workflows/release.yml](.github/workflows/release.yml): release pipeline
 - [.github/workflows/commitlint.yml](.github/workflows/commitlint.yml): PR enforcement
-- [.github/workflows/cleanup-dist-tag.yml](.github/workflows/cleanup-dist-tag.yml): auto-remove `feat/**` dist-tags on branch delete
+- [.github/workflows/cleanup-dist-tag.yml](.github/workflows/cleanup-dist-tag.yml): remove a deleted `feat/**` branch's old dist-tag
 - [.github/workflows/npm-test.yaml](.github/workflows/npm-test.yaml): matrix tests, plus post-release Docker and downstream jobs
