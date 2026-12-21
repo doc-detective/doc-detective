@@ -187,10 +187,6 @@ export function detectInstallMode(): InstallMode {
   if (normalized.includes("/lib/node_modules/doc-detective/")) return "global";
   if (normalized.includes("/appdata/roaming/npm/")) return "global";
   if (normalized.includes("/.npm-global/")) return "global";
-  // A global install whose prefix is node's own folder, as the Windows Docker
-  // image does with `npm install -g --prefix <node dir>`.
-  const nodePrefix = path.dirname(process.execPath).split(path.sep).join("/").toLowerCase();
-  if (normalized.startsWith(`${nodePrefix}/node_modules/doc-detective/`)) return "global";
   if (normalized.includes("/node_modules/doc-detective/")) return "local";
   return "unknown";
 }
