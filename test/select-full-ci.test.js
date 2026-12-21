@@ -78,8 +78,9 @@ describe("full-CI gate (ADR 01323)", function () {
       const step = workflow("cancel-closed-pr-runs.yml").jobs.cancel.steps.at(-1);
       for (const event of ["pull_request", "pull_request_review"]) assert.match(String(step.run), new RegExp(`\\b${event}\\b`), event);
       assert.match(String(step.run), /-f event="\$event"/);
-      // Review runs are listed for the Test workflow only, so closing a PR never cancels a review-triggered Claude task.
+      // Review runs are listed for these workflows only, so closing a PR never cancels a review-triggered Claude task.
       assert.match(String(step.run), /actions\/workflows\/npm-test\.yaml\/runs/);
+      assert.match(String(step.run), /actions\/workflows\/rerun-all-checks\.yml\/runs/);
     });
   });
 
@@ -174,21 +175,27 @@ describe("full-CI gate (ADR 01323)", function () {
       assert.ok(IGNORE.includes("rerun-all-checks"), "all-checks must not wait on its own re-run");
     });
 
+    it("picks the reviewed PR's run when two PRs share a commit", function () {
+      const run = String(wf().jobs["rerun-all-checks"].steps.at(-1).run);
+      assert.ok(run.includes(`any(.pull_requests[]; .number == '"$PR"')`));
+    });
+
     it("gives a comment-only review its own group, so it can't evict a waiting approval", function () {
       const group = String(wf().concurrency.group);
       assert.match(group, /github\.event\.review\.state == 'approved' \|\| github\.event\.action == 'dismissed'/);
       assert.match(group, /format\('ignored-\{0\}', github\.run_id\)/);
     });
 
-    // The step's shell, against a stub gh. Each state is "<run> | <live head>";
+    // The step's shell, against a stub gh. Each state is "<run> | <live head> [closed]";
     // a run of "ERR" is a failed API call. The last state repeats.
     const outcome = (states) => {
       const step = wf().jobs["rerun-all-checks"].steps.at(-1);
-      const stub = `calls=$(mktemp); echo 0 > "$calls"; gh() {
+      const stub = `calls=$(mktemp); trap 'rm -f "$calls"' EXIT; echo 0 > "$calls"; gh() {
         if [ "$1" = run ]; then echo "RERUN $3"; return; fi
         case "$2" in
-          */pulls/*) line=$(sed -n "$(cat "$calls")p" <<< "$STATES"); echo "\${line#*| }";;
-          *) echo $(( $(cat "$calls") + 1 )) > "$calls"; line=$(sed -n "$(cat "$calls")p" <<< "$STATES"); line="\${line%% |*}"
+          */pulls/*) echo $(( $(cat "$calls") + 1 )) > "$calls"; line=$(sed -n "$(cat "$calls")p" <<< "$STATES")
+             line="\${line#*| }"; case "$line" in *" closed") echo "$line";; *) echo "$line open";; esac;;
+          *) line=$(sed -n "$(cat "$calls")p" <<< "$STATES"); line="\${line%% |*}"
              if [ "$line" = ERR ]; then return 1; fi; echo "$line";;
         esac
       }; sleep() { :; }\n`;
@@ -223,6 +230,13 @@ describe("full-CI gate (ADR 01323)", function () {
       // A push superseded this head: re-running it would cancel the new head's run.
       expectOut(["7 completed cancelled | def"], /has moved/);
       expectOut(["7 in_progress -", "7 completed cancelled | def"], /has moved/);
+      expectOut(["7 completed cancelled | abc closed"], /is closed/);
+      // A push that lands during the re-run loses its own run to it. Recover that one.
+      expectOut(["7 completed failure", "9 completed cancelled | def"], /RERUN 7[\s\S]*RERUN 9/);
+      expectOut(["7 completed failure", "9 in_progress - | def"], /RERUN 7(?![\s\S]*RERUN 9)/);
+      expectOut(["7 completed failure", "7 queued -"], /RERUN 7(?![\s\S]*RERUN 7)/);
+      // An error on the last pass doesn't hide what the earlier ones saw.
+      expectOut([...Array(7).fill("7 in_progress -"), "ERR"], /still running/);
       // One API error retries. An API that stays down fails the job.
       expectOut(["ERR", "7 completed failure"], /RERUN 7/);
       expectOut(["ERR"], /::error::/, 1);
