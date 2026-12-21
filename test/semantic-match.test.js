@@ -296,6 +296,22 @@ describe("semanticMatch: verdicts (ADR 01312)", function () {
     }
   });
 
+  // A variable substituted into the statement is masked the same way, so both
+  // sides carry the same placeholder and the raw value never leaves.
+  it("masks a substituted variable in the statement too", async function () {
+    const { registerEnvValue, resetMasking } = await import("../dist/core/masking.js");
+    registerEnvValue("USER_NAME", "Wrenfield");
+    try {
+      const factory = mockFactory(() => "entailment");
+      await semanticMatch({ statement: "Greets Wrenfield.", streams: streams("Hello, Wrenfield"), config: baseConfig() }, { makeProvider: factory, log: silent });
+      const [req] = factory.made[0].provider.decideRequests;
+      assert.equal(req.questions.match.instructions, "Greets ***USER_NAME***.");
+      assert.equal(req.state, "Hello, ***USER_NAME***");
+    } finally {
+      resetMasking();
+    }
+  });
+
   it("hard-splits a line longer than the window budget, so no window exceeds it", async function () {
     const limit = 300;
     const long = "x".repeat(2000);

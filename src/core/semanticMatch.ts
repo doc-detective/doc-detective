@@ -115,8 +115,13 @@ async function semanticMatch(
       `Loading the decision model \`${resolved.model}\`${entry}. The first run downloads it into \`${resolved.spec.llamaCpp.modelsDirectory}\`.`
     );
   }
-  // The model sees output as reports show it: registered secrets masked (ADR 01178).
-  const masked = { ...input, streams: input.streams.map((s) => ({ ...s, text: maskString(s.text) })) };
+  // The model sees output and statement as reports show them: registered
+  // values masked (ADR 01178), so both sides carry the same placeholders.
+  const masked = {
+    ...input,
+    statement: maskString(input.statement),
+    streams: input.streams.map((s) => ({ ...s, text: maskString(s.text) })),
+  };
   try {
     const makeProvider = deps.makeProvider ?? (await libraryFactory(resolved, config, deps.loadLibrary ?? loadLibrary));
     try {
