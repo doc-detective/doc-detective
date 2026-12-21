@@ -36,10 +36,11 @@ on:
 # its `changes` job skips, so it reports nothing (ADR 01269). Reviews get groups
 # of their own too, so they never cancel the pull request's run: an approval's
 # or a dismissal's `-review` group, or a throwaway one for any other review,
-# whose `changes` job skips (ADR 01323). Groups are keyed by PR number, not
+# whose `changes` job skips (ADR 01323). A review on a ci:full PR counts as
+# "any other": it starts no fixtures, so it must not cancel a run that did. Groups are keyed by PR number, not
 # branch name, so a branch named `x-review` can't collide with `x`'s review run.
 concurrency:
-  group: test-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}${{ github.event_name == 'pull_request_review' && ((github.event.review.state == 'approved' || github.event.action == 'dismissed') && '-review' || format('-ignored-{0}', github.run_id)) || ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !startsWith(github.event.label.name, 'ci:') && format('-ignored-{0}', github.run_id) || '') }}
+  group: test-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}${{ github.event_name == 'pull_request_review' && ((github.event.review.state == 'approved' || github.event.action == 'dismissed') && !contains(github.event.pull_request.labels.*.name, 'ci:full') && '-review' || format('-ignored-{0}', github.run_id)) || ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !startsWith(github.event.label.name, 'ci:') && format('-ignored-{0}', github.run_id) || '') }}
   cancel-in-progress: true
 
 permissions:
@@ -63,7 +64,7 @@ jobs:
   # file list it selects tests from.
   changes:
     name: Detect code changes
-    if: ${{ !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !startsWith(github.event.label.name, 'ci:')) && (github.event_name != 'pull_request_review' || github.event.review.state == 'approved' || github.event.action == 'dismissed') }}
+    if: ${{ !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !startsWith(github.event.label.name, 'ci:')) && (github.event_name != 'pull_request_review' || ((github.event.review.state == 'approved' || github.event.action == 'dismissed') && !contains(github.event.pull_request.labels.*.name, 'ci:full'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -197,7 +198,13 @@ jobs:
           full=$(node scripts/select-full-ci.cjs) || full=true
           [ "$full" = "false" ] || full=true
           echo "event=$EVENT review decision=${REVIEW_DECISION:-unknown} labels=$LABELS full=$full"
-          [ "$full" = "true" ] || echo "Fixtures held back until the PR is approved or labeled ci:full."
+          if [ "$full" != "true" ]; then
+            if [ "$EVENT" = "pull_request_review" ] && printf ',%s,' "$LABELS" | grep -q ',ci:full,'; then
+              echo "A review on a \`ci:full\` PR doesn't start the fixtures; the label or push run covers this head."
+            else
+              echo "Fixtures held back until the PR is approved or labeled ci:full."
+            fi
+          fi
           echo "full=$full" >> "$GITHUB_OUTPUT"
 
   # Smoke + unit/integration matrix (mocha) and the coverage ratchets. The bulk

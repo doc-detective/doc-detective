@@ -46,8 +46,16 @@ function newestRuns(runs) {
     groups.set(key, [...(groups.get(key) ?? []), r]);
   }
   return [...groups.values()].flatMap((group) => {
-    const newest = group.reduce((a, b) => (newer(b, a) ? b : a));
-    return group.filter((r) => suite(r) === suite(newest));
+    let newest = group.reduce((a, b) => (newer(b, a) ? b : a));
+    // A cancellation on this same head never hides an older pass of the same
+    // check: a run that cancelled another may start nothing to replace it
+    // (ADR 01323). Only a cancellation: a newer failure still wins.
+    const ofSuite = (x) => group.filter((r) => suite(r) === suite(x));
+    if (ofSuite(newest).every((r) => r.status === "completed" && r.conclusion === "cancelled")) {
+      const passes = group.filter((r) => r.status === "completed" && PASS.has(r.conclusion));
+      if (passes.length) newest = passes.reduce((a, b) => (newer(b, a) ? b : a));
+    }
+    return ofSuite(newest);
   });
 }
 
@@ -110,6 +118,24 @@ function codeFromFiles(result) {
   return hasCode(result.files);
 }
 
+// What to print when the wait runs out, by cause.
+function expiryMessage(result, sha) {
+  const reasons = result.reasons || [];
+  const lines = [`Gave up waiting on ${sha}: ${(result.pending || []).join(", ")}`];
+  if (reasons.includes("fixtures"))
+    lines.push(
+      `Couldn't confirm the fixture run for ${sha}. The PR is approved or labeled ci:full, so its fixtures must run here.`,
+      "If Test's own check decided this PR has no code while all-checks counts it as code, its fixtures were skipped." +
+        " That happens when the PR edits scripts/select-test-matrix.cjs, or after a retarget Test didn't re-run on." +
+        " Push a commit, or re-run the head's pull_request Test run, then re-run this one."
+    );
+  if (reasons.includes("cancelled"))
+    lines.push("A check was cancelled with no replacement. Re-run its workflow, then re-run this one.");
+  if (reasons.includes("files"))
+    lines.push("Couldn't read the PR's file list to tell whether it has code. Re-run this check.");
+  return lines;
+}
+
 function fixtureWaitExpired(since, now) {
   return since != null && now - since >= FIXTURE_WAIT_MS;
 }
@@ -131,17 +157,21 @@ function evaluate(checkRuns, statuses, { fixtures = "none", waitOnCancelled = fa
   // picks zero bundles (fixtures.yml falls back to the full grid), so a run
   // with no leg yet hasn't started its legs.
   const isLeg = (r) => r.name.startsWith(FIXTURE_PREFIX) && !FIXTURE_SETUP.includes(r.name.slice(FIXTURE_PREFIX.length));
-  let unconfirmed = fixtures === "deciding";
-  if (unconfirmed) pending.push("the PR's file list (deciding whether fixtures must run)");
+  // Why this is waiting under the time limit: "files", "fixtures", "cancelled".
+  const reasons = new Set();
+  if (fixtures === "deciding") {
+    reasons.add("files");
+    pending.push("the PR's file list (deciding whether fixtures must run)");
+  }
   if (expectFixtures && !runs.some(isLeg)) {
-    unconfirmed = true;
+    reasons.add("fixtures");
     pending.push("fixtures (expected, not reported yet)");
   }
   for (const r of runs) {
     // A cancelled fixture job is likewise one an approval or dismissal run
     // superseded, so it waits whenever fixtures are expected.
     if ((waitOnCancelled || (expectFixtures && r.name.startsWith(FIXTURE_PREFIX))) && r.conclusion === "cancelled") {
-      unconfirmed = true;
+      reasons.add(expectFixtures && r.name.startsWith(FIXTURE_PREFIX) ? "fixtures" : "cancelled");
       pending.push(`${r.name} (cancelled, waiting for a replacement)`);
     } else if (r.status !== "completed") pending.push(r.name);
     else if (!PASS.has(r.conclusion)) failing.push(`${r.name} (${r.conclusion})`);
@@ -150,11 +180,13 @@ function evaluate(checkRuns, statuses, { fixtures = "none", waitOnCancelled = fa
     if (s.state === "pending") pending.push(s.context);
     else if (s.state !== "success") failing.push(`${s.context} (${s.state})`);
   }
+  const unconfirmed = reasons.size > 0;
+  const why = { unconfirmed, reasons: [...reasons] };
   // Nothing reported yet means the other workflows haven't started: wait.
-  if (failing.length) return { state: "fail", failing, pending, unconfirmed };
+  if (failing.length) return { state: "fail", failing, pending, ...why };
   if (pending.length || reported.length + statuses.length === 0)
-    return { state: "pending", failing, pending, unconfirmed };
-  return { state: "pass", failing, pending, unconfirmed };
+    return { state: "pending", failing, pending, ...why };
+  return { state: "pass", failing, pending, ...why };
 }
 
 const gh = (path) =>
@@ -178,7 +210,9 @@ function planFixtures(repo) {
     console.log(`Couldn't read the review state, expecting fixtures: ${err.message}`);
   }
   const full = fullRun({ event, labels: (pr.labels || []).map((l) => l.name), reviewDecision: pr.reviewDecision });
-  return fixturePlan({ prEvent, full, code: codeFromFiles(prFiles(repo)) });
+  const files = prFiles(repo);
+  if (files.error) console.log(`Couldn't read the PR's file list, retrying: ${files.error}`);
+  return fixturePlan({ prEvent, full, code: codeFromFiles(files) });
 }
 
 // The PR's changed paths, both sides of a rename: { files }, { truncated }
@@ -235,13 +269,7 @@ async function main() {
     // An API blip keeps the clock running rather than resetting it.
     else if (!result.pending.includes("(API error)")) fixturesSince = null;
     if (result.state !== "fail" && fixtureWaitExpired(fixturesSince, Date.now())) {
-      console.log(`Couldn't confirm the fixture run for ${sha}: ${result.pending.join(", ")}`);
-      console.log("The PR is approved or labeled ci:full, so its fixtures must run here, and every check must report.");
-      console.log(
-        "If Test's own check decided this PR has no code while all-checks counts it as code, its fixtures were skipped." +
-          " That happens when the PR edits scripts/select-test-matrix.cjs, or after a retarget Test didn't re-run on." +
-          " Push a commit, or re-run the head's pull_request Test run, then re-run this one."
-      );
+      for (const line of expiryMessage(result, sha)) console.log(line);
       process.exit(1);
     }
     if (result.held) {
@@ -276,6 +304,9 @@ module.exports = {
   hasCode,
   codeFromFiles,
   fixtureWaitExpired,
+  expiryMessage,
   FIXTURE_WAIT_MS,
+  CODE_PATH_PREFIXES,
+  CODE_PATH_FILES,
   planFixtures,
 };

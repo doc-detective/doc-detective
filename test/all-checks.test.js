@@ -119,7 +119,8 @@ describe("all-checks", function () {
   // ADR 01323: most PRs merge with --admin, so a green all-checks must prove
   // the fixtures ran on this head whenever the change set has code.
   describe("expected fixtures", function () {
-    const { fixturePlan, hasCode, codeFromFiles, fixtureWaitExpired, FIXTURE_WAIT_MS } = require("../scripts/all-checks.cjs");
+    const { fixturePlan, hasCode, codeFromFiles, fixtureWaitExpired, FIXTURE_WAIT_MS, expiryMessage, CODE_PATH_PREFIXES, CODE_PATH_FILES } =
+      require("../scripts/all-checks.cjs");
     const at = (r, id, started_at, suite = id) => ({ ...r, id, started_at, check_suite: { id: suite }, workflow: "test" });
     const lint = run("lint", "completed", "success");
     const leg = (c = "success") => run("fixtures / general (ubuntu-latest)", "completed", c);
@@ -140,6 +141,48 @@ describe("all-checks", function () {
       assert.equal(codeFromFiles({ truncated: true }), true, "a list past the API cap counts as code");
       assert.equal(codeFromFiles({ error: "boom" }), "pending", "an API blip retries, under the wait");
       assert.equal(codeFromFiles({ files: [] }), true, "an empty list can't prove there's no code");
+    });
+
+    it("lists exactly the selector's code paths, so an entry added to one side fails here", function () {
+      const selector = require("../scripts/select-test-matrix.cjs");
+      assert.deepStrictEqual(CODE_PATH_PREFIXES, selector.CODE_PATH_PREFIXES);
+      assert.deepStrictEqual(CODE_PATH_FILES, selector.CODE_PATH_FILES);
+    });
+
+    it("lets an older pass of a check stand over a newer cancellation, but never over a newer failure", function () {
+      // A second review run on a ci:full PR could cancel the first's legs with
+      // nothing to replace them; the label run's pass on this head still counts.
+      const pass = at(leg("success"), 1, "2026-12-01T10:00:00Z");
+      const cancelled = at(leg("cancelled"), 2, "2026-12-01T10:10:00Z");
+      const failed = at(leg("failure"), 3, "2026-12-01T10:20:00Z");
+      assert.equal(evaluate([lint, pass, cancelled], [], { fixtures: "expect", waitOnCancelled: true }).state, "pass");
+      assert.equal(evaluate([lint, pass, cancelled], [], { fixtures: "none" }).state, "pass");
+      assert.equal(evaluate([lint, pass, cancelled, failed], [], { fixtures: "expect", waitOnCancelled: true }).state, "fail");
+      assert.equal(evaluate([lint, pass, failed], [], { fixtures: "expect" }).state, "fail");
+      // A pass that's newer still wins, as before.
+      const later = at(leg("success"), 4, "2026-12-01T10:30:00Z");
+      assert.equal(evaluate([lint, cancelled, later], [], { fixtures: "expect" }).state, "pass");
+    });
+
+    it("words the expiry by its cause", function () {
+      const sha = "abc123";
+      const cancelled = evaluate([lint, run("vale", "completed", "cancelled")], [], { fixtures: "none", waitOnCancelled: true });
+      assert.deepEqual(cancelled.reasons, ["cancelled"]);
+      const m1 = expiryMessage(cancelled, sha).join("\n");
+      assert.match(m1, /cancelled with no replacement/);
+      assert.doesNotMatch(m1, /approved or labeled ci:full/);
+
+      const missing = evaluate([lint], [], { fixtures: "expect" });
+      assert.deepEqual(missing.reasons, ["fixtures"]);
+      const m2 = expiryMessage(missing, sha).join("\n");
+      assert.match(m2, /Couldn't confirm the fixture run for abc123/);
+      assert.match(m2, /approved or labeled ci:full/);
+
+      const deciding = evaluate([lint], [], { fixtures: "deciding" });
+      assert.deepEqual(deciding.reasons, ["files"]);
+      const m3 = expiryMessage(deciding, sha).join("\n");
+      assert.match(m3, /couldn't read the PR's file list/i);
+      assert.doesNotMatch(m3, /approved or labeled ci:full/);
     });
 
     it("agrees with select-test-matrix.cjs on what counts as code", function () {

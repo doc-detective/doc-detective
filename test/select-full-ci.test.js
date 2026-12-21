@@ -119,6 +119,19 @@ describe("full-CI gate (ADR 01323)", function () {
       assert.match(String(wf.jobs.fixtures.if), /needs\.changes\.outputs\.full != 'false'/);
     });
 
+    it("keeps a review on a ci:full PR from cancelling a review run that started fixtures", function () {
+      // Its startsFixtures() is false, so in the shared -review group it would
+      // cancel the earlier run's legs with nothing to replace them.
+      const label = /contains\(github\.event\.pull_request\.labels\.\*\.name, 'ci:full'\)/;
+      assert.match(String(wf.concurrency.group), label);
+      assert.match(String(wf.jobs.changes.if), label);
+    });
+
+    it("says why a review on a ci:full PR starts nothing", function () {
+      const step = wf.jobs.changes.steps.find((s) => s.id === "gate");
+      assert.match(String(step.run), /A review on a \\?`ci:full\\?` PR doesn't start the fixtures; the label or push run covers this head\./);
+    });
+
     it("doesn't re-run the required matrix on an approval", function () {
       // The pull_request run already reported the required contexts on this
       // commit. A skipped caller emits no nested check runs, so they stand.
