@@ -930,6 +930,20 @@ describe("utils.ts coverage", function () {
       );
     });
 
+    it("reads the value when the file setting is blank", async function () {
+      const output = captureConsole(sandbox);
+      process.env.DOC_DETECTIVE_API = JSON.stringify({ url: "http://x" });
+      process.env.DOC_DETECTIVE_API_FILE = "  ";
+      sandbox.stub(process, "exit").throws(new Error("EXIT"));
+      try {
+        await assert.rejects(getResolvedTestsFromEnv(), /EXIT/);
+        // It parsed the value (and found its missing keys), not a file named "  ".
+        assert.match(output.log, /missing required key 'accountId'/);
+      } finally {
+        delete process.env.DOC_DETECTIVE_API_FILE;
+      }
+    });
+
     it("exits(2) and logs when DOC_DETECTIVE_API is malformed JSON", async function () {
       captureConsole(sandbox);
       process.env.DOC_DETECTIVE_API = "{not json";

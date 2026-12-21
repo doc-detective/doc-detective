@@ -74,7 +74,8 @@ function log(message: any, level: string = "info", config: any = {}) {
 
 // Get resolved tests from environment variable, if set
 async function getResolvedTestsFromEnv(config: any = {}) {
-  const apiFile = process.env.DOC_DETECTIVE_API_FILE;
+  // Trimmed like apiEnvSet, so a blank file setting falls back to the value.
+  const apiFile = process.env.DOC_DETECTIVE_API_FILE?.trim();
   if (!apiEnvSet()) {
     return null;
   }

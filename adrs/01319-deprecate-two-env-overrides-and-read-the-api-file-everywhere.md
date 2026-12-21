@@ -48,7 +48,7 @@ Chosen option: **1**.
   ``Warning: `NAME` is deprecated. Unset it to use the default.``
   Behavior doesn't change: both variables work exactly as before.
 - `apiEnvSet()` in `src/envFlag.ts` is true when `DOC_DETECTIVE_API` or `DOC_DETECTIVE_API_FILE` is
-  non-empty. The CLI's reader, the runner's dispatch gate, and the `debug` provenance all use it.
+  non-blank. The CLI's reader, the runner's dispatch gate, and the `debug` provenance all use it.
 - The current docs drop all four variables. Published changelogs, ADRs, and design notes keep them as
   history. The `debug` provenance
   shows the API setting's line only when it's applied.
