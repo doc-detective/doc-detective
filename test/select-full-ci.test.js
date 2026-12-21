@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -77,10 +78,8 @@ describe("full-CI gate (ADR 01323)", function () {
       const step = workflow("cancel-closed-pr-runs.yml").jobs.cancel.steps.at(-1);
       for (const event of ["pull_request", "pull_request_review"]) assert.match(String(step.run), new RegExp(`\\b${event}\\b`), event);
       assert.match(String(step.run), /-f event="\$event"/);
-      // Review runs are listed for the Test and All checks workflows only, so
-      // closing a PR never cancels a review-triggered Claude task.
+      // Review runs are listed for the Test workflow only, so closing a PR never cancels a review-triggered Claude task.
       assert.match(String(step.run), /actions\/workflows\/npm-test\.yaml\/runs/);
-      assert.match(String(step.run), /actions\/workflows\/all-checks\.yml\/runs/);
     });
   });
 
@@ -160,10 +159,56 @@ describe("full-CI gate (ADR 01323)", function () {
     });
   });
 
+  describe("rerun-all-checks.yml", function () {
+    const { IGNORE } = require(path.join(repoRoot, "scripts", "all-checks.cjs"));
+    const wf = () => workflow("rerun-all-checks.yml");
+
+    it("runs on an approval or a dismissal, for branches of this repository", function () {
+      assert.deepEqual(wf().on.pull_request_review.types, ["submitted", "dismissed"]);
+      const job = wf().jobs["rerun-all-checks"];
+      assert.match(String(job.if), /github\.event\.review\.state == 'approved'/);
+      assert.match(String(job.if), /github\.event\.action == 'dismissed'/);
+      // A fork's review event gets a read-only token, so it can't re-run anything.
+      assert.match(String(job.if), /head\.repo\.full_name == github\.repository/);
+      assert.deepEqual(wf().permissions, { actions: "write" });
+      assert.ok(IGNORE.includes("rerun-all-checks"), "all-checks must not wait on its own re-run");
+    });
+
+    // The step's shell, against a stub gh that plays back one state per call.
+    const outcome = (states) => {
+      const step = wf().jobs["rerun-all-checks"].steps.at(-1);
+      const stub = `calls=$(mktemp); gh() {
+        if [ "$1" = run ]; then echo "RERUN $3"; return; fi
+        echo x >> "$calls"; sed -n "$(wc -l < "$calls" | tr -d ' ')p" <<< "$STATES"
+      }; sleep() { :; }\n`;
+      const r = spawnSync("bash", ["-c", stub + step.run], {
+        encoding: "utf8",
+        env: { ...process.env, STATES: states.join("\n"), REPO: "o/r", SHA: "abc" },
+      });
+      assert.equal(r.status, 0, r.stderr);
+      return /RERUN 7/.test(r.stdout);
+    };
+
+    it("re-runs a finished run that didn't pass, and leaves the rest alone", function () {
+      // System32's bash is WSL, which may not be set up.
+      if (process.platform === "win32" && !process.env.MSYSTEM) this.skip();
+      assert.equal(outcome(["7 completed failure"]), true);
+      assert.equal(outcome(["7 completed cancelled"]), true);
+      assert.equal(outcome(["7 completed success"]), false);
+      // It reads the approval when it starts.
+      assert.equal(outcome(["7 queued -"]), false);
+      // It may have read the state just before the approval, and be about to fail.
+      assert.equal(outcome(["7 in_progress -", "7 completed failure"]), true);
+      // Still going after that means it's waiting for checks, so it'll see them.
+      assert.equal(outcome(Array(50).fill("7 in_progress -")), false);
+      assert.equal(outcome([""]), false);
+    });
+  });
+
   describe("all-checks.yml wiring", function () {
-    it("re-evaluates on every submitted or dismissed review, so it waits for the fixtures an approval starts", function () {
+    it("runs for one PR event only, because GitHub judges the newest run of EACH event (ADR 01326)", function () {
       const wf = workflow("all-checks.yml");
-      assert.deepEqual(wf.on.pull_request_review.types, ["submitted", "dismissed"]);
+      assert.deepEqual(Object.keys(wf.on).sort(), ["merge_group", "pull_request"]);
       // Never job-level `if:`-gated: a skipped `all-checks` run would land on
       // the required context.
       assert.equal(wf.jobs["all-checks"].if, undefined);

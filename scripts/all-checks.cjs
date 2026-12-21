@@ -21,9 +21,9 @@ function fullRun({ event, labels, reviewDecision }) {
   return !HOLD.has(String(reviewDecision ?? "").trim());
 }
 
-// Itself, and the Claude reviews: they report through review threads, which
+// Itself, the job that re-runs it, and the Claude reviews: they report through review threads, which
 // the ruleset requires resolved. Matched by check-run name, which is the job id.
-const IGNORE = ["all-checks", "review", "security-review"];
+const IGNORE = ["all-checks", "rerun-all-checks", "review", "security-review"];
 const PASS = new Set(["success", "skipped", "neutral"]);
 // The CLA bot's status stays pending on maintainer PRs (PR #1230). Outside
 // contributors need a maintainer's approval anyway (ADR 01292).
