@@ -90,5 +90,19 @@ describe("full-CI gate (ADR 01323)", function () {
       // the required context.
       assert.equal(wf.jobs["all-checks"].if, undefined);
     });
+
+    it("hands the script the event and PR, and may read the PR's review state", function () {
+      const wf = workflow("all-checks.yml");
+      const env = wf.jobs["all-checks"].steps.at(-1).env;
+      assert.equal(env.EVENT, "${{ github.event_name }}");
+      assert.equal(env.PR, "${{ github.event.pull_request.number }}");
+      assert.equal(wf.permissions["pull-requests"], "read");
+    });
+
+    it("gets the code decision from an annotation the changes job emits", function () {
+      const { CODE_TITLE } = require(path.join(repoRoot, "scripts", "all-checks.cjs"));
+      const step = workflow("npm-test.yaml").jobs.changes.steps.find((s) => s.id === "decide");
+      assert.ok(String(step.run).includes(`::notice title=${CODE_TITLE}::$code`));
+    });
   });
 });

@@ -64,8 +64,10 @@ realities around them.
   On a pull request, the feature-fixture fan-out runs only once `reviewDecision` is `APPROVED`, or the PR has the
   `ci:full` label. Before that, the `fixtures` job shows as skipped and `all-checks` passes without it. To get a full
   run early, add `ci:full`. An approving review re-runs `Test` and `all-checks` on the same commit to start the
-  fixtures. Before merging, wait for that `all-checks` run to pass: until it registers, the earlier pass still
-  stands. If an approval starts nothing, add `ci:full`.
+  fixtures. That `all-checks` run doesn't pass until the head's fixture run has reported and passed. If the
+  fixtures stay missing or cancelled for 30 minutes, it fails with "Couldn't confirm the fixture run". Re-run `Test`,
+  or add `ci:full`, then re-run `all-checks`. Merge once the approval's `all-checks` run is listed, since until then
+  the earlier pass still stands.
 - **What counts as approval.** An `APPROVED` review from the Claude review bot (`claude[bot]`, the "Claude
   PR Review - Auto" workflow) on the PR's current head. It approves only a maintainer's PR with no open
   **Important** finding, and never submits `CHANGES_REQUESTED`. A step in the workflow dismisses any bot

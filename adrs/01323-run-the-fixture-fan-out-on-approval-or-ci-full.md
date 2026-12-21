@@ -62,6 +62,22 @@ re-evaluates. After an approval it waits for the fixture jobs the approval start
 avoided on purpose: it would land on the required context. A skipped fixture run never fails `all-checks`, because
 `scripts/all-checks.cjs` passes skipped checks and a gated-out caller emits only skipped check runs.
 
+`all-checks` doesn't trust timing to see the approval's fixtures. On a pull request or review event it decides for
+itself whether this head's fixtures are expected. Two things must hold. `fullRun(...)` is true for the PR's current
+`reviewDecision` and labels. And the newest `Detect code changes` run that wasn't skipped says the change set has
+code. `changes` reports that as a `fixtures-code` notice annotation, which `all-checks` reads from the check-run
+annotations API. A `changes` run still in progress, a missing or unreadable annotation, or a failed review-state read
+all mean expected. When fixtures are expected, `all-checks` needs at least one `fixtures / …` check run on the head
+that wasn't skipped. A skipped `fixtures` caller doesn't count. Until one reports, it waits. A cancelled fixture job
+also means wait. A newer run usually superseded it before its own jobs registered. That's a second approval, or a
+dismissal, which shares the approval's `-review` concurrency group. If the fixtures stay missing or cancelled for 30
+minutes, `all-checks` fails with "Couldn't confirm the fixture run for <sha>". On an unapproved PR without `ci:full`,
+nothing is expected, and `all-checks` behaves as before. The merge queue never expects them.
+
+A dismissal keeps the approval's `-review` group rather than a group of its own. A group of its own wouldn't remove
+the cancellation: a second approval cancels the first approval's fixtures the same way. So `all-checks` handles
+cancellation once, for both.
+
 `ci:full` starts with `ci:`, so adding or removing it already re-runs `npm-test.yaml` and `all-checks.yml`
 ([ADR 01269](01269-linux-first-pr-gate.md)).
 
@@ -73,9 +89,11 @@ avoided on purpose: it would land on the required context. A skipped fixture run
 * Neutral, because `ci:full` gives an author the full run on demand, before review.
 * Bad, because fixture failures now surface after approval rather than on the first push. A fix then needs a push
   and a fresh approval, since the ruleset dismisses stale reviews.
-* Bad, because there is a short window after an approval in which the earlier `all-checks` success still stands,
-  until the review-triggered run registers. A merge made in that window, with `--admin` or by auto-merge, skips the
-  fixtures. Wait for the approval's `all-checks` run before merging.
+* Good, because an `all-checks` run that starts after the approval can't pass until that head's fixture run has
+  reported and passed. It no longer depends on the fixture jobs registering during its settling polls.
+* Neutral, because the pre-approval `all-checks` pass still stands for the seconds until the approval's
+  `all-checks` run is queued. Merge once that run is listed.
+* Bad, because a fixture run that never starts fails `all-checks` only after a 30-minute wait.
 * Bad, because an approving review's run keeps going if a push follows it. The push dismisses the approval, so the
   fixtures don't run on the new commit, but the old run isn't cancelled.
 * Bad, because it rests on review events triggering workflows. A review submitted with a workflow's own
@@ -90,6 +108,12 @@ avoided on purpose: it would land on the required context. A skipped fixture run
 * The wiring: both workflows trigger on `pull_request_review` `submitted` and `dismissed`. `changes` skips other
   reviews that aren't approvals. The concurrency group, keyed by PR number, separates review runs. The `gate` step uses the selector and `reviewDecision`. `fixtures` is
   gated by `full != 'false'`. `test` skips review events. `all-checks` has no job-level `if:`.
+
+`test/all-checks.test.js` covers the expectation, red before green. Fixtures are expected only on a full run with
+code, and an unknown annotation means expected. It reads the annotation and picks the newest unskipped `changes`
+run. Expected and missing means wait. Expected with only a skipped caller means wait. Expected and done means pass.
+A failed fixture job fails. Cancelled, then replaced by a newer run, means pass. Cancelled and never replaced waits,
+then fails once the wait runs out. Not expected keeps today's behavior.
 
 The end-to-end confirmation is a pull request that shows no fixture jobs before approval and runs them after.
 

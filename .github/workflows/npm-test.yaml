@@ -156,6 +156,10 @@ jobs:
           [ "$code" = "false" ] || code=true
           echo "code paths changed: $code"
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          # all-checks reads this annotation to know whether an approved PR's
+          # fixtures must run on this head (ADR 01323). Keep the title in step
+          # with CODE_TITLE in scripts/all-checks.cjs.
+          echo "::notice title=fixtures-code::$code"
           # Anything unexpected keeps every platform on.
           printf '%s' "$oses" | jq -e 'type == "array" and length > 0' > /dev/null 2>&1 \
             || oses='["ubuntu-latest","windows-latest","macos-latest"]'

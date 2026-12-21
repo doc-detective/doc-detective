@@ -116,6 +116,81 @@ describe("all-checks", function () {
     });
   });
 
+  // ADR 01323: once a PR is approved or labeled ci:full, `all-checks` must see
+  // the fixture run on this head itself, not just whatever has reported.
+  describe("expected fixtures", function () {
+    const { fixturesExpected, codeFromAnnotations, newestChanges, fixtureWaitExpired, FIXTURE_WAIT_MS } = require("../scripts/all-checks.cjs");
+    const at = (r, id, started_at, suite = id) => ({ ...r, id, started_at, check_suite: { id: suite }, workflow: "test" });
+    const lint = run("lint", "completed", "success");
+
+    it("expects fixtures only on a full run with code changes, and when it can't tell", function () {
+      assert.equal(fixturesExpected({ full: false, code: true }), false);
+      assert.equal(fixturesExpected({ full: true, code: false }), false);
+      assert.equal(fixturesExpected({ full: true, code: true }), true);
+      assert.equal(fixturesExpected({ full: true, code: null }), true, "an unknown annotation means expected");
+    });
+
+    it("reads the changes job's fixtures-code annotation", function () {
+      assert.equal(codeFromAnnotations([{ title: "fixtures-code", message: "false" }]), false);
+      assert.equal(codeFromAnnotations([{ title: "x", message: "y" }, { title: "fixtures-code", message: "true" }]), true);
+      assert.equal(codeFromAnnotations([]), null);
+      assert.equal(codeFromAnnotations([{ title: "fixtures-code", message: "maybe" }]), null);
+    });
+
+    it("picks the newest Detect code changes run that wasn't skipped", function () {
+      const old = at(run("Detect code changes", "completed", "success"), 1, "2026-12-01T10:00:00Z");
+      const skipped = at(run("Detect code changes", "completed", "skipped"), 3, "2026-12-01T10:09:00Z");
+      const pending = at(run("Detect code changes", "in_progress"), 2, "2026-12-01T10:05:00Z");
+      assert.equal(newestChanges([old, skipped]).id, 1);
+      assert.equal(newestChanges([old, pending, skipped]).id, 2);
+      assert.equal(newestChanges([lint]), null);
+    });
+
+    it("keeps today's behavior when fixtures aren't expected", function () {
+      const r = evaluate([lint, run("fixtures", "completed", "skipped")], [], { expectFixtures: false });
+      assert.equal(r.state, "pass");
+    });
+
+    it("waits, rather than passes, when expected fixtures haven't reported", function () {
+      const r = evaluate([lint], [], { expectFixtures: true });
+      assert.equal(r.state, "pending");
+      assert.ok(r.fixturesUnconfirmed);
+    });
+
+    it("doesn't count a skipped fixtures caller as the run", function () {
+      const r = evaluate([lint, run("fixtures", "completed", "skipped")], [], { expectFixtures: true });
+      assert.equal(r.state, "pending");
+      assert.ok(r.fixturesUnconfirmed);
+    });
+
+    it("passes when the expected fixture run completed", function () {
+      const r = evaluate([lint, run("fixtures / Select fixture bundles", "completed", "success")], [], { expectFixtures: true });
+      assert.equal(r.state, "pass");
+    });
+
+    it("still fails a fixture job that failed", function () {
+      const r = evaluate([lint, run("fixtures / general", "completed", "failure")], [], { expectFixtures: true });
+      assert.equal(r.state, "fail");
+    });
+
+    it("waits on a cancelled fixture run, and passes once a newer run replaces it", function () {
+      const cancelled = at(run("fixtures / general", "completed", "cancelled"), 1, "2026-12-01T10:00:00Z");
+      const r1 = evaluate([lint, cancelled], [], { expectFixtures: true });
+      assert.equal(r1.state, "pending");
+      assert.ok(r1.fixturesUnconfirmed);
+      const replaced = at(run("fixtures / general", "completed", "success"), 2, "2026-12-01T10:05:00Z");
+      assert.equal(evaluate([lint, cancelled, replaced], [], { expectFixtures: true }).state, "pass");
+    });
+
+    it("fails a cancelled fixture run that's never replaced, once the wait runs out", function () {
+      const cancelled = run("fixtures / general", "completed", "cancelled");
+      assert.equal(evaluate([lint, cancelled], [], { expectFixtures: true }).state, "pending");
+      assert.equal(fixtureWaitExpired(1000, 1000 + FIXTURE_WAIT_MS - 1), false);
+      assert.equal(fixtureWaitExpired(1000, 1000 + FIXTURE_WAIT_MS), true);
+      assert.equal(fixtureWaitExpired(null, Date.now()), false);
+    });
+  });
+
   describe("workflow", function () {
     let wf;
     before(function () {
@@ -133,7 +208,13 @@ describe("all-checks", function () {
     });
 
     it("can only read checks and statuses", function () {
-      assert.deepEqual(wf.permissions, { checks: "read", statuses: "read", contents: "read", actions: "read" });
+      assert.deepEqual(wf.permissions, {
+        checks: "read",
+        statuses: "read",
+        contents: "read",
+        actions: "read",
+        "pull-requests": "read",
+      });
     });
   });
 });
