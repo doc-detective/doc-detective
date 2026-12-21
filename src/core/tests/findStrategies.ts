@@ -1173,9 +1173,10 @@ async function findBySemanticText({
       if (!text) continue;
       if (!verdicts.has(text)) {
         if (expired()) {
-          // The step's time is up, even partway through this poll. With `all`,
-          // a partial set would pass as every match, so it fails instead.
-          if (!all) break;
+          // The step's time is up, even partway through this poll. Without
+          // `all`, a later candidate can still match from the cache. With
+          // `all`, a partial set would pass as every match, so it fails instead.
+          if (!all) continue;
           const left = new Set([text]);
           for (const rest of candidates.slice(i + 1)) {
             const restText = await textOf(rest);

@@ -139,6 +139,27 @@ describe("elementText.semanticMatch: the locator (ADR 01314)", function () {
     assert.equal(asked.length, 1);
   });
 
+  // Past the deadline, an unjudged text is passed over, not the end of the
+  // poll: a later candidate whose text has a cached verdict still matches.
+  it("past the deadline, still matches a later candidate from the cache", async function () {
+    useHost();
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    let polls = 0;
+    const driver = {
+      $$: async () => {
+        polls++;
+        // Poll 1: the matching reply re-renders, gone once judged. Poll 2: new
+        // text that's slow to read, then the reply again, with the same text.
+        if (polls === 1) return [{ ...element("It stores embeddings.", 0), isExisting: async () => false }];
+        return [{ ...element("Thinking…", 1), getText: async () => (await sleep(400), "Thinking…") }, element("It stores embeddings.", 2)];
+      },
+    };
+    const r = await findElementByCriteria({ selector: ".reply", elementText: { semanticMatch: STATEMENT }, driver, timeout: 300 });
+    assert.equal(r.error, null);
+    assert.equal(r.element.elementId, "e2");
+    assert.deepEqual(asked.map((a) => a.streams[0].text), ["It stores embeddings."]);
+  });
+
   it("fails past 50 candidates, without asking", async function () {
     useHost();
     const r = await find(Array.from({ length: 51 }, (_, i) => `reply ${i}`));
