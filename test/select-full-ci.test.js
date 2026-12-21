@@ -195,15 +195,16 @@ describe("full-CI gate (ADR 01323)", function () {
     // RERUN_ERRORS lists re-runs that fail, as "<run>@<pass>".
     const outcome = (states, rerunErrors = "") => {
       const step = wf().jobs["rerun-all-checks"].steps.at(-1);
-      // Built-ins only: a process per read is slow on Windows.
+      // Built-ins only: a process per read is slow on Windows. No mapfile or
+      // other bash 4 features: macOS has bash 3.2.
       const stub = `calls=$(mktemp); trap 'rm -f "$calls"' EXIT; echo 0 > "$calls"
-      mapfile -t S <<< "$STATES"; gh() {
+      S=(); while IFS= read -r l; do S+=("$l"); done <<< "$STATES"; gh() {
         local n line; read -r n < "$calls"
         if [ "$1" = run ]; then
           case " $RERUN_ERRORS " in *" $3@$n "*) return 1;; esac; echo "RERUN $3"; return; fi
         case "$2" in
           */pulls/*) line="\${S[n-1]#*| }"
-             case "$line" in *" closed") echo "$line";; *) echo "$line open";; esac;;
+             case "$line" in ERR) return 1;; *" closed") echo "$line";; *) echo "$line open";; esac;;
           *) echo $((n + 1)) > "$calls"; line="\${S[n]%% |*}"; if [ "$line" = ERR ]; then return 1; fi; echo "$line";;
         esac
       }; sleep() { :; }\n`;
@@ -261,6 +262,9 @@ describe("full-CI gate (ADR 01323)", function () {
       // One API error retries. An API that stays down fails the job.
       expectOut(["ERR", "7 completed failure"], /RERUN 7/);
       expectOut(["ERR"], /::error::/, 1);
+      // The same when only the read of the PR fails.
+      expectOut(["7 completed failure | ERR", "7 completed failure"], /RERUN 7/);
+      expectOut(["7 completed failure | ERR"], /::error::/, 1);
     });
   });
 
