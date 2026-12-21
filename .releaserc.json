@@ -1,9 +1,5 @@
 {
-  "branches": [
-    "main",
-    { "name": "4.x", "range": "4.x", "channel": "release-4.x" },
-    { "name": "next", "channel": "next", "prerelease": "next" }
-  ],
+  "branches": ["main"],
   "preset": "conventionalcommits",
   "plugins": [
     [

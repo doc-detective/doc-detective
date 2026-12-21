@@ -413,13 +413,8 @@ docs changelog. Specs they save or embed aren't in preview.
 
 ## Release channels
 
-| Branch | npm dist-tag | Install |
-|---|---|---|
-| `main` | `latest` | `npm i doc-detective` |
-| `next` | `next` | `npm i doc-detective@next` |
-
-Feature branches publish nothing ([ADR 01325](adrs/01325-stop-publishing-from-feature-branches.md)). To try one,
-check it out and run `npm ci && npm run build`.
+Only `main` publishes, to the `latest` dist-tag ([ADR 01325](adrs/01325-publish-only-from-main.md)). `4.x`, `next`,
+and feature branches publish nothing. To try a branch, check it out and run `npm ci && npm run build`.
 
 Both `doc-detective` and `doc-detective-common` are **always published in lockstep** at the same version. Never edit a `version` field in either `package.json`. [scripts/sync-common-version.js](scripts/sync-common-version.js) and semantic-release manage it.
 

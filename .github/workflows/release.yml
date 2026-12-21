@@ -7,12 +7,8 @@
 #                   with `version: X.Y.Z` to recover a release whose
 #                   smoke test failed)
 #
-# The prerelease branch (`next`) publishes to its own dist-tag and skips
-# smoke/promote/docker — that channel doesn't feed @latest. Feature branches
-# publish nothing (ADR 01325).
-#
-# The `4.x` maintenance branch publishes to `release-4.x` and skips them too,
-# because promote runs only on main.
+# Only `main` publishes (ADR 01325). GitHub reads a push's workflow from the
+# pushed branch, so another branch publishes only if its own copy says so.
 
 name: Release
 
@@ -20,8 +16,6 @@ on:
   push:
     branches:
       - main
-      - 4.x
-      - next
     # A push confined to these is prose: it can't change what ships, and its
     # `docs:` commit cuts no release, so the full test matrix would be wasted.
     paths-ignore:

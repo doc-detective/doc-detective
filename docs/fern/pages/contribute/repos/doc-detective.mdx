@@ -48,11 +48,4 @@ BREAKING CHANGE: The --legacy flag is no longer supported.
 
 ## Release channels
 
-Doc Detective uses semantic-release with multiple npm dist-tags:
-
-| Branch | npm dist-tag | Install command |
-|---|---|---|
-| `main` | `@latest` | `npm i doc-detective` |
-| `next` | `@next` | `npm i doc-detective@next` |
-
-Stable releases come from `main`. Pre-release versions come from `next` when that branch exists. Feature branches don't publish. To try one, check out the branch and build it.
+Doc Detective uses semantic-release. Only `main` publishes, to the `@latest` npm dist-tag. Other branches don't publish. To try one, check out the branch and build it.
