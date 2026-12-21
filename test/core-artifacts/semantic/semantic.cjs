@@ -288,6 +288,14 @@ function runBrowserCase(name, c) {
   const host = { win32: "windows", darwin: "mac" }[process.platform] ?? "linux";
   const context = report.specs?.[0]?.tests?.[0]?.contexts?.find((ctx) => ctx.platform === host);
   if (!context) fail("the results file has no context.");
+  // A runner that can't install the library skips the test at its preflight,
+  // as the stdio and http cases skip their check (ADR 01314).
+  const installSkip =
+    "Skipped: test `chat` locates an element by `elementText.semanticMatch`, and Doc Detective couldn't run the decision model, because `@hawkeyexl/inference` couldn't be installed.";
+  if (context.result === "SKIPPED" && context.resultDescription === installSkip) {
+    console.log(`Case ${name}: the library couldn't be installed, so the test was skipped.`);
+    process.exit(0);
+  }
   if (context.result !== c.context) fail(`context ${context.result} (${context.resultDescription}), expected ${c.context}.`);
   if (c.description && context.resultDescription !== c.description) fail(`description ${JSON.stringify(context.resultDescription)}.`);
   if (c.check) {
