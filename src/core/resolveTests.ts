@@ -6,7 +6,7 @@
 
 import crypto from "node:crypto";
 import path from "node:path";
-import { andList, log, logLevelEnabled, redactUrlForOutput } from "./utils.js";
+import { andList, locationForOutput, log, logLevelEnabled } from "./utils.js";
 import { generateSpecId, noteInvalidSpec } from "./detectTests.js";
 import { contentHash } from "../common/src/textUtils.js";
 import { loadDescription } from "./openapi.js";
@@ -277,7 +277,7 @@ async function fetchOpenApiDocuments({ config, documentArray }: { config: any; d
         log(
           config,
           "error",
-          `Couldn't load the OpenAPI description from ${redactUrlForOutput(String(definition.descriptionPath))}: ${error.message}`
+          `Couldn't load the OpenAPI description from ${locationForOutput(definition.descriptionPath)}: ${error.message}`
         );
         // Affected selection still needs the path (ADR 01295).
         (config._failedDescriptions ??= []).push(definition.descriptionPath);

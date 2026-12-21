@@ -141,6 +141,7 @@ export {
   isDeviceWebContext,
   computeSettleCeiling,
   redactUrlForOutput,
+  locationForOutput,
   privateAddressOf,
   localUrlPolicy,
   getGuarded,
@@ -2152,6 +2153,13 @@ function localUrlPolicy(): "hops" | "allow" | "block" {
     );
   }
   return allow ? "allow" : block ? "block" : "hops";
+}
+
+// A path or URL for a message: a remote URL loses its secrets, and a local
+// path prints whole and absolute, since `#` and `?` can be part of a file name.
+function locationForOutput(value: unknown): string {
+  const text = String(value ?? "");
+  return /^https?:\/\//i.test(text) ? redactUrlForOutput(text) : path.resolve(text);
 }
 
 // The private, loopback or link-local address a URL points at, or undefined

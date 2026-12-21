@@ -746,7 +746,7 @@ describe("runtime/loader.ts — install teardown & log-stream branches", functio
     assert.equal(spawner.calls.length, 1);
   });
 
-  it("throws 'Failed to resolve' when install exits 0 but the dep still doesn't resolve", async function () {
+  it("throws \"Couldn't load\" when install exits 0 but the dep still doesn't resolve", async function () {
     const cacheDir = mkTmp("dd-edge-loader-");
     // Use an obviously-unresolvable name. getDeclaredVersion would normally
     // reject unknown names, so use a real declared heavy dep name but a fake
@@ -767,7 +767,7 @@ describe("runtime/loader.ts — install teardown & log-stream branches", functio
     // pngjs resolves from the shim's node_modules in this repo, so loadHeavyDep
     // succeeds without installing — in that case there's no throw. Only assert
     // the negative (no crash) to stay robust across environments.
-    assert.ok(caught === undefined || /Failed to resolve|not installed/.test(String(caught.message)));
+    assert.ok(caught === undefined || /Couldn't load `pngjs`/.test(String(caught.message)));
   });
 
   it("kills the child on install timeout and settles even when child.kill() throws", async function () {
