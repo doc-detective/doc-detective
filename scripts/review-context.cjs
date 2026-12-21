@@ -132,13 +132,32 @@ function missingAgents(messages, effort, findings = 0) {
   return Math.max(0, finders + (found ? verifiers : 0) - launched);
 }
 
-// ADR 01292: the bot may approve only a maintainer's PR. A bot author
-// (Promptless, an app-opened agent PR) or an outside contributor needs a person.
+// ADR 01327: a Promptless PR the bot may approve. Promptless's own app opened
+// it, from a branch of this repository, and every file is a published docs page
+// or CONTRIBUTIONS.md. An allowlist, so a new kind of file needs a person. It
+// leaves out Markdown that steers agents (AGENTS.md, CLAUDE.md, the maintenance
+// guides) and specs that tests run. `files` is the files API's list, and has to
+// be complete.
+const DOCS_PAGE = /^(CONTRIBUTIONS\.md|docs\/fern\/pages\/(?!(.*\/)?(\.|AGENTS\.|CLAUDE\.)).+\.mdx?)$/;
+const isPromptlessDocs = (pr, files) =>
+  pr?.user?.login === "promptless[bot]" &&
+  pr.user.type === "Bot" &&
+  Boolean(pr.head?.repo) &&
+  pr.head.repo.full_name === pr.base?.repo?.full_name &&
+  Array.isArray(files) &&
+  files.length > 0 &&
+  files.length === pr.changed_files &&
+  files.every((f) => [f.filename, f.previous_filename].every((name) => name === undefined || DOCS_PAGE.test(name)));
+
+// ADR 01292: the bot may approve only a maintainer's PR, or a Promptless docs PR
+// (ADR 01327). Any other bot author or an outside contributor needs a person.
 // This asks for the author's permission, not `author_association`, which reads
 // CONTRIBUTOR to a workflow token when the author's org membership is private.
 // The security pass also has to have succeeded.
-const canApprove = (pr, permission, security = "success") =>
-  Boolean(pr?.user) && pr.user.type !== "Bot" && security === "success" && (permission === "admin" || permission === "write");
+const canApprove = (pr, permission, security = "success", files = []) =>
+  Boolean(pr?.user) &&
+  security === "success" &&
+  (pr.user.type === "Bot" ? isPromptlessDocs(pr, files) : permission === "admin" || permission === "write");
 
 function ghPaged(path) {
   const out = execFileSync("gh", ["api", "--paginate", "--slurp", path], { encoding: "utf8", maxBuffer: 1 << 28 });
@@ -202,11 +221,11 @@ function main() {
   const { round, lastSha } = reviewRound(reviews, BOT, (sha) => reviewPassed(repo, sha));
   let files = [];
   try {
-    files = ghPaged(`${base}/files`).map((f) => f.filename);
+    files = ghPaged(`${base}/files?per_page=100`);
   } catch (err) {
     console.error(`Couldn't list PR files, so reviewing at standard effort: ${err.message}`);
   }
-  const effort = reviewEffort(files);
+  const effort = reviewEffort(files.map((f) => f.filename));
   // Fail closed: if the PR, the author's permission, or the open threads can't
   // be read, the bot doesn't approve.
   let approveAllowed = false;
@@ -214,8 +233,10 @@ function main() {
   try {
     open = openFindings(reviewThreads(repo, pr));
     const pull = ghPaged(base)[0];
-    const { permission } = ghPaged(`repos/${repo}/collaborators/${pull.user.login}/permission`)[0];
-    approveAllowed = canApprove(pull, permission, process.env.SECURITY_RESULT);
+    // An app isn't a collaborator, so there's no permission to read for one.
+    const permission =
+      pull.user.type === "Bot" ? undefined : ghPaged(`repos/${repo}/collaborators/${pull.user.login}/permission`)[0].permission;
+    approveAllowed = canApprove(pull, permission, process.env.SECURITY_RESULT, files);
   } catch (err) {
     console.error(`Couldn't read the PR's author or threads, so the bot won't approve: ${err.message}`);
   }
@@ -231,4 +252,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { reviewRound, reviewEffort, REVIEW_MODEL, priorFindings, openFindings, contextFile, wasPosted, missingAgents, canApprove };
+module.exports = { reviewRound, reviewEffort, REVIEW_MODEL, priorFindings, openFindings, contextFile, wasPosted, missingAgents, canApprove, isPromptlessDocs };

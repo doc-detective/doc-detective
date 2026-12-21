@@ -307,7 +307,7 @@ jobs:
           for id in $ids; do
             gh api -X PUT "repos/$REPO/pulls/$PR/reviews/$id/dismissals" \
               -f event=DISMISS \
-              -f message="The Claude bot can't approve this PR: its author is a bot or not a maintainer (ADR 01292), or the review skipped its subagents (ADR 01294). Re-run the review, or ask a maintainer to approve."
+              -f message="The Claude bot can't approve this PR: its author isn't a maintainer or Promptless (ADR 01292), it's a Promptless PR that changes more than published docs pages (ADR 01327), or the review skipped its subagents (ADR 01294). Re-run the review, or ask a maintainer to approve."
           done
 
       # A review that can't post looks like a clean one: after the stack merged,

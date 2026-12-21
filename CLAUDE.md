@@ -334,7 +334,8 @@ Open your PRs and carry them through approval and merge.
 - **Earn the Claude bot's approval.** The Claude review bot (`claude[bot]`) approves the PR's current head
   once no **Important** finding is open (see [REVIEW.md](REVIEW.md)). On Low- and Medium-tier PRs, that
   approval is enough to merge. High-tier PRs need a maintainer too ([ADR 01292](adrs/01292-risk-tiered-approval.md)).
-  It never approves a PR a bot opened, so Promptless and app-opened PRs need a maintainer.
+  It approves a Promptless PR only if every file is a published docs page or `CONTRIBUTIONS.md`
+  ([ADR 01327](adrs/01327-let-the-review-bot-approve-promptless-docs.md)). Other PRs a bot opened need a maintainer.
 - **Get there by fixing.** Fix its findings and push. The bot reviews again after each push.
 - **Tag each bot finding's outcome before you resolve it.** Reply on its thread with one line:
   `outcome: fixed`, `outcome: wrong`, `outcome: intentional`, or `outcome: didn't matter`, then a reason.

@@ -84,9 +84,11 @@ realities around them.
     push. An older `pull_request` run replays its old payload, without the label, and a review-triggered run on a
     `ci:full` PR skips the fixtures. Then re-run `all-checks`.
 - **What counts as approval.** An `APPROVED` review from the Claude review bot (`claude[bot]`, the "Claude
-  PR Review - Auto" workflow) on the PR's current head. It approves only a maintainer's PR with no open
+  PR Review - Auto" workflow) on the PR's current head. It approves only a maintainer's PR, or a
+  Promptless PR whose every file is a published docs page or `CONTRIBUTIONS.md`
+  ([ADR 01327](../../adrs/01327-let-the-review-bot-approve-promptless-docs.md)). It approves neither with an open
   **Important** finding, and never submits `CHANGES_REQUESTED`. A step in the workflow dismisses any bot
-  approval on a PR a bot or an outside contributor opened. That review, or a maintainer's approval, is what
+  approval on any other PR. That review, or a maintainer's approval, is what
   this file calls a qualifying review.
   - Every push sets the layers above it back to unreviewed, so requiring a fresh clean review on every
     layer at once can take several rounds.

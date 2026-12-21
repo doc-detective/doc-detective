@@ -12,6 +12,7 @@ const {
   reviewEffort,
   priorFindings,
   canApprove,
+  isPromptlessDocs,
   openFindings,
   contextFile,
   wasPosted,
@@ -152,8 +153,53 @@ describe("review-context", function () {
       for (const p of ["admin", "write"]) assert.equal(canApprove(pr(), p), true, p);
     });
 
-    it("never lets it approve a bot's PR, so Promptless PRs still need a person", function () {
+    it("never lets it approve another bot's PR", function () {
       assert.equal(canApprove(pr("Bot"), "admin"), false);
+      const page = [{ filename: "docs/fern/pages/docs/a.mdx" }];
+      assert.equal(canApprove(promptless({ login: "dependabot[bot]" }), undefined, "success", page), false);
+    });
+
+    // ADR 01327: Promptless, on published docs pages only.
+    const promptless = ({ login = "promptless[bot]", type = "Bot", head = "o/r", changed = 1 } = {}) => ({
+      user: { login, type },
+      head: { repo: { full_name: head } },
+      base: { repo: { full_name: "o/r" } },
+      changed_files: changed,
+    });
+    const files = (...names) => names.map((filename) => ({ filename }));
+
+    it("lets it approve a Promptless PR that touches only published docs", function () {
+      const f = files("docs/fern/pages/docs/a.mdx", "docs/fern/pages/b.md", "CONTRIBUTIONS.md");
+      assert.equal(canApprove(promptless({ changed: 3 }), undefined, "success", f), true);
+      assert.equal(canApprove(promptless({ changed: 3 }), undefined, "failure", f), false);
+    });
+
+    it("doesn't, when any file could steer an agent, a check, a build, or a test", function () {
+      for (const name of [
+        "CLAUDE.md", "REVIEW.md", "AGENTS.md", "docs/AGENTS.md", "docs/fern/pages/AGENTS.md", "docs/fern/pages/docs/CLAUDE.md",
+        "docs/maintenance/release-operations.md", "docs/content-strategy/personas.md", "adrs/01327-x.md",
+        "docs/fern/docs.yml", "docs/fern/pages/docs/widget.js", "docs/fern/pages/docs/sample.spec.json",
+        "docs/.scripts/buildCliReference.js", "docs/docs-as-tests/examples/a/inline.md",
+        ".github/workflows/a.md", ".claude/skills/a/SKILL.md", "src/a.ts", "README.md",
+        "docs/fern/pages/../../../CLAUDE.md",
+      ]) {
+        const f = files("docs/fern/pages/docs/a.mdx", name);
+        assert.equal(canApprove(promptless({ changed: 2 }), undefined, "success", f), false, name);
+      }
+      // A rename out of another path counts as touching it.
+      const moved = [{ filename: "docs/fern/pages/docs/a.mdx", previous_filename: "docs/AGENTS.md" }];
+      assert.equal(isPromptlessDocs(promptless(), moved), false);
+    });
+
+    it("doesn't, when the author, the branch, or the file list isn't what it should be", function () {
+      const f = files("docs/fern/pages/docs/a.mdx");
+      assert.equal(isPromptlessDocs(promptless(), f), true);
+      assert.equal(isPromptlessDocs(promptless({ type: "User" }), f), false);
+      assert.equal(isPromptlessDocs(promptless({ login: "promptless" }), f), false);
+      assert.equal(isPromptlessDocs(promptless({ head: "someone/r" }), f), false);
+      assert.equal(isPromptlessDocs({ ...promptless(), head: { repo: null } }, f), false);
+      assert.equal(isPromptlessDocs(promptless({ changed: 2 }), f), false, "a partial list");
+      for (const none of [[], undefined, null]) assert.equal(isPromptlessDocs(promptless({ changed: 0 }), none), false);
     });
 
     it("never lets it approve an outside contributor's PR", function () {
