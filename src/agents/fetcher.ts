@@ -181,7 +181,7 @@ export async function fetchAgentToolsZip(
     if (phase === "download") {
       throw new Error(
         `Couldn't download \`agent-tools@${ref}\` from GitHub: ${describeCause(err)}.` +
-          ((err as any)?.response ? "" : " Check your network connection.")
+          ((err as any)?.response?.status >= 400 ? "" : " Check your network connection.")
       );
     }
     if (phase === "write") {
@@ -209,7 +209,9 @@ const CAUSES: Record<string, string> = {
 /** An error's cause in words, for messages that mustn't echo a raw error. */
 function describeCause(err: any): string {
   const status = err?.response?.status;
-  if (status) return `GitHub answered with HTTP ${status}`;
+  // Only a failure status is the cause: a 200 whose body broke off isn't.
+  if (status >= 400) return `GitHub answered with HTTP ${status}`;
+  if (err?.code === "ERR_BAD_RESPONSE" || status) return "the download was cut off";
   const code = err?.code;
   if (code && CAUSES[code]) return CAUSES[code];
   return code ? `error \`${code}\`` : "an unexpected error";

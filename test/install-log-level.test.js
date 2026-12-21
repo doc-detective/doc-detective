@@ -7,5 +7,8 @@ describe("pickLogLevel", function () {
     assert.equal(pickLogLevel({}, { DOC_DETECTIVE_DEBUG: "1" }), "debug");
     assert.equal(pickLogLevel({}, {}), "info");
     assert.equal(pickLogLevel({ quiet: true }, {}), "error");
+    // Flags beat the environment.
+    assert.equal(pickLogLevel({ quiet: true }, { DEBUG: "doc-detective" }), "error");
+    assert.equal(pickLogLevel({ logLevel: "warning" }, { DOC_DETECTIVE_DEBUG: "1" }), "warning");
   });
 });

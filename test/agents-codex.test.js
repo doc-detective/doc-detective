@@ -115,6 +115,16 @@ describe("fetchAgentToolsZip", function () {
       );
     });
 
+    it("doesn't blame a 200 status when the body was cut off", async function () {
+      await assert.rejects(
+        fetchAgentToolsZip("v2", {
+          get: async () => { throw Object.assign(new Error("aborted"), { code: "ERR_BAD_RESPONSE", response: { status: 200 } }); },
+          mkdtempSync: () => fs.mkdtempSync(path.join(base, "a-")),
+        }),
+        { message: "Couldn't download `agent-tools@v2` from GitHub: the download was cut off. Check your network connection." }
+      );
+    });
+
     it("reports a corrupt archive as a read failure, not a download failure", async function () {
       await assert.rejects(
         fetchAgentToolsZip("v2", {

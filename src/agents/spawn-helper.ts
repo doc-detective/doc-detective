@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import path from "node:path";
 
 export interface SpawnOptions {
   /** Kill the child and reject once it has run this long. */
@@ -180,10 +181,15 @@ function killTree(child: ChildProcess): void {
   // c8 ignore justification: the non-Windows arm runs on the macOS/Linux
   // legs of the cross-platform coverage union (ADR 01015), like the
   // spawnCmd/spawnArgs branches above.
-  // A child that already exited may have handed its PID to another process.
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  if (process.platform === "win32" && child.pid !== undefined) {
-    spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true })
+  // A child that already exited may have handed its PID to another process,
+  // so don't signal it; its pipes still close below.
+  const running = child.exitCode === null && child.signalCode === null;
+  if (!running) {
+    // nothing to kill
+  } else if (process.platform === "win32" && child.pid !== undefined) {
+    // By absolute path, so a `taskkill` in the working folder can't stand in.
+    const taskkill = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe");
+    spawn(taskkill, ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true })
       .on("error", () => {});
   } else /* c8 ignore next */ {
     // ponytail: POSIX kills only the direct child (no shell there); a

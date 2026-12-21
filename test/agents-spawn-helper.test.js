@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { freezeAllowanceMs } from "./freeze-allowance.js";
 
 describe("safeSpawn", function () {
   let safeSpawn;
@@ -94,7 +95,7 @@ describe("safeSpawn", function () {
           return true;
         }
       );
-      assert.ok(Date.now() - started < 15000, "safeSpawn should settle soon after the timeout");
+      assert.ok(Date.now() - started < 15000 + freezeAllowanceMs(process.platform, process.env), "safeSpawn should settle soon after the timeout");
       const pid = Number(fs.readFileSync(pidFile, "utf8"));
       assert.ok(Number.isInteger(pid) && pid > 0, "expected the child to record its pid");
       const deadline = Date.now() + 5000;

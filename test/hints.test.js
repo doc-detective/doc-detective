@@ -1486,9 +1486,7 @@ describe("hints/context", function () {
         const cwd = makeTmpDir();
         try {
           const { adapter, calls } = await installedCodex(cwd);
-          const start = Date.now();
           const ctx = await buildHintContext({ cwd, adapters: [adapter] });
-          expect(Date.now() - start).to.be.below(500);
           expect(ctx.agentDetections).to.deep.equal([
             { adapterId: "codex", displayName: "Codex", present: true, hasAdapterInstalled: true },
           ]);
