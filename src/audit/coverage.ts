@@ -106,7 +106,7 @@ export function canonicalUrl(url: string, origin?: string): string | null {
 export function linkTargetOf(step: any, origin?: string): string | null {
   const value = step[actionOf(step) ?? ""];
   const url = typeof value === "string" ? value : value?.url;
-  return typeof url === "string" ? canonicalUrl(url, value?.origin ?? origin) : null;
+  return typeof url === "string" ? canonicalUrl(url, value?.origin || origin) : null;
 }
 
 /** The step's action key, such as `goTo`. */

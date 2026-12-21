@@ -108,15 +108,22 @@ const cases = {
     expect: { states: ["hasStep"], pages: 1 },
   },
   // A spec's offsets are in the spec file, never on the page its contentPath names.
-  "spec-content-path": {
+  "spec-content-path": (() => {
+    // Pad the step so its offset in the spec lands on "Save it." in the page,
+    // whatever the text: a placement on the page would then credit item 1.
+    const page = "# Saving\n\nThis page explains how to save a thing and then find it again.\n\n1. Save it.\n2. Find it.\n";
+    const head = '{"contentPath":"docs/doc.md","tests":[{"steps":[';
+    const pad = " ".repeat(page.indexOf("Save it") - head.length);
+    return {
     config: { detectSteps: false },
     files: {
-      "doc.md": "# Saving\n\nThis page explains how to save a thing and then find it again.\n\n1. Save it.\n2. Find it.\n",
-      "save.spec.json": '{"contentPath":"docs/doc.md","tests":[{"steps":[' + " ".repeat(27) + '{"runShell":"echo one"}]}]}',
+      "doc.md": page,
+      "save.spec.json": head + pad + '{"runShell":"echo one"}]}]}',
     },
     check: states,
     expect: ["untested", "untested"],
-  },
+    };
+  })(),
   "code-procedure-tag": {
     config: { detectSteps: false },
     files: { "doc.md": "Run this:\n\n" + fence("bash {.procedure}", "npm test") + "\n" },

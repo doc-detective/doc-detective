@@ -270,12 +270,12 @@ function asciidocLists(content: string): RawList[] {
     if (item) {
       const marker = /^\d/.test(item[1]) ? "1." : item[1];
       // As in Asciidoctor, another marker nests under the item above. After a
-      // blank line, only more dots or a marker already nested here do: any
-      // other starts a new list.
-      const nested =
-        list &&
-        marker !== list.marker &&
-        (!list.blank || list.nested.has(marker) || (marker.startsWith(".") && list.marker.startsWith(".") && marker.length > list.marker.length));
+      // blank line, only a dotted marker deeper than the list's (`1.` counts
+      // as one dot), or a marker already nested here, does: any other starts
+      // a new list.
+      const depth = (m: string) => (m === "1." ? 1 : m.length);
+      const deeper = !!list && marker.startsWith(".") && (list.marker === "1." || list.marker.startsWith(".")) && marker.length > depth(list.marker);
+      const nested = list && marker !== list.marker && (!list.blank || list.nested.has(marker) || deeper);
       if (list && marker !== list.marker && !nested) close();
       if (!list) list = { explicit: false, startIndex: lineStart, endIndex: end, items: [], marker, nested: new Set(), lastEnd: end, blank: false, attached: false };
       if (marker === list.marker) list.items.push({ startIndex: lineStart, text: item[2].trim() });

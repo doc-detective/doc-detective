@@ -34,7 +34,7 @@ export function buildIndex(specs: any[], origin?: string, outputDir = "."): Cove
         if (typeof step.stepId === "string") put(index.stepIds, step.stepId, step);
         for (const action of ["goTo", "checkLink"]) {
           const url = urlOf(step[action]);
-          const target = url && canonicalUrl(url, step[action]?.origin ?? origin);
+          const target = url && canonicalUrl(url, step[action]?.origin || origin);
           if (target) put(index.linkTargets, target, step);
         }
         const shot = typeof step.screenshot === "string" ? step.screenshot : step.screenshot?.path;
