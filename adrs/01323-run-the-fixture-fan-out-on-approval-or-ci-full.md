@@ -128,8 +128,8 @@ A review on a pull request that already has `ci:full` starts no fixtures, so it 
 gets a throwaway `-ignored-<run_id>` group and skips `changes`, as a non-approving review does. Otherwise a second
 review would cancel the first review's fixture legs, and nothing would replace them. As a second guard,
 `newestRuns()` lets an older pass of a check on the same head stand over a newer cancellation of it. It never lets an
-older pass stand over a newer failure. When the wait runs out, the message names its cause: a check cancelled with no
-replacement, fixtures not confirmed, or a file list it couldn't read.
+older pass stand over a newer failure. When the wait runs out, the message names its cause. The causes are a check
+cancelled with no replacement, fixtures not confirmed, and a file list it couldn't read.
 
 A dismissal keeps the approval's `-review` group rather than a group of its own. A group of its own wouldn't remove
 the cancellation: a second approval cancels the first approval's fixtures the same way. So `all-checks` handles
