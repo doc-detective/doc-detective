@@ -162,7 +162,7 @@ describe("deprecated environment variables", function () {
       checkDeprecatedEnv({ [name]: "x" });
       checkDeprecatedEnv({ [name]: "x" });
       expect(printed).to.deep.equal([
-        `\`${name}\` is deprecated and will be removed in the next major version.`,
+        `\`${name}\` is deprecated. Unset it to use the default.`,
       ]);
     });
   }
@@ -187,7 +187,7 @@ describe("deprecated environment variables", function () {
       else process.env.DOC_DETECTIVE_PTY_PROBE_TIMEOUT_MS = saved;
     }
     expect(lines.join("")).to.include(
-      "`DOC_DETECTIVE_PTY_PROBE_TIMEOUT_MS` is deprecated and will be removed in the next major version."
+      "`DOC_DETECTIVE_PTY_PROBE_TIMEOUT_MS` is deprecated. Unset it to use the default."
     );
   });
 });
@@ -198,5 +198,7 @@ describe("apiEnvSet", function () {
     expect(apiEnvSet({ DOC_DETECTIVE_API_FILE: "api.json" })).to.equal(true);
     expect(apiEnvSet({})).to.equal(false);
     expect(apiEnvSet({ DOC_DETECTIVE_API: "", DOC_DETECTIVE_API_FILE: "" })).to.equal(false);
+    // Whitespace isn't a value, as for the deprecated variables.
+    expect(apiEnvSet({ DOC_DETECTIVE_API: " ", DOC_DETECTIVE_API_FILE: "  " })).to.equal(false);
   });
 });

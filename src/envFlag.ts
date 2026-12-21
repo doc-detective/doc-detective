@@ -88,14 +88,14 @@ const DEPRECATED = ["DOC_DETECTIVE_PTY_PROBE_TIMEOUT_MS", "DOC_DETECTIVE_IOS_WDA
 // Once per process, from config setup: say each deprecated variable that's set is going away.
 export function checkDeprecatedEnv(env: NodeJS.ProcessEnv = process.env) {
   for (const name of DEPRECATED) {
-    if (env[name]?.trim()) warnOnce(name, `\`${name}\` is deprecated and will be removed in the next major version.`);
+    if (env[name]?.trim()) warnOnce(name, `\`${name}\` is deprecated. Unset it to use the default.`);
   }
 }
 
 // Whether pre-resolved tests come from the environment, as a value or a file.
 // Every reader gates on this, so the two forms can't drift.
 export function apiEnvSet(env: NodeJS.ProcessEnv = process.env): boolean {
-  return Boolean(env.DOC_DETECTIVE_API || env.DOC_DETECTIVE_API_FILE);
+  return Boolean(env.DOC_DETECTIVE_API?.trim() || env.DOC_DETECTIVE_API_FILE?.trim());
 }
 
 // Set only on the process a self-update re-execs. Internal: no flag or config

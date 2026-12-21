@@ -45,7 +45,7 @@ Chosen option: **1**.
   wires the environment-warning sink, so the CLI and JS API callers both see it. A variable set to a
   non-blank value warns once per process through `warnOnce`. The warning prints through `log()` at
   the configured level:
-  ``Warning: `NAME` is deprecated and will be removed in the next major version.``
+  ``Warning: `NAME` is deprecated. Unset it to use the default.``
   Behavior doesn't change: both variables work exactly as before.
 - `apiEnvSet()` in `src/envFlag.ts` is true when `DOC_DETECTIVE_API` or `DOC_DETECTIVE_API_FILE` is
   non-empty. The CLI's reader, the runner's dispatch gate, and the `debug` provenance all use it.

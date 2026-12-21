@@ -207,14 +207,25 @@ describe("Util tests", function () {
     const prev = process.env[name];
     resetEnvFlagWarnings();
     process.env[name] = "1000";
+    const written = [];
+    const origErr = console.error;
+    const origWrite = process.stderr.write;
+    console.error = (...a) => written.push(a.join(" "));
+    process.stderr.write = (chunk, ...rest) => (written.push(String(chunk)), true);
     try {
       await setConfig({ configPath: null, args: setArgs(["node", "x"]) });
-      // Already warned by setConfig, so a second check prints nothing.
+      console.error = origErr;
+      process.stderr.write = origWrite;
+      // The warning reached the user, not just the queue.
+      expect(written.join("")).to.include(`\`${name}\` is deprecated. Unset it to use the default.`);
+      // And it's marked warned, so a second check prints nothing.
       const printed = [];
       setEnvWarningSink((m) => printed.push(m));
       checkDeprecatedEnv();
       expect(printed).to.deep.equal([]);
     } finally {
+      console.error = origErr;
+      process.stderr.write = origWrite;
       if (prev === undefined) delete process.env[name];
       else process.env[name] = prev;
       resetEnvFlagWarnings();
