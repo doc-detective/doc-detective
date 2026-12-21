@@ -1,6 +1,6 @@
 {
   "name": "doc-detective-common",
-  "version": "5.21.0",
+  "version": "5.22.0-warn-on-v2-shapes.1",
   "description": "Shared components for Doc Detective projects.",
   "type": "module",
   "files": [

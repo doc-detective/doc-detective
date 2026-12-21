@@ -1,3 +1,13 @@
+## [5.22.0-warn-on-v2-shapes.1](https://github.com/doc-detective/doc-detective/compare/v5.21.0...v5.22.0-warn-on-v2-shapes.1) (2026-12-21)
+
+### Features
+
+* warn once per run when a spec or config uses a v2 shape ([0852674](https://github.com/doc-detective/doc-detective/commit/08526745d00199ce7e5a69eeedf3a3b90f4fcf09)), closes [#887](https://github.com/doc-detective/doc-detective/issues/887)
+
+### Bug Fixes
+
+* **validate:** warn for v2 includeSteps tests, at the run's own log level ([ad112aa](https://github.com/doc-detective/doc-detective/commit/ad112aabbc51115a921410a7bc637933273a5f70))
+
 ## [5.21.0](https://github.com/doc-detective/doc-detective/compare/v5.20.0...v5.21.0) (2026-12-20)
 
 ### Features
