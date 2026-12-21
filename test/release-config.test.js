@@ -53,14 +53,14 @@ describe(".releaserc.json branches", function () {
     }
   });
 
-  it("publishes 4.x maintenance releases on release-4.x", function () {
-    expect(rc().branches).to.deep.include({ name: "4.x", range: "4.x", channel: "release-4.x" });
+  it("doesn't publish from 4.x (ADR 01325 on main)", function () {
+    expect(rc().branches).to.deep.equal(["main"]);
   });
 
-  it("release.yml runs on 4.x and passes ALLOW_MAJOR_RELEASE from a repository variable", async function () {
+  it("release.yml runs only on main and passes ALLOW_MAJOR_RELEASE from a repository variable", async function () {
     const { parse } = await import("yaml");
     const wf = parse(fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/release.yml"), "utf8"));
-    expect(wf.on.push.branches).to.include("4.x");
+    expect(wf.on.push.branches).to.deep.equal(["main"]);
     const steps = Object.values(wf.jobs).flatMap((job) => job.steps ?? []);
     const release = steps.find((step) => step.id === "sr");
     expect(release.env.ALLOW_MAJOR_RELEASE).to.equal("${{ vars.ALLOW_MAJOR_RELEASE }}");
