@@ -727,7 +727,7 @@ Warning: The v2 spec format is deprecated. Use the v3 format: `specId` and `test
 }
 ```
 
-In a config, move `runTests` keys such as `input` to the top level, and rename `envVariables` to `loadVariables`. Some step actions have new names too: `typeKeys` is `type`, `saveScreenshot` is `screenshot`, `startRecording` is `record`, `stopRecording` is `stopRecord`, and `setVariables` is `loadVariables`. See [Test specification](/reference/schemas/specification) and [Config](/reference/schemas/config) for the v3 fields.
+In a config, move `runTests` keys such as `input` to the top level. Some of them get new names there: `setup` is `beforeAll`, `cleanup` is `afterAll`, `contexts` is `runOn`, and `output` is `outputDir`. Rename `envVariables` to `loadVariables`. Some step actions have new names too: `typeKeys` is `type`, `saveScreenshot` is `screenshot`, `startRecording` is `record`, `stopRecording` is `stopRecord`, and `setVariables` is `loadVariables`. See [Test specification](/reference/schemas/specification) and [Config](/reference/schemas/config) for the v3 fields.
 
 ## GitHub Action
 
