@@ -116,69 +116,46 @@ describe("all-checks", function () {
     });
   });
 
-  // ADR 01323: once a PR is approved or labeled ci:full, `all-checks` must see
-  // the fixture run on this head itself, not just whatever has reported.
+  // ADR 01323: most PRs merge with --admin, so a green all-checks must prove
+  // the fixtures ran on this head whenever the change set has code.
   describe("expected fixtures", function () {
-    const { fixturePlan, changesReadable, selectorTouched, codeFromAnnotations, newestChanges, fixtureWaitExpired, FIXTURE_WAIT_MS } = require("../scripts/all-checks.cjs");
+    const { fixturePlan, hasCode, codeFromFiles, fixtureWaitExpired, FIXTURE_WAIT_MS } = require("../scripts/all-checks.cjs");
     const at = (r, id, started_at, suite = id) => ({ ...r, id, started_at, check_suite: { id: suite }, workflow: "test" });
     const lint = run("lint", "completed", "success");
+    const leg = (c = "success") => run("fixtures / general (ubuntu-latest)", "completed", c);
 
     it("plans the fixtures from the event, the gate, and the code decision", function () {
-      // Not a PR, or no code: nothing to prove.
       assert.equal(fixturePlan({ prEvent: false, full: true, code: true }), "none");
       assert.equal(fixturePlan({ prEvent: true, full: false, code: false }), "none");
       assert.equal(fixturePlan({ prEvent: true, full: true, code: false }), "none");
-      // Approved or ci:full: expect the run, even before the code decision lands.
       assert.equal(fixturePlan({ prEvent: true, full: true, code: true }), "expect");
-      assert.equal(fixturePlan({ prEvent: true, full: true, code: null }), "expect", "an unknown annotation means expected");
       assert.equal(fixturePlan({ prEvent: true, full: true, code: "pending" }), "expect");
-      // Neither: the fixtures can't have run, so all-checks can't be green.
       assert.equal(fixturePlan({ prEvent: true, full: false, code: true }), "held");
-      assert.equal(fixturePlan({ prEvent: true, full: false, code: null }), "held", "an unknown annotation fails fast too");
       assert.equal(fixturePlan({ prEvent: true, full: false, code: "pending" }), "deciding");
     });
 
-    it("treats conflicting fixtures-code annotations as unknown, so a forged one can't skip the fixtures", function () {
-      const forged = { title: "fixtures-code", message: "false" };
-      const genuine = { title: "fixtures-code", message: "true" };
-      assert.equal(codeFromAnnotations([forged, genuine]), null);
-      assert.equal(codeFromAnnotations([genuine, forged]), null);
-      assert.equal(codeFromAnnotations([forged, { ...forged }]), false);
-      assert.equal(fixturePlan({ prEvent: true, full: false, code: codeFromAnnotations([forged, genuine]) }), "held");
-      assert.equal(fixturePlan({ prEvent: true, full: true, code: codeFromAnnotations([forged, genuine]) }), "expect");
+    it("classifies the PR's own file list, counting an incomplete one as code", function () {
+      assert.equal(codeFromFiles({ files: ["docs/a.md", "adrs/01000-x.md"] }), false);
+      assert.equal(codeFromFiles({ files: ["docs/a.md", "src/core/tests.ts"] }), true);
+      assert.equal(codeFromFiles({ truncated: true }), true, "a list past the API cap counts as code");
+      assert.equal(codeFromFiles({ error: "boom" }), "pending", "an API blip retries, under the wait");
+      assert.equal(codeFromFiles({ files: [] }), true, "an empty list can't prove there's no code");
     });
 
-    it("waits for a replacement when the newest changes run was cancelled", function () {
-      assert.equal(changesReadable({ status: "completed", conclusion: "success" }), true);
-      assert.equal(changesReadable({ status: "completed", conclusion: "failure" }), true, "a failed run has no annotation: unknown");
-      assert.equal(changesReadable({ status: "completed", conclusion: "cancelled" }), false);
-      assert.equal(changesReadable({ status: "in_progress", conclusion: null }), false);
-      assert.equal(changesReadable(null), false);
-    });
-
-    it("distrusts the annotation when the PR changes the script that computes it", function () {
-      // The changes job runs the PR's own select-test-matrix.cjs, which isn't
-      // code-owned, so a PR that edits it could make it report "no code".
-      assert.equal(selectorTouched(["scripts/select-test-matrix.cjs"]), true);
-      assert.equal(selectorTouched(["docs/a.md", "scripts/select-test-matrix.cjs"]), true);
-      assert.equal(selectorTouched(["docs/a.md"]), false);
-      assert.equal(selectorTouched(null), true, "an unreadable file list distrusts it");
-    });
-
-    it("reads the changes job's fixtures-code annotation", function () {
-      assert.equal(codeFromAnnotations([{ title: "fixtures-code", message: "false" }]), false);
-      assert.equal(codeFromAnnotations([{ title: "x", message: "y" }, { title: "fixtures-code", message: "true" }]), true);
-      assert.equal(codeFromAnnotations([]), null);
-      assert.equal(codeFromAnnotations([{ title: "fixtures-code", message: "maybe" }]), null);
-    });
-
-    it("picks the newest Detect code changes run that wasn't skipped", function () {
-      const old = at(run("Detect code changes", "completed", "success"), 1, "2026-12-01T10:00:00Z");
-      const skipped = at(run("Detect code changes", "completed", "skipped"), 3, "2026-12-01T10:09:00Z");
-      const pending = at(run("Detect code changes", "in_progress"), 2, "2026-12-01T10:05:00Z");
-      assert.equal(newestChanges([old, skipped]).id, 1);
-      assert.equal(newestChanges([old, pending, skipped]).id, 2);
-      assert.equal(newestChanges([lint]), null);
+    it("agrees with select-test-matrix.cjs on what counts as code", function () {
+      // all-checks.cjs keeps its own copy: it's code-owned, and the PR's copy
+      // of select-test-matrix.cjs isn't, so the PR can't steer the gate.
+      const { codePathsChanged } = require("../scripts/select-test-matrix.cjs");
+      const paths = [
+        "src/core/tests.ts", "test/x.test.js", "bin/doc-detective.js", "scripts/all-checks.cjs",
+        ".github/actions/dd-cache/action.yml", "package.json", "package-lock.json", "coverage-thresholds.json",
+        ".mocharc.yml", ".github/workflows/npm-test.yaml", ".github/workflows/test.yml", ".github/workflows/fixtures.yml",
+        ".github/workflows/vale.yml", "docs/fern/pages/a.mdx", "adrs/01323-x.md", "README.md", "CLAUDE.md",
+        "src\\core\\win.ts", "  src/a.ts  ", "", "srcx/a.ts", "testing.md",
+      ];
+      const sets = [[], ...paths.map((p) => [p]), ["docs/a.md", "src/a.ts"], ["docs/a.md", "README.md"], ["", " "]];
+      for (const files of sets) assert.equal(hasCode(files), codePathsChanged(files), JSON.stringify(files));
+      assert.equal(hasCode(null), codePathsChanged(null));
     });
 
     it("passes without fixtures when there's nothing to prove, as on a docs-only PR", function () {
@@ -190,35 +167,25 @@ describe("all-checks", function () {
       const r = evaluate([lint, run("fixtures", "completed", "skipped")], [], { fixtures: "held" });
       assert.equal(r.state, "fail");
       assert.ok(r.held);
-      // Even while other checks still run: there is nothing to wait for.
       assert.equal(evaluate([run("vale", "in_progress")], [], { fixtures: "held" }).state, "fail");
     });
 
-    it("waits while the changes job is still deciding, under the fixture time limit", function () {
-      const r = evaluate([lint, run("Detect code changes", "in_progress")], [], { fixtures: "deciding" });
+    it("waits while the file list can't be read yet, under the wait", function () {
+      const r = evaluate([lint], [], { fixtures: "deciding" });
       assert.equal(r.state, "pending");
-      assert.ok(r.fixturesUnconfirmed);
+      assert.ok(r.unconfirmed);
     });
 
     it("waits, rather than passes, when expected fixtures haven't reported", function () {
       const r = evaluate([lint], [], { fixtures: "expect" });
       assert.equal(r.state, "pending");
-      assert.ok(r.fixturesUnconfirmed);
+      assert.ok(r.unconfirmed);
     });
 
     it("doesn't count a skipped fixtures caller as the run", function () {
       const r = evaluate([lint, run("fixtures", "completed", "skipped")], [], { fixtures: "expect" });
       assert.equal(r.state, "pending");
-      assert.ok(r.fixturesUnconfirmed);
-    });
-
-    it("passes when the expected fixture run completed", function () {
-      const r = evaluate(
-        [lint, run("fixtures / Select fixture bundles", "completed", "success"), run("fixtures / general (ubuntu-latest)", "completed", "success")],
-        [],
-        { fixtures: "expect" }
-      );
-      assert.equal(r.state, "pass");
+      assert.ok(r.unconfirmed);
     });
 
     it("waits when the selector is green but no fixture leg has registered yet", function () {
@@ -230,25 +197,42 @@ describe("all-checks", function () {
         { fixtures: "expect" }
       );
       assert.equal(r.state, "pending");
-      assert.ok(r.fixturesUnconfirmed);
+      assert.ok(r.unconfirmed);
+    });
+
+    it("passes when the expected fixture run completed", function () {
+      const r = evaluate([lint, run("fixtures / Select fixture bundles", "completed", "success"), leg()], [], { fixtures: "expect" });
+      assert.equal(r.state, "pass");
     });
 
     it("still fails a fixture job that failed", function () {
-      const r = evaluate([lint, run("fixtures / general", "completed", "failure")], [], { fixtures: "expect" });
-      assert.equal(r.state, "fail");
+      assert.equal(evaluate([lint, leg("failure")], [], { fixtures: "expect" }).state, "fail");
     });
 
     it("waits on a cancelled fixture run, and passes once a newer run replaces it", function () {
-      const cancelled = at(run("fixtures / general", "completed", "cancelled"), 1, "2026-12-01T10:00:00Z");
+      const cancelled = at(run("fixtures / general (ubuntu-latest)", "completed", "cancelled"), 1, "2026-12-01T10:00:00Z");
       const r1 = evaluate([lint, cancelled], [], { fixtures: "expect" });
       assert.equal(r1.state, "pending");
-      assert.ok(r1.fixturesUnconfirmed);
-      const replaced = at(run("fixtures / general", "completed", "success"), 2, "2026-12-01T10:05:00Z");
+      assert.ok(r1.unconfirmed);
+      const replaced = at(run("fixtures / general (ubuntu-latest)", "completed", "success"), 2, "2026-12-01T10:05:00Z");
       assert.equal(evaluate([lint, cancelled, replaced], [], { fixtures: "expect" }).state, "pass");
     });
 
-    it("fails a cancelled fixture run that's never replaced, once the wait runs out", function () {
-      const cancelled = run("fixtures / general", "completed", "cancelled");
+    it("on a PR, waits on any cancelled check, and passes once a newer run of it replaces it", function () {
+      // A label or review re-runs a workflow and cancels the old run. Its
+      // cancelled checks stand until the new run's register.
+      const cancelled = at(run("Detect code changes", "completed", "cancelled"), 1, "2026-12-01T10:00:00Z");
+      const r1 = evaluate([lint, cancelled], [], { fixtures: "none", waitOnCancelled: true });
+      assert.equal(r1.state, "pending");
+      assert.ok(r1.unconfirmed);
+      const replaced = at(run("Detect code changes", "completed", "success"), 2, "2026-12-01T10:01:00Z");
+      assert.equal(evaluate([lint, cancelled, replaced], [], { fixtures: "none", waitOnCancelled: true }).state, "pass");
+      // Off a PR (the merge queue), a cancellation still fails at once.
+      assert.equal(evaluate([lint, cancelled], [], { fixtures: "none" }).state, "fail");
+    });
+
+    it("fails a cancellation that's never replaced, once the wait runs out", function () {
+      const cancelled = run("fixtures / general (ubuntu-latest)", "completed", "cancelled");
       assert.equal(evaluate([lint, cancelled], [], { fixtures: "expect" }).state, "pending");
       assert.equal(fixtureWaitExpired(1000, 1000 + FIXTURE_WAIT_MS - 1), false);
       assert.equal(fixtureWaitExpired(1000, 1000 + FIXTURE_WAIT_MS), true);

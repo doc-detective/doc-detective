@@ -45,12 +45,18 @@ jobs:
             | select((.pull_requests | length) == 0 or any(.pull_requests[]; .number == $PR))
             | select((.run_started_at // .created_at) < \"$CLOSED_AT\")
             | .id"
-          # pull_request_review too: an approval starts the fixture fan-out and
-          # all-checks (ADR 01323).
-          for event in pull_request pull_request_review; do
+          # pull_request_review too, for the two workflows an approval starts:
+          # the fixture fan-out and all-checks (ADR 01323). Only those two, so a
+          # review-triggered Claude task is never cancelled.
+          for list in \
+            "pull_request repos/$REPO/actions/runs" \
+            "pull_request_review repos/$REPO/actions/workflows/npm-test.yaml/runs" \
+            "pull_request_review repos/$REPO/actions/workflows/all-checks.yml/runs"; do
+            event=${list%% *}
+            path=${list#* }
             for status in queued in_progress waiting pending; do
               # -f with GET builds the query string, so the branch name is encoded.
-              gh api -X GET "repos/$REPO/actions/runs" --paginate \
+              gh api -X GET "$path" --paginate \
                 -f event="$event" -f status="$status" -f branch="$BRANCH" -f per_page=100 \
                 --jq "$filter"
             done

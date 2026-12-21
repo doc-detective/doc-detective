@@ -88,10 +88,9 @@ jobs:
           MG_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           # Changed filenames are PR-controlled. One named like a workflow
-          # command (`::notice title=fixtures-code::false`) would forge the
-          # annotation all-checks reads, so every listing runs with commands
-          # stopped under a random token, and the output heredoc's delimiter is
-          # random too (ADR 01323).
+          # command (`::set-output …`, `::notice …`) must not run as one, so
+          # every listing runs with commands stopped under a random token, and
+          # the output heredoc's delimiter is random too (ADR 01323).
           stop=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
           code=true
           # Fail-safe platform scope: every OS and both mobile leg sets, and no
@@ -162,10 +161,6 @@ jobs:
           [ "$code" = "false" ] || code=true
           echo "code paths changed: $code"
           echo "code=$code" >> "$GITHUB_OUTPUT"
-          # all-checks reads this annotation to know whether an approved PR's
-          # fixtures must run on this head (ADR 01323). Keep the title in step
-          # with CODE_TITLE in scripts/all-checks.cjs.
-          echo "::notice title=fixtures-code::$code"
           # Anything unexpected keeps every platform on.
           printf '%s' "$oses" | jq -e 'type == "array" and length > 0' > /dev/null 2>&1 \
             || oses='["ubuntu-latest","windows-latest","macos-latest"]'

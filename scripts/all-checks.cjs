@@ -58,65 +58,66 @@ function newestRuns(runs) {
 // that reported passed" isn't enough.
 const FIXTURE_PREFIX = "fixtures / ";
 const FIXTURE_SETUP = ["Select fixture bundles", "Queue the iOS legs first"];
-const CHANGES_NAME = "Detect code changes";
-const CODE_TITLE = "fixtures-code";
-// How long fixtures may stay missing or cancelled-without-replacement before
-// this gives up. Running fixture jobs wait as long as the job's timeout allows.
+// How long fixtures may stay missing, or a check cancelled without a
+// replacement, before this gives up. Running jobs wait as long as the job's
+// timeout allows.
 const FIXTURE_WAIT_MS = 30 * 60_000;
 
 // What all-checks needs from the fixtures on this head:
 //   none     nothing: not a PR event, or the change set has no code
 //   expect   a passing fixture run (approved or ci:full)
 //   held     they can't have run (code, but neither): fail fast
-//   deciding the changes job hasn't said yet whether there's code: wait
-// `code` is the changes job's annotation: true, false, null when unreadable
-// (which counts as code, failing safe), or "pending" while it runs.
+//   deciding the file list couldn't be read yet: wait
+// `code` is true, false, or "pending".
 function fixturePlan({ prEvent, full, code }) {
   if (!prEvent || code === false) return "none";
   if (full) return "expect";
   return code === "pending" ? "deciding" : "held";
 }
 
-// Conflicting values mean one was forged (a PR-controlled log line), so they
-// read as unknown, which expects the fixtures.
-function codeFromAnnotations(annotations) {
-  const values = new Set(
-    (annotations || []).filter((x) => x.title === CODE_TITLE).map((x) => String(x.message ?? "").trim())
-  );
-  if (values.size !== 1) return null;
-  const [v] = values;
-  return v === "true" ? true : v === "false" ? false : null;
+// What counts as code: a copy of codePathsChanged in
+// scripts/select-test-matrix.cjs. Copied, not required, because the PR's copy
+// of that file isn't code-owned, and the changes job that runs it is the PR's
+// to steer (ADR 01323). test/all-checks.test.js keeps the two in agreement.
+const CODE_PATH_PREFIXES = ["src/", "test/", "bin/", "scripts/", ".github/actions/"];
+const CODE_PATH_FILES = [
+  "coverage-thresholds.json",
+  "package.json",
+  "package-lock.json",
+  ".mocharc.yml",
+  ".github/workflows/npm-test.yaml",
+  ".github/workflows/test.yml",
+  ".github/workflows/fixtures.yml",
+];
+function isCodePath(file) {
+  const normalized = String(file || "").trim().replace(/\\/g, "/");
+  if (normalized.length === 0) return false;
+  if (CODE_PATH_FILES.includes(normalized)) return true;
+  return CODE_PATH_PREFIXES.some((prefix) => normalized.startsWith(prefix));
+}
+function hasCode(files) {
+  if (!Array.isArray(files)) return true;
+  const usable = files.map((f) => String(f || "").trim()).filter((f) => f.length > 0);
+  if (usable.length === 0) return true;
+  return usable.some(isCodePath);
 }
 
-// A cancelled changes run was superseded, or will be: wait for its
-// replacement rather than read it. A failed one is read, and has no
-// annotation, so it's unknown.
-function changesReadable(run) {
-  return run?.status === "completed" && run.conclusion !== "cancelled";
-}
-
-// The changes job runs the PR's own copy of this script, which isn't
-// code-owned. A PR that edits it could make it report "no code", so its
-// annotation can't be trusted then. Unknown file lists distrust it too.
-const CODE_SELECTOR = "scripts/select-test-matrix.cjs";
-function selectorTouched(files) {
-  return !Array.isArray(files) || files.includes(CODE_SELECTOR);
-}
-
-// The `changes` job of the newest npm-test run that didn't skip it. A
-// non-approving review's run skips it, and must not hide the real one.
-function newestChanges(runs) {
-  const ours = runs.filter((r) => r.name === CHANGES_NAME && r.conclusion !== "skipped");
-  if (!ours.length) return null;
-  const key = (r) => [r.started_at ?? "", r.id ?? 0];
-  return ours.reduce((a, b) => (key(b)[0] > key(a)[0] || (key(b)[0] === key(a)[0] && key(b)[1] > key(a)[1]) ? b : a));
+// From prFiles' result: a list past the API cap counts as code; a read that
+// failed retries ("pending"), under the wait.
+function codeFromFiles(result) {
+  if (result?.truncated) return true;
+  if (!Array.isArray(result?.files)) return "pending";
+  return hasCode(result.files);
 }
 
 function fixtureWaitExpired(since, now) {
   return since != null && now - since >= FIXTURE_WAIT_MS;
 }
 
-function evaluate(checkRuns, statuses, { fixtures = "none" } = {}) {
+// `waitOnCancelled` (PR events): a cancelled check is usually one a newer run
+// of its workflow (a label, a review) superseded before its own jobs
+// registered, so wait for the replacement. The caller fails it after the wait.
+function evaluate(checkRuns, statuses, { fixtures = "none", waitOnCancelled = false } = {}) {
   const reported = checkRuns.filter((r) => !IGNORE.includes(r.name));
   const runs = newestRuns(reported);
   statuses = statuses.filter((s) => !IGNORE_STATUSES.includes(s.context));
@@ -130,18 +131,17 @@ function evaluate(checkRuns, statuses, { fixtures = "none" } = {}) {
   // picks zero bundles (fixtures.yml falls back to the full grid), so a run
   // with no leg yet hasn't started its legs.
   const isLeg = (r) => r.name.startsWith(FIXTURE_PREFIX) && !FIXTURE_SETUP.includes(r.name.slice(FIXTURE_PREFIX.length));
-  let fixturesUnconfirmed = fixtures === "deciding";
-  if (fixturesUnconfirmed) pending.push(`${CHANGES_NAME} (deciding whether fixtures must run)`);
+  let unconfirmed = fixtures === "deciding";
+  if (unconfirmed) pending.push("the PR's file list (deciding whether fixtures must run)");
   if (expectFixtures && !runs.some(isLeg)) {
-    fixturesUnconfirmed = true;
+    unconfirmed = true;
     pending.push("fixtures (expected, not reported yet)");
   }
   for (const r of runs) {
-    // A cancelled fixture job is usually one a newer run (an approval, a
-    // dismissal) superseded before its own jobs registered. Wait for the
-    // replacement; the caller fails it if none comes.
-    if (expectFixtures && r.name.startsWith(FIXTURE_PREFIX) && r.conclusion === "cancelled") {
-      fixturesUnconfirmed = true;
+    // A cancelled fixture job is likewise one an approval or dismissal run
+    // superseded, so it waits whenever fixtures are expected.
+    if ((waitOnCancelled || (expectFixtures && r.name.startsWith(FIXTURE_PREFIX))) && r.conclusion === "cancelled") {
+      unconfirmed = true;
       pending.push(`${r.name} (cancelled, waiting for a replacement)`);
     } else if (r.status !== "completed") pending.push(r.name);
     else if (!PASS.has(r.conclusion)) failing.push(`${r.name} (${r.conclusion})`);
@@ -151,19 +151,19 @@ function evaluate(checkRuns, statuses, { fixtures = "none" } = {}) {
     else if (s.state !== "success") failing.push(`${s.context} (${s.state})`);
   }
   // Nothing reported yet means the other workflows haven't started: wait.
-  if (failing.length) return { state: "fail", failing, pending, fixturesUnconfirmed };
+  if (failing.length) return { state: "fail", failing, pending, unconfirmed };
   if (pending.length || reported.length + statuses.length === 0)
-    return { state: "pending", failing, pending, fixturesUnconfirmed };
-  return { state: "pass", failing, pending, fixturesUnconfirmed };
+    return { state: "pending", failing, pending, unconfirmed };
+  return { state: "pass", failing, pending, unconfirmed };
 }
 
 const gh = (path) =>
   JSON.parse(execFileSync("gh", ["api", "--paginate", "--slurp", path], { encoding: "utf8", maxBuffer: 1 << 28 }));
-// The fixture plan for this head (ADR 01323), from live API reads. The merge
-// queue and other events get "none". A failed review-state read counts as
-// full, and an unreadable annotation as code, so a blip waits for fixtures
-// rather than passing without them.
-function planFixtures(repo, runs) {
+// The fixture plan for this head (ADR 01323), from live API reads of the
+// CURRENT PR: its review state, labels, and full file list, so a retarget or
+// a new label is seen on the next run. A failed review-state read counts as
+// full, so a blip waits for fixtures rather than passing without them.
+function planFixtures(repo) {
   const event = process.env.EVENT;
   const prEvent = event === "pull_request" || event === "pull_request_review";
   if (!prEvent) return "none";
@@ -178,26 +178,21 @@ function planFixtures(repo, runs) {
     console.log(`Couldn't read the review state, expecting fixtures: ${err.message}`);
   }
   const full = fullRun({ event, labels: (pr.labels || []).map((l) => l.name), reviewDecision: pr.reviewDecision });
-  const changes = newestChanges(runs);
-  let code = "pending";
-  if (changesReadable(changes)) {
-    code = codeFromAnnotations(gh(`repos/${repo}/check-runs/${changes.id}/annotations?per_page=100`).flat());
-    if (code === false && selectorTouched(prFiles(repo))) code = null;
-  }
-  return fixturePlan({ prEvent, full, code });
+  return fixturePlan({ prEvent, full, code: codeFromFiles(prFiles(repo)) });
 }
 
-// The PR's changed paths, both sides of a rename, or null when the list can't
-// be read in full. The files API caps at 3000 records.
+// The PR's changed paths, both sides of a rename: { files }, { truncated }
+// past the files API's 3000-record cap, or { error }.
 function prFiles(repo) {
   try {
     const records = gh(`repos/${repo}/pulls/${process.env.PR}/files?per_page=100`).flat();
     const expected = JSON.parse(execFileSync("gh", ["api", `repos/${repo}/pulls/${process.env.PR}`], { encoding: "utf8" }))
       .changed_files;
-    if (!(records.length >= expected)) return null;
-    return records.flatMap((r) => [r.filename, r.previous_filename].filter(Boolean));
-  } catch {
-    return null;
+    if (!Number.isInteger(expected)) return { error: "no changed_files" };
+    if (records.length < expected) return { truncated: true };
+    return { files: records.flatMap((r) => [r.filename, r.previous_filename].filter(Boolean)) };
+  } catch (err) {
+    return { error: err.message };
   }
 }
 
@@ -230,17 +225,23 @@ async function main() {
         .flatMap((p) => p.check_runs)
         .map((r) => ({ ...r, workflow: workflows.get(r.check_suite?.id) }));
       const statuses = gh(`repos/${repo}/commits/${sha}/status?per_page=100`).flatMap((p) => p.statuses);
-      result = evaluate(runs, statuses, { fixtures: planFixtures(repo, runs) });
+      const prEvent = ["pull_request", "pull_request_review"].includes(process.env.EVENT);
+      result = evaluate(runs, statuses, { fixtures: planFixtures(repo), waitOnCancelled: prEvent });
     } catch (err) {
       console.log(`Couldn't read checks, retrying: ${err.message}`);
       result = { state: "pending", failing: [], pending: ["(API error)"] };
     }
-    if (result.fixturesUnconfirmed) fixturesSince ??= Date.now();
+    if (result.unconfirmed) fixturesSince ??= Date.now();
     // An API blip keeps the clock running rather than resetting it.
     else if (!result.pending.includes("(API error)")) fixturesSince = null;
     if (result.state !== "fail" && fixtureWaitExpired(fixturesSince, Date.now())) {
       console.log(`Couldn't confirm the fixture run for ${sha}: ${result.pending.join(", ")}`);
-      console.log("The PR is approved or labeled ci:full, so its fixtures must run here. Re-run the Test workflow, then this one.");
+      console.log("The PR is approved or labeled ci:full, so its fixtures must run here, and every check must report.");
+      console.log(
+        "If Test's own check decided this PR has no code while all-checks counts it as code, its fixtures were skipped." +
+          " That happens when the PR edits scripts/select-test-matrix.cjs, or after a retarget Test didn't re-run on." +
+          " Push a commit, or re-run the head's pull_request Test run, then re-run this one."
+      );
       process.exit(1);
     }
     if (result.held) {
@@ -271,13 +272,10 @@ module.exports = {
   evaluate,
   IGNORE,
   fixturePlan,
-  changesReadable,
-  selectorTouched,
   fullRun,
-  codeFromAnnotations,
-  newestChanges,
+  hasCode,
+  codeFromFiles,
   fixtureWaitExpired,
   FIXTURE_WAIT_MS,
-  CODE_TITLE,
   planFixtures,
 };

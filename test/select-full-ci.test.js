@@ -77,6 +77,10 @@ describe("full-CI gate (ADR 01323)", function () {
       const step = workflow("cancel-closed-pr-runs.yml").jobs.cancel.steps.at(-1);
       for (const event of ["pull_request", "pull_request_review"]) assert.match(String(step.run), new RegExp(`\\b${event}\\b`), event);
       assert.match(String(step.run), /-f event="\$event"/);
+      // Review runs are listed for the Test and All checks workflows only, so
+      // closing a PR never cancels a review-triggered Claude task.
+      assert.match(String(step.run), /actions\/workflows\/npm-test\.yaml\/runs/);
+      assert.match(String(step.run), /actions\/workflows\/all-checks\.yml\/runs/);
     });
   });
 
@@ -174,10 +178,9 @@ describe("full-CI gate (ADR 01323)", function () {
       assert.doesNotMatch(run, /files<<EOF_CHANGED_FILES(?!_\$stop)/, "a filename could close a fixed heredoc delimiter");
     });
 
-    it("gets the code decision from an annotation the changes job emits", function () {
-      const { CODE_TITLE } = require(path.join(repoRoot, "scripts", "all-checks.cjs"));
-      const step = workflow("npm-test.yaml").jobs.changes.steps.find((s) => s.id === "decide");
-      assert.ok(String(step.run).includes(`::notice title=${CODE_TITLE}::$code`));
+    it("no longer emits a code annotation: all-checks classifies the file list itself", function () {
+      const run = String(workflow("npm-test.yaml").jobs.changes.steps.find((s) => s.id === "decide").run);
+      assert.doesNotMatch(run, /fixtures-code/);
     });
   });
 });
