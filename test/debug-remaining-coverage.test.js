@@ -304,6 +304,18 @@ describe("debug/* remaining coverage", function () {
       }
     });
 
+    it("passes the error code through when the cacheDir can't be created", function () {
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dd-cache-file-"));
+      try {
+        const file = path.join(tmp, "a-file");
+        fs.writeFileSync(file, "x");
+        const status = collectCacheStatus({ cacheDir: path.join(file, "cache") });
+        assert.ok(["ENOTDIR", "EEXIST"].includes(status.errorCode), String(status.errorCode));
+      } finally {
+        cleanupTmp(tmp);
+      }
+    });
+
     it("a bad cacheDir makes the whole probe fail with an error (outer catch)", function () {
       const status = collectCacheStatus({ cacheDir: BAD_CACHE_DIR });
       assert.match(status.error, /shell-metacharacter/);

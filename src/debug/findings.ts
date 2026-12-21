@@ -11,6 +11,7 @@
 // there's no runtime import cycle.
 
 import type { DebugData } from "./index.js";
+import { WRITE_CAUSES } from "../reporters/model.js";
 
 export interface Finding {
   severity: "error" | "warning" | "info";
@@ -83,15 +84,7 @@ const cacheNotWritable: Rule = (data) => {
         fix: "set DOC_DETECTIVE_CACHE_DIR to a path without those characters",
       };
     }
-    const code = data.cache.errorCode;
-    const cause =
-      code === "EACCES" || code === "EPERM"
-        ? "permission was denied"
-        : code === "EROFS"
-          ? "the file system is read-only"
-          : code === "ENOSPC"
-            ? "the disk is full"
-            : "an unexpected error";
+    const cause = WRITE_CAUSES[data.cache.errorCode ?? ""] ?? "an unexpected error";
     return {
       severity: "error",
       title: "Cache directory couldn't be created",

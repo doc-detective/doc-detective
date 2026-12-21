@@ -86,6 +86,10 @@ describe("debug/redact", function () {
       // A secret-named query assignment inside an inline flag value.
       expect(redactArg("--input=https://host/spec.json?token=s3cr3t")).to.match(/^--input=\*{3}redacted/);
       expect(redactArg("--input=https://host/spec.json?page=2")).to.equal("--input=https://host/spec.json?page=2");
+      // Common query names for keys and signatures.
+      expect(redactArg("https://host/spec?apikey=SECRET")).to.match(/^\*{3}redacted/);
+      expect(redactArg("https://x.blob.core.windows.net/c/f?sv=2020&sig=SECRET")).to.match(/^\*{3}redacted/);
+      expect(redactArg("https://host/spec?signal=2")).to.equal("https://host/spec?signal=2");
     });
 
     it("redacts credential-shaped values regardless of flag name", function () {
@@ -1391,7 +1395,9 @@ describe("debug/findings", function () {
     expect(unsafe.fix).to.equal("set DOC_DETECTIVE_CACHE_DIR to a path without those characters");
     const denied = cache("EACCES: permission denied, mkdir '/x'", "EACCES");
     expect(denied.title).to.equal("Cache directory couldn't be created");
-    expect(denied.detail).to.equal("Couldn't create the cache directory: permission was denied.");
+    expect(denied.detail).to.equal("Couldn't create the cache directory: permission denied.");
+    // A file where a folder should be, as in #1291.
+    expect(cache("ENOTDIR: not a directory", "ENOTDIR").detail).to.equal("Couldn't create the cache directory: a folder in that path is a file.");
     expect(denied.fix).to.equal("set DOC_DETECTIVE_CACHE_DIR to a writable path");
     const other = cache("boom", undefined);
     expect(other.detail).to.equal("Couldn't create the cache directory: an unexpected error.");
@@ -1507,7 +1513,7 @@ describe("debug/findings", function () {
     expect(finding.severity).to.equal("error");
     expect(finding.detail).to.match(/^Couldn't create the cache directory/);
     // The cause in words, never the raw error.
-    expect(finding.detail).to.equal("Couldn't create the cache directory: permission was denied.");
+    expect(finding.detail).to.equal("Couldn't create the cache directory: permission denied.");
     expect(finding.fix).to.match(/DOC_DETECTIVE_CACHE_DIR/);
   });
 

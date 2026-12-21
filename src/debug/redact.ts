@@ -32,6 +32,9 @@ const SECRET_NAME_PATTERNS: RegExp[] = [
   // or a CamelCase suffix (apiKey, accessKey) — NOT the raw substring,
   // which over-redacts innocuous names like MONKEY / hockeyStats.
   /(^|[_-])key([_-]|$)/i,
+  // Common query-string names: `apikey`, and a SAS or signed URL's `sig`.
+  /^api_?key$/i,
+  /^sig$/i,
   /[a-z]Key([^a-z]|$)/,
   /(_URL|_URI|_DSN|_PASS|_PASSWD|_PWD)$/i,
   /WEBHOOK/i,
