@@ -3446,10 +3446,12 @@ function applyBadgeAnchoredTests({ config, results, init = false }: { config: an
       const file = test.location.file ?? test.contentPath;
       const byLine = byFile.get(file) || new Map<number, LineWork>();
       const work: LineWork = byLine.get(test.location.line) || { checks: new Map() };
-      if (test.badge === true) work.badge = merge(work.badge, test.result);
+      // A check that couldn't run (ADR 01312) isn't evidence, as in resolveVerifiedId.
+      const outcome = test.result === "PASS" && hasUnavailableCheck(test) ? "SKIPPED" : test.result;
+      if (test.badge === true) work.badge = merge(work.badge, outcome);
       if (init && typeof test.testId === "string") {
         const { startIndex: start = 0, endIndex: end = 0 } = test.location;
-        const result = merge(work.checks.get(test.testId)?.result, test.result);
+        const result = merge(work.checks.get(test.testId)?.result, outcome);
         work.checks.set(test.testId, { result, start, end });
       }
       byLine.set(test.location.line, work);
