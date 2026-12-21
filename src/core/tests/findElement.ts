@@ -1,5 +1,5 @@
 import { validate } from "../../common/src/validate.js";
-import { invalidStepMessage } from "../utils.js";
+import { invalidStepMessage, isDeviceWebContext } from "../utils.js";
 import { switchToSurface } from "./browserSurface.js";
 import {
   findAppElement,
@@ -378,7 +378,8 @@ async function findInBrowser({ config, step, driver, scope, timeout, click, near
         return result;
       }
     }
-    result.description = result.description + " Moved to element.";
+    // A mobile browser only scrolls: it has no pointer to move (ADR 01321).
+    result.description += isDeviceWebContext(driver) ? " Scrolled to element." : " Moved to element.";
   }
 
   // Click element. A left/default click is argument-less: with options wdio

@@ -246,6 +246,19 @@ describe("moveTo action (coverage)", function () {
     driver.capabilities = { browserName: "safari" };
     const result = await moveTo({ config, step: { alignment: "center" }, driver, element: makeElement() });
     assert.equal(result.status, "PASS");
+    assert.equal(result.description, "Scrolled the element into view. A mobile browser has no pointer to move.");
+    assert.deepEqual(driver.events, []);
+  });
+
+  it("returns FAIL when the scroll-and-read script throws", async () => {
+    const driver = makeDriver({
+      executeImpl: async () => {
+        throw new Error("stale element reference");
+      },
+    });
+    const result = await moveTo({ config, step: {}, driver, element: makeElement() });
+    assert.equal(result.status, "FAIL");
+    assert.equal(result.description, "Couldn't move the pointer to the element: couldn't scroll it into view.");
     assert.deepEqual(driver.events, []);
   });
 });

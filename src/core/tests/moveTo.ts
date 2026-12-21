@@ -149,7 +149,9 @@ async function moveTo({config, step, driver, element}: {config: any; step: any; 
   // Pointer moves are relative to the viewport. A visual match's rect already
   // is; a DOM element's getLocation is relative to the document, so scroll an
   // element that isn't fully in view to the center, then read where it sits.
-  const dimensions = isVisualMatch(element)
+  let dimensions: { x: number; y: number; width: number; height: number };
+  try {
+    dimensions = isVisualMatch(element)
     ? visualRect(element)
     : await driver.execute((el: any) => {
         const inView = (r: DOMRect) =>
@@ -161,6 +163,12 @@ async function moveTo({config, step, driver, element}: {config: any; step: any; 
         const r = el.getBoundingClientRect();
         return { x: r.left, y: r.top, width: r.width, height: r.height };
       }, element);
+  } catch {
+    // A stale element or a page that navigated away rejects the script.
+    result.status = "FAIL";
+    result.description = "Couldn't move the pointer to the element: couldn't scroll it into view.";
+    return result;
+  }
 
   const coordinates: any = {};
   switch (step.alignment) {
@@ -199,7 +207,10 @@ async function moveTo({config, step, driver, element}: {config: any; step: any; 
 
   // Mobile browsers reject W3C pointer actions and have no pointer to move,
   // so there the scroll above is the whole move.
-  if (isDeviceWebContext(driver)) return result;
+  if (isDeviceWebContext(driver)) {
+    result.description = "Scrolled the element into view. A mobile browser has no pointer to move.";
+    return result;
+  }
 
   try {
     // Move mouse
