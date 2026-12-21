@@ -138,7 +138,9 @@ function missingAgents(messages, effort, findings = 0) {
 // leaves out Markdown that steers agents (AGENTS.md, CLAUDE.md, the maintenance
 // guides) and specs that tests run. `files` is the files API's list, and has to
 // be complete.
-const DOCS_PAGE = /^(CONTRIBUTIONS\.md|docs\/fern\/pages\/(?!(.*\/)?(\.|AGENTS\.|CLAUDE\.)).+\.mdx?)$/;
+const DOCS_PAGE = /^(CONTRIBUTIONS\.md|docs\/fern\/pages\/(?!(.*\/)?\.).+\.mdx?)$/;
+// In any case: Windows and macOS open `claude.md` as `CLAUDE.md`.
+const AGENT_FILE = /(^|\/)(agents|claude)\./i;
 const isPromptlessDocs = (pr, files) =>
   pr?.user?.login === "promptless[bot]" &&
   pr.user.type === "Bot" &&
@@ -148,7 +150,7 @@ const isPromptlessDocs = (pr, files) =>
   Array.isArray(files) &&
   files.length > 0 &&
   files.length === pr.changed_files &&
-  files.every((f) => [f.filename, f.previous_filename].every((name) => name === undefined || DOCS_PAGE.test(name)));
+  files.every((f) => [f.filename, f.previous_filename].every((name) => name === undefined || (DOCS_PAGE.test(name) && !AGENT_FILE.test(name))));
 
 // ADR 01292: the bot may approve only a maintainer's PR, or a Promptless docs PR
 // (ADR 01327). Any other bot author or an outside contributor needs a person.
@@ -166,10 +168,12 @@ const canApprove = (pr, permission, security = "success", files = []) =>
 // default branch before the review reads it.
 const needsSecurityPass = (effort, pr) => effort !== "light" || !pr || pr.user?.login === "promptless[bot]";
 
-// The file list and the security pass have to describe the diff under review,
-// not a newer push or a retargeted PR. A missing value counts as a mismatch.
+// The approval has to be for the commit under review, not a newer push. A bot's
+// PR also has to target the same branch still, since its file list depends on
+// it. A maintainer's doesn't: a stacked PR retargets when the one below merges,
+// and a re-run replays the old base. A missing value counts as a mismatch.
 const sameDiff = (pr, { head, baseRef }) =>
-  Boolean(head && baseRef) && pr.head?.sha === head && pr.base?.ref === baseRef;
+  Boolean(head && baseRef) && pr.head?.sha === head && (pr.user?.type !== "Bot" || pr.base?.ref === baseRef);
 
 function ghPaged(path) {
   const out = execFileSync("gh", ["api", "--paginate", "--slurp", path], { encoding: "utf8", maxBuffer: 1 << 28 });

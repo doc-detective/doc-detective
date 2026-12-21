@@ -35,9 +35,12 @@ hold:
 * its branch is in this repository, not a fork, and targets `main`;
 * every file, and the old name of every renamed file, is a `.md` or `.mdx` page under `docs/fern/pages/`, or
   `CONTRIBUTIONS.md`;
-* no file is named `AGENTS` or `CLAUDE`, or sits in a hidden folder;
+* no file is named `AGENTS` or `CLAUDE`, in any case, or sits in a hidden folder;
 * the file list is complete;
 * the head commit and the target branch are still the ones the review started from.
+
+The head commit rule covers maintainers' pull requests too. The target branch rule doesn't. A stacked pull request
+retargets when the one below it merges, and a maintainer's approval doesn't rest on the file list.
 
 The security pass normally skips a pull request that changes only Markdown. It now runs on every Promptless pull
 request, because no person may look at one. Its prompt used to rule out anything in docs. It now names what can do harm
@@ -62,7 +65,8 @@ queue and `all-checks` are unchanged.
 
 `test/review-context.test.js` covers the allowed files, each kind of file left out, and a rename. It also covers another
 bot, a user with a similar name, a fork, a stacked pull request, and an incomplete or missing file list. It checks that
-the security pass runs on every Promptless pull request, and that a moved or retargeted one isn't approved.
+the security pass runs on every Promptless pull request, and that a moved or retargeted one isn't approved. It also
+runs the whole script against a stub GitHub, for each way the approval is held.
 
 ## Pros and Cons of the Options
 
