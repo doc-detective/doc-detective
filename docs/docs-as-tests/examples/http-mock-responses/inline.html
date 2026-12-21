@@ -2,7 +2,7 @@
 <html lang="en">
 <head><title>Stub a job that changes state</title></head>
 <body>
-<!-- test {"testId":"http-mock-responses","detectSteps":false,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
+<!-- test {"testId":"http-mock-responses","detectSteps":false,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
 <h1>Stub a job that changes state</h1>
 <p>Stub the job endpoint with four responses, sent in order. The first is <code>queued</code>, with status <code>202</code> and a <code>retry-after</code> header. The others are the list of finished stages, the <code>running</code> status, and the <code>done</code> status in <code>job.json</code>.</p>
 <!-- step {"mockRequest":{"url":"**/api/jobs/1","responses":[{"statusCode":202,"headers":{"retry-after":"1"},"body":"queued"},{"statusCode":202,"body":["build"]},{"body":{"status":"running"}},{"bodyPath":"job.json"}]}} -->

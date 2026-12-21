@@ -1768,6 +1768,7 @@ function fakeCtx(partial = {}) {
     viewportFloored: false,
     ranMobileContexts: false,
     newFailureWithGeneratedTestId: false,
+    guessedNarrationWords: new Set(),
     ...partial,
   };
 }
@@ -3053,5 +3054,49 @@ describe("listPublicVariables hint", function () {
     } finally {
       rmTmpDir(root);
     }
+  });
+});
+
+// ADR 01311: words a recording's voice had to guess, from stopRecord outputs.
+describe("addPronunciations hint", function () {
+  it("is registered at priority 30", function () {
+    expect(findHint("addPronunciations").priority).to.equal(30);
+  });
+
+  it("fires only when a voice guessed a word", function () {
+    const hint = findHint("addPronunciations");
+    expect(hint.when(fakeCtx({ guessedNarrationWords: new Set(["kubectl"]) }))).to.equal(true);
+    expect(hint.when(fakeCtx({ guessedNarrationWords: new Set() }))).to.equal(false);
+  });
+
+  it("names the words and shows the entries to add", function () {
+    const md = findHint("addPronunciations").markdown(fakeCtx({ guessedNarrationWords: new Set(["kubectl", "Grafana"]) }));
+    expect(md).to.include("`kubectl` and `Grafana`");
+    expect(md).to.include("voiceover.pronunciations");
+    expect(md).to.include('"kubectl": "');
+  });
+
+  it("collects guessed words from stopRecord outputs across the run", function () {
+    const data = walkResults({
+      specs: [
+        {
+          tests: [
+            {
+              contexts: [
+                {
+                  steps: [
+                    { stopRecord: true, outputs: { guessedWords: ["kubectl", "Grafana"] } },
+                    { stopRecord: true, outputs: { guessedWords: ["kubectl"] } },
+                    { stopRecord: true, outputs: {} },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect([...data.guessedNarrationWords]).to.deep.equal(["kubectl", "Grafana"]);
+    expect(walkResults({ specs: [] }).guessedNarrationWords.size).to.equal(0);
   });
 });

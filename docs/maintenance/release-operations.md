@@ -18,7 +18,8 @@ realities around them.
   `test / Coverage ratchet (root, cross-platform)` runs in the release gate only and isn't
   required ([ADR 01269](../../adrs/01269-linux-first-pr-gate.md)). On a pull request it shows as
   skipped.
-  `require_code_owner_review` is vacuous, because there's no CODEOWNERS file.
+  `require_code_owner_review` is on, so a PR that touches a path in `.github/CODEOWNERS` also needs
+  a code owner's approval. See **Risk tiers** below.
 - **A required check that never reports blocks the PR with nothing failing.** `mergeStateStatus`
   reads `BLOCKED` while every check shown is green, `mergeable` is `MERGEABLE`, and
   `gh pr merge` refuses with "the base branch policy prohibits the merge". That is not a flake and
@@ -52,7 +53,8 @@ realities around them.
   branch is checked out in another worktree; the remote branch still gets deleted.
 - **Risk tiers** ([ADR 01292](../../adrs/01292-risk-tiered-approval.md)). `.github/CODEOWNERS` lists
   the High paths: workflows, actions, `.releaserc.json`, the two gate scripts (`review-context.cjs` and `all-checks.cjs`), `bin/`, `src/runtime/`, schemas, and
-  telemetry. Code-owner review is required, so a PR that touches one needs a maintainer as well as the
+  telemetry. A gate script must not require another repository script, which a lower-tier PR could edit.
+  `all-checks.cjs` keeps its own copy of the `ci:full` and approval rule for that reason. Code-owner review is required, so a PR that touches one needs a maintainer as well as the
   bot. Everything else is Low or Medium, and the bot's approval is enough. Every tier needs `all-checks`,
   which fails if any check on the head commit failed, not just a required one. That makes `vale` a blocker too. After re-running a failed
   check, re-run `all-checks` too.
@@ -60,10 +62,33 @@ realities around them.
   adds an approved PR to the queue instead of merging it. The queue runs `lint`, the Ubuntu test shards, and
   `all-checks` on the merged result, then merges. Fixtures don't re-run there. `--admin` still merges
   directly and skips the queue.
+- **A green `all-checks` proves the fixtures ran**
+  ([ADR 01323](../../adrs/01323-run-the-fixture-fan-out-on-approval-or-ci-full.md)). On a pull request, the
+  feature-fixture fan-out runs only once `reviewDecision` is `APPROVED` or the PR has the `ci:full` label. Until
+  then, a code PR's `all-checks` fails in about a minute with "Couldn't pass all-checks: fixtures haven't run". That's
+  on purpose. A docs-only PR stays green without fixtures.
+  - **Admin-merge procedure.** If `all-checks` is already green on the head, for example after an approval ran
+    the fixtures, skip `ci:full` and merge. Otherwise, add `ci:full` (`gh pr edit <n> --add-label ci:full`, or the API if that fails). That
+    re-runs `Test`, which starts the fixtures, and `all-checks`, which waits for them. Wait for a green
+    `all-checks`, then run `gh pr merge <n> --merge --admin --delete-branch --match-head-commit <sha>`. Never
+    admin-merge a code PR whose `all-checks` isn't green: `--admin` skips the queue, so nothing else runs the
+    fixtures.
+  - Add `ci:full` only when a PR is about to merge. A labeled PR runs the full fan-out on every push.
+  - An approval starts the fixtures the same way, by running `Test` and re-running `all-checks` on the same commit.
+    On a fork's PR it can't re-run `all-checks`, so do that by hand
+    ([ADR 01326](../../adrs/01326-one-all-checks-run-per-commit.md)).
+  - `all-checks` waits as long as another workflow on the commit is queued or running, up to its 3-hour timeout.
+    Once they've finished, it gives missing or cancelled fixtures 30 more minutes
+    ([ADR 01324](../../adrs/01324-all-checks-ignores-time-in-the-runner-queue.md)). Then it fails with "Couldn't
+    confirm the fixture run". Re-run the `labeled` `Test` run from adding `ci:full`, or
+    push. An older `pull_request` run replays its old payload, without the label, and a review-triggered run on a
+    `ci:full` PR skips the fixtures. Then re-run `all-checks`.
 - **What counts as approval.** An `APPROVED` review from the Claude review bot (`claude[bot]`, the "Claude
-  PR Review - Auto" workflow) on the PR's current head. It approves only a maintainer's PR with no open
+  PR Review - Auto" workflow) on the PR's current head. It approves only a maintainer's PR, or a
+  Promptless PR whose every file is a published docs page or `CONTRIBUTIONS.md`
+  ([ADR 01327](../../adrs/01327-let-the-review-bot-approve-promptless-docs.md)). It approves neither with an open
   **Important** finding, and never submits `CHANGES_REQUESTED`. A step in the workflow dismisses any bot
-  approval on a PR a bot or an outside contributor opened. That review, or a maintainer's approval, is what
+  approval on any other PR. That review, or a maintainer's approval, is what
   this file calls a qualifying review.
   - Every push sets the layers above it back to unreviewed, so requiring a fresh clean review on every
     layer at once can take several rounds.
@@ -123,6 +148,9 @@ realities around them.
 
 ## `next` → `main` promotion
 
+`next` no longer publishes ([ADR 01325](../../adrs/01325-publish-only-from-main.md)). These notes apply if you
+promote it again.
+
 - The commitlint workflow validates the **entire `base.sha..head.sha` range** on a PR, so a
   promotion PR re-lints every commit in `main..next`. Non-conventional direct commits (often made
   via the GitHub web UI) resurface as failures only at promotion time. Squash-merge bodies used to
@@ -141,7 +169,7 @@ realities around them.
 
 A `major` on main fails in `scripts/verify-major-release.js`, before anything publishes, unless the
 `ALLOW_MAJOR_RELEASE` repository variable is `true`, in any case ([ADR 01147](../../adrs/01147-prepare-4x-users-for-5-0.md)).
-Unset is the normal state. Prerelease channels are exempt.
+Unset is the normal state.
 
 - **Intended major:** set the variable to `true`, rerun the release, then unset it.
 - **Stray `BREAKING CHANGE:` footer or `!`:** `git revert` the commit on main. The next release is then
@@ -196,8 +224,10 @@ to an older version, so you do these steps by hand, in this order:
    (`release-<ref>`, `promote-<version>`, `docker-build-<ref>-<version>`), so nothing queues them
    behind your rollback. A 5.x Docker job that finishes after step 5 moves `latest` back to 5.x.
 2. **If the final 4.x update already shipped, remove its notice.** That notice tells users to move
-   to 5, the release you're pulling. Revert it on the `4.x` branch as a `fix:` commit, so the
-   release publishes a 4.x patch without it. Wait for that release to finish. Its patch is now the
+   to 5, the release you're pulling. `4.x` no longer publishes
+   ([ADR 01325](../../adrs/01325-publish-only-from-main.md)), so first revert the commit on `4.x` that
+   stopped it. Then revert the notice on `4.x` as a `fix:` commit, so the release publishes a 4.x
+   patch without it. Wait for that release to finish. Its patch is now the
    last 4.x.
 3. **Pin Online to the last 5.0.x image.** Set Online's `RUNNER_IMAGE` environment variable to
    `docdetective/docdetective:<last-5.0.x>`. Online's entrypoint runs `doc-detective runner`, which
@@ -239,7 +269,7 @@ Action v1 pins CLI `4`, so the rollback doesn't affect it. The 4.x upgrade notic
 ## Stuck `@latest` releases
 
 The release pipeline promotes `@latest` only after `promote.yml`'s "Smoke-test staged release" job
-passes. If that job fails, the version is published to `staging-<version>` (and `@next`) but
+passes. If that job fails, the version is published to `staging-<version>` but
 `@latest` silently stays behind.
 
 - **Detect:** run `npm view doc-detective dist-tags`. `latest` lagging behind a `staging-<version>`
