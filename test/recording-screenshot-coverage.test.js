@@ -663,7 +663,7 @@ describeIfSharp("saveScreenshot: extra branches", function () {
       driver: boxDriver(buf),
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Box can't fit in viewport/);
+    assert.match(result.description, /^Couldn't fit the box in the viewport: it ends at /);
     assert.equal(result.outputs.fitsViewport, false);
     assert.deepEqual(result.assertions, [
       { statement: "$$outputs.fitsViewport == true", source: "implicit", result: "FAIL" },
@@ -740,6 +740,24 @@ describeIfSharp("saveScreenshot: extra branches", function () {
     assert.equal(result.status, "PASS", result.description);
     const meta = await sharp(target).metadata();
     assert.equal(meta.width, 1);
+  });
+
+  it("box crop flush with an edge the browser rounded up -> trims the 1px overshoot", async function () {
+    const target = path.join(tmpDir, "crop-box-rounded-edge.png");
+    // A 1897 device-pixel viewport at 1.5x reports innerWidth 1265, and
+    // 1265 * 1.5 rounds to 1898: one pixel past a capture nothing resized.
+    const buf = await makePngBuffer(1897, 120);
+    const result = await saveScreenshot({
+      config,
+      step: {
+        stepId: "cropboxrounded",
+        screenshot: { path: target, crop: { x: 0, y: 0, width: 1265, height: 50 } },
+      },
+      driver: boxDriver(buf, { viewport: { width: 1265, height: 80 }, dpr: 1.5 }),
+    });
+    assert.equal(result.status, "PASS", result.description);
+    const meta = await sharp(target).metadata();
+    assert.equal(meta.width, 1897);
   });
 
   it("box crop smaller than an image pixel -> keeps at least 1 pixel each way", async function () {

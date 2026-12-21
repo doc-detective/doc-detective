@@ -174,7 +174,7 @@ URL paths must end in `.png` (or `.PNG`) and can include query strings for signe
 **Outputs:** depending on which options you configure, the action exposes the following values in its `outputs` object. To capture any of them for later steps, use the step-level `variables` object with the matching expression. Each output is present only when its check applies:
 
 - `$$width` and `$$height`: the saved image's actual pixel dimensions, after any crop. When the browser floors a requested viewport, these report the size the page rendered rather than the size you asked for. You can then reconcile a caption or report against the file. They're present when Doc Detective can read the saved image's dimensions. They're omitted when the metadata read fails or the image has no readable size.
-- `$$cropElementFound`: whether the element to crop to was located (when `crop` is set).
+- `$$cropElementFound`: whether the element to crop to was located (when `crop` names an element).
 - `$$fitsViewport`: whether the cropped element, or the crop box, fits within the viewport (when `crop` is set).
 - `$$annotationTargetsFound`: whether every annotation's target resolved (when `annotations` is set). The step fails if any target is missing.
 - `$$annotationsInBounds`: whether every annotation landed inside the image (when `annotations` is set). The step returns WARNING if one falls outside, which usually means the crop left it out of frame.

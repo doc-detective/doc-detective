@@ -42,13 +42,15 @@ Chosen option: a third `crop` shape, `{ x, y, width, height }`, exclusive with e
 * At runtime the box doesn't find or scroll to anything. It must fit inside the viewport
   (`x + width <= innerWidth` and `y + height <= innerHeight`), reported as the existing
   `$$fitsViewport` assertion. If it doesn't fit, the step FAILs before capture with
-  `Box can't fit in viewport.` and the sizes involved.
+  `Couldn't fit the box in the viewport` and the sizes involved.
 * The box is scaled by `devicePixelRatio` and rounded. Its width and height stay at least 1 image
   pixel, so a sub-pixel box such as `width: 0.25` still saves an image.
 * A box is never shifted. The scaled box is checked against the captured image too. The window can
-  change size between the viewport check and the capture. If the box ends past the image, even by
-  1 pixel, the step FAILs with `Couldn't crop to the box`. The box's edges are rounded, not its
-  size. A fractional pixel density then can't push a box that's flush with the edge past it.
+  change size between the viewport check and the capture. The box's edges are rounded, not its
+  size. The browser rounds `innerWidth` and `innerHeight` to whole CSS pixels. At a fractional
+  pixel density, a box flush with the edge can still end 1 image pixel past the capture, and that
+  pixel is trimmed. At a whole-number density the scale is exact, so any overshoot is a resize.
+  The step then FAILs with `Couldn't crop to the box`, as it does for a larger overshoot.
   Element crops keep the shifting clamp.
 * Like element crops, a box crop skips the resize-to-reference retake (ADR 01144). Its image size
   comes from the box, not the window.

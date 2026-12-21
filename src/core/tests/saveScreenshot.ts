@@ -1117,7 +1117,7 @@ async function captureScreenshot({
       severity: "fail",
     });
     if (!fitsViewport) {
-      result.description = `Box can't fit in viewport. The box ends at ${cropBox.x + cropBox.width}×${cropBox.y + cropBox.height} CSS pixels; the viewport is ${viewport.width}×${viewport.height}.`;
+      result.description = `Couldn't fit the box in the viewport: it ends at ${cropBox.x + cropBox.width}×${cropBox.y + cropBox.height} CSS pixels, but the viewport is ${viewport.width}×${viewport.height}.`;
       return await evaluateApplicable();
     }
   } else if (step.screenshot.crop) {
@@ -1453,6 +1453,15 @@ async function captureScreenshot({
       const bottom = Math.round((cropBox.y + cropBox.height) * pixelDensity);
       rect.width = Math.max(1, right - rect.x);
       rect.height = Math.max(1, bottom - rect.y);
+      // The browser rounds innerWidth/innerHeight to whole CSS pixels, so at a
+      // fractional density a box flush with the edge can scale to 1 image
+      // pixel past a capture nothing resized. Trim that pixel; more is a
+      // resize. A whole-number density scales exactly, so there a 1px
+      // overshoot is a real resize and still fails.
+      if (!Number.isInteger(pixelDensity)) {
+        if (rect.x + rect.width === imgMeta.width! + 1 && rect.width > 1) rect.width -= 1;
+        if (rect.y + rect.height === imgMeta.height! + 1 && rect.height > 1) rect.height -= 1;
+      }
       // Check the final rectangle, after the 1px minimum, so a sub-pixel box
       // at the edge can't slip past and then be shifted by the clamp.
       const endX = rect.x + rect.width;
