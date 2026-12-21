@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -77,10 +78,8 @@ describe("full-CI gate (ADR 01323)", function () {
       const step = workflow("cancel-closed-pr-runs.yml").jobs.cancel.steps.at(-1);
       for (const event of ["pull_request", "pull_request_review"]) assert.match(String(step.run), new RegExp(`\\b${event}\\b`), event);
       assert.match(String(step.run), /-f event="\$event"/);
-      // Review runs are listed for the Test and All checks workflows only, so
-      // closing a PR never cancels a review-triggered Claude task.
+      // Review runs are listed for the Test workflow only, so closing a PR never cancels a review-triggered Claude task.
       assert.match(String(step.run), /actions\/workflows\/npm-test\.yaml\/runs/);
-      assert.match(String(step.run), /actions\/workflows\/all-checks\.yml\/runs/);
     });
   });
 
@@ -160,10 +159,80 @@ describe("full-CI gate (ADR 01323)", function () {
     });
   });
 
+  describe("rerun-all-checks.yml", function () {
+    const { IGNORE } = require(path.join(repoRoot, "scripts", "all-checks.cjs"));
+    const wf = () => workflow("rerun-all-checks.yml");
+
+    it("runs on an approval or a dismissal, for branches of this repository", function () {
+      assert.deepEqual(wf().on.pull_request_review.types, ["submitted", "dismissed"]);
+      const job = wf().jobs["rerun-all-checks"];
+      assert.match(String(job.if), /github\.event\.review\.state == 'approved'/);
+      assert.match(String(job.if), /github\.event\.action == 'dismissed'/);
+      // A fork's review event gets a read-only token, so it can't re-run anything.
+      assert.match(String(job.if), /head\.repo\.full_name == github\.repository/);
+      assert.deepEqual(wf().permissions, { actions: "write" });
+      assert.ok(IGNORE.includes("rerun-all-checks"), "all-checks must not wait on its own re-run");
+    });
+
+    it("gives a comment-only review its own group, so it can't evict a waiting approval", function () {
+      const group = String(wf().concurrency.group);
+      assert.match(group, /github\.event\.review\.state == 'approved' \|\| github\.event\.action == 'dismissed'/);
+      assert.match(group, /format\('ignored-\{0\}', github\.run_id\)/);
+    });
+
+    // The step's shell, against a stub gh. Each state is "<run> | <live head>";
+    // a run of "ERR" is a failed API call. The last state repeats.
+    const outcome = (states) => {
+      const step = wf().jobs["rerun-all-checks"].steps.at(-1);
+      const stub = `calls=$(mktemp); echo 0 > "$calls"; gh() {
+        if [ "$1" = run ]; then echo "RERUN $3"; return; fi
+        case "$2" in
+          */pulls/*) line=$(sed -n "$(cat "$calls")p" <<< "$STATES"); echo "\${line#*| }";;
+          *) echo $(( $(cat "$calls") + 1 )) > "$calls"; line=$(sed -n "$(cat "$calls")p" <<< "$STATES"); line="\${line%% |*}"
+             if [ "$line" = ERR ]; then return 1; fi; echo "$line";;
+        esac
+      }; sleep() { :; }\n`;
+      const lines = [...states, ...Array(20).fill(states.at(-1))].map((s) => (s.includes("|") ? s : `${s} | abc`));
+      // -e, as the runner has it.
+      const r = spawnSync("bash", ["-e", "-c", stub + step.run], {
+        encoding: "utf8",
+        env: { ...process.env, STATES: lines.join("\n"), REPO: "o/r", SHA: "abc", PR: "1" },
+      });
+      return { status: r.status, out: r.stdout + r.stderr };
+    };
+
+    it("re-runs a finished run that didn't pass, and leaves the rest alone", function () {
+      // System32's bash is WSL, which may not be set up.
+      if (process.platform === "win32" && !process.env.MSYSTEM) this.skip();
+      const expectOut = (states, pattern, status = 0) => {
+        const r = outcome(states);
+        assert.equal(r.status, status, r.out);
+        assert.match(r.out, pattern);
+        if (!String(pattern).includes("RERUN")) assert.doesNotMatch(r.out, /RERUN/);
+      };
+      expectOut(["7 completed failure"], /RERUN 7/);
+      expectOut(["7 completed cancelled"], /RERUN 7/);
+      expectOut(["7 completed success"], /already passed/);
+      // It reads the approval when it starts.
+      expectOut(["7 queued -", "7 completed failure"], /hasn't started yet/);
+      // It may have read the state just before the approval, and be about to fail.
+      expectOut(["7 in_progress -", "7 completed failure"], /RERUN 7/);
+      // Still going after that means it's waiting for checks, so it'll see them.
+      expectOut(["7 in_progress -"], /still running/);
+      expectOut([" ", "7 completed failure"], /No all-checks run/);
+      // A push superseded this head: re-running it would cancel the new head's run.
+      expectOut(["7 completed cancelled | def"], /has moved/);
+      expectOut(["7 in_progress -", "7 completed cancelled | def"], /has moved/);
+      // One API error retries. An API that stays down fails the job.
+      expectOut(["ERR", "7 completed failure"], /RERUN 7/);
+      expectOut(["ERR"], /::error::/, 1);
+    });
+  });
+
   describe("all-checks.yml wiring", function () {
-    it("re-evaluates on every submitted or dismissed review, so it waits for the fixtures an approval starts", function () {
+    it("runs for one PR event only, because GitHub judges the newest run of EACH event (ADR 01326)", function () {
       const wf = workflow("all-checks.yml");
-      assert.deepEqual(wf.on.pull_request_review.types, ["submitted", "dismissed"]);
+      assert.deepEqual(Object.keys(wf.on).sort(), ["merge_group", "pull_request"]);
       // Never job-level `if:`-gated: a skipped `all-checks` run would land on
       // the required context.
       assert.equal(wf.jobs["all-checks"].if, undefined);

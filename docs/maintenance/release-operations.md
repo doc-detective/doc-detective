@@ -73,7 +73,9 @@ realities around them.
     admin-merge a code PR whose `all-checks` isn't green: `--admin` skips the queue, so nothing else runs the
     fixtures.
   - Add `ci:full` only when a PR is about to merge. A labeled PR runs the full fan-out on every push.
-  - An approval starts the fixtures the same way, by re-running `Test` and `all-checks` on the same commit.
+  - An approval starts the fixtures the same way, by running `Test` and re-running `all-checks` on the same commit.
+    On a fork's PR it can't re-run `all-checks`, so do that by hand
+    ([ADR 01326](../../adrs/01326-one-all-checks-run-per-commit.md)).
   - `all-checks` waits as long as another workflow on the commit is queued or running, up to its 3-hour timeout.
     Once they've finished, it gives missing or cancelled fixtures 30 more minutes
     ([ADR 01324](../../adrs/01324-all-checks-ignores-time-in-the-runner-queue.md)). Then it fails with "Couldn't
