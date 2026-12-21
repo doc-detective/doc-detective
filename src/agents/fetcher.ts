@@ -181,7 +181,7 @@ export async function fetchAgentToolsZip(
     if (phase === "download") {
       throw new Error(
         `Couldn't download \`agent-tools@${ref}\` from GitHub: ${describeCause(err)}.` +
-          ((err as any)?.response?.status >= 400 ? "" : " Check your network connection.")
+          ((err as any)?.response?.status >= 400 || /maxContentLength/.test(String((err as any)?.message)) ? "" : " Check your network connection.")
       );
     }
     if (phase === "write") {
@@ -211,7 +211,9 @@ function describeCause(err: any): string {
   const status = err?.response?.status;
   // Only a failure status is the cause: a 200 whose body broke off isn't.
   if (status >= 400) return `GitHub answered with HTTP ${status}`;
-  if (err?.code === "ERR_BAD_RESPONSE" || status) return "the download was cut off";
+  // axios rejects a body over maxContentLength this way, with no response.
+  if (/maxContentLength/.test(String(err?.message))) return `the archive is larger than ${MAX_ZIP_BYTES / 1024 / 1024} MB`;
+  if (err?.code === "ERR_BAD_RESPONSE" || (status >= 200 && status < 300)) return "the download was cut off";
   const code = err?.code;
   if (code && CAUSES[code]) return CAUSES[code];
   return code ? `error \`${code}\`` : "an unexpected error";

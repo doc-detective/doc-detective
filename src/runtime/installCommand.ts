@@ -31,11 +31,14 @@ export interface InstallArgv {
 }
 
 export function pickLogLevel(argv: InstallArgv, env: NodeJS.ProcessEnv = process.env): LogLevel {
-  // Flags first, then the environment, as setConfig orders them.
-  if (argv.debug || argv.logLevel === "debug") return "debug";
-  if (argv.quiet || argv.logLevel === "silent" || argv.logLevel === "error") return "error";
+  // As setConfig ranks them: an explicit --log-level, then --debug, then
+  // --quiet, then the environment.
+  if (argv.logLevel === "debug") return "debug";
+  if (argv.logLevel === "silent" || argv.logLevel === "error") return "error";
   if (argv.logLevel === "warning") return "warning";
   if (argv.logLevel === "info") return "info";
+  if (argv.debug) return "debug";
+  if (argv.quiet) return "error";
   return isDebugRequested(env) ? "debug" : "info";
 }
 

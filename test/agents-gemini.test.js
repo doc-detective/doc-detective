@@ -278,6 +278,25 @@ describe("GeminiCliAdapter.install()", function () {
     assert.equal(report.action, "installed");
   });
 
+  it("a slow re-query after an update reads the version from the manifest", async function () {
+    let lists = 0;
+    const adapter = new GeminiCliAdapter({
+      run: async (cmd, args) => {
+        if (args[0] === "extensions" && args[1] === "list") {
+          if (lists++ === 0) return { stdout: JSON.stringify([{ name: "doc-detective", version: "1.0.0" }]), stderr: "", exitCode: 0 };
+          throw Object.assign(new Error("timed out"), { code: "ETIMEDOUT" });
+        }
+        return { stdout: "", stderr: "", exitCode: 0 };
+      },
+      existsSync: (p) => /gemini-extension\.json$/.test(String(p)),
+      readFileSync: () => JSON.stringify({ version: "1.1.0" }),
+      homedir: () => "/home/test",
+      fetchLatestVersion: async () => undefined,
+    });
+    const report = await adapter.install(baseOpts({ force: true }));
+    assert.equal(report.installedVersion, "1.1.0");
+  });
+
   it("update path runs `extensions update doc-detective`", async function () {
     const listJson = JSON.stringify([{ name: "doc-detective", version: "1.0.0" }]);
     const { adapter, calls } = makeSpyAdapter({ listJson, latest: "1.1.0" });

@@ -115,6 +115,16 @@ describe("fetchAgentToolsZip", function () {
       );
     });
 
+    it("names the size limit when the archive is too large", async function () {
+      await assert.rejects(
+        fetchAgentToolsZip("v2", {
+          get: async () => { throw Object.assign(new Error("maxContentLength size of 52428800 exceeded"), { code: "ERR_BAD_RESPONSE" }); },
+          mkdtempSync: () => fs.mkdtempSync(path.join(base, "a-")),
+        }),
+        { message: "Couldn't download `agent-tools@v2` from GitHub: the archive is larger than 50 MB." }
+      );
+    });
+
     it("doesn't blame a 200 status when the body was cut off", async function () {
       await assert.rejects(
         fetchAgentToolsZip("v2", {

@@ -137,7 +137,11 @@ export class GeminiCliAdapter implements AgentAdapter {
       // CLI not available — fall through.
     }
 
-    // Fallback: read the extension manifest directly.
+    return this.readManifestState();
+  }
+
+  // The extension manifest on disk: the one install-state source that can't hang.
+  private readManifestState(): InstallState {
     const manifestPath = this.manifestPath();
     if (!this.deps.existsSync(manifestPath)) return { installed: false };
     try {
@@ -240,7 +244,7 @@ export class GeminiCliAdapter implements AgentAdapter {
     // the Qwen and Copilot adapters.
     // The install already succeeded: a slow re-query only costs the version.
     const postInstall = await this.queryLocalInstallState().catch((err: any) => {
-      if (err?.code === "ETIMEDOUT") return {} as InstallState;
+      if (err?.code === "ETIMEDOUT") return this.readManifestState();
       throw err;
     });
     const installedVersion =
