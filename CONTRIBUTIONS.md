@@ -18,7 +18,7 @@ To contribute code,
 6. Make any necessary changes to your pull request.
 7. Your pull request will be merged once it has been reviewed and approved.
 
-`main` publishes to the `latest` npm tag. Maintainers use the `next` branch and `feat/**` branches for prerelease channels, so you don't need to target them. See [Release channels](CLAUDE.md#release-channels).
+Only `main` publishes to npm, under the `latest` tag, so target `main`. Other branches, such as `next` and `feat/**`, don't publish. To try one, check it out in a clone of this repository and run `npm ci && npm run build`. See [Release channels](CLAUDE.md#release-channels).
 
 ## Rules every pull request meets
 
