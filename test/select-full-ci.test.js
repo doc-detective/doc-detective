@@ -177,7 +177,11 @@ describe("full-CI gate (ADR 01323)", function () {
 
     it("picks the reviewed PR's run when two PRs share a commit", function () {
       const run = String(wf().jobs["rerun-all-checks"].steps.at(-1).run);
-      assert.ok(run.includes(`any(.pull_requests[]; .number == '"$PR"')`));
+      // jq isn't on every machine, so check the filter's shape: a run that names
+      // the PR first, then one that names none.
+      const named = run.indexOf(`select(any(.pull_requests[]; .number == '"$PR"'))`);
+      const unnamed = run.indexOf("select((.pull_requests | length) == 0)");
+      assert.ok(named > 0 && unnamed > named);
     });
 
     it("gives a comment-only review its own group, so it can't evict a waiting approval", function () {
@@ -198,9 +202,9 @@ describe("full-CI gate (ADR 01323)", function () {
         if [ "$1" = run ]; then
           case " $RERUN_ERRORS " in *" $3@$n "*) return 1;; esac; echo "RERUN $3"; return; fi
         case "$2" in
-          */pulls/*) echo $((n + 1)) > "$calls"; line="\${S[n]#*| }"
+          */pulls/*) line="\${S[n-1]#*| }"
              case "$line" in *" closed") echo "$line";; *) echo "$line open";; esac;;
-          *) line="\${S[n-1]%% |*}"; if [ "$line" = ERR ]; then return 1; fi; echo "$line";;
+          *) echo $((n + 1)) > "$calls"; line="\${S[n]%% |*}"; if [ "$line" = ERR ]; then return 1; fi; echo "$line";;
         esac
       }; sleep() { :; }\n`;
       const lines = [...states, ...Array(20).fill(states.at(-1))].map((s) => (s.includes("|") ? s : `${s} | abc`));
@@ -229,7 +233,7 @@ describe("full-CI gate (ADR 01323)", function () {
       // It may have read the state just before the approval, and be about to fail.
       expectOut(["7 in_progress -", "7 completed failure"], /RERUN 7/);
       // Still going after that means it's waiting for checks, so it'll see them.
-      expectOut(["7 in_progress -"], /still running/);
+      expectOut(["7 in_progress -"], /still running or waiting/);
       expectOut([" ", "7 completed failure"], /No all-checks run/);
       // A push superseded this head: re-running it would cancel the new head's run.
       expectOut(["7 completed cancelled | def"], /has moved/);
@@ -239,16 +243,19 @@ describe("full-CI gate (ADR 01323)", function () {
       expectOut(["7 completed failure", "9 completed cancelled | def"], /RERUN 7[\s\S]*RERUN 9/);
       const reruns = (states) => outcome(states).out.match(/RERUN \d+/g);
       assert.deepEqual(reruns(["7 completed failure", "9 in_progress - | def"]), ["RERUN 7"]);
+      // Our re-run can still cancel a new run that was waiting or running, so keep watching it.
+      for (const s of ["queued", "in_progress"])
+        expectOut(["7 completed failure", `9 ${s} - | def`, `9 ${s} - | def`, "9 completed cancelled | def"], /RERUN 7[\s\S]*RERUN 9/);
       // Once per head, even if the run still reads as failed.
       assert.deepEqual(reruns(["7 completed failure"]), ["RERUN 7"]);
       // Also when the re-run came on the last pass of the watch, or the first try at recovery fails.
       const watched = Array(7).fill("7 in_progress -");
       expectOut([...watched, "7 completed failure", "9 completed cancelled | def"], /RERUN 7[\s\S]*RERUN 9/);
-      expectOut(["7 completed failure", "9 completed cancelled | def"], /RERUN 7[\s\S]*RERUN 9/, 0, "9@2");
+      expectOut(["7 completed failure", "9 completed cancelled | def"], /RERUN 7[\s\S]*RERUN 9/, 0, "9@3");
       // Couldn't check the head after the re-run: say so, but the re-run stands.
       expectOut(["7 completed failure", "ERR"], /RERUN 7[\s\S]*::warning::/);
       // An error on the last pass doesn't hide what the earlier ones saw.
-      expectOut([...watched, "ERR"], /still running/);
+      expectOut([...watched, "ERR"], /still running or waiting/);
       // A longer outage does: the run may have failed meanwhile.
       expectOut(["7 in_progress -", "7 in_progress -", "ERR"], /::error::/, 1);
       // One API error retries. An API that stays down fails the job.

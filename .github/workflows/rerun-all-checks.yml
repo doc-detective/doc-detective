@@ -49,12 +49,13 @@ jobs:
           limit=8
           while [ $((pass += 1)) -le "$limit" ]; do
             if [ "$pass" -gt 1 ]; then sleep 15; fi
-            # Two PRs can share a commit, so take this PR's run. The list is
-            # empty for some runs, which then count as this PR's.
-            if ! pr=$(gh api "repos/$REPO/pulls/$PR" --jq '"\(.head.sha) \(.state)"') \
-              || ! latest=$(gh api "repos/$REPO/actions/workflows/all-checks.yml/runs?event=pull_request&head_sha=${pr%% *}&per_page=20" \
-                --jq '[.workflow_runs[] | select((.pull_requests | length) == 0 or any(.pull_requests[]; .number == '"$PR"'))][0] // empty
-                  | "\(.id) \(.status) \(.conclusion // "-")"'); then
+            # Two PRs can share a commit, so take the run that names this PR, or
+            # else one that names none. Read the PR last, right before acting.
+            if ! latest=$(gh api "repos/$REPO/actions/workflows/all-checks.yml/runs?event=pull_request&head_sha=$SHA&per_page=20" \
+                --jq '[(.workflow_runs[] | select(any(.pull_requests[]; .number == '"$PR"'))),
+                       (.workflow_runs[] | select((.pull_requests | length) == 0))][0] // empty
+                  | "\(.id) \(.status) \(.conclusion // "-")"') \
+              || ! pr=$(gh api "repos/$REPO/pulls/$PR" --jq '"\(.head.sha) \(.state)"'); then
               misses=$((misses + 1))
               continue
             fi
@@ -74,6 +75,7 @@ jobs:
               # The push landed during our re-run, which may have cancelled
               # the new head's run. Look after that one instead.
               SHA=$head
+              continue
             elif [ "$reran" = "$SHA" ]; then
               echo "Re-ran all-checks on $SHA."
               exit 0
@@ -91,11 +93,11 @@ jobs:
               if gh run rerun "$id" --repo "$REPO"; then
                 # Leave time to see whether a push landed meanwhile.
                 reran=$SHA
-                limit=$((pass + 3))
+                limit=$((pass + 4))
               else
                 status=unknown
               fi
-            elif [ "$status" != in_progress ]; then
+            elif [ "$status" != in_progress ] && [ -z "$reran" ]; then
               echo "all-checks hasn't started yet, so it will read this review."
               exit 0
             fi
@@ -109,4 +111,4 @@ jobs:
             echo "::error::Couldn't re-run all-checks on $SHA: GitHub's API kept failing. If all-checks failed, re-run it by hand."
             exit 1
           fi
-          echo "all-checks is still running, so it will read this review."
+          echo "all-checks is still running or waiting on $SHA, so it will read this review."
