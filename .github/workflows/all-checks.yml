@@ -19,7 +19,7 @@ on:
   # re-evaluate and wait for it. Every review re-runs this, approving or not:
   # a job-level `if:` would leave a SKIPPED `all-checks` on the required context.
   pull_request_review:
-    types: [submitted]
+    types: [submitted, dismissed]
   # Required, so it must report on the queue's commit too (ADR 01293). There it
   # waits only for what runs in the queue.
   merge_group:

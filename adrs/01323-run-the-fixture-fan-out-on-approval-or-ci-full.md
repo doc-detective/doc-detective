@@ -38,7 +38,8 @@ doesn't re-run them ([ADR 01293](01293-merge-queue.md)), so that commit still ha
 
 Chosen: **option A**.
 
-`npm-test.yaml` gains a `pull_request_review` (`submitted`) trigger. Its `changes` job gets a `gate` step that asks
+`npm-test.yaml` gains a `pull_request_review` (`submitted` and `dismissed`) trigger. A dismissal counts because a
+dismissed blocking review can leave the PR approved with no new review. Its `changes` job gets a `gate` step that asks
 `scripts/select-full-ci.cjs` whether this run is a full one. The answer is `true` when:
 
 * the event isn't a pull request or a review of one, which covers the merge queue and manual runs;
@@ -86,8 +87,8 @@ avoided on purpose: it would land on the required context. A skipped fixture run
 
 * The selector runs everything off pull requests. It holds `REVIEW_REQUIRED` and `CHANGES_REQUESTED` back, and runs
   on `APPROVED` and on `ci:full`. An empty, null, or unknown decision fails safe to running.
-* The wiring: both workflows trigger on `pull_request_review: submitted`. `changes` skips non-approving reviews. The
-  concurrency group separates review runs. The `gate` step uses the selector and `reviewDecision`. `fixtures` is
+* The wiring: both workflows trigger on `pull_request_review` `submitted` and `dismissed`. `changes` skips other
+  reviews that aren't approvals. The concurrency group, keyed by PR number, separates review runs. The `gate` step uses the selector and `reviewDecision`. `fixtures` is
   gated by `full != 'false'`. `test` skips review events. `all-checks` has no job-level `if:`.
 
 The end-to-end confirmation is a pull request that shows no fixture jobs before approval and runs them after.

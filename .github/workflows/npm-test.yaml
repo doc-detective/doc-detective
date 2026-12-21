@@ -23,8 +23,9 @@ on:
     # which decides whether there is anything to exercise. See ADR 01103.
   # An approval starts the fixture fan-out, which a pull request otherwise runs
   # only with the ci:full label (ADR 01323). Other reviews are ignored below.
+  # A dismissed blocking review can leave the PR approved with no new review.
   pull_request_review:
-    types: [submitted]
+    types: [submitted, dismissed]
   # Four of this workflow's checks are required, so they must report on the
   # merge queue's commit too (ADR 01293).
   merge_group:
@@ -34,10 +35,11 @@ on:
 # concurrency group of its own, so it doesn't cancel the run in progress, and
 # its `changes` job skips, so it reports nothing (ADR 01269). Reviews get groups
 # of their own too, so they never cancel the pull request's run: an approval's
-# `-review` group, or a throwaway one for any other review, whose `changes` job
-# skips (ADR 01323). `head_ref` is empty on review events, hence the fallback.
+# or a dismissal's `-review` group, or a throwaway one for any other review,
+# whose `changes` job skips (ADR 01323). Groups are keyed by PR number, not
+# branch name, so a branch named `x-review` can't collide with `x`'s review run.
 concurrency:
-  group: test-${{ github.head_ref || github.event.pull_request.head.ref || github.ref }}${{ github.event_name == 'pull_request_review' && (github.event.review.state == 'approved' && '-review' || format('-ignored-{0}', github.run_id)) || ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !startsWith(github.event.label.name, 'ci:') && format('-ignored-{0}', github.run_id) || '') }}
+  group: test-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}${{ github.event_name == 'pull_request_review' && ((github.event.review.state == 'approved' || github.event.action == 'dismissed') && '-review' || format('-ignored-{0}', github.run_id)) || ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !startsWith(github.event.label.name, 'ci:') && format('-ignored-{0}', github.run_id) || '') }}
   cancel-in-progress: true
 
 permissions:
@@ -61,7 +63,7 @@ jobs:
   # file list it selects tests from.
   changes:
     name: Detect code changes
-    if: ${{ !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !startsWith(github.event.label.name, 'ci:')) && (github.event_name != 'pull_request_review' || github.event.review.state == 'approved') }}
+    if: ${{ !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !startsWith(github.event.label.name, 'ci:')) && (github.event_name != 'pull_request_review' || github.event.review.state == 'approved' || github.event.action == 'dismissed') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

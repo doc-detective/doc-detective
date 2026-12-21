@@ -46,16 +46,21 @@ describe("full-CI gate (ADR 01323)", function () {
       wf = workflow("npm-test.yaml");
     });
 
-    it("re-runs on a submitted review", function () {
-      assert.deepEqual(wf.on.pull_request_review.types, ["submitted"]);
+    it("re-runs on a submitted or dismissed review", function () {
+      // A dismissed blocking review can leave the PR approved with no new review.
+      assert.deepEqual(wf.on.pull_request_review.types, ["submitted", "dismissed"]);
     });
 
     it("starts nothing for a review that isn't an approval, and doesn't cancel the PR run", function () {
       assert.match(String(wf.jobs.changes.if), /github\.event\.review\.state == 'approved'/);
+      assert.match(String(wf.jobs.changes.if), /github\.event\.action == 'dismissed'/);
       const group = String(wf.concurrency.group);
       assert.match(group, /pull_request_review/);
       assert.match(group, /-review/);
-      assert.match(group, /github\.event\.pull_request\.head\.ref/, "head_ref is empty on review events");
+      // Keyed by PR number, not branch name: a branch named `x-review` can't
+      // share a group with branch `x`'s review run.
+      assert.match(group, /github\.event\.pull_request\.number/);
+      assert.doesNotMatch(group, /head_ref|head\.ref/);
     });
 
     it("exposes the gate decision from the selector", function () {
@@ -78,9 +83,9 @@ describe("full-CI gate (ADR 01323)", function () {
   });
 
   describe("all-checks.yml wiring", function () {
-    it("re-evaluates on every submitted review, so it waits for the fixtures an approval starts", function () {
+    it("re-evaluates on every submitted or dismissed review, so it waits for the fixtures an approval starts", function () {
       const wf = workflow("all-checks.yml");
-      assert.deepEqual(wf.on.pull_request_review.types, ["submitted"]);
+      assert.deepEqual(wf.on.pull_request_review.types, ["submitted", "dismissed"]);
       // Never job-level `if:`-gated: a skipped `all-checks` run would land on
       // the required context.
       assert.equal(wf.jobs["all-checks"].if, undefined);
