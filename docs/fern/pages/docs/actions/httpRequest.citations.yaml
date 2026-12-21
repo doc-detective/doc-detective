@@ -21,15 +21,15 @@ docs/fern/pages/docs/actions/httpRequest.mdx:
     - id: http-unexpected-fields
       source:
         file: src/core/portable/actions/httpRequest.ts
-        lines: 998-1033
+        lines: 1004-1039
         integrity: sha256-a1d448658bd8aa58661b503ca889421d9f896aff0eb0db849b013da988318d15
-        commit-sha: 9193a9539163aa99b340c1deb2725268e5132f08
+        commit-sha: 3e35b943ea775d71cdde6974d5af5c183a3221d7
     - id: http-body-match
       source:
         file: src/core/portable/actions/httpRequest.ts
-        lines: 1035-1076
+        lines: 1041-1082
         integrity: sha256-f2995da27f4401c1e6814aeea76f35b020e96b7aa6efc89e06f951eb0c03772c
-        commit-sha: 9193a9539163aa99b340c1deb2725268e5132f08
+        commit-sha: 3e35b943ea775d71cdde6974d5af5c183a3221d7
     - id: http-required-fields
       source:
         file: src/core/portable/actions/httpRequest.ts
