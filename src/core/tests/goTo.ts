@@ -4,6 +4,7 @@ import {
   appendQueryParams,
   isDeviceWebContext,
   computeSettleCeiling,
+  isInitialBlankDocument,
   issueNavigation,
   probeStuckOnBlankDocument,
   redactUrlForOutput,
@@ -175,6 +176,10 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
     // navigation paused under a request intercept, and the navigate command
     // then waits out the 180-second BiDi timeout (ADR 01233). The flag tells
     // the runner to retry on a fresh session without probing this one.
+    // For the context retry (ADR 01314): whether this session is now meant to
+    // sit on `data:,`. Set here, on the session that navigates, so a step that
+    // failed earlier or ran on another session doesn't count.
+    (driver.state ??= {}).blankDocumentIsTarget = isInitialBlankDocument(step.goTo.url);
     const navigation = issueNavigation(driver, step.goTo.url);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timedOut = new Promise<"timeout">((resolve) => {

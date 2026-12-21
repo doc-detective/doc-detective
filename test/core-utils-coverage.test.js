@@ -40,7 +40,6 @@ import {
   probeStuckOnBlankDocument,
   guardBlankDocumentNavigation,
   classifyContextRetry,
-  lastPrimaryGoToIsBlank,
   goToTargetOf,
   isTransientProcessInitError,
   matchesFilter,
@@ -1478,22 +1477,6 @@ describe("core/utils coverage", function () {
     });
   });
 
-  describe("lastPrimaryGoToIsBlank (ADR 01314)", function () {
-    it("is true only when the last goTo on the primary session asked for `data:,`", function () {
-      assert.equal(lastPrimaryGoToIsBlank([{ goTo: "data:,", result: "PASS" }]), true);
-      // A later goTo to a real page that never took still earns the retry.
-      assert.equal(lastPrimaryGoToIsBlank([{ goTo: "data:,", result: "PASS" }, { goTo: "https://x", result: "FAIL" }]), false);
-      // A goTo on another surface doesn't move the primary.
-      assert.equal(
-        lastPrimaryGoToIsBlank([{ goTo: "data:,", result: "PASS" }, { goTo: { url: "https://x", surface: "firefox" }, result: "PASS" }]),
-        true
-      );
-      // A skipped goTo didn't navigate.
-      assert.equal(lastPrimaryGoToIsBlank([{ goTo: "data:,", result: "PASS" }, { goTo: "https://x", result: "SKIPPED" }]), true);
-      assert.equal(lastPrimaryGoToIsBlank([]), false);
-    });
-  });
-
   describe("classifyContextRetry", function () {
     // The retry DECISION, composed from the three probes. Covers the rules the
     // probes themselves can't express: which sessions each check applies to,
@@ -1578,15 +1561,15 @@ describe("core/utils coverage", function () {
     it("does NOT retry a primary on `data:,` when a goTo targeted it (ADR 01314)", async function () {
       // `{"goTo": "data:,"}` then a genuinely failing step leaves the tab on
       // `data:,` on purpose, so the FAIL must stand rather than rerun.
+      const onPurpose = { state: { blankDocumentIsTarget: true } };
+      assert.equal(await classifyContextRetry([{ ...alive("data:,"), ...onPurpose }]), null);
+      // Only the primary's own goTo counts, not one on another session.
       assert.equal(
-        await classifyContextRetry([alive("data:,")], { blankDocumentIsTarget: true }),
-        null
+        await classifyContextRetry([alive("data:,"), { ...alive("data:,"), ...onPurpose }]),
+        "unnavigated"
       );
       // Broken sessions still retry.
-      assert.equal(
-        await classifyContextRetry([dead()], { blankDocumentIsTarget: true }),
-        "session-died"
-      );
+      assert.equal(await classifyContextRetry([{ ...dead(), ...onPurpose }]), "session-died");
     });
 
     it("retries a session whose navigation timed out without probing it", async function () {

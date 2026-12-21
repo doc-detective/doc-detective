@@ -160,7 +160,6 @@ export {
   isPageBroken,
   isPageUnnavigated,
   isInitialBlankDocument,
-  lastPrimaryGoToIsBlank,
   issueNavigation,
   probeStuckOnBlankDocument,
   guardBlankDocumentNavigation,
@@ -1298,14 +1297,6 @@ function goToTargetOf(rep: any): string | null {
   return String(rep.goTo?.url ?? rep.goTo).trim().toLowerCase();
 }
 
-// Whether the last goTo that ran on the primary session asked for `data:,`
-// (ADR 01314). The retry probe reads only the primary, so a goTo on another
-// `surface` doesn't count.
-function lastPrimaryGoToIsBlank(reps: any[]): boolean {
-  const primary = reps.filter((rep) => goToTargetOf(rep) !== null && !rep.goTo?.surface);
-  return primary.length > 0 && isInitialBlankDocument(goToTargetOf(primary[primary.length - 1]));
-}
-
 //
 //   • `aboutBlankIsInitial`: the caller found no goTo that targeted
 //     `about:blank`, so a primary still on it never left its initial document.
@@ -1316,10 +1307,7 @@ async function classifyContextRetry(
   {
     navigated = true,
     aboutBlankIsInitial = false,
-    // A goTo asked for `data:,` itself (ADR 01314), so a tab left there
-    // isn't evidence of a navigation that never took.
-    blankDocumentIsTarget = false,
-  }: { navigated?: boolean; aboutBlankIsInitial?: boolean; blankDocumentIsTarget?: boolean } = {}
+  }: { navigated?: boolean; aboutBlankIsInitial?: boolean } = {}
 ): Promise<ContextRetryReason | null> {
   // A goTo whose navigation outlived its `timeout` (ADR 01252). Its probes
   // would queue behind the stuck navigate command, so none run.
@@ -1330,7 +1318,9 @@ async function classifyContextRetry(
   }
   if (
     navigated &&
-    !blankDocumentIsTarget &&
+    // The last navigation on this session asked for `data:,` itself (goTo.ts,
+    // ADR 01314), so a tab left there isn't one that never took.
+    !probeDrivers[0]?.state?.blankDocumentIsTarget &&
     (await isPageUnnavigated(probeDrivers[0], { aboutBlankIsInitial }))
   )
     return "unnavigated";

@@ -64,7 +64,6 @@ import {
   isRetryableSessionError,
   classifyStepFailure,
   classifyContextRetry,
-  lastPrimaryGoToIsBlank,
   goToTargetOf,
   guardBlankDocumentNavigation,
   applyBrowserSize,
@@ -5199,13 +5198,9 @@ async function runContext({
   // The goTo targets of the step reports, read before masking, for the retry
   // probe (ADR 01233).
   const goToTargets: string[] = [];
-  // Copies of the goTo reports, for which surface each ran on (ADR 01314).
-  const goToReports: any[] = [];
   const recordGoToTarget = (rep: any) => {
     const target = goToTargetOf(rep);
-    if (target === null) return;
-    goToTargets.push(target);
-    goToReports.push({ goTo: typeof rep.goTo === "object" ? { ...rep.goTo } : rep.goTo, result: rep.result });
+    if (target !== null) goToTargets.push(target);
   };
   // Every step report goes through this. The step loop below replaces it with
   // the full version; this one serves the cleanup sweep in `finally` when the
@@ -5951,9 +5946,6 @@ async function runContext({
       const retryReason = await classifyContextRetry(probeDrivers, {
         navigated: goToTargets.length > 0,
         aboutBlankIsInitial: !goToTargets.includes("about:blank"),
-        // Only when the last goTo on the primary asked for `data:,`: a later
-        // goTo to a real page that never took still earns the retry.
-        blankDocumentIsTarget: lastPrimaryGoToIsBlank(goToReports),
       });
       if (retryReason) {
         sessionDiedMidRun = true;

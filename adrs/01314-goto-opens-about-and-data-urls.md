@@ -62,8 +62,9 @@ allow-list keeps a bare host working.
 - A step whose URL is `data:,` passes once the browser is there. The blank-document retry and its failure
   (ADR 01084, ADR 01088) apply only when the step asked for some other page.
 - A later step can fail with the session left on `data:,`. The context retry for that (ADR 01084)
-  is skipped when the last `goTo` on the primary session asked for `data:,`. A `goTo` on another `surface`
-  doesn't count, because the retry probe reads only the primary.
+  is skipped when the last navigation on the primary session asked for `data:,`. `goTo` notes that on the session it
+  navigates, just before it navigates. So a `goTo` that ran on another session, or failed before navigating, doesn't
+  count.
 - `params` still append to the URL as written, as for any URL.
 
 ### Consequences
