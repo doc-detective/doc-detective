@@ -1,8 +1,8 @@
-// Checks the docs-as-tests reference examples in
-// docs-as-tests/examples/<example>/. Each example shows
-// one procedure as prose.*, detected.*, inline.*, and standalone.spec.*.
-// The page promises those variants say the same thing, so this resolves
-// them with `doc-detective run --dry-run` and compares their steps:
+// Checks the docs-as-tests reference examples in docs-as-tests/examples/
+// and docs-as-tests/config-examples/. Each example shows one procedure as
+// prose.*, detected.*, inline.*, and standalone.spec.*. The page promises
+// those variants say the same thing, so this resolves them with
+// `doc-detective run --dry-run` and compares their steps:
 //
 // - every inline.* resolves to the same steps as the standalone spec,
 // - every detected.* resolves to the same steps as the other detected.*
@@ -10,33 +10,27 @@
 //   an author wouldn't write by hand, so it isn't compared to standalone),
 // - every prose.* resolves to no tests when detection is off.
 //
-// An example that needs other config, such as custom fileTypes, keeps a
-// doc-detective.json in its folder; the rest use examples/.doc-detective.json.
+// Examples in examples/ use examples/.doc-detective.json. An example that
+// needs other config, such as custom fileTypes, keeps a doc-detective.json in
+// its folder and lives in config-examples/.
 //
-// Run with `npm run docs:check-docs-as-tests` after `npm run build`. Add
-// `-- --run` to run the examples for real instead. The docs run doesn't see
-// these files, since they live outside fern/pages, so this is the only place
-// they run. A run takes, per example, the standalone spec
-// (standalone.spec.json, else .yaml), ONE detected variant (the first in
-// FORMATS order), and inline.txt where it exists. The dry-run check above
-// already proves every inline variant equals the standalone spec and every
-// detected variant equals the others, so one of each proves the steps and
-// detection work; running every format repeated the same steps. An example
-// with no standalone spec runs its first inline or detected file instead.
-//
-// Add `--shard <i>/<n>` to check only every n-th example folder (sorted by
-// name, round-robin, starting at the i-th), so CI can run shards in
-// parallel. Add `--require-platform <platform>` to also fail when a context
-// for that platform is skipped, so a runner regression can't hide behind
-// skips.
+// Run with `npm run docs:check-docs-as-tests` after `npm run build`. Bare
+// arguments name the examples to check. CI runs the examples for real in
+// docs-as-tests.yml, through the Doc Detective Action (ADR 01277). Those
+// runs only read Markdown (`"fileTypes": ["markdown"]`), but this check
+// resolves every format, so it widens a Markdown-only config back to the
+// default file types.
 
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
 
 const repoRoot = path.resolve(__dirname, "../..");
 const examplesDir = path.resolve(__dirname, "../docs-as-tests/examples");
+const configExamplesDir = path.resolve(__dirname, "../docs-as-tests/config-examples");
+const exampleDirs = [examplesDir, configExamplesDir];
+const DEFAULT_FILE_TYPES = require(path.join(repoRoot, "src/common/src/schemas/src_schemas/config_v3.schema.json"))
+  .properties.fileTypes.default;
 
 // Fields that differ between variants of the same step without changing it.
 const IGNORED_STEP_KEYS = ["stepId", "description", "location"];
@@ -100,12 +94,20 @@ function groupByConfig(files, sharedConfig, exists = fs.existsSync) {
   return groups;
 }
 
-function runCli(inputs, configPath, extraArgs, options = {}) {
-  return execFileSync(
-    process.execPath,
-    [path.join(repoRoot, "bin/doc-detective.js"), "run", ...inputs, ...extraArgs, "-c", configPath],
-    { cwd: repoRoot, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, ...options }
-  );
+/** The example folder a file belongs to, such as `type-echo`, or undefined outside both folders. */
+function exampleOf(file) {
+  const resolved = path.resolve(file);
+  const dir = exampleDirs.find((d) => resolved.startsWith(d + path.sep));
+  return dir && path.relative(dir, resolved).split(path.sep)[0];
+}
+
+/** Env for a dry run: a Markdown-only config is widened to the default file types. */
+function dryRunEnv(configPath) {
+  const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  if (JSON.stringify(config.fileTypes) !== JSON.stringify(["markdown"])) return process.env;
+  // Keep the rest of a DOC_DETECTIVE_CONFIG the caller already set.
+  const own = process.env.DOC_DETECTIVE_CONFIG ? JSON.parse(process.env.DOC_DETECTIVE_CONFIG) : {};
+  return { ...process.env, DOC_DETECTIVE_CONFIG: JSON.stringify({ ...own, fileTypes: DEFAULT_FILE_TYPES }) };
 }
 
 // Windows caps a command line at 32K characters, so long input lists run in batches.
@@ -117,137 +119,40 @@ function batches(inputs) {
 }
 
 function dryRun(inputs, configPath) {
+  const env = dryRunEnv(configPath);
   return batches(inputs).flatMap((batch) =>
-    // Keep only the examples' specs, not beforeAll/afterAll setup specs.
-    JSON.parse(runCli(batch, configPath, ["--dry-run"])).specs.filter((spec) =>
-      path.resolve(spec.contentPath).startsWith(examplesDir)
-    )
+    JSON.parse(
+      execFileSync(
+        process.execPath,
+        [path.join(repoRoot, "bin/doc-detective.js"), "run", ...batch, "--dry-run", "-c", configPath],
+        { cwd: repoRoot, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env }
+      )
+      // Keep only the examples' specs, not beforeAll/afterAll setup specs.
+    ).specs.filter((spec) => exampleOf(spec.contentPath))
   );
 }
 
-/** Counts a results file's contexts for `platform`: how many ran, and a row per skipped one. */
-function findPlatformContexts(resultsFile, platform) {
-  const out = { ran: 0, skipped: [] };
-  if (!fs.existsSync(resultsFile)) return out;
-  for (const spec of JSON.parse(fs.readFileSync(resultsFile, "utf8")).specs || []) {
-    for (const test of spec.tests || []) {
-      for (const context of test.contexts || []) {
-        if (context?.platform !== platform) continue;
-        if (context.result === "SKIPPED") {
-          out.skipped.push(`${test.testId} (${spec.specId}): ${context.resultDescription || "no reason given"}`);
-        } else out.ran++;
-      }
-    }
-  }
-  return out;
-}
-
-/** Every file in the named example folders, or in all of them when `only` is empty. */
-function listExampleFiles(only = [], shard = null) {
-  const names = fs
-    .readdirSync(examplesDir, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && (!only.length || only.includes(d.name)))
-    .map((d) => d.name);
-  return (shard ? shardExamples(names, shard.index, shard.count) : names).flatMap((name) =>
-    fs.readdirSync(path.join(examplesDir, name)).map((f) => path.join(examplesDir, name, f))
+/** Every file in the named example folders of both folders, or in all of them when `only` is empty. */
+function listExampleFiles(only = []) {
+  return exampleDirs.flatMap((root) =>
+    fs
+      .readdirSync(root, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && !d.name.startsWith(".") && (!only.length || only.includes(d.name)))
+      .flatMap((d) => fs.readdirSync(path.join(root, d.name)).map((f) => path.join(root, d.name, f)))
   );
-}
-
-// Same order as the snippet builder's tabs.
-const FORMATS = ["md", "mdx", "adoc", "html", "rst", "dita", "txt"];
-
-/** The files `--run` runs: see the header comment. Keeps folder order. */
-function selectRunFiles(files) {
-  const folders = new Map();
-  for (const file of files) {
-    const dir = path.dirname(file);
-    if (!folders.has(dir)) folders.set(dir, new Set());
-    folders.get(dir).add(path.basename(file));
-  }
-  const out = [];
-  for (const [dir, names] of folders) {
-    const first = (mode) => FORMATS.map((ext) => `${mode}.${ext}`).find((n) => names.has(n));
-    const standalone = ["standalone.spec.json", "standalone.spec.yaml"].find((n) => names.has(n));
-    const picked = standalone
-      ? [standalone, first("detected"), names.has("inline.txt") && "inline.txt"]
-      : [first("inline") || first("detected")];
-    out.push(...[...new Set(picked.filter(Boolean))].map((n) => path.join(dir, n)));
-  }
-  return out;
-}
-
-/** Shard `index` of `count` (1-based) of the sorted names, dealt round-robin. */
-function shardExamples(names, index, count) {
-  return [...names].sort().filter((_, i) => i % count === index - 1);
-}
-
-/** Parses `<i>/<n>` with 1 <= i <= n, or returns null. */
-function parseShard(value) {
-  const match = /^(\d+)\/(\d+)$/.exec(value ?? "");
-  if (!match) return null;
-  const [index, count] = [Number(match[1]), Number(match[2])];
-  return index >= 1 && index <= count ? { index, count } : null;
 }
 
 function main() {
-  if (!fs.existsSync(examplesDir)) {
-    console.error(`No examples folder at ${examplesDir}`);
-    process.exit(1);
-  }
-  // Bare arguments name the examples to check; none means all of them.
-  const valueFlags = ["--require-platform", "--shard"];
-  const only = process.argv.slice(2).filter((arg, i, all) => !arg.startsWith("--") && !valueFlags.includes(all[i - 1]));
-  const shardArg = process.argv.indexOf("--shard");
-  const shard = shardArg === -1 ? null : parseShard(process.argv[shardArg + 1]);
-  if (shardArg !== -1 && !shard) {
-    console.error("Couldn't parse `--shard`. Use `--shard <i>/<n>`, such as `--shard 2/6`.");
-    process.exit(2);
-  }
-  const files = listExampleFiles(only, shard);
-  if (!files.length && shard) {
-    console.log(`Skipped: shard ${shard.index}/${shard.count} has no examples.`);
-    process.exit(0);
-  }
+  const only = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
+  const files = listExampleFiles(only);
   if (!files.length) {
-    console.error(`Couldn't find examples to check in ${examplesDir}.`);
+    console.error(`Couldn't find examples to check in ${exampleDirs.join(" or ")}.`);
     process.exit(1);
   }
   const prose = files.filter((f) => path.basename(f).startsWith("prose."));
   const tested = files.filter((f) => /^(detected|inline|standalone)\./.test(path.basename(f)));
 
   const sharedConfig = path.join(examplesDir, ".doc-detective.json");
-  if (process.argv.includes("--run")) {
-    const platformArg = process.argv.indexOf("--require-platform");
-    const platform = platformArg === -1 ? null : process.argv[platformArg + 1];
-    const resultsDir = fs.mkdtempSync(path.join(os.tmpdir(), "docs-as-tests-"));
-    let failed = false;
-    let ran = 0;
-    const skipped = [];
-    let batchNumber = 0;
-    for (const [config, inputs] of groupByConfig(selectRunFiles(tested), sharedConfig)) {
-      for (const batch of batches(inputs)) {
-        const results = path.join(resultsDir, `${batchNumber++}.json`);
-        try {
-          runCli(batch, config, ["-o", results], { stdio: "inherit" });
-        } catch {
-          failed = true;
-        }
-        if (!platform) continue;
-        const found = findPlatformContexts(results, platform);
-        ran += found.ran;
-        skipped.push(...found.skipped);
-      }
-    }
-    fs.rmSync(resultsDir, { recursive: true, force: true });
-    if (platform) {
-      console.log(`Ran ${ran} ${platform} contexts.`);
-      for (const row of skipped) console.error(`Skipped ${platform} context: ${row}`);
-      if (!ran && !skipped.length) console.error(`Couldn't find a ${platform} context in the results.`);
-      if (skipped.length || !ran) failed = true;
-    }
-    process.exit(failed ? 1 : 0);
-  }
-
   const specs = [
     ...[...groupByConfig(tested, sharedConfig)].flatMap(([config, inputs]) => dryRun(inputs, config)),
     // The docs site's own config turns detection off, so prose must resolve to nothing.
@@ -256,7 +161,7 @@ function main() {
   // A variant that resolves to no tests drops out of the dry run, so it would never be compared.
   const resolved = new Set(specs.map((spec) => path.resolve(spec.contentPath)));
   const problems = [
-    ...tested.filter((f) => !resolved.has(path.resolve(f))).map((f) => `${path.relative(examplesDir, f)}: resolves to no tests`),
+    ...tested.filter((f) => !resolved.has(path.resolve(f))).map((f) => `${path.relative(path.dirname(examplesDir), f)}: resolves to no tests`),
     ...findMismatches(specs),
   ];
   for (const problem of problems) console.error(problem);
@@ -272,10 +177,9 @@ module.exports = {
   normalizeSteps,
   groupByConfig,
   dryRun,
+  exampleOf,
   listExampleFiles,
-  findPlatformContexts,
-  selectRunFiles,
-  shardExamples,
-  parseShard,
   examplesDir,
+  configExamplesDir,
+  exampleDirs,
 };

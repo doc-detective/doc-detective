@@ -104,8 +104,65 @@ const includeCases = {
   },
 };
 
+// includeSteps cases (ADR 01267): the errors that make a spec invalid, and a
+// path that resolves against the working directory.
+const specOf = (...steps) => JSON.stringify({ tests: [{ steps }] });
+const includeStepsCases = {
+  "include-steps-missing": {
+    file: "main.spec.json",
+    content: specOf({ includeSteps: "nope.spec.json" }),
+    exit: 2,
+    stderr: "the file doesn't exist.",
+  },
+  "include-steps-cycle": {
+    file: "main.spec.json",
+    files: {
+      "a.spec.json": JSON.stringify({ tests: [{ testId: "one", steps: [{ includeSteps: "b.spec.json" }] }] }),
+      "b.spec.json": JSON.stringify({ tests: [{ testId: "two", steps: [{ includeSteps: "a.spec.json" }] }] }),
+    },
+    content: specOf({ includeSteps: "a.spec.json" }),
+    exit: 2,
+    stderr: "it includes itself (`a.spec.json#one` → `b.spec.json#two` → `a.spec.json#one`).",
+  },
+  "include-steps-test-id": {
+    file: "main.spec.json",
+    files: { "auth.spec.json": JSON.stringify({ tests: [{ testId: "sign-in", steps: [shell("a")] }, { testId: "sign-out", steps: [shell("b")] }] }) },
+    content: specOf({ includeSteps: "auth.spec.json" }),
+    exit: 2,
+    stderr: "it has 2 tests. Set `testId` to `sign-in` or `sign-out`.",
+  },
+  "include-steps-with-missing": {
+    file: "main.spec.json",
+    files: { "s.spec.json": specOf({ runShell: "echo $$with.user" }) },
+    content: specOf({ includeSteps: "s.spec.json" }),
+    exit: 2,
+    stderr: "`$$with.user` has no value. Add `user` to `with`.",
+  },
+  "include-steps-with-unused": {
+    file: "main.spec.json",
+    files: { "s.spec.json": specOf(shell("a")) },
+    content: specOf({ includeSteps: { path: "s.spec.json", with: { user: "ann" } } }),
+    exit: 2,
+    stderr: "`with` key `user` isn't used.",
+  },
+  "include-steps-not-included": {
+    file: "shared.spec.json",
+    content: specOf({ runShell: "echo $$with.user" }),
+    exit: 2,
+    stderr: "`$$with.user` has no value. Only steps that `includeSteps` adds can use `$$with`.",
+  },
+  "include-steps-cwd": {
+    file: "sub/main.spec.json",
+    files: { "shared/s.spec.json": specOf(shell("from-cwd")) },
+    config: { relativePathBase: "cwd" },
+    content: specOf(shell("own"), { includeSteps: "shared/s.spec.json" }),
+    expect: [[shell("own"), shell("from-cwd")]],
+  },
+};
+
 const cases = {
   ...includeCases,
+  ...includeStepsCases,
   // Every kind Markdown produces, with both shorthands.
   "markdown-kinds": {
     file: "doc.md",

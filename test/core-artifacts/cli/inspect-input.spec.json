@@ -1,0 +1,58 @@
+{
+  "specId": "cli-inspect-input",
+  "description": "`doc-detective inspect --input` over `--stdio` (ADR 01284). Each test runs one case of cli/inspect.cjs, which runs the real CLI in .tmp/inspect/<case>/. The cases open headless Chrome on the 8092 test server on every OS, except `inspect-input-usage`, which starts nothing.",
+  "tests": [
+    {
+      "testId": "inspect-input-json",
+      "description": "A JSON spec opens with nothing run. `run` with `to`, `do`, and `step` run and extend it, the new step lands before the next one, and `save` writes the whole spec back over the file with `added`. The saved spec passes under `run`.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs inputJson",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-input-yaml-test-output",
+      "description": "A YAML spec with two tests opens the one `--test` names. `save` writes YAML to a new `--output`, keeps the other test as read, and leaves the `--input` file untouched. The saved spec passes under `run`.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs inputYaml",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-input-several",
+      "description": "With several tests and no `--test`, `ready` chooses none, `run` asks for `use` first, and `use` then `run` runs the chosen test. A bad index is refused.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs inputSeveral",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-input-usage",
+      "description": "`--test` without `--input`, an `--input` that isn't a spec file, a missing file, and a `--test` the spec doesn't have each exit with their code and message, before any browser starts.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs inputUsage",
+            "workingDirectory": "../../..",
+            "timeout": 120000
+          }
+        }
+      ]
+    }
+  ]
+}

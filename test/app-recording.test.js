@@ -419,6 +419,83 @@ describe("startRecording: app surfaces (desktop)", function () {
   });
 });
 
+// macOS gives frames to the first of two screen captures only, and the other
+// never gets one, even after the first stops (ADR 01253).
+describe("startRecording: a second screen capture on macOS", function () {
+  this.timeout(15000);
+  let tmpDir;
+
+  beforeEach(function () {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-secondrec-"));
+  });
+  afterEach(function () {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  async function startSecond({ active, platform = "darwin", gotFrames = false, record = {}, sessions }) {
+    const killed = [];
+    const proc = { ...makeFakeProc(), kill: (signal) => killed.push(signal) };
+    const state = { recordings: active };
+    if (sessions) state.sessionRegistry = { sessions };
+    const result = await startRecording({
+      config: {},
+      context: { platform: "mac" },
+      step: { stepId: "x", record: { path: path.join(tmpDir, "second.mp4"), ...record } },
+      driver: { state },
+      deps: {
+        platform,
+        firstFrameTimeoutMs: 50,
+        getFfmpegPath: async () => "ffmpeg",
+        spawn: (_bin, args) => {
+          // ffmpeg creates the file with its first frame.
+          if (gotFrames) fs.writeFileSync(args[args.length - 1], "");
+          return proc;
+        },
+      },
+    });
+    if (result.recording?.tempPath) fs.rmSync(result.recording.tempPath, { force: true });
+    return { result, killed };
+  }
+
+  it("is SKIPPED with the reason when it gets no frames, and leaves a handle for its stopRecord", async function () {
+    const { result, killed } = await startSecond({ active: [{ type: "ffmpeg" }] });
+    assert.equal(result.status, "SKIPPED");
+    assert.equal(
+      result.description,
+      "Skipped: macOS gave this recording no frames, because another screen recording is running in this context. Stop that one with `stopRecord` first."
+    );
+    assert.deepEqual(killed, ["SIGKILL"]);
+    assert.equal(result.recording.type, "phantom");
+    assert.equal(result.recording.skipReason, "screenInUse");
+  });
+
+  it("finds a running capture on another browser session of the context", async function () {
+    const other = { driver: { state: { recordings: [{ type: "ffmpeg" }] } } };
+    const { result } = await startSecond({ active: [], sessions: new Map([["other", other]]) });
+    assert.equal(result.status, "SKIPPED");
+  });
+
+  it("records when it does get frames", async function () {
+    const { result, killed } = await startSecond({ active: [{ type: "ffmpeg" }], gotFrames: true });
+    assert.equal(result.status, "PASS");
+    assert.equal(result.recording.type, "ffmpeg");
+    assert.deepEqual(killed, []);
+  });
+
+  it("doesn't wait for a frame with no other screen capture, or off macOS", async function () {
+    for (const options of [
+      { active: [] },
+      { active: [{ type: "MediaRecorder" }, { type: "phantom" }] },
+      { active: [{ type: "ffmpeg" }], platform: "win32" },
+      { active: [{ type: "ffmpeg" }], platform: "linux" },
+    ]) {
+      const { result } = await startSecond(options);
+      assert.equal(result.status, "PASS", JSON.stringify(options));
+      assert.equal(result.recording.type, "ffmpeg");
+    }
+  });
+});
+
 describe("startRecording: device engine (android/ios)", function () {
   this.timeout(15000);
   let tmpDir;
@@ -1069,6 +1146,60 @@ describe("stopRecording: device (appium) handles", function () {
     assert.equal(result.status, "PASS");
     const size = await probeVideoSize(target);
     assert.deepEqual(size, { w: 16, h: 16 });
+  });
+
+  // macOS can give a screen capture no frames while another one runs. ffmpeg
+  // then never creates the file, and the transcode's "No such file" dump hid why.
+  it("names the cause when the screen capture produced no file", async function () {
+    const captureWithNoFile = (extra) => ({
+      type: "ffmpeg",
+      process: { stdin: { write() {}, end() {} }, exitCode: 0 },
+      tempPath: path.join(tmpDir, "never-created.mkv"),
+      targetPath: path.join(tmpDir, "no-capture.mp4"),
+      ...extra,
+    });
+    const stop = (handle) =>
+      stopRecording({
+        config,
+        step: { stepId: "x", stopRecord: true },
+        driver: hostWith([handle]),
+      });
+
+    const explicit = await stop(captureWithNoFile());
+    assert.equal(explicit.status, "FAIL");
+    assert.equal(
+      explicit.description,
+      "Couldn't save the recording: the screen capture produced no video, which can happen when another screen capture is running."
+    );
+
+    const automatic = await stop(captureWithNoFile({ defaulted: true }));
+    assert.equal(automatic.status, "SKIPPED");
+    assert.equal(
+      automatic.description,
+      "Skipped: couldn't save the automatic recording: the screen capture produced no video, which can happen when another screen capture is running. Set `autoRecord: false` to turn it off."
+    );
+  });
+
+  it("a stop for a recording that got no frames says it never started, and drops only that one", async function () {
+    const outer = { type: "ffmpeg", name: "outer" };
+    const starved = {
+      type: "phantom",
+      skipReason: "screenInUse",
+      targetPath: path.join(tmpDir, "inner.mp4"),
+      checkpoints: null,
+    };
+    const host = hostWith([outer, starved]);
+    const result = await stopRecording({
+      config,
+      step: { stepId: "x", stopRecord: true },
+      driver: host,
+    });
+    assert.equal(result.status, "SKIPPED");
+    assert.equal(
+      result.description,
+      "Skipped: the recording never started, because another screen recording was running."
+    );
+    assert.deepEqual(host.state.recordings, [outer]);
   });
 
   it("a named stop picks the appium handle among overlapping recordings", async function () {

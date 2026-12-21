@@ -93,7 +93,7 @@ This test uses the [test](/reference/schemas/test) fields `before` and `after`, 
 
 <Markdown src="examples/structure-before-after/_variants.mdx" />
 
-`before` and `after` each name one spec file, relative to the file that names them: a spec, or a document with an inline `test` statement. Doc Detective uses the steps of the first test in that file. It runs them in the same context as the test, so the test shares their browser and cookies. The `before` steps run first. The `after` steps run last, even when a step of the test fails.
+`before` and `after` each name one spec file, or hold steps inline, as [the next section](#write-setup-and-cleanup-steps-inline) shows. A file path is relative to the file that names it: a spec, or a document with an inline `test` statement. Doc Detective uses the steps of the first test in that file. It runs them in the same context as the test, so the test shares their browser and cookies. The `before` steps run first. The `after` steps run last, even when a step of the test fails.
 
 The setup and cleanup specs:
 
@@ -128,6 +128,101 @@ The setup and cleanup specs:
         },
         {
           "find": "structure-session=signed-out"
+        }
+      ]
+    }
+  ]
+}
+```
+
+### Write setup and cleanup steps inline
+
+`before` and `after` also take a list of steps, so short setup or cleanup stays beside the test instead of in a spec of its own. Inline steps work like a spec file's steps. The `before` steps run first. The `after` steps run however the test ends: after a failed step, after a routing `stop`, and even when an earlier cleanup step fails. A test whose own `if` is false is skipped whole, so its cleanup doesn't run.
+
+This test signs in and out with inline steps instead of the two spec files above:
+
+<Markdown src="examples/structure-before-after-inline/_variants.mdx" />
+
+A cleanup step can have its own `if` and read the test's steps through `$$steps.<stepId>.outputs`. Use that to delete only what the test created:
+
+```json title="create-invoice.spec.json"
+{
+  "tests": [
+    {
+      "testId": "create-invoice",
+      "steps": [
+        {
+          "stepId": "create",
+          "httpRequest": {
+            "url": "$API/invoices",
+            "method": "post",
+            "request": { "body": { "name": "docs-test" } }
+          },
+          "variables": { "INVOICE_ID": "$$response.body.id" }
+        },
+        { "goTo": "$APP/invoices/$INVOICE_ID" }
+      ],
+      "after": [
+        {
+          "if": "$$steps.create.outputs.response.statusCode == 201",
+          "httpRequest": { "url": "$API/invoices/$INVOICE_ID", "method": "delete" }
+        }
+      ]
+    }
+  ]
+}
+```
+
+A field holds a path or a list of steps, not both. When the process is killed, neither cleanup steps nor an [`afterAll`](#create-and-look-up-users) spec runs. To clear data a killed run left behind, delete it at the start of the next run, such as in a `beforeAll` spec.
+
+### Reuse steps from another test
+
+An [`includeSteps`](/docs/actions/includesteps) step puts another test's steps in its place, anywhere in a test. Name a spec file with one test:
+
+<Markdown src="examples/structure-include-steps/_variants.mdx" />
+
+The included spec:
+
+```json title="open-cookies.spec.json"
+{
+  "tests": [
+    {
+      "testId": "open-cookies",
+      "description": "Open the cookies page. Other tests include these steps.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/cookies"
+        }
+      ]
+    }
+  ]
+}
+```
+
+When the file has more than one test, name one with `testId`. `with` gives values to the `$$with.<key>` references in the included steps, so one shared test serves several uses:
+
+<Markdown src="examples/structure-include-steps-with/_variants.mdx" />
+
+The included spec, with two tests:
+
+```json title="session.spec.json"
+{
+  "tests": [
+    {
+      "testId": "set-session",
+      "description": "Set the named cookie. `with` gives its name and value.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/cookies/set/$$with.name/$$with.value"
+        }
+      ]
+    },
+    {
+      "testId": "open-cookies",
+      "description": "Open the cookies page.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/cookies"
         }
       ]
     }

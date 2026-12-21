@@ -15,6 +15,7 @@ export const stepActions = [
   "find",
   "goTo",
   "httpRequest",
+  "includeSteps",
   "loadCookie",
   "loadState",
   "loadVariables",
@@ -30,6 +31,7 @@ export const stepActions = [
   "stopRecord",
   "swipe",
   "type",
+  "upload",
   "wait",
 ] as const;
 

@@ -1,5 +1,4 @@
-import { diag } from "../cliOutput.js";
-import { keepTail, maskDeep, maskString, noteVariableReference, registerEnvFile, registerEnvValue } from "./masking.js";
+import { keepTail, maskString } from "./masking.js";
 import { nearestCommand } from "../cliHelp.js";
 import { envFlag } from "../envFlag.js";
 import type { ErrorObject } from "ajv";
@@ -11,6 +10,7 @@ import dns from "node:dns/promises";
 import dnsCallback from "node:dns";
 import net from "node:net";
 import { spawn, type ChildProcess } from "node:child_process";
+import treeKill from "tree-kill";
 import {
   loadHeavyDep,
   resolveHeavyDepPath,
@@ -21,19 +21,31 @@ import { ownVersion, packageRoot } from "../runtime/heavyDeps.js";
 import {
   assertConptyAllocatable,
   ensurePtyBackendOnDisk,
+  guardOrphanedPtyAgentCleanup,
 } from "./ptyWatchdog.js";
 import { createRequire } from "node:module";
 import type { AxiosRequestConfig } from "axios";
 import { applyVerification, declarePage, VERIFIED_TOOL } from "./verification.js";
 import { validate } from "../common/src/validate.js";
+// Importing the Node host installs it as the portable core's host.
+import { loadAxios, loadEnvs } from "./nodeHost.js";
+import {
+  rollUpResults,
+  rollUpAssertions,
+  isRelativeUrl,
+  parseHeaders,
+  appendQueryParams,
+  redactUrlForOutput,
+  logLevelEnabled,
+  log,
+  replaceEnvs,
+  calculateFractionalDifference,
+  setInvalidStepMessage,
+  sanitizeFilesystemName,
+} from "./portable/helpers.js";
 
-// axios (~70 modules with its deps) loads on first use rather than at CLI
-// startup (see test/startup-modules.test.js). Cached, so hot paths pay the
-// dynamic import once.
-let axiosModule: Promise<typeof import("axios").default> | undefined;
-export function loadAxios(): Promise<typeof import("axios").default> {
-  return (axiosModule ??= import("axios").then((m) => m.default));
-}
+export { loadAxios };
+setInvalidStepMessage(invalidStepMessage);
 
 /**
  * Browser and driver versions for a context's report (ADR 01163), read from
@@ -109,6 +121,8 @@ export {
   resolveShellName,
   resolveShellExecutable,
   shellSpawnEnv,
+  mergeSpawnEnv,
+  commandOnPath,
   waitForReady,
   waitForPort,
   waitForHttp,
@@ -116,6 +130,7 @@ export {
   waitForOutputMatch,
   inContainer,
   cleanTemp,
+  makeRunTempDir,
   calculateFractionalDifference,
   serializeBrowserResult,
   matchesExpectedOutput,
@@ -134,6 +149,11 @@ export {
   sanitizeFilesystemName,
   hasVariable,
   compileFilter,
+  isGlobPattern,
+  toGlob,
+  globBase,
+  ignoredBy,
+  isBuiltInExcluded,
   isRetryableSessionError,
   classifyStepFailure,
   isSessionAlive,
@@ -148,6 +168,12 @@ export {
   isTransientProcessInitError,
   matchesFilter,
   selectSpecsForRun,
+  phaseOf,
+  parseShard,
+  selectShard,
+  shardRunKey,
+  shardConfigKey,
+  specFileDigest,
   shouldFailRun,
   runExitCode,
   summarizeSchemaErrors,
@@ -170,6 +196,7 @@ export {
   applyVerifiedMarkers,
   applyBadgeAnchoredTests,
   harToMocks,
+  urlGlobToPattern,
 };
 
 export type { BackgroundProcess, ResourceRegistry };
@@ -178,10 +205,19 @@ export type { BackgroundProcess, ResourceRegistry };
 const HAR_WIRE_HEADERS = new Set(["content-length", "content-encoding", "transfer-encoding"]);
 
 /**
- * Turn a HAR 1.2 log into mocks, one per exact URL and method, each with its
- * responses in file order (ADR 01242). `url` is a webdriverio-style glob: `**`
+ * Parse a `mockRequest` URL glob with webdriverio's rules (ADR 01225): `**`
  * collapses to `*`, a pattern starting `http` matches the whole URL, any other
- * pattern matches the path. Returns `undefined` when `har` isn't HAR JSON.
+ * pattern matches the path. Throws on a malformed pattern.
+ */
+function urlGlobToPattern(url: string) {
+  const glob = url.replace(/(?<!\\)\*{2,}/g, "*");
+  return glob.startsWith("http") ? new URLPattern(glob) : new URLPattern({ pathname: glob });
+}
+
+/**
+ * Turn a HAR 1.2 log into mocks, one per exact URL and method, each with its
+ * responses in file order (ADR 01242). `url` is a glob for `urlGlobToPattern`.
+ * Returns `undefined` when `har` isn't HAR JSON.
  */
 function harToMocks(
   har: any,
@@ -189,11 +225,7 @@ function harToMocks(
 ): { url: string; method: string; responses: { statusCode: number; headers: Record<string, string>; body: string | Buffer }[] }[] | undefined {
   const entries = har?.log?.entries;
   if (!Array.isArray(entries)) return undefined;
-  let pattern: any;
-  if (url) {
-    const glob = url.replace(/(?<!\\)\*{2,}/g, "*");
-    pattern = glob.startsWith("http") ? new URLPattern(glob) : new URLPattern({ pathname: glob });
-  }
+  const pattern = url ? urlGlobToPattern(url) : undefined;
   const mocks = new Map<string, { url: string; method: string; responses: any[] }>();
   for (const entry of entries) {
     const entryUrl = entry?.request?.url;
@@ -364,29 +396,6 @@ async function runResourceAware<T>(
   await Promise.all(Array.from({ length: workerCount }, () => worker()));
 }
 
-// Roll child results up to a parent result: FAIL > WARNING > all-SKIPPED >
-// PASS. An empty list rolls up to SKIPPED (vacuously "all children skipped").
-function rollUpResults(children: Array<{ result?: string }>): string {
-  if (children.some((child) => child.result === "FAIL")) return "FAIL";
-  if (children.some((child) => child.result === "WARNING")) return "WARNING";
-  if (children.every((child) => child.result === "SKIPPED")) return "SKIPPED";
-  return "PASS";
-}
-
-// Roll up an action's verification ASSERTIONS to a step status. Unlike
-// `rollUpResults`, an empty (or falsy) assertion set rolls up to PASS, not
-// SKIPPED: zero applicable assertions plus successful EXECUTION is a PASS (the
-// action did its work, there was simply nothing to verify). Use this — not
-// `rollUpResults` — wherever an action's `assertions` array may legitimately be
-// empty (click/type/dragAndDrop/runBrowserScript). Actions that always emit at
-// least one record stay on `rollUpResults`.
-function rollUpAssertions(
-  assertions?: Array<{ result?: string }> | null
-): string {
-  if (!assertions || assertions.length === 0) return "PASS";
-  return rollUpResults(assertions);
-}
-
 // Bind a temp listener to port 0, capture the OS-assigned port, and release
 // it. There is a small close-to-rebind window where another process could
 // grab the port before the caller binds it. driverStart's ECONNREFUSED retry
@@ -427,6 +436,9 @@ interface BackgroundProcess {
   // Resolves with the exit code when the process closes, or null if it never
   // started (spawn error).
   exited: Promise<number | null>;
+  // Resolves when a write to stdin fails after it was accepted (EPIPE).
+  // Pipe-backed processes only.
+  writeFailed?: Promise<void>;
   // Terminate the process. Present on PTY-backed handles (which own their own
   // termination via `pty.kill()` and have no pid for tree-kill). When present,
   // teardown prefers this over tree-killing `pid`.
@@ -459,7 +471,7 @@ function spawnBackgroundCommand(
   const spawnOptions: any = { shell: options.shell || true };
   if (process.platform === "win32") spawnOptions.windowsHide = true;
   if (options.cwd) spawnOptions.cwd = options.cwd;
-  const bgShellEnv = shellSpawnEnv(options.shell);
+  const bgShellEnv = mergeSpawnEnv(shellSpawnEnv(options.shell), options.env);
   if (bgShellEnv) spawnOptions.env = bgShellEnv;
 
   // `shell: true` is intentional and by design. `runShell` (and `runCode`'s
@@ -470,6 +482,11 @@ function spawnBackgroundCommand(
   // execFile invocation would break the feature's contract. CodeQL "unsafe
   // shell command" here is acknowledged and dismissed as won't-fix / by design.
   const child = spawn(cmd, args, spawnOptions);
+  // A write after the child closes its stdin errors asynchronously (EPIPE).
+  // Without a listener that crashes the runner, so report it instead.
+  const writeFailed = new Promise<void>((resolve) => {
+    child.stdin?.on("error", () => resolve());
+  });
 
   let stdout = "";
   let stderr = "";
@@ -522,6 +539,7 @@ function spawnBackgroundCommand(
       return () => subscribers.delete(cb);
     },
     exited,
+    writeFailed,
   };
 }
 
@@ -666,16 +684,44 @@ async function spawnPtyBackgroundCommand(
     ? `/d /s /c "${fullCommand}"`
     : ["-c", fullCommand];
 
+  // A spawn that throws partway through WindowsPtyAgent's constructor leaves
+  // an orphaned agent whose deferred cleanup would crash the run; guard it.
+  // Same absolute path as node-pty's own require, so the same module instance.
+  // The guard also keeps a failed attempt from ever starting the command,
+  // which is what makes a retry safe (ADR 01263).
+  let canRetrySpawn = false;
+  if (isWin) {
+    try {
+      const agentProto = createRequire(ptyModulePath)("./windowsPtyAgent.js")
+        .WindowsPtyAgent?.prototype;
+      guardOrphanedPtyAgentCleanup(agentProto);
+      canRetrySpawn = !!agentProto;
+    } catch {
+      // Different package layout: nothing to guard.
+    }
+  }
+
+  const spawnOptions = {
+    name: "xterm-color",
+    // The effective step's `tty` size. A caller that passes none gets 120x30.
+    cols: options.cols ?? 120,
+    rows: options.rows ?? 30,
+    cwd: options.cwd || process.cwd(),
+    env: mergeSpawnEnv(shellSpawnEnv(options.shell), options.env) ?? process.env,
+  };
   let ptyProcess: any;
   try {
-    ptyProcess = pty.spawn(shell, shellArgs, {
-      name: "xterm-color",
-      // The effective step's `tty` size. A caller that passes none gets 120x30.
-      cols: options.cols ?? 120,
-      rows: options.rows ?? 30,
-      cwd: options.cwd || process.cwd(),
-      env: shellSpawnEnv(options.shell) ?? process.env,
-    });
+    try {
+      ptyProcess = pty.spawn(shell, shellArgs, spawnOptions);
+    } catch (error) {
+      // Some failures are transient (Windows `Unsupported fd type: UNKNOWN`
+      // on the ConPTY input pipe), so try once more before skipping
+      // (ADR 01263). Not on POSIX: node-pty may have forked the command
+      // before throwing, and a retry would run it twice.
+      if (!canRetrySpawn) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      ptyProcess = pty.spawn(shell, shellArgs, spawnOptions);
+    }
   } catch (error: any) {
     // node-pty loaded but couldn't create a PTY here (e.g. a prebuilt
     // spawn-helper that doesn't work on this OS/arch — `posix_spawnp failed` on
@@ -985,7 +1031,7 @@ function isRetryableSessionError(
 // these lands in `assertion`. Move to error codes carried on the step result if
 // it misclassifies.
 const ENVIRONMENT_FAILURE =
-  /ENOTFOUND|EAI_AGAIN|getaddrinfo|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|net::ERR_|no such window|blank document/i;
+  /ENOTFOUND|EAI_AGAIN|getaddrinfo|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|net::ERR_|no such window|blank document|, which `[^`]+` code needs\.|code\. It needs .+ or later|^Couldn't download |checksum doesn't match the expected one|` with mise: |Xcode command line tools/i;
 
 // The structured failure fields on a FAIL step report (ADR 01194): `resultCode`
 // says what kind of failure it was, and near matches become `resultHint`.
@@ -1212,7 +1258,11 @@ function guardBlankDocumentNavigation(runner: any, config: any): void {
   );
 }
 
-export type ContextRetryReason = "session-died" | "page-broken" | "unnavigated";
+export type ContextRetryReason =
+  | "session-died"
+  | "page-broken"
+  | "unnavigated"
+  | "navigation-timed-out";
 
 // The retry DECISION for a FAILed context, composed from the three probes above.
 // Returns the reason to retry on a fresh session, or null to let the FAIL stand.
@@ -1257,6 +1307,9 @@ async function classifyContextRetry(
     aboutBlankIsInitial = false,
   }: { navigated?: boolean; aboutBlankIsInitial?: boolean } = {}
 ): Promise<ContextRetryReason | null> {
+  // A goTo whose navigation outlived its `timeout` (ADR 01252). Its probes
+  // would queue behind the stuck navigate command, so none run.
+  if (probeDrivers.some((d) => d?.state?.navigationTimedOut)) return "navigation-timed-out";
   for (const probeDriver of probeDrivers) {
     if (!(await isSessionAlive(probeDriver))) return "session-died";
     if (await isPageBroken(probeDriver)) return "page-broken";
@@ -1303,6 +1356,47 @@ function isTransientProcessInitError(
   return TRANSIENT_PROCESS_INIT_EXIT_CODES.has(Number(match[1]));
 }
 
+// Glob inputs and `ignore` (ADR 01278). Patterns use `/`; `\` is a separator,
+// never an escape, so Windows paths work as patterns.
+const GLOB_CHARS = /[*?[{]/;
+function toGlob(p: string): string {
+  return p.split("\\").join("/");
+}
+
+function isGlobPattern(source: string): boolean {
+  return GLOB_CHARS.test(source);
+}
+
+// The folder a pattern searches from: everything before the segment holding
+// the first glob character.
+function globBase(pattern: string): string {
+  const segments = toGlob(pattern).split("/");
+  const first = segments.findIndex((segment) => GLOB_CHARS.test(segment));
+  return path.resolve(segments.slice(0, first === -1 ? segments.length : first).join("/") || ".");
+}
+
+// The first `ignore` pattern that matches `file`, if any. A folder also matches
+// a pattern that names its contents, `folder/**`, so a walk can skip it whole.
+function ignoredBy(file: string, patterns: unknown, isDir = false): string | undefined {
+  if (!Array.isArray(patterns)) return undefined;
+  const target = toGlob(file);
+  return patterns.find((pattern: string) => {
+    const glob = toGlob(path.isAbsolute(pattern) ? pattern : path.resolve(pattern));
+    if (path.matchesGlob(target, glob)) return true;
+    return isDir && glob.endsWith("/**") && path.matchesGlob(target, glob.slice(0, -3));
+  });
+}
+
+// `node_modules` and Doc Detective's own `.doc-detective` folders are never
+// searched. Only segments below `root` count, so a project that lives inside
+// a `node_modules` folder can still be tested.
+function isBuiltInExcluded(root: string, file: string): boolean {
+  return path
+    .relative(root, file)
+    .split(/[\\/]/)
+    .some((segment) => segment === "node_modules" || segment === ".doc-detective");
+}
+
 function compileFilter(patterns?: string[] | unknown): RegExp[] {
   if (!Array.isArray(patterns) || patterns.length === 0) return [];
   // Trim each pattern before compiling so config / env / CLI inputs all
@@ -1342,6 +1436,179 @@ function selectSpecsForRun(specs: any[], config: any): any[] {
     out.push({ ...spec, tests: filteredTests });
   }
   return out;
+}
+
+// A spec's run phase. A plan resolved before ADR 01169 still says "beforeAny",
+// which is "beforeAll". Matching is exact, since the runtime only writes these
+// names: any other value (a prototype key such as "__proto__", a differently
+// cased "BEFOREANY") runs as "main".
+const PHASES = ["beforeAll", "main", "afterAll"];
+function phaseOf(spec: any): string {
+  const phase = spec?._phase === "beforeAny" ? "beforeAll" : spec?._phase;
+  return PHASES.includes(phase) ? phase : "main";
+}
+
+// Parse `shard` ("<index>/<total>", ADR 01275). The schema checks the shape of
+// a config value; index ≤ total can only be checked here.
+function parseShard(value: unknown): { index: number; total: number } {
+  const match = typeof value === "string" ? /^([1-9]\d*)\/([1-9]\d*)$/.exec(value) : null;
+  if (!match) {
+    throw new Error(
+      `Couldn't start the run: \`shard\` must be \`<index>/<total>\`, like \`2/4\`, not \`${String(value)}\`.`
+    );
+  }
+  const index = Number(match[1]);
+  const total = Number(match[2]);
+  // Past this, distinct values round to the same number.
+  if (!Number.isSafeInteger(index) || !Number.isSafeInteger(total)) {
+    throw new Error(
+      `Couldn't start the run: \`shard\` must use whole numbers up to ${Number.MAX_SAFE_INTEGER}, not \`${value}\`.`
+    );
+  }
+  if (index > total) {
+    throw new Error(
+      `Couldn't start the run: \`shard\` index ${index} is above its total, ${total}. Set \`shard\` to a value from \`1/${total}\` to \`${total}/${total}\`.`
+    );
+  }
+  return { index, total };
+}
+
+// This shard's slice (ADR 01275). Main-phase specs are sorted by specId, then
+// the spec file's absolute path, then input position, and dealt out round-robin: spec i
+// goes to shard (i mod total) + 1. Setup and teardown specs run on every
+// shard. The result keeps input order. `mainCount` counts this shard's main specs;
+// `runSpecs` counts the whole run's. `remoteFiles` is detection's map from a
+// downloaded spec's per-run copy to its download. The copy's folder is random,
+// so a remote spec sorts by its download's name, which every machine shares.
+function selectShard(
+  specs: any[],
+  shard: { index: number; total: number },
+  remoteFiles?: Map<string, string>
+) {
+  const main = specs
+    .map((spec, position) => ({ spec, position }))
+    .filter(({ spec }) => phaseOf(spec) === "main");
+  // The spec's own file, stamped at detection. `contentPath` can name a page
+  // the spec documents, so it's only the fallback, for specs built in code.
+  const source = (spec: any) => {
+    const file = typeof spec?._specFile === "string" ? spec._specFile : spec?.contentPath;
+    if (typeof file !== "string") return "";
+    const local = path.resolve(file);
+    const download = remoteFiles?.get(local);
+    return download ? path.basename(download) : local;
+  };
+  const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  main.sort(
+    (a, b) =>
+      compare(String(a.spec?.specId ?? ""), String(b.spec?.specId ?? "")) ||
+      compare(source(a.spec), source(b.spec)) ||
+      a.position - b.position
+  );
+  const dealt = main.filter((_, i) => i % shard.total === shard.index - 1);
+  const mine = new Set(dealt.map(({ spec }) => spec));
+  // A spec's key is the same on every machine: its source relative to the
+  // working directory, or its download's name, then `#` and its specId.
+  // A specId can hold `#`, so a key isn't split back apart: it's only compared whole.
+  const key = (spec: any) => {
+    const local = source(spec);
+    const rel = path.isAbsolute(local) ? path.relative(process.cwd(), local).split(path.sep).join("/") : local;
+    return `${rel}#${spec?.specId ?? ""}`;
+  };
+  return {
+    specs: specs.filter((spec) => phaseOf(spec) !== "main" || mine.has(spec)),
+    mainCount: mine.size,
+    runSpecs: main.length,
+    specKeys: dealt.map(({ spec }) => key(spec)),
+    specDigests: dealt.map(({ spec }) => digest(spec)),
+    runKey: shardRunKey(
+      main.map(({ spec }) => key(spec)),
+      main.map(({ spec }) => digest(spec))
+    ),
+  };
+}
+
+// A sharded run's `shard` object in its results (ADR 01275).
+export type ShardInfo = {
+  index: number;
+  total: number;
+  specs: number;
+  runSpecs: number;
+  specKeys: string[];
+  specDigests: string[];
+  runKey: string;
+  // The run's config identity (ADR 01276).
+  configKey: string;
+};
+
+// shardSpecs' result: this shard's specs, its `shard` object when sharded, and
+// whether the slice is empty while the run isn't.
+export type ShardResult = { specs: any[]; shard?: ShardInfo; empty?: boolean };
+
+// A spec's content digest, stamped at detection from its file's bytes. A spec
+// with no file has none.
+const digest = (spec: any): string => (typeof spec?._specDigest === "string" ? spec._specDigest : "");
+
+// A sharded run's identity (ADR 01275): the hex SHA-256 of the JSON array of
+// its main specs' `[key, digest]` pairs, sorted. Every shard of one run
+// computes the same value; a changed spec file changes it.
+function shardRunKey(keys: string[], digests: string[] = []): string {
+  const pairs = keys.map((key, i) => [key, digests[i] ?? ""]);
+  const compare = (a: string[], b: string[]) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
+  return crypto.createHash("sha256").update(JSON.stringify(pairs.sort(compare))).digest("hex");
+}
+
+// Config keys that differ by shard or machine without changing what a spec
+// does, so `shardConfigKey` leaves them out (ADR 01276).
+const SHARD_CONFIG_IGNORED = new Set([
+  "shard", "output", "outputDir", "reporters", "compareTo", "failOn", "exitOnFail", "dryRun",
+  "logLevel", "debug", "telemetry", "hints", "autoUpdate", "cacheDir", "concurrentRunners",
+  "configId", "configPath", "environment",
+]);
+
+// The hex SHA-256 of a run's settled config, keys sorted, without the
+// per-shard keys. Paths at or under `cwd` are written relative to it, with
+// `/`, so checkouts at different paths agree (ADR 01276).
+function shardConfigKey(config: any, cwd: string = process.cwd()): string {
+  const settle = (value: any): any => {
+    if (Array.isArray(value)) return value.map(settle);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(Object.keys(value).sort().map((key) => [key, settle(value[key])]));
+    }
+    if (typeof value === "string" && path.isAbsolute(value)) {
+      const relative = path.relative(cwd, value);
+      if (!relative.startsWith("..") && !path.isAbsolute(relative)) return relative.split(path.sep).join("/") || ".";
+    }
+    return value;
+  };
+  const kept = Object.fromEntries(Object.entries(config ?? {}).filter(([key]) => !SHARD_CONFIG_IGNORED.has(key) && !key.startsWith("_")));
+  return crypto.createHash("sha256").update(JSON.stringify(settle(kept))).digest("hex");
+}
+
+// A spec file's content digest: the hex SHA-256 of its bytes, with a leading
+// BOM dropped and CRLF read as LF, so Windows and Linux checkouts of one file
+// agree. A file that can't be read has none.
+// An empty digest still leaves the file in its key, so `runKey` differs from a
+// readable copy's. With `config`, the failure is logged at debug level.
+// `text` is the file's text as the run parsed it, when the caller has it, so
+// the digest can't describe a later edit; the file is read only without it.
+function specFileDigest(file: string, config?: any, text?: string): string {
+  try {
+    const raw = typeof text === "string" ? text : fs.readFileSync(file, "utf8");
+    const normalized = raw.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+    return crypto.createHash("sha256").update(normalized).digest("hex");
+  } catch (error: any) {
+    if (config) {
+      const causes: Record<string, string> = {
+        ENOENT: "it doesn't exist",
+        EISDIR: "it's a folder, not a file",
+        EACCES: "permission was denied",
+        EPERM: "permission was denied",
+      };
+      const cause = causes[error?.code] ?? "the file system refused to read it";
+      log(config, "debug", `Couldn't read \`${path.resolve(file)}\` for its content digest, so its digest is empty: ${cause}.`);
+    }
+    return "";
+  }
 }
 
 // The exitOnFail gate. Keys on summary.specs.fail — the roll-up equivalent of
@@ -1416,9 +1683,11 @@ function knownKeysAt(parts: string[], root: string | object): string[] {
 
 const ONE_ACTION_MESSAGE = "a step can only have one action.";
 
-// "a or b", "a, b, or c".
+// "a or b", "a, b, or c"; "a and b", "a, b, and c".
 const disjunction = new Intl.ListFormat("en", { type: "disjunction" });
-const orList = (items: unknown[]) => disjunction.format(items.map(String));
+const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
+export const orList = (items: unknown[]) => disjunction.format(items.map(String));
+export const andList = (items: unknown[]) => conjunction.format(items.map(String));
 
 // A value as JSON, cut to 40 characters. The cut counts the encoded text and
 // never splits an escape such as `\n` or `é`. A string keeps both quotes; a cut
@@ -1663,24 +1932,22 @@ function configErrorMessage(source: string, errorObjects: ErrorObject[] | undefi
 
 // The CLI's exit code for a finished run (ADR 01146). `0` passed, `1` a spec
 // failed, `2` nothing was tested, which includes every spec skipping.
-// exitOnFail: false relaxes the last two.
+// exitOnFail: false relaxes the last two. failOn: new exits 1 only for a new
+// failure, when there was a comparison (ADR 01245).
 function runExitCode(results: any, config: any = {}): number {
   if (config.exitOnFail === false) return 0;
   const specs = results?.summary?.specs;
   const tested = specs ? (specs.pass || 0) + (specs.fail || 0) + (specs.warning || 0) : 0;
-  if (tested === 0) return 2;
-  return shouldFailRun(results) ? 1 : 0;
-}
-
-function isRelativeUrl(url: string) {
-  try {
-    new URL(url);
-    // If no error is thrown, it's a complete URL
-    return false;
-  } catch (error) {
-    // If URL constructor throws an error, it's a relative URL
-    return true;
+  // A shard that got no specs from a non-empty run did its part (ADR 01275).
+  // So did a run whose change affected none of its specs (ADR 01295).
+  if (tested === 0) {
+    const didItsPart = (slice: any) => slice?.specs === 0 && slice.runSpecs > 0;
+    return didItsPart(results?.shard) || didItsPart(results?.affected) ? 0 : 2;
   }
+  if (!shouldFailRun(results)) return 0;
+  const compared = results.comparison?.summary;
+  if (config.failOn === "new" && compared) return compared.new > 0 ? 1 : 0;
+  return 1;
 }
 
 // Is this WebdriverIO session a DEVICE (iOS/Android) session running in a WEB
@@ -1717,74 +1984,6 @@ function computeSettleCeiling(waitTimeout: number, elapsedMs: number): number {
   return Math.max(0, Math.min(SETTLE_CEILING_MAX_MS, waitTimeout - elapsedMs));
 }
 
-/**
- * Request headers as an object. The schema's string form has one
- * `Name: value` header per line; a line splits on its first colon, since values
- * hold colons (URLs, times), and a line without a name or a value is skipped.
- */
-function parseHeaders(headers: Record<string, string> | string | undefined): Record<string, string> {
-  if (typeof headers !== "string") return headers ?? {};
-  const out: Record<string, string> = {};
-  for (const line of headers.split(/\r?\n/)) {
-    const idx = line.indexOf(":");
-    if (idx === -1) continue;
-    const key = line.slice(0, idx).trim();
-    const value = line.slice(idx + 1).trim();
-    if (key && value) out[key] = value;
-  }
-  return out;
-}
-
-function appendQueryParams(
-  url: string,
-  params: Record<string, unknown> | undefined | null
-): string {
-  if (!params || typeof params !== "object" || Array.isArray(params)) return url;
-  const entries = Object.entries(params).filter(
-    ([, v]) => v !== undefined && v !== null
-  );
-  if (entries.length === 0) return url;
-
-  // Split off the fragment so new params land before it, not inside.
-  const hashIdx = url.indexOf("#");
-  const fragment = hashIdx >= 0 ? url.slice(hashIdx) : "";
-  const base = hashIdx >= 0 ? url.slice(0, hashIdx) : url;
-
-  const queryIdx = base.indexOf("?");
-  const pathAndAuthority = queryIdx >= 0 ? base.slice(0, queryIdx) : base;
-  const existingQuery = queryIdx >= 0 ? base.slice(queryIdx + 1) : "";
-
-  // Walk the existing query and drop only the segments whose key collides
-  // with a new entry; everything else is preserved byte-for-byte. Then
-  // append the new pairs (encoded fresh). This avoids re-encoding any
-  // non-colliding pair — `URLSearchParams.toString()` would otherwise
-  // normalize `+` for spaces and percent-encode `:` / `,` etc., which
-  // breaks signed URLs and strict backends. New params always go through
-  // encodeURIComponent so callers can pass arbitrary strings.
-  const newKeys = new Set(entries.map(([k]) => k));
-  const preservedSegments = existingQuery
-    ? existingQuery.split("&").filter((segment) => {
-        if (!segment) return false;
-        const eqIdx = segment.indexOf("=");
-        const rawKey = eqIdx >= 0 ? segment.slice(0, eqIdx) : segment;
-        let decodedKey: string;
-        try {
-          decodedKey = decodeURIComponent(rawKey);
-        } catch {
-          decodedKey = rawKey;
-        }
-        return !newKeys.has(decodedKey);
-      })
-    : [];
-  const newPairs = entries.map(
-    ([k, v]) =>
-      `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`
-  );
-
-  const query = [...preservedSegments, ...newPairs].join("&");
-  return pathAndAuthority + (query ? "?" + query : "") + fragment;
-}
-
 // Delete transient scratch files from the doc-detective temp directory.
 // PRESERVED entries: every lazy-install cache entry. The default cacheDir is
 // `~/.doc-detective/` (ADR 01105), but a cacheDir explicitly pointed at
@@ -1805,7 +2004,20 @@ const PRESERVED_TEMP_ENTRIES = new Set([
   "ios",
 ]);
 
+// Folders only this run uses, outside the shared root every run's cleanTemp()
+// sweeps. A file a run reads after an `await` belongs here, or a concurrent run
+// finishing can delete it first.
+const runTempDirs: string[] = [];
+function makeRunTempDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "doc-detective-run-"));
+  runTempDirs.push(dir);
+  return dir;
+}
+
 function cleanTemp() {
+  for (const dir of runTempDirs.splice(0)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
   const tempDir = path.join(os.tmpdir(), "doc-detective");
   if (!fs.existsSync(tempDir)) return;
   for (const entry of fs.readdirSync(tempDir)) {
@@ -1834,19 +2046,6 @@ function hasVariable(value: unknown): boolean {
   return typeof value === "string" && /\$[A-Za-z0-9_]/.test(value);
 }
 
-// Replace characters that are invalid in filenames on Windows (and often
-// problematic on other platforms) with `_`. Keeps dots, hyphens, and
-// alphanumerics untouched so names stay recognizable. Also rejects leading
-// dots that could turn the file into a traversal segment.
-function sanitizeFilesystemName(name: string, fallback: string): string {
-  if (!name || name === "." || name === "..") return fallback;
-  // Control chars 0x00-0x1f + Windows reserved: < > : " / \ | ? *
-  const cleaned = name.replace(/[\x00-\x1f<>:"/\\|?*]/g, "_");
-  // After replacement, guard against all-dots or empty results.
-  if (!cleaned || /^\.+$/.test(cleaned)) return fallback;
-  return cleaned;
-}
-
 // Derive a safe on-disk filename from a URL. URL-derived strings can contain
 // path separators (`/`, `\`), traversal segments (`..`), or characters that
 // are invalid in filenames on Windows (`:<>"|?*`). `path.basename` strips
@@ -1862,35 +2061,6 @@ function safeFilenameFromUrl(fileURL: string, fallback: string): string {
   raw = raw.split("?")[0].split("#")[0];
   const base = path.basename(raw.replace(/\\/g, "/"));
   return sanitizeFilesystemName(base, fallback);
-}
-
-// Strip query string and fragment from a URL for display/logging. S3
-// pre-signed URLs carry tokens/signatures in the query; leaking them into
-// step descriptions, debug logs, or result outputs exposes credentials.
-// The full URL with query is still used for the fetch itself — only the
-// *reported* form is redacted.
-function redactUrlForOutput(value: string): string {
-  try {
-    const url = new URL(value);
-    url.search = "";
-    url.hash = "";
-    // `toString()` re-serializes userinfo, so a basic-auth URL would publish
-    // its password alongside the host. These strings land in step descriptions,
-    // warnings, reports and CI logs, so clear both before serializing.
-    url.password = "";
-    url.username = "";
-    return url.toString();
-  } catch {
-    const stripped = value.split("?")[0].split("#")[0];
-    // Nothing parsed this, so match the authority textually: userinfo sits
-    // between `//` and the first `/`. `[^/]*` cannot cross that boundary, so it
-    // stops at the last `@` of the authority and leaves a later `@` in the path
-    // alone.
-    return stripped.replace(
-      /^((?:[a-zA-Z][a-zA-Z0-9+.-]*:)?\/\/)[^/]*@/,
-      "$1"
-    );
-  }
 }
 
 // Private/loopback/link-local IP ranges that binary URL fetches refuse to
@@ -2227,10 +2397,21 @@ async function fetchFile(
     if (!fs.existsSync(ddTempDir)) {
       fs.mkdirSync(ddTempDir, { recursive: true });
     }
-    if (!fs.existsSync(filePath)) {
-      fs.writeFileSync(filePath, data);
+    // Write aside, then rename: a concurrent run fetching the same URL never
+    // sees a half-written file at `filePath`.
+    const partPath = `${filePath}.${process.pid}.${crypto.randomUUID()}.part`;
+    fs.writeFileSync(partPath, data);
+    try {
+      fs.renameSync(partPath, filePath);
+    } catch (error) {
+      // Windows refuses to replace a file another process has open. That file
+      // was itself renamed into place, so it's complete: keep it.
+      fs.rmSync(partPath, { force: true });
+      if (!fs.existsSync(filePath)) throw error;
     }
-    return { result: "success", path: filePath };
+    // `data` too: the temp file is shared with every run's cleanTemp() sweep,
+    // so a caller that reads it later can find it gone.
+    return { result: "success", path: filePath, data };
   } catch (error) {
     return { result: "error", message: error };
   }
@@ -2254,69 +2435,6 @@ function deepMerge(target: any, override: any): any {
       : override[key];
   }
   return result;
-}
-
-/**
- * Loads environment variables from a specified .env file.
- *
- * @async
- * @param {string} envsFile - Path to the environment variables file.
- * @param {Object} [options]
- * @param {boolean} [options.override=true] - Replace variables already set. The
- *   `loadVariables` step does, on purpose. A config-level `loadVariables` only
- *   fills unset ones, so the shell wins (ADR 01165).
- * @returns {Promise<Object>} An object containing the operation result.
- * @returns {string} returns.status - "PASS" if environment variables were loaded successfully, "FAIL" otherwise.
- * @returns {string} returns.description - A description of the operation result.
- */
-async function loadEnvs(envsFile: string, { override = true }: { override?: boolean } = {}) {
-  const fileExists = fs.existsSync(envsFile);
-  if (fileExists) {
-    const { default: dotenv } = await import("dotenv");
-    const { parsed } = dotenv.config({ path: envsFile, override, quiet: true });
-    registerEnvFile(parsed);
-    return { status: "PASS", description: "Envs set." };
-  } else {
-    return { status: "FAIL", description: "Invalid file." };
-  }
-}
-
-// Pure predicate: would `log(config, level, ...)` actually print at this
-// config.logLevel? Exported so hot call sites can GUARD expensive message
-// construction (e.g. `JSON.stringify(bigObject, null, 2)`) behind a cheap
-// check — the stringify then only runs when the message would be printed.
-// `log` itself delegates to this so the level policy has a single source of
-// truth and can never drift from the guard.
-function logLevelEnabled(config: any, level: string): boolean {
-  // Default an undefined/empty logLevel to "info" (parity with src/utils.ts#log,
-  // which already defaults to info). Without this fallback none of the branches
-  // below match an undefined logLevel, so the 2-arg `log(message, level)` form —
-  // which resets config to {} — silently dropped EVERY message, swallowing the
-  // error/warning logs emitted at 2-arg call sites in expressions.ts. An explicit
-  // level such as "silent" is preserved, so intentional silencing still
-  // suppresses all output. Defaulting here (rather than in `log`) keeps the guard
-  // predicate and `log` as a single source of truth for the level policy.
-  const currentLevel = config.logLevel || "info";
-  if (currentLevel === "error" && level === "error") return true;
-  if (
-    currentLevel === "warning" &&
-    (level === "error" || level === "warning")
-  )
-    return true;
-  if (
-    currentLevel === "info" &&
-    (level === "error" || level === "warning" || level === "info")
-  )
-    return true;
-  if (
-    currentLevel === "debug" &&
-    (level === "error" ||
-      level === "warning" ||
-      level === "info" ||
-      level === "debug")
-  )
-    return true;
-  return false;
 }
 
 /**
@@ -2503,14 +2621,19 @@ export async function realizeViewport(
  * it. The bar appears once a capture starts and shortens the page by its
  * height, so wait up to `waitMs` for the viewport to change, then resize the
  * window until the page is `viewport` again. Returns the window size to
- * restore when the capture stops, or undefined when nothing changed.
+ * restore when the capture stops, with `held`, the page's size under the bar
+ * (short of `viewport` when the display can't grow the window enough), or
+ * undefined when nothing changed.
  */
 export async function holdViewportUnderSharingBar(
   driver: any,
   viewport: { width: number; height: number } | undefined,
   config: any = {},
   waitMs = 1000
-): Promise<{ width: number; height: number } | undefined> {
+): Promise<
+  | { width: number; height: number; held: { width: number; height: number } }
+  | undefined
+> {
   if (!viewport || !(viewport.width > 0) || !(viewport.height > 0)) return undefined;
   const deadline = Date.now() + waitMs;
   let current = await readViewport(driver);
@@ -2536,7 +2659,36 @@ export async function holdViewportUnderSharingBar(
       `Couldn't make the window tall enough for Chrome's sharing bar, so the recording is about ${short} pixels shorter than the viewport. Run headless or use a smaller viewport.`
     );
   }
-  return { width: windowSize.width, height: windowSize.height };
+  return { width: windowSize.width, height: windowSize.height, held: actual };
+}
+
+/**
+ * Put back the window `holdViewportUnderSharingBar` grew, once the capture
+ * stops. The sharing bar can outlive the capture by a moment (macOS), and
+ * shrinking while it shows leaves the page short by its height, so wait up to
+ * `waitMs` for the page to grow past `held` (the bar leaving) first.
+ */
+export async function releaseWindowFromSharingBar(
+  driver: any,
+  size: { width: number; height: number } | undefined,
+  held: { width: number; height: number } | undefined,
+  waitMs = 2000
+): Promise<void> {
+  if (!size) return;
+  if (held) {
+    const deadline = Date.now() + waitMs;
+    let current = await readViewport(driver).catch(() => undefined);
+    while (
+      current &&
+      current.width === held.width &&
+      current.height === held.height &&
+      Date.now() < deadline
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      current = await readViewport(driver).catch(() => undefined);
+    }
+  }
+  await driver.setWindowSize(size.width, size.height).catch(() => {});
 }
 
 /**
@@ -2865,36 +3017,6 @@ export async function applyEmulation(driver: any, browser: any): Promise<void> {
   }
 }
 
-function logLabel(config: any, level: string): string {
-  if (config?.logLevel === "debug") {
-    return `${new Date().toISOString()} (${level.toUpperCase()}) `;
-  }
-  if (level === "warning") return "Warning: ";
-  if (level === "error") return "Error: ";
-  return "";
-}
-
-async function log(config: any, level: string, message?: any) {
-  if (message === undefined) {
-    // 2-arg form: log(message, level)
-    message = config;
-    config = {};
-  }
-  const logLevelMatch = logLevelEnabled(config, level);
-
-  if (logLevelMatch) {
-    // stdout is for results. Labels and timestamps appear only at debug level.
-    const label = logLabel(config, level);
-    if (typeof message === "string") {
-      diag(`${label}${message}`);
-    } else if (typeof message === "object") {
-      if (label) diag(label.trimEnd());
-      // Masked before stringifying, so keys and escaped forms mask too (ADR 01178).
-      diag(JSON.stringify(maskDeep(message), null, 2));
-    }
-  }
-}
-
 // --- context `requires` gate ---------------------------------------------
 // Evaluates a context's `requires` capability gate (context_v3.requires):
 // `"node"` → `["node","ffmpeg"]` → `{ commands, files, env }`. All entries are
@@ -3022,66 +3144,6 @@ function evaluateContextRequirements({
       missing.push(`environment variable \`${name}\``);
   }
   return { met: missing.length === 0, missing };
-}
-
-// Env-var reference matcher for replaceEnvs, hoisted to module scope so it is
-// compiled ONCE rather than per string node on every recursive walk. The
-// trailing `(?![a-zA-Z0-9_$])` guard means a `$NAME$` token (a dollar on BOTH
-// sides — the `$KEY$` special-key / device-key sentinel vocabulary, e.g.
-// `$HOME$`, `$ENTER$`) is never treated as an env-var reference. Without it,
-// `$HOME$` matched the `$HOME` prefix and — on any host where $HOME is set
-// (every Unix box) — got rewritten to the home path, corrupting the sentinel.
-// A real env ref is `$NAME` NOT followed by another `$` (or word char).
-// Safe to share: used only via `String.prototype.match`, which does not rely
-// on or leave mutated `lastIndex` state.
-const ENV_VAR_REGEX = /\$[a-zA-Z0-9_]+(?![a-zA-Z0-9_$])/g;
-
-function replaceEnvs(stringOrObject: any): any {
-  if (!stringOrObject) return stringOrObject;
-  if (typeof stringOrObject === "object") {
-    // Iterate through object and recursively resolve variables
-    Object.keys(stringOrObject).forEach((key) => {
-      if (key === "__proto__" || key === "constructor" || key === "prototype") return;
-      // Resolve all variables in key value
-      stringOrObject[key] = replaceEnvs(stringOrObject[key]);
-    });
-  } else if (typeof stringOrObject === "string") {
-    const matches = stringOrObject.match(ENV_VAR_REGEX);
-    // If no matches, return string
-    if (!matches) return stringOrObject;
-    // Iterate matches
-    matches.forEach((match) => {
-      // Check if is declared variable. Own properties only: `$__proto__` or
-      // `$constructor` would otherwise read process.env's inherited members.
-      const name = match.substring(1);
-      let value: any = Object.hasOwn(process.env, name) ? process.env[name] : undefined;
-      noteVariableReference(name);
-      if (value) {
-        // A substituted value is masked in output (ADR 01178).
-        registerEnvValue(name, value);
-        // If match is the entire string instead of just being a substring, try to convert value to object
-        try {
-          if (
-            match.length === stringOrObject.length &&
-            typeof JSON.parse(value) === "object"
-          ) {
-            value = JSON.parse(value);
-          }
-        } catch {}
-        // Attempt to load additional variables in value
-        value = replaceEnvs(value);
-        // Replace match with variable value
-        if (typeof value === "string") {
-          // Replace match with value. Supports whole- and sub-string matches.
-          stringOrObject = stringOrObject.replace(match, value);
-        } else if (typeof value === "object") {
-          // If value is an object, replace match with object
-          stringOrObject = value;
-        }
-      }
-    });
-  }
-  return stringOrObject;
 }
 
 // ===========================================================================
@@ -3754,6 +3816,23 @@ async function resolveShellExecutable(
   }
 }
 
+// A command's environment with `extra` merged over `base` (process.env when
+// absent). A PATH in `extra` goes first on the base's PATH, under the base's
+// own PATH key, so a toolchain leads PATH on Windows too (ADR 01260).
+function mergeSpawnEnv(
+  base: Record<string, string | undefined> | undefined,
+  extra: Record<string, string> | undefined
+): Record<string, string | undefined> | undefined {
+  if (!extra) return base;
+  const env: Record<string, string | undefined> = { ...(base ?? process.env) };
+  const pathKey = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+  for (const [key, value] of Object.entries(extra)) {
+    if (key.toUpperCase() !== "PATH") env[key] = value;
+    else env[pathKey] = env[pathKey] ? `${value}${path.delimiter}${env[pathKey]}` : value;
+  }
+  return env;
+}
+
 // On Windows, a bash resolved to an absolute path may be a bare MinGit
 // install from the cache, which (unlike full Git for Windows' `bin\bash.exe`
 // wrapper) does NOT put its own `usr/bin` on PATH — so `echo x | grep x`
@@ -3818,8 +3897,14 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
   if (options.cwd) {
     spawnOptions.cwd = options.cwd;
   }
-  const shellEnv = shellSpawnEnv(options.shell);
+  const shellEnv = mergeSpawnEnv(shellSpawnEnv(options.shell), options.env);
   if (shellEnv) spawnOptions.env = shellEnv;
+  // On POSIX, a command with a timeout gets its own process group, so the
+  // timeout can stop every process in it, even ones whose shell has already
+  // exited. That group doesn't get a terminal's Ctrl-C, so SIGINT and SIGTERM
+  // stop it through onTimedSignal().
+  const groupKill = process.platform !== "win32" && options.timeout > 0;
+  if (groupKill) spawnOptions.detached = true;
 
   // `shell: true` is intentional and by design (see spawnBackgroundCommand for
   // the full rationale). `spawnCommand` runs the exact shell command an author
@@ -3842,6 +3927,39 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
     runCommand.on("close", resolve);
   });
 
+  // `options.timeout` (ms): stop the command and everything it started, so a
+  // timed-out command can't keep running past its step. The shell is the
+  // direct child, so killing only it would leave its children behind.
+  const groupPid = groupKill ? runCommand.pid : undefined;
+  if (groupPid) trackTimedGroup(groupPid);
+  let timedOut = false;
+  const timer =
+    options.timeout > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          // Then close our ends of the pipes, so a process that escaped and
+          // still holds them can't keep the step waiting.
+          const closePipes = () => {
+            runCommand.stdout?.destroy();
+            runCommand.stderr?.destroy();
+          };
+          if (groupPid) {
+            killGroup(groupPid);
+            closePipes();
+          } else if (runCommand.pid) {
+            // Limitation: Windows has no process groups here, so a child whose
+            // shell already exited isn't found. A job object would catch it.
+            treeKill(runCommand.pid, "SIGKILL", closePipes);
+          } else closePipes();
+        }, options.timeout)
+      : undefined;
+  // On close, not after the awaits below, so a stream error can't leave the
+  // group tracked and the signal listeners installed.
+  exitCodePromise.then(() => {
+    clearTimeout(timer);
+    if (groupPid) untrackTimedGroup(groupPid);
+  });
+
   // Capture stdout and stderr concurrently to avoid deadlock
   let stdout = "";
   let stderr = "";
@@ -3857,7 +3975,17 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
       if (options.debug) console.log(chunk.toString());
     }
   })();
-  await Promise.all([stdoutPromise, stderrPromise]);
+  // A pipe destroyed on timeout ends its loop with a premature-close error.
+  // Any other error still throws.
+  await Promise.all([stdoutPromise, stderrPromise].map((p) =>
+      p.catch((error) => {
+        const destroyed =
+          error?.code === "ERR_STREAM_PREMATURE_CLOSE" ||
+          error?.code === "ERR_STREAM_DESTROYED";
+        if (!(timedOut && destroyed)) throw error;
+      })
+    )
+  );
   // Remove trailing newlines
   stdout = stdout.replace(/\n$/, "");
   stderr = stderr.replace(/\n$/, "");
@@ -3865,7 +3993,51 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
   // Capture exit code
   const exitCode = await exitCodePromise;
 
-  return { stdout, stderr, exitCode, spawnError };
+  return { stdout, stderr, exitCode, spawnError, timedOut };
+}
+
+// Process groups of POSIX commands that spawnCommand is running with a timeout.
+const timedGroups = new Set<number>();
+
+function killGroup(pid: number) {
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    // The group is already gone.
+  }
+}
+
+// Stops every command spawnCommand is running with a timeout. Their process
+// groups don't get a terminal's Ctrl-C, so SIGINT and SIGTERM stop them here,
+// whoever called spawnCommand.
+function stopTimedCommands() {
+  for (const pid of timedGroups) killGroup(pid);
+  timedGroups.clear();
+  process.removeListener("SIGINT", onTimedSignal);
+  process.removeListener("SIGTERM", onTimedSignal);
+}
+
+function trackTimedGroup(pid: number) {
+  if (timedGroups.size === 0) {
+    process.on("SIGINT", onTimedSignal);
+    process.on("SIGTERM", onTimedSignal);
+  }
+  timedGroups.add(pid);
+}
+
+function untrackTimedGroup(pid: number) {
+  timedGroups.delete(pid);
+  if (timedGroups.size === 0) {
+    process.removeListener("SIGINT", onTimedSignal);
+    process.removeListener("SIGTERM", onTimedSignal);
+  }
+}
+
+function onTimedSignal(signal: NodeJS.Signals) {
+  stopTimedCommands();
+  // A listener replaces the signal's default exit, so raise it again when no
+  // other listener (such as runSpecs' interrupt handler) handles it.
+  if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
 }
 
 async function inContainer() {
@@ -3877,22 +4049,6 @@ async function inContainer() {
     if (result.exitCode === 0) return true;
   }
   return false;
-}
-
-/**
- * Calculates the fractional difference between two strings using Levenshtein distance.
- * @param {string} text1 - First string to compare
- * @param {string} text2 - Second string to compare
- * @returns {number} Fractional difference between 0 and 1, where 0 means identical
- *                   and 1 means completely different. Compare against maxVariation
- *                   thresholds directly (e.g., 0.1 for 10% tolerance).
- */
-function calculateFractionalDifference(text1: string, text2: string) {
-  const distance = llevenshteinDistance(text1, text2);
-  const maxLength = Math.max(text1.length, text2.length);
-  if (maxLength === 0) return 0; // Both strings are empty
-  const fractionalDiff = distance / maxLength;
-  return fractionalDiff;
 }
 
 /**
@@ -3945,31 +4101,4 @@ function matchesExpectedOutput(serialized: string, expected: string): boolean {
     }
   }
   return serialized.includes(expected);
-}
-
-function llevenshteinDistance(s: string, t: string) {
-  if (!s.length) return t.length;
-  if (!t.length) return s.length;
-
-  const arr: number[][] = [];
-
-  for (let i = 0; i <= t.length; i++) {
-    arr[i] = [i];
-  }
-
-  for (let j = 0; j <= s.length; j++) {
-    arr[0][j] = j;
-  }
-
-  for (let i = 1; i <= t.length; i++) {
-    for (let j = 1; j <= s.length; j++) {
-      arr[i][j] = Math.min(
-        arr[i - 1][j] + 1, // deletion
-        arr[i][j - 1] + 1, // insertion
-        arr[i - 1][j - 1] + (s[j - 1] === t[i - 1] ? 0 : 1) // substitution
-      );
-    }
-  }
-
-  return arr[t.length][s.length];
 }

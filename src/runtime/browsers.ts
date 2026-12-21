@@ -393,8 +393,8 @@ export interface BrowserDeps {
 // Read when a debug line is logged, not at import, so importing has no side effects.
 const defaultLogger: Logger = (msg, level = "info") => {
   if (level === "debug" && !isDebugRequested()) return;
-  if (level === "error") console.error(msg);
-  else console.log(msg);
+  // Every level goes to stderr: stdout carries command results only (ADR 01146).
+  console.error(msg);
 };
 
 async function loadPuppeteerBrowsers(deps: BrowserDeps, ctx: CacheDirContext) {
@@ -450,6 +450,27 @@ function writeBrowserEntry(name: BrowserAssetName, entry: InstalledBrowser, ctx:
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+// Errors that mean the update check couldn't reach the network, so it's
+// skipped quietly (ADR 01310). Node puts the code on the error or, for fetch,
+// on its `cause`. The channel check's own timeout counts too.
+const NETWORK_ERROR_CODES = new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "ENETUNREACH",
+  "EHOSTUNREACH",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+export function isNetworkError(err: unknown): boolean {
+  for (let e: any = err, depth = 0; e && depth < 3; e = e.cause, depth++) {
+    if (NETWORK_ERROR_CODES.has(e.code)) return true;
+    if (typeof e.message === "string" && / timed out after \d+ms$/.test(e.message)) return true;
+  }
+  return false;
 }
 
 function outdatedWarning(
@@ -524,8 +545,9 @@ const inFlightInstalls = new Map<string, Promise<EnsureBrowserResult>>();
  * Missing → install latest channel buildId. Present and matches channel →
  * no-op. Present and outdated → install the new build and prune the old one;
  * on failure, warn and keep the installed build. A check runs at most once
- * per TTL, and a failed check or update waits out the TTL too.
- * DOC_DETECTIVE_SKIP_BROWSER_UPDATE keeps an outdated build with a warning.
+ * per TTL, and a failed check or update waits out the TTL too. A check that
+ * can't reach the network is skipped quietly (ADR 01310).
+ * DOC_DETECTIVE_SKIP_BROWSER_UPDATE makes no check for an installed build.
  * force=true reinstalls and prunes regardless (ADR 01209).
  *
  * Concurrent calls for the same (name, cacheDir) share a single
@@ -659,16 +681,23 @@ async function ensureBrowserInstalledImpl(
       ...extra,
     }, ctx);
 
+  // Updates off: an installed build makes no network call at all (ADR 01310).
+  // It warns only when an earlier check already learned of a newer build.
+  if (!force && existing && skipUpdate) {
+    const known = existing.latestKnownVersion;
+    if (known && known !== existing.installedVersion) {
+      logger(outdatedWarning(name, existing.installedVersion, known, cacheDir), "warning");
+      return await keepExisting(true);
+    }
+    return await keepExisting(false);
+  }
+
   // Fast path: checked within the TTL, so no resolveBuildId network call. A
-  // record that already knows it's outdated re-checks and updates, unless
-  // updates are off or an update failed within the TTL.
+  // record that already knows it's outdated re-checks and updates, unless an
+  // update failed within the TTL.
   if (!force && existing && isStillFresh(existing.latestCheckedAt, now)) {
     const known = existing.latestKnownVersion;
     if (known === existing.installedVersion) return await keepExisting(false);
-    if (skipUpdate) {
-      if (known) logger(outdatedWarning(name, existing.installedVersion, known, cacheDir), "warning");
-      return await keepExisting(Boolean(known));
-    }
     // Outdated only when a check actually learned a newer build.
     if (isStillFresh(existing.updateFailedAt, now)) return await keepExisting(Boolean(known));
   }
@@ -681,10 +710,18 @@ async function ensureBrowserInstalledImpl(
     latest = await resolveChannelBuildId(browsersModule, name, platform);
   } catch (err) {
     if (!existing) throw err;
-    logger(
-      `Couldn't check for a newer \`${name}\` build: ${errorText(err)}. Using the installed ${existing.installedVersion}.`,
-      "warning"
-    );
+    // Offline is normal (a laptop, a locked-down runner), so say it only at debug.
+    if (isNetworkError(err)) {
+      logger(
+        `Couldn't reach the network to check for a newer \`${name}\` build: ${errorText(err)}. Using the installed ${existing.installedVersion}.`,
+        "debug"
+      );
+    } else {
+      logger(
+        `Couldn't check for a newer \`${name}\` build: ${errorText(err)}. Using the installed ${existing.installedVersion}.`,
+        "warning"
+      );
+    }
     // Mark the failure so a known-outdated record also waits out the TTL.
     noteCheck(undefined, { updateFailedAt: now.toISOString() });
     return await keepExisting(false);
@@ -693,12 +730,6 @@ async function ensureBrowserInstalledImpl(
   if (!force && existing && existing.installedVersion === latest) {
     noteCheck(latest);
     return await keepExisting(false);
-  }
-
-  if (!force && existing && skipUpdate) {
-    noteCheck(latest);
-    logger(outdatedWarning(name, existing.installedVersion, latest, cacheDir), "warning");
-    return await keepExisting(true);
   }
 
   // Install path: missing, outdated, or force.
@@ -714,10 +745,13 @@ async function ensureBrowserInstalledImpl(
     path = await installBuild(latest);
   } catch (err) {
     if (!updating) throw err;
-    // Keep the working build. Remove the failed one so it can't pile up.
+    // Keep the working build. Remove the failed one so it can't pile up. A
+    // download host the runner can't reach is as normal as offline (ADR 01310).
     logger(
-      `Couldn't update \`${name}\` to ${latest}: ${errorText(err)}. Using the installed ${existing.installedVersion}.`,
-      "warning"
+      isNetworkError(err)
+        ? `Couldn't reach the network to update \`${name}\` to ${latest}: ${errorText(err)}. Using the installed ${existing.installedVersion}.`
+        : `Couldn't update \`${name}\` to ${latest}: ${errorText(err)}. Using the installed ${existing.installedVersion}.`,
+      isNetworkError(err) ? "debug" : "warning"
     );
     try {
       await browsersModule.uninstall({ browser: name, buildId: latest, cacheDir });
@@ -1130,8 +1164,10 @@ async function ensureGeckodriver(
       // A fresh latestCheckedAt alone throttles geckodriver: its fast path
       // has no known-outdated branch, so it needs no updateFailedAt.
       logger(
-        `Couldn't update \`geckodriver\`: ${errorText(err)}. Using the installed ${existing.installedVersion}.`,
-        "warning"
+        isNetworkError(err)
+          ? `Couldn't reach the network to check for a newer \`geckodriver\`: ${errorText(err)}. Using the installed ${existing.installedVersion}.`
+          : `Couldn't update \`geckodriver\`: ${errorText(err)}. Using the installed ${existing.installedVersion}.`,
+        isNetworkError(err) ? "debug" : "warning"
       );
       writeBrowserEntry("geckodriver", {
         ...existing,
