@@ -1,13 +1,5 @@
 docs/fern/pages/docs/test-docs/capture-screenshots-guide.mdx:
   citations:
-    - id: box-crop-viewport
-      claim:
-        integrity: sha256-37688d6736602f2d9be20639fdfedf5d22f10de480f59d581673f197eba4faf0
-      source:
-        file: src/core/tests/saveScreenshot.ts
-        lines: 1111-1122
-        integrity: sha256-b02314e22118304a3a63e100d55ab1461f98a0f0551a9c48c4639874654bdda3
-        commit-sha: 1b412f6e8f31bdb8202e96a075fe5d7452f45b0c
     - id: box-crop-viewport-proof
       claim:
         integrity: sha256-37688d6736602f2d9be20639fdfedf5d22f10de480f59d581673f197eba4faf0
@@ -64,3 +56,11 @@ docs/fern/pages/docs/test-docs/capture-screenshots-guide.mdx:
         lines: 2669-2676
         integrity: sha256-618c4c25d9fcfb7e3d28f7a3d70b8105147d01b88e0213ebe141ca301918a169
         commit-sha: 814b9d844606cbec4a9fc8149f448bd709153661
+    - id: box-crop-viewport
+      claim:
+        integrity: sha256-37688d6736602f2d9be20639fdfedf5d22f10de480f59d581673f197eba4faf0
+      source:
+        file: src/core/tests/saveScreenshot.ts
+        lines: 1113-1125
+        integrity: sha256-0e45dcd640e40b6866514c82b43394e463401aa2706f80b4246fb74dab612ed1
+        commit-sha: 3e26096173c7b95ce6f8c35f1eabfbb64075543f

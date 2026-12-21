@@ -1,13 +1,5 @@
 docs/fern/pages/docs/actions/screenshot.mdx:
   citations:
-    - id: box-crop-region
-      claim:
-        integrity: sha256-87cddc16244090b3489ca3598f399ee59bb86a0cdcb591c6fcd5ee6edd29ffb6
-      source:
-        file: src/core/tests/saveScreenshot.ts
-        lines: 1103-1122
-        integrity: sha256-db92d6f8e003bb83926b0a088b9a7ffcc28ef9e5d9ba1c03960bcd018fb9ff03
-        commit-sha: 1b412f6e8f31bdb8202e96a075fe5d7452f45b0c
     - id: box-crop-region-proof
       claim:
         integrity: sha256-87cddc16244090b3489ca3598f399ee59bb86a0cdcb591c6fcd5ee6edd29ffb6
@@ -16,3 +8,11 @@ docs/fern/pages/docs/actions/screenshot.mdx:
         lines: 625-652
         integrity: sha256-190ba431625931cad47313ffb6232222196fc5e422d01d8a90452636323ee9eb
         commit-sha: 814b9d844606cbec4a9fc8149f448bd709153661
+    - id: box-crop-region
+      claim:
+        integrity: sha256-87cddc16244090b3489ca3598f399ee59bb86a0cdcb591c6fcd5ee6edd29ffb6
+      source:
+        file: src/core/tests/saveScreenshot.ts
+        lines: 1103-1125
+        integrity: sha256-3274ce8c61db48d63c4153f7caf694d6250a3e5648d240b954bd4e6264e45c7a
+        commit-sha: 3e26096173c7b95ce6f8c35f1eabfbb64075543f
