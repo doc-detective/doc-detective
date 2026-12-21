@@ -25,6 +25,7 @@ native modules built for the host OS. Which version should `docker run <image>` 
 ## Considered Options
 
 - Entrypoint is the absolute path of the global install: `/usr/local/bin/doc-detective` on Linux,
+  run under `tini` so signals reach node,
   `C:\Program Files\nodejs\doc-detective.cmd` on Windows.
 - Entrypoint is the bare `doc-detective`, resolved from `PATH`.
 - Keep `npx doc-detective`.
@@ -38,6 +39,9 @@ directory, because the Node MSI's builtin npmrc can move the default to `%APPDAT
 fails if the shim isn't there.
 
 ### Consequences
+
+- Good, because `tini` is PID 1 on Linux, so `docker stop` and Ctrl-C reach node in every phase. Node
+  as PID 1 would drop SIGTERM and SIGINT it has no handler for, which `npx` used to hide.
 
 - Good, because the image always runs the version its tag names, with the caches built for it.
 - Good, because flags still pass straight through, so no documented `docker run` command changes.

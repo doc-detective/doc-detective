@@ -35,7 +35,7 @@ LABEL authors="Doc Detective" \
 
 # Install essential dependencies for building Node.js packages
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends software-properties-common curl xz-utils unzip \
+    && apt-get install -y --no-install-recommends software-properties-common curl xz-utils unzip tini \
     ca-certificates fonts-liberation libasound2 libatk-bridge2.0-0 \
     libatk1.0-0 libcairo2 libcups2 libdbus-1-3 libexpat1 libfontconfig1 libgbm1 libglib2.0-0 \
     libgtk-3-0 libnspr4 libnss3 libpango-1.0-0 libpangocairo-1.0-0 libx11-6 libx11-xcb1 libxcb1 \
@@ -146,7 +146,9 @@ WORKDIR /app
 # The absolute path to the global install, not `npx`: `npx` prefers a
 # `node_modules/.bin/doc-detective` under the cwd, so a repo mounted at /app
 # with its own doc-detective would silently replace the image's version (#1287).
-ENTRYPOINT [ "/usr/local/bin/doc-detective" ]
+# tini is PID 1 and forwards signals, so `docker stop` and Ctrl-C reach node in
+# every phase. Node as PID 1 would drop SIGTERM and SIGINT it has no handler for.
+ENTRYPOINT [ "/usr/bin/tini", "--", "/usr/local/bin/doc-detective" ]
 
 # Set default command
 CMD []

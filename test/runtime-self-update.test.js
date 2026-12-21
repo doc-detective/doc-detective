@@ -8,6 +8,7 @@ import {
 } from "../dist/runtime/selfUpdate.js";
 import { isCI } from "../dist/envFlag.js";
 import { EventEmitter } from "node:events";
+import path from "node:path";
 
 before(async function () {
   const { expect } = await import("chai");
@@ -169,6 +170,16 @@ describe("runtime/selfUpdate", function () {
       process.argv = [
         process.argv[0],
         "/c/users/u/appdata/roaming/npm/node_modules/doc-detective/bin.js",
+      ];
+      delete process.env.npm_execpath;
+      expect(detectInstallMode()).to.equal("global");
+    });
+
+    it("detects a global install in node's own prefix (the Windows Docker image)", function () {
+      // `npm install -g --prefix <node dir>` puts the package beside node.exe.
+      process.argv = [
+        process.argv[0],
+        path.join(path.dirname(process.execPath), "node_modules", "doc-detective", "bin", "doc-detective.js"),
       ];
       delete process.env.npm_execpath;
       expect(detectInstallMode()).to.equal("global");

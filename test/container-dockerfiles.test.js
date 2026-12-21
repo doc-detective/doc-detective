@@ -31,9 +31,14 @@ describe("container Dockerfiles", function () {
   // the image's pinned version (#1287). The entrypoint must name the global
   // install directly.
   it("linux entrypoint runs the global doc-detective, not npx", function () {
+    // tini is PID 1, so `docker stop` and Ctrl-C reach node, which as PID 1
+    // would drop signals it has no handler for.
     assert.deepEqual(entrypoint(read("linux.Dockerfile")), [
+      "/usr/bin/tini",
+      "--",
       "/usr/local/bin/doc-detective",
     ]);
+    assert.match(read("linux.Dockerfile"), /apt-get install[^\n]*\btini\b|^\s+tini\b/m);
   });
 
   it("windows entrypoint runs the global doc-detective shim, not npx", function () {
