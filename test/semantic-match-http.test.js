@@ -166,7 +166,7 @@ describe("httpRequest response.semanticMatch: the aggregate (ADR 01313)", functi
   const fail = () => ({ failed: "the model isn't a decision model" });
   const body = { p: "p", u: "u", s: "s", f: "f" };
   const cases = [
-    [["p", "u", "s", "f"], "FAIL", "FAIL"],
+    [["p", "u", "f", "s"], "FAIL", "FAIL"],
     [["p", "u", "s"], "WARNING", "WARNING"],
     [["p", "s"], "SKIPPED", "PASS"],
     [["p"], "PASS", "PASS"],
@@ -185,6 +185,16 @@ describe("httpRequest response.semanticMatch: the aggregate (ADR 01313)", functi
     const r = await run({ a: "Says a.", b: "Says b." }, fakeHost({ a: "x", b: "y" }, skip));
     assert.equal(r.description, "Returned 200. Skipped: couldn't run the decision model, because the model couldn't be downloaded.");
     assert.deepEqual(r.outputs.semanticMatch, { a: skip(), b: skip() });
+  });
+
+  // A skip's cause is the machine's (a failed install, a dead server), so the
+  // rest of the entries reuse it instead of paying for it again.
+  it("asks the host once after a skip, and reuses the skip for the rest", async function () {
+    const host = fakeHost({ a: "x", b: "y", c: "z" }, skip);
+    const r = await run({ a: "Says a.", b: "Says b.", c: "Says c." }, host);
+    assert.equal(host.asked.length, 1);
+    assert.deepEqual(r.outputs.semanticMatch, { a: skip(), b: skip(), c: skip() });
+    assert.equal(check(r).result, "SKIPPED");
   });
 
   it("isn't asked when the status code already failed", async function () {

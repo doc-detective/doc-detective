@@ -801,6 +801,9 @@ async function judgeSemanticMatch(semanticMatch: string | Record<string, string>
   const entries: [string | undefined, string][] = byField ? Object.entries(semanticMatch) : [[undefined, semanticMatch]];
   const results: Record<string, SemanticMatchResult> = {};
   const descriptions: string[] = [];
+  // A skip's cause is the machine's, so later entries reuse it instead of
+  // repeating a failed install or a server timeout.
+  let skipped: SemanticMatchResult | undefined;
   for (const [field, statement] of entries) {
     // Messages name the field, or the response body for the string form.
     const subject = field === undefined ? "the response body" : `\`${field}\``;
@@ -812,6 +815,8 @@ async function judgeSemanticMatch(semanticMatch: string | Record<string, string>
       outcome = { failed: `the response has no \`${field}\`` };
     } else if (!host.semanticMatch) {
       outcome = { skipped: "this host can't run one" };
+    } else if (skipped) {
+      outcome = skipped;
     } else {
       try {
         outcome = await host.semanticMatch({ statement, streams: [{ name: field ?? "body", text: asText(at.value) }], config });
@@ -820,6 +825,7 @@ async function judgeSemanticMatch(semanticMatch: string | Record<string, string>
         log(config, "debug", `semanticMatch error: ${error?.stack ?? error}`);
         outcome = { failed: "an unexpected error stopped the check" };
       }
+      if ("skipped" in outcome) skipped = outcome;
     }
     // An own property even for a `__proto__` path, which assignment would treat as the prototype.
     Object.defineProperty(results, field ?? "", { value: outcome, enumerable: true, writable: true, configurable: true });

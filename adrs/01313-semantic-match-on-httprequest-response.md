@@ -85,7 +85,8 @@ ADR 01312's messages, naming the field instead of the stream. For example:
 - ``Skipped: couldn't run the decision model, because <cause>.``
 
 The string form names `the response body`. When several entries skip for the same cause, the skip line appears
-once.
+once. A skip's cause is the machine's, such as a failed install or a server that didn't answer. So after the first
+skip, the remaining entries reuse it instead of asking the host again.
 
 ### Where it runs
 
