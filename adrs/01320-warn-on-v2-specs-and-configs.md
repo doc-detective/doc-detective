@@ -84,7 +84,8 @@ per-step diagnostic, and the step message uses the same words: the action name i
 `src/common/test/detectTests.test.js` covers `onUpgrade`. `test/v2-deprecation.test.js`
 runs the real CLI on a v2 spec, a v2 config, a v2 inline step, and v3 input. It checks that each
 warning prints once and names the v3 form, and that v2 input still runs. It also covers a v2 test
-pulled in through `includeSteps`, and a JS API run that warns at its own log level. The `guards/v2-shapes.spec.json`
+pulled in through `includeSteps`, and JS API `setConfig` calls at their own log level. A call at `silent` after one at `info`
+stays quiet. A call at `info` after one at `silent` warns. The `guards/v2-shapes.spec.json`
 fixture runs a v2 spec end to end and passes.
 
 ## Pros and Cons of the Options

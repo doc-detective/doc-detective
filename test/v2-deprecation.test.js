@@ -117,4 +117,21 @@ describe("v2 deprecation warnings through the JS API", function () {
     }
     expect(printed.filter((l) => l.includes("is deprecated"))).to.deep.equal([]);
   });
+
+  it("warns on a v2 config at info after an earlier silent call", async function () {
+    const { setConfig } = await import("../dist/core/config.js");
+    const { resetEnvFlagWarnings } = await import("../dist/envFlag.js");
+    resetEnvFlagWarnings();
+    const printed = [];
+    const orig = { log: console.log, error: console.error, warn: console.warn, info: console.info };
+    for (const k of Object.keys(orig)) console[k] = (...a) => printed.push(a.join(" "));
+    try {
+      await setConfig({ config: { logLevel: "silent", telemetry: { send: false } }, detectApps: false });
+      await setConfig({ config: { runTests: { input: "x.spec.json" }, logLevel: "info", telemetry: { send: false } }, detectApps: false });
+    } finally {
+      Object.assign(console, orig);
+      resetEnvFlagWarnings();
+    }
+    expect(printed.filter((l) => l.includes("v2 config format is deprecated"))).to.have.lengthOf(1);
+  });
 });
