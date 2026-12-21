@@ -160,6 +160,17 @@ describe("elementText.semanticMatch: the locator (ADR 01314)", function () {
     assert.deepEqual(asked.map((a) => a.streams[0].text), ["It stores embeddings."]);
   });
 
+  // A streaming reply can change while the judge is out; the old verdict
+  // doesn't describe the new text, so the candidate waits for a later poll.
+  it("skips a match whose text changed while it was judged", async function () {
+    useHost();
+    let reads = 0;
+    const driver = { $$: async () => [{ ...element("", 0), getText: async () => (reads++ === 0 ? "It stores embeddings." : "It stores nothing.") }] };
+    const r = await findElementByCriteria({ selector: ".reply", elementText: { semanticMatch: STATEMENT }, driver, timeout: 0 });
+    assert.equal(r.element, null);
+    assert.deepEqual(asked.map((a) => a.streams[0].text), ["It stores embeddings."]);
+  });
+
   it("fails past 50 candidates, without asking", async function () {
     useHost();
     const r = await find(Array.from({ length: 51 }, (_, i) => `reply ${i}`));

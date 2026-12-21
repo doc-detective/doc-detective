@@ -1195,6 +1195,8 @@ async function findBySemanticText({
       if ("verdict" in result && result.verdict === "entailment") {
         // The judge can be slow; the cached verdict makes a retry next poll cheap.
         if (!(await stillExists(driver, element))) continue;
+        // A streaming reply can change while it's judged; the new text waits for its own verdict.
+        if ((await textOf(element)) !== text) continue;
         matched.push({ element, result });
         if (!all) break;
       }
