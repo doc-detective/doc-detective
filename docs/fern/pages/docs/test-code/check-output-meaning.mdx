@@ -124,7 +124,7 @@ The object form works wherever `elementText` does in a browser: `find`, `click`,
 - The other finding fields pick the candidates. Without one, the step fails.
 - The model judges each candidate's text once. Later polls ask only about text it hasn't seen. A reply that's still streaming costs a call for each new version of its text.
 - A candidate with no text isn't asked about, and more than 50 candidates fails the step. Narrow `selector` so it matches the replies, not every message.
-- The first candidate whose text entails the statement matches. `outputs.semanticMatch` holds its verdict.
+- The first candidate whose text entails the statement matches. On `find` and `click`, `outputs.semanticMatch` holds its verdict.
 
 When no candidate matches before `timeout`, the description names the closest one:
 
