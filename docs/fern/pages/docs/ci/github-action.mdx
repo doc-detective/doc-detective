@@ -57,6 +57,8 @@ By default, the action runs from the repository root and uses the config file Do
 | `working_directory` | `.` | Directory to run in, relative to the repository root. |
 | `config` | None | Path to a configuration file, relative to `working_directory`. |
 | `input` | None | Path to an input file or directory, or a glob pattern such as `docs/**/*.md`, relative to `working_directory`. Glob patterns need Doc Detective 5.15.0 or later. Quote a pattern that starts with `*`, such as `"**/*.md"`, or YAML rejects it. Overrides the `input` field in the config file. To leave files out, set `ignore` in the config file. |
+| `changed` | None | Run only the specs affected by files changed since a git base, like [`--changed`](#run-only-the-tests-a-pull-request-affects). `true` compares against the pull request's target branch. Any other value names the base, such as `origin/release`. Outside a pull request, always name the base. Check out with `fetch-depth: 0` so the base is in the clone. Overrides `changed` in the config file. Empty or `false` leaves the config file's setting in place. Needs action v2.7.0 or later and Doc Detective 5.18.0 or later. |
+| `related` | None | Run only the specs affected by these files, as a comma-separated list relative to `working_directory`, as if they had changed. `true` finds the changed files the way `changed: true` does, so use it only on pull requests. Combines with `changed`. Overrides `related` in the config file. Empty or `false` leaves the config file's setting in place. Needs action v2.7.0 or later and Doc Detective 5.18.0 or later. |
 | `cache` | `true` | Cache the `doc-detective` package, and the runtime and browsers it installs, between runs. On macOS runs that test iOS, also cache the WebDriverAgent build. Set to `false` to skip the action's cache restore and save. See [Runtime caching](#runtime-caching). |
 | `android` | `auto` | Set up Android tests on Linux runners by granting the KVM access the emulator needs. `auto` does this only when your specs target Android, `true` always does, and `false` never does. `auto` uses the same scan as the [iOS check](#speed-up-ios-tests-on-macos). Set `true` if your Android specs sit deeper than six directory levels, in a skipped directory, or behind a symbolic link. The input has no effect on macOS or Windows runners. |
 
@@ -554,7 +556,18 @@ The results carry an `affected` object. It has the `base`, the `changedFiles`, a
 
 You can also set these in config, as `"changed": true`, `"changed": "origin/main"`, or `"related": ["src/a.ts"]`. The flags override them.
 
-The action has no input for `--changed`. To use it with the action, set `"changed": true` in the file its [`config`](#step-2-point-the-action-at-your-tests) input names, and check out with `fetch-depth: 0`.
+To use it with the action in a `pull_request` workflow, set the action's [`changed`](#step-2-point-the-action-at-your-tests) input, and check out with `fetch-depth: 0`:
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+- uses: doc-detective/github-action@v2
+  with:
+    changed: true
+```
+
+`true` compares against the pull request's target branch. Outside a pull request, name the base, as in `changed: origin/main`. There, `actions/checkout` may not record your remote's default branch, and then `true` sees only uncommitted changes and can skip specs that your commits affect. To pass files yourself, set the `related` input to a comma-separated list, as in `related: src/routes/users.ts,docs/install.md`. Both inputs override the config file's settings, and both need action v2.7.0 or later and Doc Detective 5.18.0 or later.
 
 ## Tests are code
 
