@@ -322,7 +322,7 @@ describe("findElement unified assertion model", function () {
     assert.equal(result.status, "FAIL");
     assert.equal(result.outputs.found, true);
     assert.equal(result.assertions.length, 1);
-    assert.match(result.description, /Couldn't move mouse/);
+    assert.match(result.description, /Couldn't move the pointer to the element/);
     assert.doesNotMatch(result.description, /Moved to element\./);
   });
 

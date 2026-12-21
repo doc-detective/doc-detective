@@ -1,4 +1,5 @@
 import { isVisualMatch, visualRect } from "./visualMatch.js";
+import { isDeviceWebContext } from "../utils.js";
 
 export { moveTo, instantiateCursor };
 
@@ -153,7 +154,10 @@ async function moveTo({config, step, driver, element}: {config: any; step: any; 
     : await driver.execute((el: any) => {
         const inView = (r: DOMRect) =>
           r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth;
-        if (!inView(el.getBoundingClientRect())) el.scrollIntoView({ block: "center", inline: "center" });
+        // `instant`, so a page's `scroll-behavior: smooth` can't leave the
+        // rect below reading where the element was before the scroll.
+        if (!inView(el.getBoundingClientRect()))
+          el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
         const r = el.getBoundingClientRect();
         return { x: r.left, y: r.top, width: r.width, height: r.height };
       }, element);
@@ -193,6 +197,10 @@ async function moveTo({config, step, driver, element}: {config: any; step: any; 
   driver.state.x = Math.round(coordinates.x + offsetX);
   driver.state.y = Math.round(coordinates.y + offsetY);
 
+  // Mobile browsers reject W3C pointer actions and have no pointer to move,
+  // so there the scroll above is the whole move.
+  if (isDeviceWebContext(driver)) return result;
+
   try {
     // Move mouse
     await driver
@@ -207,7 +215,7 @@ async function moveTo({config, step, driver, element}: {config: any; step: any; 
   } catch {
     // FAIL
     result.status = "FAIL";
-    result.description = `Couldn't move mouse.`;
+    result.description = "Couldn't move the pointer to the element: the driver refused the move.";
     return result;
   }
 

@@ -32,12 +32,14 @@ How should `moveTo` reach an element below the fold, and what should a refused m
 ## Decision Outcome
 
 Chosen option: **1**. `moveTo` runs one script on the element: if its client rect isn't fully inside the
-viewport, `scrollIntoView({ block: "center", inline: "center" })`; then it returns the client rect. Alignment
+viewport, `scrollIntoView({ block: "center", inline: "center", behavior: "instant" })`; then it returns the
+client rect. `instant` keeps a page's `scroll-behavior: smooth` from leaving the rect at the old position. Alignment
 and offsets apply to that viewport rect, and the pointer move keeps `origin: "viewport"`. An element that is
 already fully visible doesn't scroll, so a bare re-hover doesn't jump the page.
 
 A visual match (ADR 01201) has no DOM node and its rect is already in viewport coordinates, so it skips the
 script. Elements in a frame keep `element.moveTo()`. App surfaces already reject `moveTo` before this runs.
+Mobile browsers reject W3C pointer actions, so there `moveTo` scrolls and skips the pointer move.
 
 `findElement` now checks `moveTo`'s result. A FAIL sets the step to FAIL with `moveTo`'s description and
 returns, the same way a failed `click` sub-effect does. It's an EXECUTION failure: the `found` assertion
@@ -65,7 +67,8 @@ still PASSes and no extra assertion record is added.
 ### Scroll in the page, then read the client rect
 
 - Good: one round trip; coordinates come from the same frame the pointer uses.
-- Good: works the same on desktop and mobile web contexts, which both support `execute`.
+- Good: the scroll works the same on desktop and mobile web contexts, which both support `execute`. Only
+  desktop gets the pointer move.
 
 ### Element as pointer origin
 

@@ -103,7 +103,7 @@ describe("moveTo action (coverage)", function () {
         },
       };
       assert.deepEqual(script(el), { x: 10, y: 290, width: 40, height: 20 });
-      assert.deepEqual(scrolls, [{ block: "center", inline: "center" }]);
+      assert.deepEqual(scrolls, [{ block: "center", inline: "center", behavior: "instant" }]);
       // Already in view: no scroll.
       assert.deepEqual(script(el), { x: 10, y: 290, width: 40, height: 20 });
       assert.equal(scrolls.length, 1);
@@ -232,7 +232,21 @@ describe("moveTo action (coverage)", function () {
       element: makeElement(),
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Couldn't move mouse/);
+    assert.equal(result.description, "Couldn't move the pointer to the element: the driver refused the move.");
+  });
+
+  // Mobile browsers reject W3C pointer actions, so there the scroll is the move.
+  it("scrolls but skips the pointer move in a mobile browser", async () => {
+    const driver = makeDriver({
+      performImpl: async () => {
+        throw new Error("actions not supported");
+      },
+    });
+    driver.isMobile = true;
+    driver.capabilities = { browserName: "safari" };
+    const result = await moveTo({ config, step: { alignment: "center" }, driver, element: makeElement() });
+    assert.equal(result.status, "PASS");
+    assert.deepEqual(driver.events, []);
   });
 });
 

@@ -51,6 +51,56 @@
           "runShell": "node -e \"const s = process.env.MOVETO_START; const a = JSON.parse(process.env.MOVETO_AFTER || '{}'); const p = a.pointer; const ok = s === 'below-fold' && a.scrollY > 0 && a.top < a.innerHeight && a.bottom > 0 && p && p.x >= a.left && p.x <= a.right && p.y >= Math.max(a.top, 0) && p.y <= Math.min(a.bottom, a.innerHeight); if (!ok) { console.error(JSON.stringify({ s, a })); process.exit(1) }\""
         }
       ]
+    },
+    {
+      "testId": "find-moveto-below-fold-smooth-scroll-chrome",
+      "description": "Same as above, on a page with `scroll-behavior: smooth`. The scroll must still be instant, so the pointer lands on the element and not where it was before the scroll.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": {
+            "name": "chrome",
+            "headless": true
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092"
+        },
+        {
+          "description": "Record where the pointer lands, and confirm the element starts below the fold.",
+          "runBrowserScript": {
+            "script": "document.documentElement.style.scrollBehavior = \"smooth\"; window.__ddLastMove = null; document.addEventListener('mousemove', (e) => { window.__ddLastMove = { x: e.clientX, y: e.clientY }; }); return window.scrollY === 0 && document.querySelector('#tables').getBoundingClientRect().top > window.innerHeight ? 'below-fold' : 'visible';"
+          },
+          "variables": {
+            "MOVETO_START": "$$result"
+          }
+        },
+        {
+          "find": {
+            "selector": "#tables",
+            "moveTo": true
+          }
+        },
+        {
+          "description": "Read the scroll offset, the element's viewport rect, and the pointer's last position.",
+          "runBrowserScript": {
+            "script": "const r = document.querySelector('#tables').getBoundingClientRect(); const p = window.__ddLastMove; return JSON.stringify({ scrollY: window.scrollY, top: r.top, bottom: r.bottom, left: r.left, right: r.right, innerHeight: window.innerHeight, pointer: p });"
+          },
+          "variables": {
+            "MOVETO_AFTER": "$$result"
+          }
+        },
+        {
+          "description": "The element started below the fold, is now in the viewport, and the pointer sits inside it.",
+          "runShell": "node -e \"const s = process.env.MOVETO_START; const a = JSON.parse(process.env.MOVETO_AFTER || '{}'); const p = a.pointer; const ok = s === 'below-fold' && a.scrollY > 0 && a.top < a.innerHeight && a.bottom > 0 && p && p.x >= a.left && p.x <= a.right && p.y >= Math.max(a.top, 0) && p.y <= Math.min(a.bottom, a.innerHeight); if (!ok) { console.error(JSON.stringify({ s, a })); process.exit(1) }\""
+        }
+      ]
     }
   ]
 }
