@@ -1,9 +1,12 @@
 import kill from "tree-kill";
 import { noteContextDone } from "./progress.js";
-import { maskDeep, registerExport } from "./masking.js";
+import { maskDeep } from "./masking.js";
+import { getHost } from "./portable/host.js";
+import { prepareStep, finishStep, PORTABLE_REGISTRY, useEffectiveStep } from "./portable/pipeline.js";
+import { runStepLoop, prepareSteps, visitStamper, scopeGuardPasses, scopeGuardWarning } from "./portable/loop.js";
 import { envFlag } from "../envFlag.js";
 import { diag } from "../cliOutput.js";
-import { CITATIONS_DOCS, CITE_COMMAND, deriveStepIds, findChanges, loadCitations, pagesOf, referencedFiles, selectAffected, type CitationsFor, uncitedSpecs } from "./affected.js";
+import { CITATIONS_DOCS, CITE_COMMAND, findChanges, loadCitations, pagesOf, referencedFiles, selectAffected, type CitationsFor, uncitedSpecs } from "./affected.js";
 import { createInterruptHandler } from "./signals.js";
 import fs from "node:fs";
 // webdriverio is loaded lazily via loadHeavyDep at the driverStart() call
@@ -38,7 +41,6 @@ import os from "node:os";
 import {
   log,
   logLevelEnabled,
-  replaceEnvs,
   selectSpecsForRun,
   phaseOf,
   parseShard,
@@ -77,16 +79,12 @@ import {
   sessionVersions,
 } from "./utils.js";
 import { instantiateCursor } from "./tests/moveTo.js";
-import { validate } from "../common/src/validate.js";
-import { normalize } from "../common/src/normalize/index.js";
 import type { AutomaticRecording } from "../common/src/types/generated/report_v3.js";
 import { goTo } from "./tests/goTo.js";
 import { findElement } from "./tests/findElement.js";
 import { runShell } from "./tests/runShell.js";
-import { checkLink } from "./tests/checkLink.js";
 import { typeKeys } from "./tests/typeKeys.js";
 import { swipeSurface } from "./tests/swipe.js";
-import { wait } from "./tests/wait.js";
 import { saveScreenshot } from "./tests/saveScreenshot.js";
 import {
   capPathSegment,
@@ -94,6 +92,13 @@ import {
   resolveCheckpointsConfig,
   captureRecordingCheckpoints,
 } from "./tests/recordingCheckpoints.js";
+import {
+  markNarrationsDirty,
+  narrateAfterStep,
+  narrateBeforeStep,
+  prepareNarration,
+  startNarration,
+} from "./narration.js";
 import { startRecording, NO_SESSION_SKIP } from "./tests/startRecording.js";
 import { stopRecording, defaultedStopSkip } from "./tests/stopRecording.js";
 import {
@@ -117,7 +122,6 @@ import {
   preflightKey,
   type RecordingPreflightResult,
 } from "./tests/ffmpegRecorder.js";
-import { loadVariables } from "./tests/loadVariables.js";
 import { saveCookie } from "./tests/saveCookie.js";
 import { loadCookie } from "./tests/loadCookie.js";
 import { mockRequest, restoreMocks } from "./tests/mockRequest.js";
@@ -125,7 +129,6 @@ import { checkFile } from "./tests/checkFile.js";
 import { saveState } from "./tests/saveState.js";
 import { upload } from "./tests/upload.js";
 import { loadState } from "./tests/loadState.js";
-import { httpRequest } from "./tests/httpRequest.js";
 import { clickElement } from "./tests/click.js";
 import { runCode } from "./tests/runCode.js";
 import { closeSurface } from "./tests/closeSurface.js";
@@ -221,6 +224,9 @@ import {
   appiumHomeForDriverPath,
   useDriversArgs,
   browserPoolDriverPackages,
+  clearAbandonedAppiumLock,
+  trackAppiumStartup,
+  startupOutput,
 } from "./appium.js";
 import {
   reuseAppiumEnabled,
@@ -234,19 +240,13 @@ import {
   APPIUM_WATCHDOG_IMPORT,
 } from "./appiumReuse.js";
 import type { Server as AppiumServer } from "./appiumReuse.js";
-import { resolveExpression, resolveExpressionOrThrow } from "./expressions.js";
 import {
-  evaluateCustomAssertions,
   evaluateGuard,
-  guardReferencesSteps,
   guardReferencesEnv,
-  customAssertionsReferenceSteps,
-  resolveStepRouting,
   resolveTestRouting,
-  computeRetryDelay,
   buildConditionContext,
 } from "./routing.js";
-import type { RoutingDecision, StepRoutingStatus } from "./routing.js";
+import type { StepRoutingStatus } from "./routing.js";
 import {
   getEnvironment,
   getAvailableApps,
@@ -334,6 +334,8 @@ export {
   warmBrowserInstall,
   prefetchMobileChromedriver,
   appiumIsReady,
+  awaitAppiumServer,
+  startAppiumServer,
   APPIUM_READY_POLL_MS,
   driverStart,
   BIDI_BROWSERS,
@@ -2045,18 +2047,13 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
     // `if` is byte-identical (no evaluation, `specGuardSkip` stays false).
     let specGuardSkip = false;
     if (spec.if) {
-      if (guardReferencesSteps(spec.if)) {
-        log(
-          config,
-          "warning",
-          `Spec '${spec.specId}': 'if' references '$$steps.*', which is not available at spec scope — the guard will always fail closed (the spec is always skipped). Use '$$steps.*' only in step-level 'if'.`
-        );
-      }
-      const guardPassed = await evaluateGuard(
-        spec.if,
-        buildConditionContext({ platform })
-      );
-      specGuardSkip = !guardPassed;
+      specGuardSkip = !(await scopeGuardPasses({
+        scope: "Spec",
+        id: spec.specId,
+        guard: spec.if,
+        platform,
+        warn: (message) => log(config, "warning", message),
+      }));
     }
     const specReport: any = {
       specId: spec.specId,
@@ -2308,6 +2305,8 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
     }
     const serverCount = Math.min(limit, browserPoolJobCount);
     log(config, "debug", `Starting ${serverCount} Appium server(s).`);
+    let stopping = false;
+    const appiumHome = process.env.APPIUM_HOME!;
     // Start servers one at a time rather than all at once: concurrent
     // findFreePort() calls share a close-to-rebind window (two could hand out
     // the same port), and spawning every Appium at once spikes CPU during
@@ -2319,7 +2318,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
       // protection + avoids a CPU spike), but collect their readiness polls and
       // await them together so the waits OVERLAP — total ≈ max(readiness)
       // instead of the sum of serial waits.
-      const readinessWaits: Promise<boolean>[] = [];
+      const readinessWaits: Promise<void>[] = [];
       // Load only the desktop browser drivers (ADR 01117): the shared home
       // also holds the mobile drivers, which roughly doubled startup.
       const poolDriverPackages = browserPoolDriverPackages(process.platform);
@@ -2363,18 +2362,23 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
           log(config, "debug", `Started Xvfb on ${display} for recording.`);
         }
         // A reusable server exits once this process dies (ADR 01125).
-        const server = await spawnAppiumServer(
-          appiumEntry,
-          config,
-          display,
-          undefined,
-          serverArgs,
-          reuseKey ? ["--import", APPIUM_WATCHDOG_IMPORT] : undefined
-        );
+        const start = () =>
+          spawnAppiumServer(
+            appiumEntry,
+            config,
+            display,
+            { APPIUM_HOME: appiumHome },
+            serverArgs,
+            reuseKey ? ["--import", APPIUM_WATCHDOG_IMPORT] : undefined
+          );
+        const server = await start();
         appiumServerCache.resetPort(server.port);
         appiumServers.push(server);
-        const wait = appiumIsReady(server.port, undefined, {
-          pollMs: APPIUM_READY_POLL_MS,
+        const wait = awaitAppiumServer(server, start, {
+          config,
+          appiumHome,
+          onRestart: (port) => appiumServerCache.resetPort(port),
+          cancelled: () => stopping,
         });
         // Attach a no-op catch so that once Promise.all rejects on the FIRST
         // failing server, the other still-pending readiness rejections don't
@@ -2391,6 +2395,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
         log(config, "debug", `Appium is ready on port ${server.port}.`);
       }
     } catch (error) {
+      stopping = true;
       await Promise.all(
         appiumServers.map((server) => {
           log(
@@ -4027,23 +4032,14 @@ async function prepareTestPreflight({
   let testGuardSkip = false;
   let deferredGuard = false;
   if (!specGuardSkip && test.if) {
-    if (guardReferencesSteps(test.if)) {
-      log(
-        config,
-        "warning",
-        `Test '${test.testId}': 'if' references '$$steps.*', which is not available at test scope — the guard will always fail closed (the test is always skipped). Use '$$steps.*' only in step-level 'if'.`
-      );
-    }
     // A guard that reads `$VAR` waits for the test to start (the flat pool's
     // runJob), so it sees variables earlier phases set (ADR 01264).
+    const warning = scopeGuardWarning("Test", test.testId, test.if);
+    if (warning) log(config, "warning", warning);
     if (deferEnvGuard && guardReferencesEnv(test.if)) {
       deferredGuard = true;
     } else {
-      const guardPassed = await evaluateGuard(
-        test.if,
-        buildConditionContext({ platform })
-      );
-      testGuardSkip = !guardPassed;
+      testGuardSkip = !(await evaluateGuard(test.if, buildConditionContext({ platform })));
     }
   }
   // Preflight: a `record` step that reuses a recording `name` while one is still
@@ -4277,34 +4273,6 @@ function resolveAutoScreenshot({
   test: any;
 }): boolean | undefined {
   return test?.autoScreenshot ?? spec?.autoScreenshot ?? config?.autoScreenshot;
-}
-
-/**
- * Resolve the `onSkip` routing decision for a REACHED-but-skipped step
- * (unsafe-blocked or guard-`if`-false). Default onSkip is continue, so an
- * unrouted step resolves to `{ action: "continue" }` — keeping today's behavior.
- * The selector context has no own `$$outputs.*` (the step didn't run) but can
- * read prior steps via `$$steps.<id>.outputs.*`.
- *
- * `stop` and `goToStep` are the meaningful decisions for a skipped step; the
- * caller applies them. `continue` is the no-op default, and `retry` is
- * meaningless for a step that never ran (there is nothing to re-run) — both
- * leave execution flowing. (A step whose action returned SKIPPED — e.g.
- * `wait: false` — goes through the normal retry loop, where its onSkip `retry`
- * re-runs it.) `skipRetry` is passed so a `retry` entry is
- * treated as a non-match and a later `goToStep`/`stop` entry can apply.
- */
-async function resolveStepSkipRouting(
-  step: any,
-  platform: string | undefined,
-  stepOutputsById: Record<string, any>
-): Promise<RoutingDecision> {
-  return await resolveStepRouting({
-    status: "SKIPPED",
-    step,
-    context: buildConditionContext({ platform, steps: stepOutputsById }),
-    skipRetry: true,
-  });
 }
 
 // Effective autoRecord setting for a test: same precedence as autoScreenshot
@@ -5741,43 +5709,13 @@ async function runContext({
       test?.annotationDefaults,
     ]);
 
-    // Iterates steps
-    let stepExecutionFailed = false;
-    // The reason recorded on steps skipped after execution stopped. Defaults to
-    // the failure wording (the only way execution stopped before routing); a
-    // non-failure routing `stop` (e.g. onPass/onSkip stop) overwrites it with an
-    // accurate message so a passing step's stop isn't mislabeled as a failure.
-    let stopReason = "Skipped: a prior step failed.";
-    // Pre-assign stepIds for every step BEFORE the loop. `goToStep` routing
-    // needs a stepId -> index map up front so a jump can target a not-yet-run
-    // step. Safe because the same derivation + order-preserving de-dup is used
-    // as the (previous) in-loop assignment, and `contentHash` excludes `stepId`
-    // (stepId is in detectTests' HASH_EXCLUDED_KEYS) — so existing specs get
-    // byte-identical ids. Affected selection derives the same IDs, to find the
-    // default files of captures (ADR 01295).
-    const stepIds = deriveStepIds(context.steps, test.testId);
-    for (const [index, step] of (context.steps as any[]).entries()) {
-      step.stepId = stepIds[index];
-      // After the ID, which hashes the authored step: steps that never run
-      // still report their effective form (ADR 01167).
-      useEffectiveStep(step);
-      placeCapturePaths(step, config);
-    }
-    // Map each stepId to its index for `goToStep` jumps (first occurrence wins,
-    // so a duplicated stepId routes to the earliest one).
-    const indexByStepId = new Map<string, number>();
-    context.steps.forEach((s: any, idx: number) => {
-      if (s.stepId && !indexByStepId.has(s.stepId)) {
-        indexByStepId.set(s.stepId, idx);
-      }
-    });
-    // Tracks how many times each stepId's report has been produced, so a step
-    // re-run by a backward `goToStep` jump can record its visit number.
-    const visitCountById = new Map<string, number>();
-    // Push a step report, stamping `visit` (1-based count of times this stepId
-    // has been recorded) once a goToStep loop produces more than one. Additive:
-    // a single-visit report omits `visit` and stays byte-identical (mirrors
-    // `attempts`). Used for EVERY step-report push — ran, skipped, routing
+    // Stable stepIds and effective steps before the loop (ADR 01300), then the
+    // Node-only capture paths.
+    prepareSteps(context.steps, test.testId);
+    for (const step of context.steps as any[]) placeCapturePaths(step, config);
+    const visits = visitStamper();
+    // Push a step report, stamping `visit` once a goToStep loop records a step
+    // more than once. Used for EVERY step-report push — ran, skipped, routing
     // failures, and the end-of-context recording stops — so re-visited steps
     // are stamped consistently.
     pushStepReport = (rep: any) => {
@@ -5793,11 +5731,7 @@ async function runContext({
         });
         return;
       }
-      if (rep.stepId) {
-        const n = (visitCountById.get(rep.stepId) ?? 0) + 1;
-        visitCountById.set(rep.stepId, n);
-        if (n > 1) rep.visit = n;
-      }
+      visits.stamp(rep);
       // The internal cleanup marker (`_fromAfter`) is non-enumerable, so a
       // `{...step}` report spread already drops it; delete defensively here so
       // it can never leak into a report through any push site.
@@ -5819,126 +5753,32 @@ async function runContext({
       clog("error", reason);
       const last = contextReport.steps.pop();
       if (!last) return;
-      if (last.stepId) visitCountById.set(last.stepId, (visitCountById.get(last.stepId) ?? 1) - 1);
+      visits.unstamp(last.stepId);
       pushStepReport({
         ...last,
         result: "FAIL",
         resultDescription: [last.resultDescription, reason].filter(Boolean).join(" "),
       });
     };
-    const missingStepReason = (stepId: string) =>
-      `Couldn't route to step \`${stepId}\`: no step has that \`stepId\`.`;
-    // Per-step outputs accumulator: maps each completed step's stepId to its
-    // computed `outputs` bag, so later steps' guard `if` conditions can read a
-    // prior step's outputs via `$$steps.<stepId>.outputs.*`. Additive
-    // bookkeeping local to this context — it does not change any existing path.
-    const stepOutputsById: Record<string, any> = {};
-    // Apply an onSkip routing decision for a reached-but-skipped step (unsafe or
-    // guard-`if` false). Returns true when it JUMPED (goToStep moved the cursor)
-    // so the caller `continue`s without `i++`; returns false otherwise (the
-    // caller advances normally). `stop` and an unknown-target `goToStep` both
-    // fail-safe to stopping execution.
-    const applySkipRouting = (decision: RoutingDecision): boolean => {
-      if (decision.action === "stop") {
-        stepExecutionFailed = true;
-        stopReason =
-          "Skipped: a prior step stopped execution (routing).";
-        return false;
-      }
-      if (decision.action === "goToStep") {
-        const target = indexByStepId.get(decision.stepId);
-        if (target === undefined) {
-          // An unknown target is a routing misconfiguration. Fail the skipped
-          // step that routed, so the verdict reflects it — mirrors the run-path.
-          failRoutedStep(missingStepReason(decision.stepId));
-          stepExecutionFailed = true;
-          stopReason = `Skipped: routing \`goToStep\` target \`${decision.stepId}\` doesn't exist.`;
-          return false;
-        }
-        i = target; // JUMP (no stepExecutionFailed — flow != verdict)
-        return true;
-      }
-      // continue / retry (no-op for a never-run step): advance normally.
-      return false;
-    };
-    // Indexed loop (not for…of) so `goToStep` routing can move the cursor.
-    // `totalVisits` + `MAX_TOTAL_VISITS` is a fail-safe against a goToStep loop:
-    // linear execution can never reach the cap, but a backward jump that never
-    // makes progress would, and we stop rather than hang.
-    let i = 0;
-    let totalVisits = 0;
-    const MAX_TOTAL_VISITS = context.steps.length * 1000 + 1000;
-    while (i < context.steps.length) {
-      const stepIndex = i; // keep this name (autoScreenshot reads it)
-      const step = context.steps[i];
-
-      totalVisits++;
-      if (totalVisits > MAX_TOTAL_VISITS) {
-        // Surface the runaway as a FAIL so the verdict reflects the abnormal
-        // termination — a force-terminated goToStep cycle must not report green.
-        failRoutedStep(
-          `Couldn't finish the context: routing ran more than ${MAX_TOTAL_VISITS} steps. Check \`goToStep\` for a loop.`
-        );
-        stepExecutionFailed = true;
-        break;
-      }
-
-      if (logLevelEnabled(config, "debug")) clog("debug", `STEP:\n${JSON.stringify(step, null, 2)}`);
-
-      if (step.unsafe && runnerDetails.allowUnsafeSteps === false) {
-        clog(
-          "warning",
-          `Skipped: unsafe step \`${step.stepId}\` in test \`${test.testId}\`, context \`${context.contextId}\`.`
-        );
-        // Mark as skipped
-        const stepReport = {
-          ...step,
-          result: "SKIPPED",
-          resultDescription: "Skipped: unsafe steps aren't allowed. Pass `--allow-unsafe` to run them.",
-        };
-        pushStepReport(stepReport);
-        // onSkip fires only for a REACHED step. The unsafe check precedes the
-        // `stepExecutionFailed` gate below, so an unsafe step DOWNSTREAM of a
-        // prior stop reaches here too — but it is not reached, so its onSkip
-        // must NOT fire (the `!stepExecutionFailed` guard). For a genuinely
-        // reached unsafe-skip, onSkip runs (default continue; `stop` halts the
-        // test; `goToStep` jumps). The unsafe gate also precedes the cleanup
-        // (`_fromAfter`) exception below, so an unsafe cleanup step is still
-        // skipped — the safety gate wins over the hard-route.
-        if (!stepExecutionFailed) {
-          const decision = await resolveStepSkipRouting(
-            step,
-            context.platform,
-            stepOutputsById
-          );
-          const jumped = applySkipRouting(decision);
-          if (jumped) continue; // goToStep moved the cursor — don't i++
-        }
-        i++;
-        continue;
-      }
-
-      // Skip remaining steps once execution has stopped (downstream of a prior
-      // failure or a routing `stop`). These steps are NOT reached, so no routing
-      // fires for them, and the reason reflects why execution stopped.
-      // EXCEPTION: cleanup (`_fromAfter`) steps are hard-routed — they run after
-      // the test no matter what stopped execution, so they're not skipped here.
-      if (stepExecutionFailed && !step._fromAfter) {
-        const stepReport = {
-          ...step,
-          result: "SKIPPED",
-          resultDescription: stopReason,
-        };
-        pushStepReport(stepReport);
-        i++;
-        continue;
-      }
-      // A cleanup step that drives the stuck browser would queue behind its
-      // navigation (ADR 01252). Cleanup on a process, an app, or a healthy
-      // session still runs.
-      const navigationStuck = () =>
-        sessionDrivers(browserSessions, driver).some((d: any) => d?.state?.navigationTimedOut);
-      if (
+    // A cleanup step that drives the stuck browser would queue behind its
+    // navigation (ADR 01252). Cleanup on a process, an app, or a healthy
+    // session still runs.
+    const navigationStuck = () =>
+      sessionDrivers(browserSessions, driver).some((d: any) => d?.state?.navigationTimedOut);
+    // The shared step loop (ADR 01300): guards, the unsafe gate, routing,
+    // retries, and `goToStep`. The hooks add what only Node has.
+    await runStepLoop(context.steps, {
+      platform: context.platform,
+      allowUnsafe: runnerDetails.allowUnsafeSteps !== false,
+      unsafeDescription: "Skipped: unsafe steps aren't allowed. Pass `--allow-unsafe` to run them.",
+      push: pushStepReport,
+      failRouted: failRoutedStep,
+      onStepStart: (step) => {
+        if (logLevelEnabled(config, "debug")) clog("debug", `STEP:\n${JSON.stringify(step, null, 2)}`);
+      },
+      onUnsafeSkip: (step) =>
+        clog("warning", `Skipped: unsafe step \`${step.stepId}\` in test \`${test.testId}\`, context \`${context.contextId}\`.`),
+      blockedReason: (step) =>
         step._fromAfter &&
         navigationStuck() &&
         cleanupBlockedByStuckNavigation({
@@ -5949,72 +5789,33 @@ async function runContext({
           processRegistry,
           surfaceTracker,
         })
-      ) {
-        pushStepReport({
-          ...step,
-          result: "SKIPPED",
-          resultDescription: "Skipped: the browser is stuck on a navigation that outlived `timeout`.",
-        });
-        i++;
-        continue;
-      }
-
-      // Step-level guard `if`: evaluated BEFORE the action runs. The guard sees
-      // `$$platform` and prior steps' outputs via `$$steps.<stepId>.outputs.*`
-      // (the current step's own `$$outputs.*` is NOT available — it hasn't run
-      // yet). `if` is `string | string[]` (array = AND, all must be truthy) and
-      // fails CLOSED (an unresolvable `$$` -> false). When the guard is not all
-      // true the step is SKIPPED: the action is NOT run, and this does NOT trip
-      // `stepExecutionFailed`, so later steps still run.
-      if (step.if) {
-        const guardContext = buildConditionContext({
-          platform: context.platform,
-          steps: stepOutputsById,
-        });
-        const guardPassed = await evaluateGuard(step.if, guardContext);
-        if (!guardPassed) {
-          const stepReport = {
-            ...step,
-            result: "SKIPPED",
-            resultDescription: "Skipped: guard `if` condition not met.",
+          ? "Skipped: the browser is stuck on a navigation that outlived `timeout`."
+          : undefined,
+      beforeRun: (step) => {
+        metaValues.specs[spec.specId].tests[test.testId].contexts[context.contextId].steps[step.stepId] = {};
+      },
+      // Surface-less steps act on the ACTIVE browser surface, re-resolved per
+      // attempt, since a step can change the active session. The `?? driver`
+      // fallback keeps `state.sessionRegistry` reachable after every session
+      // closed, so a later goTo can re-open a browser through it.
+      runStep: async (step) => {
+        // Narrated recordings (ADR 01311): give the step its line before it
+        // runs, so a voiced line's length is known and the hold can follow.
+        const narrationHosts = [...sessionDrivers(browserSessions, driver), appSession?.recordingHost];
+        try {
+          await narrateBeforeStep({
+            config,
+            step,
+            contentPath: test.contentPath ?? spec.contentPath,
+            hosts: narrationHosts,
+          });
+        } catch (error: any) {
+          return {
+            status: "FAIL",
+            description: `Couldn't narrate this step: ${error?.message ?? error}`,
+            outputs: {},
           };
-          pushStepReport(stepReport);
-          // Reached-but-skipped: the onSkip handler fires (default continue;
-          // `stop` halts; `goToStep` jumps). This branch is already past the
-          // `stepExecutionFailed` gate above, so it is unreachable when stopped;
-          // the `!stepExecutionFailed` guard keeps the "not reached -> no
-          // routing" invariant explicit and robust if the branch order ever
-          // changes.
-          if (!stepExecutionFailed) {
-            const decision = await resolveStepSkipRouting(
-              step,
-              context.platform,
-              stepOutputsById
-            );
-            const jumped = applySkipRouting(decision);
-            if (jumped) continue; // goToStep moved the cursor — don't i++
-          }
-          i++;
-          continue;
         }
-      }
-
-      // Set meta values
-      metaValues.specs[spec.specId].tests[test.testId].contexts[
-        context.contextId
-      ].steps[step.stepId] = {};
-
-      // Run the step once: execute it, normalize the result, and build the
-      // step report. Used by the initial run and each retry attempt.
-      // Surface-less steps act on the ACTIVE browser surface (Phase 4) —
-      // re-resolved per attempt, since a step can change the active session.
-      // The `?? driver` fallback matters when every session has been explicitly
-      // closed: `driver` is then deleted, but it still carries
-      // `state.sessionRegistry`, so a later goTo can re-open a browser through
-      // it. Surface-less browser steps in that (pathological) state fail on the
-      // dead session — acceptable; the run closed its own browser mid-test.
-      const runStepOnce = async () => {
-        const stepStart = Date.now();
         const r = await runStep({
           config: config,
           context: context,
@@ -6031,196 +5832,74 @@ async function runContext({
           appSession: appSession,
           surfaceTracker: surfaceTracker,
         });
-        if (logLevelEnabled(config, "debug")) clog(
-          "debug",
-          `RESULT: ${r.status}\n${JSON.stringify(r, null, 2)}`
-        );
-        r.result = r.status;
-        r.resultDescription = r.description;
-        delete r.status;
-        delete r.description;
-        // Stamp AFTER the spread: `step` may carry an authored `duration`
-        // input (a click's press duration, an annotation's display duration),
-        // and `r` is the runStep result — neither may clobber the timing.
-        // On retry the loop below discards this report wholesale, so the
-        // surviving value is the FINAL attempt's, per ADR 01083.
-        return {
-          ...step,
-          ...r,
-          startedAt: new Date(stepStart).toISOString(),
-          durationMs: Date.now() - stepStart,
-        } as any;
-      };
-
-      // Run the step, then resolve routing. A `retry` decision re-runs the step
-      // (up to `limit` retries — so `limit + 1` total runs — waiting `delay`
-      // with `fixed`/`exponential`
-      // backoff) until the result no longer routes `retry` or the limit is hit;
-      // once exhausted, routing is re-resolved with retry entries skipped to get
-      // the terminal action (so `onFail:[{retry},{continue}]` = "retry then
-      // continue"; `onFail:[{retry}]` = "retry then the default stop"). Each
-      // attempt re-runs the whole step (assertions included), so a transient
-      // failure can recover to PASS. flow != verdict: routing only chooses flow;
-      // the step's reported result is the final attempt's.
-      let stepReport = await runStepOnce();
-      let attempts = 1;
-      let routingDecision: RoutingDecision;
-      while (true) {
-        // Record this attempt's outputs so the routing selector can read the
-        // step's own `$$steps.<id>.outputs.*` (and so the FINAL value lands in
-        // the accumulator for later steps). Reached only for steps that ran.
-        if (step.stepId) {
-          stepOutputsById[step.stepId] = { outputs: stepReport.outputs ?? {} };
-        }
-        const routingContext = buildConditionContext({
-          platform: context.platform,
-          outputs: stepReport.outputs,
-          steps: stepOutputsById,
-        });
-        routingDecision = await resolveStepRouting({
-          status: stepReport.result,
-          step,
-          context: routingContext,
-        });
-        if (routingDecision.action !== "retry" || navigationStuck()) break;
-        if (attempts > routingDecision.limit) {
-          // Retries exhausted: re-resolve ignoring retry entries to get the
-          // terminal action (a later entry, or the status default).
-          routingDecision = await resolveStepRouting({
-            status: stepReport.result,
-            step,
-            context: routingContext,
-            skipRetry: true,
-          });
-          break;
-        }
-        const waitMs = computeRetryDelay(
-          routingDecision.delay,
-          routingDecision.backoff,
-          attempts - 1
-        );
-        if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
-        clog(
-          "debug",
-          `Retrying step (attempt ${attempts + 1}, limit ${routingDecision.limit})`
-        );
-        attempts++;
-        stepReport = await runStepOnce();
-      }
-      // Record the total run count when the step was retried (additive — absent
-      // for an un-retried step, so its report is byte-identical).
-      if (attempts > 1) stepReport.attempts = attempts;
+        if (logLevelEnabled(config, "debug")) clog("debug", `RESULT: ${r.status}\n${JSON.stringify(r, null, 2)}`);
+        return r;
+      },
+      onRetry: (_step, _index, attempt, limit) => clog("debug", `Retrying step (attempt ${attempt}, limit ${limit})`),
       // A navigation that outlived its `timeout` leaves the session stuck, and
       // any later step would queue behind it (ADR 01252). Stop the test
       // whatever the routing said, so the context retries on a fresh session.
-      if (navigationStuck()) routingDecision = { action: "stop", scope: "test" };
-
-      // Capture a post-step screenshot for autoScreenshot runs (final attempt
-      // only). Applies to every step that drove a browser, native app, or
-      // device, from the surface it drove (ADR 01177, DA1b; explicit
-      // `screenshot` steps already produce an image); failed steps are
-      // captured too — the failure frame is often the most useful. A capture
-      // failure logs a warning, never fails.
-      // Note: the filename derives from `stepIndex`, so a backward `goToStep`
-      // re-visit of the same step overwrites the prior visit's image
-      // (latest-visit-wins) — acceptable; the report's `visit` marks re-runs.
-      // The synthetic autoRecord step isn't counted, so the first authored
-      // step is `01-…`.
-      const autoScreenshotDriver = activeDriver(browserSessions) ?? driver;
-      const shotSurface = autoScreenshotEnabled
-        ? autoScreenshotSurface({
-            step,
+      forceStop: navigationStuck,
+      afterRun: async (step, stepIndex, stepReport) => {
+        // Hold until a narrated line has been spoken (ADR 01311). A FAILed
+        // step leaves every live span short of its later lines.
+        const narrationHosts = [...sessionDrivers(browserSessions, driver), appSession?.recordingHost];
+        markNarrationsDirty(narrationHosts, stepReport);
+        await narrateAfterStep(narrationHosts);
+        // A post-step screenshot for autoScreenshot runs (final attempt only),
+        // from the surface the step drove (ADR 01177). Failed steps too: the
+        // failure frame is often the most useful. A capture failure only warns.
+        // The filename derives from `stepIndex`, so a `goToStep` re-visit
+        // overwrites the prior image; the report's `visit` marks re-runs. The
+        // synthetic autoRecord step isn't counted.
+        const autoScreenshotDriver = activeDriver(browserSessions) ?? driver;
+        const shotSurface = autoScreenshotEnabled
+          ? autoScreenshotSurface({
+              step,
+              driver: autoScreenshotDriver,
+              appSession,
+              processRegistry,
+              surfaceTracker,
+            })
+          : null;
+        if (shotSurface) {
+          const synthetic = context.steps.filter(isSyntheticAutoRecordStart).length;
+          const capturedPath = await captureAutoScreenshot({
+            config,
             driver: autoScreenshotDriver,
+            spec,
+            test,
+            context,
+            step,
+            stepIndex: stepIndex - synthetic,
+            stepCount: context.steps.length - synthetic,
+            surface: shotSurface.surface,
             appSession,
             processRegistry,
             surfaceTracker,
-          })
-        : null;
-      if (shotSurface) {
-        const synthetic = context.steps.filter(isSyntheticAutoRecordStart).length;
-        const capturedPath = await captureAutoScreenshot({
-          config,
-          driver: autoScreenshotDriver,
-          spec,
-          test,
-          context,
-          step,
-          stepIndex: stepIndex - synthetic,
-          stepCount: context.steps.length - synthetic,
-          surface: shotSurface.surface,
-          appSession,
-          processRegistry,
-          surfaceTracker,
-        });
-        if (capturedPath) stepReport.autoScreenshotPath = capturedPath;
-      }
-
-      // Recording checkpoints (ADR 01075): while a checkpoint-enabled
-      // recording is active, capture a compare-only screenshot per handle
-      // after every step (final attempt only, same placement rationale as
-      // autoScreenshot — retry frames would poison the staged captures).
-      // The record step's own post-step capture is the opening bookend.
-      // The host is the ACTIVE session's driver — the same driver runStep
-      // pushed the handle onto — falling back to the app session's host for
-      // app-only contexts (which skip capture inside the helper: no browser
-      // driver to capture with).
-      // Recordings live per SESSION, so sweep every live session driver the
-      // way stopAllRecordings does — not just the active one. A span started
-      // on a second browser surface keeps its handle on that session's
-      // driver; checking only the active session would silently capture
-      // nothing for it. Each driver is both the host (whose recordings we
-      // read) and the capture source, so a checkpoint always photographs the
-      // surface its own recording is filming.
-      for (const checkpointDriver of sessionDrivers(browserSessions, driver)) {
-        await captureRecordingCheckpoints({
-          config,
-          driver: checkpointDriver,
-          recordingHost: checkpointDriver,
-          step,
-          stepStatus: stepReport.result,
-          stepIndex,
-          stepCount: context.steps.length,
-          testId: test.testId,
-          appSession,
-        });
-      }
-
-      pushStepReport(stepReport);
-
-      // Apply the terminal routing decision. `continue` runs the next step; a
-      // `stop` halts the remaining steps in this context (the step schema
-      // allows only `stop: "test"`, ADR 01168);
-      // `goToStep` jumps the cursor to the target step. flow != verdict: a
-      // FAILed step routed `continue`/`goToStep` still leaves the test FAILed
-      // via rollUpResults. EXCEPTION: a cleanup (`_fromAfter`) step never stops
-      // execution — cleanup is best-effort and must not cascade-skip later
-      // cleanup steps; its FAIL still counts in the rollup so failures surface.
-      if (routingDecision.action === "stop" && !step._fromAfter) {
-        stepExecutionFailed = true;
-        // Name the failure when a FAIL stops the test (the
-        // default onFail:stop); otherwise record that routing stopped it.
-        stopReason =
-          stepReport.result === "FAIL"
-            ? "Skipped: a prior step failed."
-            : "Skipped: a prior step stopped execution (routing).";
-        i++;
-      } else if (routingDecision.action === "goToStep") {
-        const target = indexByStepId.get(routingDecision.stepId);
-        if (target === undefined) {
-          // An unknown target is a routing misconfiguration (e.g. a typo'd
-          // stepId). Fail the step that routed so it can't silently report
-          // green, then stop the rest of the context.
-          failRoutedStep(missingStepReason(routingDecision.stepId));
-          stepExecutionFailed = true;
-          stopReason = `Skipped: routing \`goToStep\` target \`${routingDecision.stepId}\` doesn't exist.`;
-          i++;
-        } else {
-          i = target; // JUMP (no stepExecutionFailed — flow != verdict)
+          });
+          if (capturedPath) stepReport.autoScreenshotPath = capturedPath;
         }
-      } else {
-        i++; // continue
-      }
-    }
+        // Recording checkpoints (ADR 01075): a compare-only screenshot per
+        // handle after every step, final attempt only. Recordings live per
+        // SESSION, so sweep every live session driver, not just the active one;
+        // each driver is both the host whose recordings are read and the
+        // capture source.
+        for (const checkpointDriver of sessionDrivers(browserSessions, driver)) {
+          await captureRecordingCheckpoints({
+            config,
+            driver: checkpointDriver,
+            recordingHost: checkpointDriver,
+            step,
+            stepStatus: stepReport.result,
+            stepIndex,
+            stepCount: context.steps.length,
+            testId: test.testId,
+            appSession,
+          });
+        }
+      },
+    });
 
     // Stop every recording still active at the end of the context (the
     // synthetic autoRecord capture plus any explicit record steps the author
@@ -6636,24 +6315,6 @@ async function stopAllRecordings({
   }
 }
 
-// Make a step its effective form, the one validate() returns: shorthand
-// expanded and defaults filled (ADR 01167). In place, so the report that spreads
-// this step echoes it and the runner's markers (`__autoRecord`, the hidden
-// `_fromAfter`) survive. An invalid step stays as it is; its handler says why.
-// validate() leaves a whole-variable action, such as `"goTo": "$NAV"`, as
-// authored, because the variable can hold the whole action object. After
-// substitution, `substituted` normalizes one that's left, an unset variable, as
-// text. That second, literal pass is on purpose. A variable that resolved was
-// normalized by the first pass, and every pass is idempotent, so the second
-// changes only an unset variable's text.
-function useEffectiveStep(step: any, { substituted = false } = {}) {
-  const authored = Object.fromEntries(Object.entries(step).filter(([key]) => !key.startsWith("__")));
-  const validation = validate({ schemaKey: "step_v3", object: authored });
-  if (!validation.valid) return;
-  if (substituted) normalize("step_v3", validation.object, { literal: true });
-  Object.assign(step, validation.object);
-}
-
 // Place a capture's relative path under its `directory`, else outputDir, in
 // place (ADR 01173). That's a file the normalizer named for its step, or a path
 // with no spec file behind it: a path written in a spec file is already
@@ -6704,47 +6365,24 @@ async function runStep({
   surfaceTracker?: ActiveSurfaceTracker;
 }): Promise<any> {
   let actionResult: any;
-  // Load values from environment variables, except in conditions: the step's
-  // `if` and `assertions`, and its routing entries' `if`. Those bind variables
-  // as data when they're evaluated (ADR 01264); splicing a raw value in here
-  // would let it run as code.
-  const conditions: Array<[any, string, any]> = [];
-  const holdCondition = (owner: any, key: string) => {
-    // Detach the value, so `replaceEnvs` never walks it: it rewrites arrays in
-    // place, and a self-referencing variable would recurse without end.
-    if (owner && typeof owner === "object" && key in owner) {
-      conditions.push([owner, key, owner[key]]);
-      delete owner[key];
-    }
-  };
-  holdCondition(step, "if");
-  holdCondition(step, "assertions");
-  for (const key of ["onPass", "onFail", "onWarning", "onSkip"]) {
-    if (Array.isArray(step?.[key])) step[key].forEach((entry: any) => holdCondition(entry, "if"));
-  }
-  // A live shell expands its own variables (ADR 01265). replaceEnvs still
-  // walks these fields, which registers what it substitutes for masking, and
-  // then they get their authored text back.
-  const liveShellFields: [any, string, any][] = [];
-  for (const action of ["runShell", "runCode"]) {
-    const payload = step?.[action];
-    if (payload && typeof payload === "object" && payload.surface !== undefined) {
-      for (const key of ["command", "args", "code"]) {
-        if (key in payload) liveShellFields.push([payload, key, structuredClone(payload[key])]);
-      }
-    }
-  }
+  // The shared pipeline (src/core/portable/pipeline.ts): substitution with
+  // conditions held, then the effective step.
   try {
-    step = replaceEnvs(step);
-  } finally {
-    for (const [owner, key, condition] of conditions) owner[key] = condition;
-    for (const [owner, key, authored] of liveShellFields) owner[key] = authored;
+    step = prepareStep(step);
+  } catch (error: any) {
+    return { status: "FAIL", description: error.message };
   }
-  // Not a redundant re-validation. validate() leaves a whole-variable value such
-  // as "goTo": "$URL" as authored, so this pass normalizes it now that it's
-  // substituted. It also normalizes the authored steps getRunner() callers pass.
-  useEffectiveStep(step, { substituted: true });
   placeCapturePaths(step, config);
+  // The portable actions run through the shared registry, the same code every
+  // host runs. The active host is the Node host here.
+  const portable = (action: string) =>
+    PORTABLE_REGISTRY[action]({
+      config,
+      step,
+      host: getHost(),
+      driver,
+      openApiDefinitions: options?.openApiDefinitions,
+    });
   if (typeof step.click !== "undefined") {
     actionResult = await clickElement({
       config: config,
@@ -6761,7 +6399,7 @@ async function runStep({
       driver: driver,
     });
   } else if (typeof step.checkLink !== "undefined") {
-    actionResult = await checkLink({ config: config, step: step });
+    actionResult = await portable("checkLink");
   } else if (typeof step.checkFile !== "undefined") {
     actionResult = await checkFile({
       config,
@@ -6782,7 +6420,7 @@ async function runStep({
   } else if (typeof step.goTo !== "undefined") {
     actionResult = await goTo({ config: config, step: step, driver: driver });
   } else if (typeof step.loadVariables !== "undefined") {
-    actionResult = await loadVariables({ step: step });
+    actionResult = await portable("loadVariables");
   } else if (typeof step.saveCookie !== "undefined") {
     actionResult = await saveCookie({
       config: config,
@@ -6810,25 +6448,33 @@ async function runStep({
   } else if (typeof step.loadState !== "undefined") {
     actionResult = await loadState({ config, step, driver });
   } else if (typeof step.httpRequest !== "undefined") {
-    actionResult = await httpRequest({
-      config: config,
-      step: step,
-      openApiDefinitions: options?.openApiDefinitions,
-    });
+    actionResult = await portable("httpRequest");
   } else if (typeof step.record !== "undefined") {
     // App-only contexts have no browser driver: recordings live on the app
     // session's recordingHost (same `.state.recordings` shape) instead.
     // Threaded into startRecording too, so its already-recording dedupe
     // checks consult the same store this block pushes into.
     const recordingHost = driver ?? appSession?.recordingHost;
-    actionResult = await startRecording({
-      config: config,
-      context: context,
-      step: step,
-      driver: driver,
-      recordingHost,
-      appSession,
-    });
+    // Captions and voice (ADR 01311): resolved, and the voice loaded, before
+    // the recording starts, so the first narrated step doesn't stall in it.
+    let narration: Awaited<ReturnType<typeof prepareNarration>> = null;
+    let narrationError: string | undefined;
+    try {
+      const recordPath = typeof (step.record as any)?.path === "string" ? (step.record as any).path : "out.mp4";
+      narration = await prepareNarration({ config, context, step, targetPath: recordPath });
+    } catch (error: any) {
+      narrationError = String(error?.message ?? error);
+    }
+    actionResult = narrationError
+      ? { status: "FAIL", description: narrationError, outputs: {} }
+      : await startRecording({
+          config: config,
+          context: context,
+          step: step,
+          driver: driver,
+          recordingHost,
+          appSession,
+        });
     // Push the started recording onto the per-context stack so several can
     // overlap. Carry the step's `id`/`name` so a later stopRecord can target
     // it (by name) and end-of-context cleanup can identify the synthetic one.
@@ -6888,6 +6534,13 @@ async function runStep({
           !isMobileTargetPlatform(context?.platform)
         ) {
           handle.pendingAppWindowCrop = true;
+        }
+      }
+      if (narration) {
+        handle.narration = startNarration(narration, handle.type === "phantom");
+        if (narration.warnings.length && actionResult.status === "PASS") {
+          actionResult.status = "WARNING";
+          actionResult.description = [actionResult.description, ...narration.warnings].filter(Boolean).join(" ");
         }
       }
       recordingHost.state.recordings.push(handle);
@@ -7051,7 +6704,7 @@ async function runStep({
       surfaceTracker,
     });
   } else if (typeof step.wait !== "undefined") {
-    actionResult = await wait({ step: step, driver: driver });
+    actionResult = await portable("wait");
   } else {
     actionResult = {
       status: "FAIL",
@@ -7108,57 +6761,8 @@ async function runStep({
     delete actionResult.outputs.rawElement;
   }
 
-  // Evaluate author-written custom assertions (`step.assertions`). Strictly
-  // additive: with no usable `assertions` field this is a no-op and the
-  // actionResult is byte-identical. Folds custom records into
-  // actionResult.assertions and re-rolls actionResult.status. See
-  // evaluateCustomAssertions for the execution-error -> SKIPPED and
-  // implicit-FAIL short-circuit semantics.
-  if (step.assertions && actionResult) {
-    // Custom assertions are evaluated with an empty `steps` map (cross-step
-    // `$$steps.*` is deferred), so a `$$steps.*` reference always fails closed —
-    // turning a passing step into a FAIL with no explanation. Warn the author
-    // (parity with the spec/test-scope `guardReferencesSteps` warning) rather
-    // than letting the misuse silently fail the step.
-    if (customAssertionsReferenceSteps(step)) {
-      log(
-        config,
-        "warning",
-        `Step '${step.stepId || "(unnamed)"}': a custom assertion references '$$steps.*', which is not available to custom assertions yet — the assertion will always fail closed (the step fails). Remove the '$$steps.*' reference or assert on '$$outputs.*' instead.`
-      );
-    }
-    await evaluateCustomAssertions({
-      step,
-      actionResult,
-      platform: context?.platform,
-    });
-  }
-
-  // If variables are defined, resolve and set them
-  if (step.variables) {
-    await Promise.all(
-      Object.keys(step.variables).map(async (key: string) => {
-        const expression = step.variables[key];
-        // Missing values stay literal, but a failed evaluation fails the step,
-        // so later steps don't run with expression text as a value.
-        try {
-          process.env[key] = await resolveExpressionOrThrow({
-            expression: expression,
-            context: { ...metaValues, ...actionResult.outputs },
-          });
-          // Masked from here on when the run references it (ADR 01178).
-          registerExport(key, process.env[key]);
-        } catch (error: any) {
-          // An earlier failure is the one that matters to the reader.
-          if (actionResult.status !== "FAIL") {
-            actionResult.description = `Couldn't set variable ${key}: ${error.message}`;
-          }
-          actionResult.status = "FAIL";
-        }
-      })
-    );
-  }
-  return actionResult;
+  // The shared pipeline: custom assertions, then the `variables` export.
+  return finishStep({ config, step, actionResult, metaValues, platform: context?.platform });
 }
 
 // Start one Appium server on a free port and resolve once it answers /status.
@@ -7222,11 +6826,60 @@ async function spawnAppiumServer(
       `Appium process error: ${err?.stack ?? err?.message ?? String(err)}`
     );
   });
-  proc.stdout.on("data", () => {});
-  proc.stderr.on("data", () => {});
   // Overlap webdriverio's ~350 ms import with Appium's boot (ADR 01135).
   prefetchHeavyDep("webdriverio", { cacheDir: config?.cacheDir });
-  return { port, process: proc, display };
+  return trackAppiumStartup({ port, process: proc, display });
+}
+
+// Wait for a spawned server. One that exits first is replaced once, in place,
+// so the caller's `server` always names the live process (ADR 01305).
+async function awaitAppiumServer(
+  server: AppiumServer,
+  respawn: () => Promise<AppiumServer>,
+  {
+    config,
+    appiumHome,
+    onRestart,
+    cancelled = () => false,
+    probe,
+    timeoutMs,
+  }: {
+    config: any;
+    appiumHome?: string;
+    onRestart?: (port: number) => void;
+    // True once the caller is tearing down: the process was ended on purpose,
+    // and nothing would end a replacement.
+    cancelled?: () => boolean;
+    probe?: (port: number) => Promise<boolean>;
+    timeoutMs?: number;
+  }
+): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    const ready = await appiumIsReady(server.port, timeoutMs, {
+      pollMs: APPIUM_READY_POLL_MS,
+      probe,
+      server,
+      clearLock: async () => {
+        const lock = appiumHome && (await clearAbandonedAppiumLock(appiumHome));
+        if (lock)
+          log(config, "warning", `Removed an abandoned Appium lock file: \`${lock}\`.`);
+      },
+    });
+    if (ready) {
+      server.startup = undefined;
+      return;
+    }
+    const problem = `Couldn't start Appium: the process ${server.startup?.ended} before it was ready.`;
+    if (attempt === 2 || cancelled())
+      throw new Error(problem + startupOutput(server));
+    log(config, "warning", `${problem} Trying once more.`);
+    Object.assign(server, await respawn());
+    if (cancelled()) {
+      await killTree(server.process?.pid);
+      throw new Error(problem);
+    }
+    onRestart?.(server.port);
+  }
 }
 
 async function startAppiumServer(
@@ -7238,19 +6891,19 @@ async function startAppiumServer(
   // chromedriver-autodownload opt-in for android mobile-web sessions.
   extraArgs?: string[]
 ): Promise<AppiumServer> {
-  const server = await spawnAppiumServer(
-    appiumEntry,
-    config,
-    display,
-    extraEnv,
-    extraArgs
-  );
+  // Fixed here: another runner in this process can change the variable before a
+  // restart (ADR 01305).
+  const env = { APPIUM_HOME: process.env.APPIUM_HOME!, ...extraEnv };
+  const start = () =>
+    spawnAppiumServer(appiumEntry, config, display, env, extraArgs);
+  const server = await start();
   try {
-    await appiumIsReady(server.port, undefined, {
-      pollMs: APPIUM_READY_POLL_MS,
+    await awaitAppiumServer(server, start, {
+      config,
+      appiumHome: env.APPIUM_HOME,
     });
   } catch (error) {
-    // appiumIsReady threw or timed out — the spawned child is still alive and
+    // awaitAppiumServer threw or timed out — the spawned child is still alive and
     // would leak (orphan process, port still bound). Tear it down before
     // propagating so subsequent runs don't trip on the stale state. Awaited
     // so the process is confirmed gone before this function returns control
@@ -7269,8 +6922,9 @@ const STATUS_PROBE_TIMEOUT_MS = 10000;
 
 // Delay execution until Appium server is available. Probe `/status`
 // IMMEDIATELY, then poll on a short 250ms interval until ready or the overall
-// timeout — a server that is already up returns in ~one round-trip instead of
+// timeout. A server that is already up returns in ~one round-trip instead of
 // paying a fixed leading 1s sleep (the old loop slept before its first probe).
+// Returns false as soon as `server`'s process ends (ADR 01305).
 // `probe`/`sleep` are injectable for hermetic unit tests; the overall timeout
 // cap (default 120s) is unchanged.
 async function appiumIsReady(
@@ -7280,8 +6934,11 @@ async function appiumIsReady(
     probe?: (port: number) => Promise<boolean>;
     sleep?: (ms: number) => Promise<void>;
     pollMs?: number;
+    server?: AppiumServer;
+    // Runs before the first probe and then about once a second.
+    clearLock?: () => Promise<void>;
   } = {}
-) {
+): Promise<boolean> {
   const pollMs = deps.pollMs ?? 250;
   const probe =
     deps.probe ??
@@ -7301,11 +6958,17 @@ async function appiumIsReady(
   const sleep =
     deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const start = Date.now();
+  let lockCheckedAt = -Infinity;
   while (true) {
+    if (deps.clearLock && Date.now() - lockCheckedAt >= 1000) {
+      lockCheckedAt = Date.now();
+      await deps.clearLock();
+    }
+    if (deps.server?.startup?.ended) return false;
     if (await probe(port)) return true;
     if (Date.now() - start > timeoutMs) {
       throw new Error(
-        `Appium server on port ${port} failed to start within ${timeoutMs / 1000} seconds`
+        `Couldn't start Appium: the server on port ${port} wasn't ready within ${timeoutMs / 1000} seconds.${deps.server ? startupOutput(deps.server) : ""}`
       );
     }
     await sleep(pollMs);
@@ -7652,64 +7315,25 @@ async function getRunner(options: any = {}) {
   // Set Appium home directory
   setAppiumHome({ cacheDir: config?.cacheDir });
 
-  // Start Appium server on a free ephemeral port. Same `node <entry>`
-  // pattern as the runSpecs spawn above — see comment there.
-  const appiumPort = await findFreePort();
   const appiumEntry = resolveHeavyDepPath("appium", { cacheDir: config?.cacheDir });
   if (!appiumEntry) {
     throw new Error(
       "appium is not installed. Run `doc-detective install runtime appium` to install it."
     );
   }
-  const appium = spawn(
-    process.execPath,
-    [
-      appiumEntry,
-      "-a",
-      "127.0.0.1",
-      "-p",
-      String(appiumPort),
-      // Load only the desktop browser drivers (ADR 01117).
-      ...useDriversArgs(
-        process.env.APPIUM_HOME!,
-        browserPoolDriverPackages(process.platform)
-      ),
-    ],
-    {
-      windowsHide: true,
-      // As in spawnAppiumServer: cwd is incidental to Appium, so an unknown
-      // package root (undefined) lets spawn use process.cwd() rather than fail.
-      cwd: packageRoot(),
-    }
+  const server = await startAppiumServer(
+    appiumEntry,
+    config,
+    undefined,
+    undefined,
+    // Load only the desktop browser drivers (ADR 01117).
+    useDriversArgs(
+      process.env.APPIUM_HOME!,
+      browserPoolDriverPackages(process.platform)
+    )
   );
-  // Without a listener an "error" event from spawn (e.g. ENOENT, EACCES)
-  // would crash the process before appiumIsReady's timeout could surface
-  // a meaningful failure.
-  appium.on("error", (err: any) => {
-    log(config, "warning", `Appium process error: ${err?.stack ?? err?.message ?? String(err)}`);
-  });
-  // Appium logs every command. Unread, its output fills the pipe and Appium
-  // stops answering, a hundred or so commands in.
-  appium.stdout?.on("data", () => {});
-  appium.stderr?.on("data", () => {});
-  prefetchHeavyDep("webdriverio", { cacheDir: config?.cacheDir }); // ADR 01135
-
-  // Wait for Appium to be ready. Same kill-on-throw guard as in
-  // runSpecs above — without it, a startup timeout would leave an
-  // orphan Appium child holding the ephemeral port.
-  try {
-    await appiumIsReady(appiumPort, undefined, {
-      pollMs: APPIUM_READY_POLL_MS,
-    });
-  } catch (error) {
-    try {
-      if (appium && appium.pid) kill(appium.pid);
-    } catch {
-      // best-effort cleanup; the parent error is what matters
-    }
-    throw error;
-  }
-  log(config, "debug", `Appium is ready for external driver on port ${appiumPort}.`);
+  const appium = server.process!;
+  const appiumPort = server.port;
 
   // Get Chrome driver capabilities
   const caps: any = getDriverCapabilities({

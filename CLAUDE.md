@@ -145,7 +145,7 @@ Unit tests are necessary but not sufficient. When you add or change a **user-fac
 - The interaction with related features (overlap, fallback, conflict, skip paths).
 - The graceful-degradation and guard paths (unsupported platform, headless, missing dependency).
 
-Fixtures live in [test/core-artifacts/](test/core-artifacts) as `*.spec.json` files, organized into **per-feature subdirectories** (`navigation/`, `interactions/`, `capture/`, `recording/`, `routing/`, `guards/`, `http/`, `process/`, `sessions/`). In CI the subdirectories run grouped into **bundles**, one job per bundle and OS, through the reusable [.github/workflows/fixtures.yml](.github/workflows/fixtures.yml). Heavy or special-cased groups get a job to themselves. Fast groups share a job through a comma-joined `input`. See [ADR 01022](adrs/01022-parallel-feature-fixture-jobs.md) for the fan-out, and [ADR 01048](adrs/01048-reduce-pr-gate-latency.md) for the bundling that amends it. A pull request runs the Ubuntu legs, plus the platforms its `ci:*` labels or platform-named paths opt in to. The release gate runs every OS, iOS, and Android leg ([ADR 01269](adrs/01269-linux-first-pr-gate.md); labels in [test/AGENTS.md](test/AGENTS.md)). Each job builds the PR, `npm link`s it, and runs its bundle through the [Doc Detective GitHub Action](https://github.com/doc-detective/github-action) with `version: ''`. A bare `npx doc-detective` then resolves to the linked local build. It then fails on any FAILed or zero-spec run through [scripts/check-fixture-results.cjs](scripts/check-fixture-results.cjs). Every fixture must therefore resolve to **PASS** or **SKIPPED**, never FAIL. A deterministic **WARNING** is allowed only for features whose designed signal *is* a warning, such as recording staleness detection and screenshot variation. The gate fails a job only on FAILed specs or a fully empty run:
+Fixtures live in [test/core-artifacts/](test/core-artifacts) as `*.spec.json` files, organized into **per-feature subdirectories** (`navigation/`, `interactions/`, `capture/`, `recording/`, `routing/`, `guards/`, `http/`, `process/`, `sessions/`). In CI the subdirectories run grouped into **bundles**, one job per bundle and OS, through the reusable [.github/workflows/fixtures.yml](.github/workflows/fixtures.yml). Heavy or special-cased groups get a job to themselves. Fast groups share a job through a comma-joined `input`. See [ADR 01022](adrs/01022-parallel-feature-fixture-jobs.md) for the fan-out, and [ADR 01048](adrs/01048-reduce-pr-gate-latency.md) for the bundling that amends it. A pull request runs fixtures only after an approval or the `ci:full` label. Then it runs the Ubuntu legs, plus the platforms its `ci:<os>` labels or platform-named paths opt in to ([ADR 01323](adrs/01323-run-the-fixture-fan-out-on-approval-or-ci-full.md)). The release gate runs every OS, iOS, and Android leg ([ADR 01269](adrs/01269-linux-first-pr-gate.md); labels in [test/AGENTS.md](test/AGENTS.md)). Each job builds the PR, `npm link`s it, and runs its bundle through the [Doc Detective GitHub Action](https://github.com/doc-detective/github-action) with `version: ''`. A bare `npx doc-detective` then resolves to the linked local build. It then fails on any FAILed or zero-spec run through [scripts/check-fixture-results.cjs](scripts/check-fixture-results.cjs). Every fixture must therefore resolve to **PASS** or **SKIPPED**, never FAIL. A deterministic **WARNING** is allowed only for features whose designed signal *is* a warning, such as recording staleness detection and screenshot variation. The gate fails a job only on FAILed specs or a fully empty run:
 
 - **Put a new fixture in the subdirectory for its feature area.** For a genuinely new area, create a new `<group>/` directory **and add it to a bundle's `input` in [.github/workflows/fixtures.yml](.github/workflows/fixtures.yml)**. Join an existing bundle when the group is fast, keeping the bundle's worst leg, cold-cache Windows, well under its timeout. Add a new solo entry when it's heavy or needs its own gating env. Do the same when it's iOS-flavored, because the action's `ios: auto` scan can't see into comma-joined inputs. **Caution:** the zero-spec guard only fails a *fully* empty run. In a multi-directory bundle, a typo'd directory contributes zero specs while the others still produce results. Double-check `input` paths in review, since the fixture-output artifact shows which spec files actually ran.
 - Gate display- and engine-specific permutations with `runOn`, covering platforms and headed or headless. Each then runs only where it can succeed, and lands as `SKIPPED` elsewhere. Recording fixtures are the worked example. ffmpeg permutations run headed on Windows, macOS, and Linux, while browser-engine permutations run only on headed Chrome (Windows and macOS). Headless Linux jobs skip the headed recording permutations. That's expected, and it passes the gate.
@@ -237,7 +237,8 @@ These rules govern plans and every interface a plan defines. They're adapted fro
    - Warning: once per run on stderr, ``Warning: `<old>` is deprecated. Rename it to `<new>`.``
    - Setting both is a usage error (exit 2): ``<path>: set `<new>` or `<old>`, not both.``
 
-   This rule departs from manni's no-alias rule on purpose. It's a maintainer decision.
+   This rule departs from manni's no-alias rule on purpose. It's a maintainer decision. Preview surfaces
+   ([ADR 01302](adrs/01302-ship-the-widget-and-inspector-as-previews.md)) are exempt.
 6. **Subagents.** The main session keeps the decisions, the review, and the final report. Anything
    that produces long output or many file reads goes to a subagent that reports a conclusion, not a
    transcript:
@@ -333,7 +334,8 @@ Open your PRs and carry them through approval and merge.
 - **Earn the Claude bot's approval.** The Claude review bot (`claude[bot]`) approves the PR's current head
   once no **Important** finding is open (see [REVIEW.md](REVIEW.md)). On Low- and Medium-tier PRs, that
   approval is enough to merge. High-tier PRs need a maintainer too ([ADR 01292](adrs/01292-risk-tiered-approval.md)).
-  It never approves a PR a bot opened, so Promptless and app-opened PRs need a maintainer.
+  It approves a Promptless PR only if every file is a published docs page or `CONTRIBUTIONS.md`
+  ([ADR 01327](adrs/01327-let-the-review-bot-approve-promptless-docs.md)). Other PRs a bot opened need a maintainer.
 - **Get there by fixing.** Fix its findings and push. The bot reviews again after each push.
 - **Tag each bot finding's outcome before you resolve it.** Reply on its thread with one line:
   `outcome: fixed`, `outcome: wrong`, `outcome: intentional`, or `outcome: didn't matter`, then a reason.
@@ -349,6 +351,20 @@ Open your PRs and carry them through approval and merge.
   asked.
 
 For how to merge past the `main` ruleset, see [release-operations.md](docs/maintenance/release-operations.md).
+
+### Merging pull requests
+
+A PR's fixture fan-out runs only after an approval or the `ci:full` label. Until then, a code PR's `all-checks`
+fails fast on purpose, saying the fixtures haven't run. A docs-only PR stays green without them.
+
+- To merge, especially with `gh pr merge --admin`: add `ci:full`, wait for a green `all-checks`, then merge. If
+  `all-checks` is already green, for example after an approval ran the fixtures, skip `ci:full` and merge.
+- Never admin-merge a code PR whose `all-checks` isn't green. That would ship code no fixture run tested.
+- Add `ci:full` only to a PR that's about to merge, not to every PR. A labeled PR runs the full fan-out on every
+  push, and that's what filled the runner queue.
+
+See [ADR 01323](adrs/01323-run-the-fixture-fan-out-on-approval-or-ci-full.md) and
+[release-operations.md](docs/maintenance/release-operations.md) for detail.
 
 ### Stacked pull requests
 
@@ -391,13 +407,15 @@ Versions and releases are fully automated by **semantic-release** based on commi
 
 Pick the commit type deliberately. It is the **only** signal that decides whether a release is cut, and how.
 
+**Previews don't cut majors.** The `<doc-detective-run>` widget and `doc-detective inspect` are in preview
+([ADR 01302](adrs/01302-ship-the-widget-and-inspector-as-previews.md)). Commit a breaking change to only those
+surfaces as `feat:`, with no `!` and no `BREAKING CHANGE:` footer. Say what changed in the body, the ADR, and the
+docs changelog. Specs they save or embed aren't in preview.
+
 ## Release channels
 
-| Branch | npm dist-tag | Install |
-|---|---|---|
-| `main` | `latest` | `npm i doc-detective` |
-| `next` | `next` | `npm i doc-detective@next` |
-| `feat/**` (any depth) | `<slug>` (lowercased branch suffix, non-alphanumeric → `-`) | `npm i doc-detective@<slug>` |
+Only `main` publishes, to the `latest` dist-tag ([ADR 01325](adrs/01325-publish-only-from-main.md)). `4.x`, `next`,
+and feature branches publish nothing. To try a branch, check it out and run `npm ci && npm run build`.
 
 Both `doc-detective` and `doc-detective-common` are **always published in lockstep** at the same version. Never edit a `version` field in either `package.json`. [scripts/sync-common-version.js](scripts/sync-common-version.js) and semantic-release manage it.
 
@@ -453,5 +471,5 @@ Every user-facing knob flows through the merged `config` object: flags override 
 - [.husky/commit-msg](.husky/commit-msg): local hook
 - [.github/workflows/release.yml](.github/workflows/release.yml): release pipeline
 - [.github/workflows/commitlint.yml](.github/workflows/commitlint.yml): PR enforcement
-- [.github/workflows/cleanup-dist-tag.yml](.github/workflows/cleanup-dist-tag.yml): auto-remove `feat/**` dist-tags on branch delete
+- [.github/workflows/cleanup-dist-tag.yml](.github/workflows/cleanup-dist-tag.yml): remove a deleted `feat/**` branch's old dist-tag
 - [.github/workflows/npm-test.yaml](.github/workflows/npm-test.yaml): matrix tests, plus post-release Docker and downstream jobs

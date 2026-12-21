@@ -386,6 +386,62 @@ describe("masking in a run", function () {
       assert.deepEqual(steps.map((s) => s.outputs.variation), [0, 0, 0]);
     });
 
+    it("sends and checks a secret as a number, and masks its echo in the report and the saved file", async function () {
+      setEnv("DD_PIN_TOKEN", "98765432");
+      const sent = [];
+      const server = http.createServer((req, res) => {
+        let text = "";
+        req.on("data", (chunk) => (text += chunk));
+        req.on("end", () => {
+          sent.push(text);
+          res.setHeader("content-type", "application/json");
+          res.end(text);
+        });
+      });
+      await new Promise((resolve) => server.listen(0, resolve));
+      try {
+        const schema = { type: "object", required: ["pin"], properties: { pin: { type: "integer" } } };
+        const content = { "application/json": { schema } };
+        const description = path.join(dir, "pins.openapi.json");
+        fs.writeFileSync(
+          description,
+          JSON.stringify({
+            openapi: "3.0.3",
+            info: { title: "Pins", version: "1" },
+            servers: [{ url: `http://localhost:${server.address().port}` }],
+            paths: { "/pins": { post: { operationId: "setPin", requestBody: { content }, responses: { 200: { description: "Echoed.", content } } } } },
+          })
+        );
+        const saved = path.join(dir, "pin.json");
+        const httpRequest = { openApi: { descriptionPath: description, operationId: "setPin" }, request: { body: { pin: "$DD_PIN_TOKEN" } } };
+        const results = await run([
+          {
+            specId: "mask-number",
+            tests: [
+              {
+                testId: "t",
+                steps: [
+                  { httpRequest: { ...httpRequest, path: saved }, assertions: ["$$outputs.response.body.pin == 98765432"] },
+                  { httpRequest: { ...httpRequest, response: { body: { pin: 1 } } } },
+                ],
+              },
+            ],
+          },
+        ]);
+        const [echoed, mismatched] = results.specs[0].tests[0].contexts[0].steps;
+        assert.equal(echoed.result, "PASS", echoed.resultDescription);
+        assert.deepEqual(sent, ['{"pin":98765432}', '{"pin":98765432}']);
+        assert.equal(echoed.httpRequest.request.body.pin, "***DD_PIN_TOKEN***");
+        assert.equal(echoed.outputs.response.body.pin, "***DD_PIN_TOKEN***");
+        assert.deepEqual(JSON.parse(fs.readFileSync(saved, "utf8")), { pin: "***DD_PIN_TOKEN***" });
+        // A mismatch names both values, so its message is another way out.
+        assert.equal(mismatched.result, "FAIL");
+        assert.equal(JSON.stringify(results).includes("98765432"), false);
+      } finally {
+        server.close();
+      }
+    });
+
     it("masks a runBrowserScript save but leaves a saveCookie file raw", async function () {
       this.timeout(180000);
       setEnv("DD_MASK_COOKIE", "cookie-value-13579");

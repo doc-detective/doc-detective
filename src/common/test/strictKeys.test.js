@@ -103,7 +103,6 @@ describe("unknown keys", function () {
       ["step `breakpoint`", "step_v3", { ...goTo }, (o) => (o.breakpoint = true)],
       ["`$schema` in `saveCookie`", "step_v3", { saveCookie: { name: "c", path: "c.txt" } }, (o) => (o.saveCookie.$schema = "x")],
       ["`$schema` in `loadCookie`", "step_v3", { loadCookie: { name: "c", path: "c.txt" } }, (o) => (o.loadCookie.$schema = "x")],
-      ["`workingDirectory` on a `startSurface` app", "step_v3", { startSurface: { app: "com.apple.TextEdit" } }, (o) => (o.startSurface.workingDirectory = "/tmp")],
     ]) {
       it(`rejects ${name}, and accepts the same object without it`, function () {
         const object = structuredClone(clean);
@@ -113,6 +112,13 @@ describe("unknown keys", function () {
         expect(without.valid, without.errors).to.equal(true);
       });
     }
+
+    // ADR 01309 brings it back for apps: the Windows driver honors it.
+    it("accepts `workingDirectory` on a `startSurface` app", function () {
+      const object = { startSurface: { app: "C:\\Windows\\System32\\notepad.exe", workingDirectory: "." } };
+      const result = validate({ schemaKey: "step_v3", object, addDefaults: false });
+      expect(result.valid, result.errors).to.equal(true);
+    });
 
     it("still accepts `workingDirectory` on a `startSurface` process", function () {
       const object = { startSurface: { process: "node -i", name: "repl", workingDirectory: "." } };

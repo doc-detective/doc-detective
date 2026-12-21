@@ -7,11 +7,8 @@
 #                   with `version: X.Y.Z` to recover a release whose
 #                   smoke test failed)
 #
-# Prerelease branches (`next`, `feat/**`) publish to their own dist-tag and
-# skip smoke/promote/docker — those channels don't feed @latest.
-#
-# The `4.x` maintenance branch publishes to `release-4.x` and skips them too,
-# because promote runs only on main.
+# Only `main` publishes (ADR 01325). GitHub reads a push's workflow from the
+# pushed branch, so another branch publishes only if its own copy says so.
 
 name: Release
 
@@ -19,9 +16,6 @@ on:
   push:
     branches:
       - main
-      - 4.x
-      - next
-      - 'feat/**'
     # A push confined to these is prose: it can't change what ships, and its
     # `docs:` commit cuts no release, so the full test matrix would be wasted.
     paths-ignore:
@@ -50,6 +44,9 @@ jobs:
   # regression, so `release` waits on this too.
   fixtures:
     uses: ./.github/workflows/fixtures.yml
+    with:
+      # Unsplit, general's macOS leg reached its 45-min timeout (ADR 01249).
+      split: true
 
   # A red test matrix already blocks `release`, so stop the fixture legs still
   # queued or running instead of finishing a release that can't publish
