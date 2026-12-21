@@ -81,6 +81,18 @@ describe("audit coverage", function () {
       assert.deepEqual(states(procedureSteps(result)), ["untested", "untested"]);
     });
 
+    it("gives no credit for a test from included content that shares a statement's offset", async function () {
+      // An included test's offsets point into its own file (location.file), so
+      // matching one by offset alone would credit the host page's region.
+      const content = region("1. Open the app.\n2. Close it.", '<!-- test {"steps": [{"click": "Save"}]} -->');
+      const fileType = structuredClone(defaultFileTypes.markdown);
+      const filePath = path.join(root, "page.md");
+      const tests = await detectTests({ content, filePath, fileType, config: { detectSteps: true } });
+      for (const test of tests) if (test.location) test.location.file = path.join(root, "other.md");
+      const result = computeCoverage({ content, fileType, filePath, steps: [], tests, index: emptyIndex() });
+      assert.deepEqual(states(procedureSteps(result)), ["untested", "untested"]);
+    });
+
     it("credits them for a detected step when detectSteps is on, and not when it's off", async function () {
       const content = region("1. Open the app.\n2. Go to [the site](https://example.com).");
       assert.equal(procedureSteps(await audit(content))[0].state, "inTest");
