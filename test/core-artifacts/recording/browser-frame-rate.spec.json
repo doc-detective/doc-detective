@@ -1,6 +1,6 @@
 {
   "specId": "recording-browser-frame-rate",
-  "description": "Browser-engine recordings encode at a fixed 30 fps (issue #718, ADR 01317). Chrome's MediaRecorder writes a variable-frame-rate WebM on a 1 ms timebase; with overwrite aboveVariation, each step inside the span takes a checkpoint screenshot, and the resulting frame bursts used to make the mp4 1000 fps. The output is constant-rate, so fps <= 30 also bounds the frame count at 30 x duration. Headed Chrome only, like the other browser-engine recordings.",
+  "description": "Browser-engine recordings encode at a fixed 30 fps (issue #718, ADR 01317). Chrome's MediaRecorder writes a variable-frame-rate WebM on a 1 ms timebase; with overwrite aboveVariation, each step inside the span takes a checkpoint screenshot, and the resulting frame bursts used to make the mp4 1000 fps. The output is constant-rate, so fps <= 30 also bounds the frame count at 30 x duration. It runs headed on Windows and macOS, and headless on every platform, since headless Chrome records through the same engine.",
   "tests": [
     {
       "testId": "browser-frame-rate-above-variation",
@@ -24,6 +24,62 @@
         {
           "record": {
             "path": "browser-frame-rate.mp4",
+            "engine": "browser",
+            "overwrite": "aboveVariation"
+          }
+        },
+        {
+          "wait": 1000
+        },
+        {
+          "runShell": "node -e \"0\""
+        },
+        {
+          "wait": 1000
+        },
+        {
+          "runShell": "node -e \"0\""
+        },
+        {
+          "wait": 1000
+        },
+        {
+          "stopRecord": true,
+          "variables": {
+            "BFR_PATH": "$$recordingPath",
+            "BFR_FPS": "$$fps",
+            "BFR_DURATION": "$$duration"
+          }
+        },
+        {
+          "description": "Assert the recording exists and its probed rate is a positive number no higher than 30 fps.",
+          "runShell": "node -e \"const e={path:process.env.BFR_PATH,fps:Number(process.env.BFR_FPS),duration:Number(process.env.BFR_DURATION)};const ok = require('fs').existsSync(e.path) && e.fps > 0 && e.fps <= 30 && e.duration > 0; if (!ok) { console.error('browser recording frame rate out of range:', JSON.stringify(e)); process.exit(1) }\""
+        }
+      ]
+    },
+    {
+      "testId": "browser-frame-rate-above-variation-headless",
+      "description": "The same recording in headless Chrome, which uses the same browser engine, so the Ubuntu PR gate runs it too.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": {
+            "name": "chrome",
+            "headless": true
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092"
+        },
+        {
+          "record": {
+            "path": "browser-frame-rate-headless.mp4",
             "engine": "browser",
             "overwrite": "aboveVariation"
           }
