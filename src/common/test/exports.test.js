@@ -3,7 +3,17 @@ import { expect } from "chai";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { schemas, stepActions } from "../dist/index.js";
+import { createRequire } from "module";
+import { schemas, stepActions, rateLocator } from "../dist/index.js";
+
+describe("rateLocator export", function () {
+  it("rates a locator from the package root, ESM and CJS", function () {
+    const cjs = createRequire(import.meta.url)("../dist/index.cjs");
+    for (const rate of [rateLocator, cjs.rateLocator]) {
+      expect(rate({ elementTestId: "save" })).to.deep.equal({ kind: "Test ID", rating: "Recommended" });
+    }
+  });
+});
 
 const distSchemas = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "dist", "schemas");
 
@@ -36,4 +46,15 @@ describe("published per-schema files", function () {
       expect(JSON.parse(fs.readFileSync(file, "utf8"))).to.deep.equal(schemas[key]);
     });
   }
+});
+
+describe("doc-detective-common/editor", function () {
+  it("exports the browser bundle that defines <dd-test-editor>", function () {
+    const root = path.join(distSchemas, "..", "..");
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    expect(pkg.exports["./editor"]).to.equal("./dist/editor/index.js");
+    const bundle = fs.readFileSync(path.join(root, pkg.exports["./editor"]), "utf8");
+    expect(bundle).to.include('"dd-test-editor"');
+    expect(bundle).to.match(/export\s*\{[^}]*as describeStep/);
+  });
 });

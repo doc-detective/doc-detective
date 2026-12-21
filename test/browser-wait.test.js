@@ -8,6 +8,7 @@
 // scripts each execute() result instead of running the browser closures.
 
 import assert from "node:assert/strict";
+import vm from "node:vm";
 import {
   waitForNetworkIdle,
   waitForDOMStable,
@@ -83,5 +84,69 @@ describe("browserWait self-healing monitors", function () {
     ]);
     await waitForDOMStable(driver, 1000, 5000);
     assert.ok(driver.calls >= 4, "expected re-injection + poll after the miss");
+  });
+});
+
+// ADR 01223: a context `clock` freezes the page's `Date`, so the in-page
+// monitors must measure idle time with `performance.now()`, which keeps
+// running. Measured with `Date.now()`, goTo's waits never settled.
+describe("browserWait under a frozen page clock", function () {
+  this.timeout(10000);
+
+  for (const [name, wait, idle] of [
+    ["waitForNetworkIdle", waitForNetworkIdle, { idleFor: 600, requestCount: 0 }],
+    ["waitForDOMStable", waitForDOMStable, { idleFor: 600, mutationCount: 0 }],
+  ]) {
+    it(`${name} never reads Date in the page`, async () => {
+      const sources = [];
+      const driver = {
+        execute: async (fn) => {
+          sources.push(String(fn));
+          return sources.length === 1 ? undefined : idle;
+        },
+      };
+      await wait(driver, 500, 5000);
+      assert.ok(sources.length >= 2);
+      for (const src of sources) assert.doesNotMatch(src, /\bDate\b/);
+    });
+  }
+});
+
+// Firefox runs driver scripts in a sandbox whose global isn't the page's
+// window. A page's bare `fetch()` then reached the native one with the sandbox
+// as `this`, and it threw "'fetch' called on an object that does not implement
+// interface Window".
+describe("browserWait while the page makes requests", function () {
+  this.timeout(10000);
+
+  it("calls the page's fetch on its window, whatever the script's global is", async () => {
+    const window = {};
+    const native = function (url) {
+      "use strict";
+      if (this !== undefined && this !== window) throw new TypeError("not a Window");
+      return `fetched ${url}`;
+    };
+    window.fetch = native;
+    const XMLHttpRequest = function () {};
+    XMLHttpRequest.prototype.open = () => {};
+    const sandbox = vm.createContext({ window, performance, XMLHttpRequest });
+    let fetched;
+    let saved;
+    const driver = {
+      execute: async (fn) => {
+        const result = vm.runInContext(`(${fn})()`, sandbox);
+        if (fetched === undefined) {
+          const { fetch } = window;
+          saved = fetch;
+          fetched = fetch("/a");
+        }
+        return result;
+      },
+    };
+    await waitForNetworkIdle(driver, 100, 5000);
+    assert.equal(fetched, "fetched /a");
+    assert.equal(window.fetch, native);
+    // A page that kept the function still calls it after the wait ends.
+    assert.equal(saved("/b"), "fetched /b");
   });
 });

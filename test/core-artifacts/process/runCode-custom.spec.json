@@ -1,0 +1,45 @@
+{
+  "specId": "runCode-custom",
+  "description": "`codeLanguages` (ADR 01259), through the real CLI. Each test runs one case of runcode-nested.cjs with its own config.",
+  "tests": [
+    {
+      "testId": "runCode-custom-language",
+      "description": "A language that `codeLanguages` adds runs, with `args`.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/process/runcode-nested.cjs custom-language",
+            "workingDirectory": "../../..",
+            "timeout": 900000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-replaced-built-in",
+      "description": "A `codeLanguages` entry replaces a built-in, and its short name reaches it.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/process/runcode-nested.cjs replaced-built-in",
+            "workingDirectory": "../../..",
+            "timeout": 900000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-custom-compile",
+      "description": "A `compile` command runs first, and `outputs.compiled` is asserted first.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/process/runcode-nested.cjs custom-compile",
+            "workingDirectory": "../../..",
+            "timeout": 900000
+          }
+        }
+      ]
+    }
+  ]
+}

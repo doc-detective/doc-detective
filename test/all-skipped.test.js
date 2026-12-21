@@ -31,6 +31,23 @@ describe("runExitCode", function () {
     });
   }
 
+  // ADR 01245: failOn new exits 1 only for a new failure.
+  const compared = (specs, summary) => ({ ...results(specs), comparison: { summary } });
+  const onlyExisting = { new: 0, existing: 2, fixed: 0 };
+  for (const [name, res, config, expected] of [
+    ["failOn any, only already failing", compared({ fail: 1 }, onlyExisting), { failOn: "any" }, 1],
+    ["failOn new, only already failing", compared({ fail: 1 }, onlyExisting), { failOn: "new" }, 0],
+    ["failOn new, a new failure", compared({ fail: 1 }, { new: 1, existing: 2, fixed: 0 }), { failOn: "new" }, 1],
+    ["failOn new, no comparison", results({ fail: 1 }), { failOn: "new" }, 1],
+    ["failOn new, a new failure, relaxed", compared({ fail: 1 }, { new: 1, existing: 0, fixed: 0 }), { failOn: "new", exitOnFail: false }, 0],
+    ["failOn new, all skipped", compared({ skipped: 1 }, onlyExisting), { failOn: "new" }, 2],
+    ["failOn new, all passed", compared({ pass: 1 }, { new: 0, existing: 0, fixed: 1 }), { failOn: "new" }, 0],
+  ]) {
+    it(`${name} exits ${expected}`, function () {
+      assert.equal(runExitCode(res, config), expected);
+    });
+  }
+
   it("exits 2 with no results at all", function () {
     assert.equal(runExitCode(null, {}), 2);
   });
@@ -111,4 +128,19 @@ describe("all-skipped runs through the CLI", function () {
     assert.match(r.stderr, /Nothing was tested/);
     assert.match(r.stderr, /First reason: this system can't run a `/);
   });
+});
+
+// ADR 01275: a shard that got no specs, in a run that has some, exits 0.
+describe("runExitCode for shards", function () {
+  const shardResults = (shard, specs = {}) => ({ ...results(specs), shard });
+  for (const [name, res, expected] of [
+    ["an empty shard of a non-empty run", shardResults({ index: 4, total: 4, specs: 0, runSpecs: 3 }), 0],
+    ["a shard of an empty run", shardResults({ index: 1, total: 4, specs: 0, runSpecs: 0 }), 2],
+    ["a shard whose specs all skipped", shardResults({ index: 1, total: 2, specs: 1, runSpecs: 2 }, { skipped: 1 }), 2],
+    ["a shard with a failure", shardResults({ index: 1, total: 2, specs: 1, runSpecs: 2 }, { fail: 1 }), 1],
+  ]) {
+    it(`${name} exits ${expected}`, function () {
+      assert.equal(runExitCode(res, {}), expected);
+    });
+  }
 });

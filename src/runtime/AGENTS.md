@@ -101,6 +101,12 @@ spawn (ADR 01208). Without it, npm fails the install with `ERESOLVE`. Don't swap
 with `delete pkg.overrides`. Existing caches keep the old entry otherwise, and it would hold the
 driver's peer at a stale Appium version.
 
+## runCode toolchain pins
+
+`toolchains.ts` downloads pinned language toolchains from `toolchainPins.json` (ADR 01260). Don't
+edit that file by hand. Run `scripts/pin-toolchain.cjs`, or let the weekly workflow do it. See
+[docs/maintenance/toolchain-pins.md](../../docs/maintenance/toolchain-pins.md).
+
 ## Testing note
 
 Unit tests around preflight/install paths must stub `resolvePathInCache`/`ensureInstalled` (with

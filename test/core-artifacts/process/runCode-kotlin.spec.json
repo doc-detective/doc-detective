@@ -1,0 +1,74 @@
+{
+  "specId": "runCode-kotlin",
+  "description": "Runs `kotlin` code: output and `args`, a non-zero exit code, the short name `kt`, and a compiled background process (ADR 01259). Runs on every OS. CI installs the toolchain.",
+  "tests": [
+    {
+      "testId": "runCode-kotlin-output",
+      "steps": [
+        {
+          "runCode": {
+            "language": "kotlin",
+            "code": "fun main(args: Array<String>) {\n    println(\"hello \" + args[0])\n}\n",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-kotlin-exit-code",
+      "steps": [
+        {
+          "runCode": {
+            "language": "kotlin",
+            "code": "import kotlin.system.exitProcess\n\nfun main() {\n    exitProcess(3)\n}\n",
+            "exitCodes": [
+              3
+            ],
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-kotlin-short-name",
+      "steps": [
+        {
+          "runCode": {
+            "language": "kt",
+            "code": "fun main(args: Array<String>) {\n    println(\"hello \" + args[0])\n}\n",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-kotlin-background",
+      "steps": [
+        {
+          "runCode": {
+            "language": "kotlin",
+            "code": "fun main() {\n    println(\"ready\")\n    Thread.sleep(60000)\n}\n",
+            "timeout": 180000,
+            "background": {
+              "name": "runcode-kotlin-bg",
+              "waitUntil": {
+                "stdio": "ready"
+              }
+            }
+          }
+        },
+        {
+          "closeSurface": "runcode-kotlin-bg"
+        }
+      ]
+    }
+  ]
+}

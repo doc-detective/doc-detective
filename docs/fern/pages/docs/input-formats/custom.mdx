@@ -33,7 +33,7 @@ A file type needs `extensions`, `extends`, or both. A key Doc Detective doesn't 
 
 - `name`: A descriptive name for the file type.
 - `extensions`: The file extensions to process with this file type.
-- `extends`: A built-in file type to start from: `markdown`, `asciidoc`, `html`, `dita`, or `rst`.
+- `extends`: A built-in file type to start from: `markdown`, `asciidoc`, `html`, `dita`, `rst`, or `gherkin`.
 - `inlineStatements`: Regular expressions that find [inline test statements](/docs/test-docs/inline). Each statement's first capture group, or else the whole match, is the statement's content.
   - `testStart`: Starts a test.
   - `testEnd`: Ends the current test.
@@ -41,6 +41,7 @@ A file type needs `extensions`, `extends`, or both. A key Doc Detective doesn't 
   - `step`: Adds a step to the current test.
   - `in`: Reads statements from parsed nodes, such as comments, instead of raw text. See [Selectors](selectors).
 - `markup`: Definitions that detect steps from your content.
+- `includeStatements`: Regular expressions that match include directives. Capture group 1 is the path of the file to include, and Doc Detective includes the whole file before it finds tests. With `extends`, these add to the built-in format's include syntax. See [Add include syntax for a custom format](includes#add-include-syntax-for-a-custom-format).
 
 ## Adding custom markup patterns
 
@@ -184,6 +185,32 @@ Add patterns for RST-style directives in Markdown:
 }
 ```
 
+### Run code blocks in more languages
+
+The built-in Markdown rule turns only `bash`, `python`, `py`, `javascript`, and `js` code blocks into [`runCode`](/docs/actions/runcode) steps. Code blocks in other languages don't run, even ones `runCode` supports. To run them, extend `markdown` with a rule that lists the languages:
+
+```json
+{
+  "fileTypes": [
+    {
+      "extends": "markdown",
+      "markup": [
+        {
+          "name": "runSdkSamples",
+          "codeBlock": { "language": ["go", "ts"], "metaExcludes": "testIgnore" },
+          "captures": ["language", "content"],
+          "actions": [{ "unsafe": true, "runCode": { "language": "$1", "code": "$2" } }]
+        }
+      ]
+    }
+  ]
+}
+```
+
+List each tag as your docs write it, such as `ts` or `typescript`. A tag can be any [built-in language](/docs/actions/runcode#languages), a short name, or a language you add in [`codeLanguages`](/docs/actions/runcode#add-or-change-a-language). A block tagged `testIgnore`, as in ` ```go testIgnore `, doesn't run.
+
+Steps from this rule are unsafe, like the built-in rule's steps. They run only when you set `allowUnsafeSteps` to `true` or pass `--allow-unsafe`. Otherwise they're skipped.
+
 ## Running files as shell commands
 
 Not every custom file type contains inline tests or markup patterns. Sometimes the file itself is the test: a script, a notebook, or any file you'd normally run from a shell. For these cases, define an executable file type that maps an extension to a `runShell` command. Doc Detective turns each matching file into a single test with one `runShell` step. Pointing it at the file then runs the file and asserts that it exits cleanly.
@@ -191,7 +218,9 @@ Not every custom file type contains inline tests or markup patterns. Sometimes t
 An executable file type needs only two properties:
 
 - `extensions`: The file extensions to run with this command.
-- `runShell`: The [`runShell`](/docs/actions/runshell) step to perform. Use `$1` as a placeholder for the path of the matched file.
+- `runShell`: The [`runShell`](/docs/actions/runshell) step to perform. Use `$1` as a placeholder for the absolute path of the matched file. On Windows, the path uses forward slashes, such as `C:/docs/example.js`, so it works unquoted in the default shell.
+
+Quote `$1` if your paths can contain spaces, as the examples below do with `node '$1'`. Commands run in [`bash` by default](/docs/actions/runshell#shell-selection), Windows included, so the same quoting works on every platform. Quote `$1` in `args` entries too, because Doc Detective joins `command` and `args` into one command line. If you set `shell` to `cmd` or `powershell`, use that shell's quoting instead.
 
 For example, this configuration runs every `.js` file with Node.js, every `.py` file with Python, and runs Jupyter notebooks through `jupyter nbconvert`:
 
@@ -202,14 +231,14 @@ For example, this configuration runs every `.js` file with Node.js, every `.py` 
       "name": "JavaScript",
       "extensions": "js",
       "runShell": {
-        "command": "node $1"
+        "command": "node '$1'"
       }
     },
     {
       "name": "Python",
       "extensions": "py",
       "runShell": {
-        "command": "python $1"
+        "command": "python '$1'"
       }
     },
     {
@@ -217,7 +246,7 @@ For example, this configuration runs every `.js` file with Node.js, every `.py` 
       "extensions": "ipynb",
       "runShell": {
         "command": "jupyter",
-        "args": ["nbconvert", "--to", "script", "--execute", "$1", "--stdout"]
+        "args": ["nbconvert", "--to", "script", "--execute", "'$1'", "--stdout"]
       }
     }
   ]

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import {
   isSupportedContext,
   getDefaultBrowser,
@@ -7,8 +8,10 @@ import {
   combinationKey,
   warmUpDecision,
   contextRequirementsSkipMessage,
+  resolveContextRequirements,
   prepareContextSlot,
   forcedHeadedMessage,
+  hasBidi,
 } from "../dist/core/tests.js";
 import {
   GECKODRIVER_EXECUTABLE_ARGS,
@@ -609,6 +612,50 @@ describe("getDriverCapabilities", function () {
     );
   });
 
+  // ADR 01231: Chrome and Firefox save downloads, with no prompt, to the
+  // context's download folder.
+  it("points chrome and firefox downloads at the context's download folder", function () {
+    const runner = {
+      ...baseRunner,
+      availableApps: [
+        ...baseRunner.availableApps,
+        { name: "firefox", path: "/usr/bin/firefox", driver: "/usr/bin/geckodriver" },
+      ],
+    };
+    const downloadDir = "/runs/1/specs/s/tests/t/contexts/c/downloads";
+    const chrome = getDriverCapabilities({
+      runnerDetails: runner,
+      name: "chrome",
+      options: { ...options, downloadDir },
+    })["goog:chromeOptions"].prefs;
+    assert.equal(chrome["download.default_directory"], downloadDir);
+    assert.equal(chrome["download.prompt_for_download"], false);
+    const firefox = getDriverCapabilities({
+      runnerDetails: runner,
+      name: "firefox",
+      options: { ...options, downloadDir },
+    })["moz:firefoxOptions"].prefs;
+    assert.equal(firefox["browser.download.folderList"], 2);
+    assert.equal(firefox["browser.download.dir"], downloadDir);
+    assert.equal(firefox["browser.download.useDownloadDir"], true);
+    assert.equal(firefox["browser.download.always_ask_before_handling_new_types"], false);
+  });
+
+  it("sets no download folder when none is given", function () {
+    const runner = {
+      ...baseRunner,
+      availableApps: [...baseRunner.availableApps, { name: "firefox", path: "/usr/bin/firefox" }],
+    };
+    const chrome = getDriverCapabilities({ runnerDetails: runner, name: "chrome", options })[
+      "goog:chromeOptions"
+    ].prefs;
+    assert.ok(!("download.default_directory" in chrome));
+    const firefox = getDriverCapabilities({ runnerDetails: runner, name: "firefox", options })[
+      "moz:firefoxOptions"
+    ].prefs;
+    assert.ok(!("browser.download.dir" in firefox));
+  });
+
   it("leaves the tab capture flag off headed chrome", function () {
     const caps = getDriverCapabilities({
       runnerDetails: baseRunner,
@@ -620,16 +667,44 @@ describe("getDriverCapabilities", function () {
     assert.ok(args.includes("--auto-select-desktop-capture-source=T"));
   });
 
-  it("keeps chrome on classic WebDriver with no BiDi socket", function () {
-    // ADR 01072 (rejected): a BiDi `webSocketUrl` socket for viewport emulation
-    // crashed headed recording contexts, so chrome stays classic with no socket.
-    const caps = getDriverCapabilities({
-      runnerDetails: baseRunner,
-      name: "chrome",
-      options,
-    });
-    assert.equal(caps["wdio:enforceWebDriverClassic"], true);
-    assert.equal(caps["webSocketUrl"], undefined);
+  // ADR 01219: every session of a browser in BIDI_BROWSERS runs fully on
+  // BiDi; every other browser stays classic with no socket.
+  it("runs every chrome session fully on BiDi", function () {
+    for (const headless of [true, false]) {
+      const caps = getDriverCapabilities({
+        runnerDetails: baseRunner,
+        name: "chrome",
+        options: { ...options, headless },
+      });
+      assert.equal(caps["webSocketUrl"], true);
+      assert.equal(caps["wdio:enforceWebDriverClassic"], false);
+    }
+  });
+
+  it("never opens a BiDi socket on firefox or safari", function () {
+    const runner = {
+      ...baseRunner,
+      availableApps: [
+        ...baseRunner.availableApps,
+        { name: "firefox", path: "/usr/bin/firefox", driver: "/usr/bin/geckodriver" },
+      ],
+    };
+    for (const name of ["firefox", "safari", "webkit"]) {
+      const caps = getDriverCapabilities({ runnerDetails: runner, name, options });
+      assert.ok(caps["appium:automationName"], name);
+      assert.equal(caps["webSocketUrl"], undefined, name);
+      assert.equal(caps["wdio:enforceWebDriverClassic"], true, name);
+    }
+  });
+
+  it("hasBidi reports whether a browser runs with the BiDi socket", function () {
+    assert.equal(hasBidi("chrome"), true);
+    assert.equal(hasBidi("Chrome"), true);
+    assert.equal(hasBidi("CHROME"), true);
+    assert.equal(hasBidi("firefox"), false);
+    assert.equal(hasBidi("safari"), false);
+    assert.equal(hasBidi("webkit"), false);
+    assert.equal(hasBidi(undefined), false);
   });
 
   it("builds safari capabilities for the webkit alias", function () {
@@ -920,5 +995,81 @@ describe("withDriverPort (ADR 01039, 01105)", function () {
       a["appium:chromedriverPort"],
       b["appium:chromedriverPort"]
     );
+  });
+});
+
+// `requires` commands that a pinned toolchain ships are downloaded when
+// they're missing (ADR 01260).
+describe("resolveContextRequirements", function () {
+  const goBin = ["", "tc", "go", "bin"].join(path.sep);
+  // Nothing on PATH; the only file that exists is go in the toolchain's bin.
+  const requirements = {
+    commandExists: () => false,
+    existsSync: (p) => p === `${goBin}${path.sep}go` || p === `${goBin}${path.sep}go.exe`,
+    env: {},
+  };
+  const goToolchain = { tool: "go", version: "1.27.4", binDirs: [goBin], env: { GOTOOLCHAIN: "local" }, commands: {} };
+
+  function deps(resolve) {
+    const calls = [];
+    return {
+      calls,
+      deps: {
+        requirements,
+        resolveToolchain: async (tool, options) => {
+          calls.push([tool, options.command, options.cacheDir]);
+          return resolve(tool);
+        },
+      },
+    };
+  }
+
+  it("downloads a missing command's toolchain and returns its env", async function () {
+    const { deps: d, calls } = deps(() => goToolchain);
+    const result = await resolveContextRequirements({
+      context: { requires: ["go"] },
+      config: { cacheDir: "/cache" },
+      deps: d,
+    });
+    assert.deepEqual(result, { skip: null, env: { GOTOOLCHAIN: "local", PATH: goBin } });
+    assert.deepEqual(calls, [["go", "go", "/cache"]]);
+  });
+
+  it("keeps the skip, with the reason, when the download fails", async function () {
+    const error = Object.assign(new Error("Couldn't download Go 1.27.4 from `https://go.dev/x`: the connection timed out. Check your network, or install Go and add it to your PATH."), {
+      code: "DOWNLOAD",
+      reason: "couldn't download Go 1.27.4: the connection timed out",
+    });
+    const { deps: d } = deps(() => {
+      throw error;
+    });
+    const result = await resolveContextRequirements({ context: { requires: ["go"] }, config: {}, deps: d });
+    assert.equal(
+      result.skip,
+      "Skipped: unmet requirements: command `go` (couldn't download Go 1.27.4: the connection timed out)."
+    );
+    assert.equal(result.env, undefined);
+  });
+
+  it("still skips a command the toolchain doesn't ship", async function () {
+    const { deps: d } = deps(() => goToolchain);
+    const result = await resolveContextRequirements({ context: { requires: ["gofmt", "docker"] }, config: {}, deps: d });
+    assert.equal(result.skip, "Skipped: unmet requirements: command `gofmt`, command `docker`.");
+  });
+
+  it("doesn't download with codeToolchains installed", async function () {
+    const { deps: d, calls } = deps(() => goToolchain);
+    const result = await resolveContextRequirements({ context: { requires: ["go"] }, config: { codeToolchains: "installed" }, deps: d });
+    assert.equal(result.skip, "Skipped: unmet requirements: command `go`.");
+    assert.equal(calls.length, 0);
+  });
+
+  it("doesn't download for a command no toolchain ships, or a met requirement", async function () {
+    const { deps: d, calls } = deps(() => goToolchain);
+    const none = await resolveContextRequirements({ context: { requires: ["docker"] }, config: {}, deps: d });
+    assert.equal(none.skip, "Skipped: unmet requirements: command `docker`.");
+    const met = await resolveContextRequirements({ context: {}, config: {}, deps: d });
+    assert.deepEqual(met, { skip: null });
+    assert.equal(calls.length, 0);
   });
 });

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://raw.githubusercontent.com/doc-detective/doc-detective/main/src/common/dist/schemas/spec_v3.schema.json",
+  "tests": [
+    {
+      "testId": "nav-upload-array",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/upload.html"
+        },
+        {
+          "upload": {
+            "elementText": "Choose files",
+            "path": [
+              "receipt.txt",
+              "invoice.txt"
+            ]
+          }
+        },
+        {
+          "find": "Got receipt.txt and invoice.txt"
+        }
+      ]
+    }
+  ]
+}

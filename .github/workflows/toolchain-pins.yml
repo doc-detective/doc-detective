@@ -1,0 +1,96 @@
+# Keeps src/runtime/toolchainPins.json current (ADR 01260). Weekly, it asks
+# scripts/pin-toolchain.cjs which pins have a newer release in their line,
+# re-pins those tools, and opens or updates one PR on bot/toolchain-pins. The
+# PR's own CI is the verification: the pins file is outside every fixture group,
+# so the full fixture matrix runs, and the toolchains bundle's cache key (the
+# pins file's hash) changes, so it downloads and runs every new pin.
+#
+# The PR is opened with DD_DEP_UPDATE_TOKEN, not GITHUB_TOKEN: a PR that
+# GITHUB_TOKEN opens doesn't trigger workflows, so it would get no CI.
+# Maintainer guide: docs/maintenance/toolchain-pins.md.
+
+name: Toolchain pins
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      tool:
+        description: "Pin only this tool (newest in its line), even when it's current. Empty checks every tool."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# One update at a time; a second run waits rather than racing the branch.
+concurrency:
+  group: toolchain-pins
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      - name: Find stale pins
+        id: stale
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TOOL: ${{ inputs.tool }}
+        run: |
+          if [ -n "$TOOL" ]; then
+            tools="$TOOL"
+          else
+            tools=$(node scripts/pin-toolchain.cjs --check --json | node -e "
+              let s = '';
+              process.stdin.on('data', (d) => (s += d)).on('end', () => console.log(JSON.parse(s).map((p) => p.tool).join(' ')));
+            ")
+          fi
+          echo "tools: ${tools:-none}"
+          echo "tools=$tools" >> "$GITHUB_OUTPUT"
+
+      # Downloads every platform's asset for each tool, checks the vendor's
+      # checksum where one is published, and records sha256 and size.
+      - name: Re-pin
+        if: steps.stale.outputs.tools != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TOOLS: ${{ steps.stale.outputs.tools }}
+        run: |
+          for tool in $TOOLS; do node scripts/pin-toolchain.cjs "$tool"; done
+          git --no-pager diff --stat -- src/runtime/toolchainPins.json
+
+      - name: Open or update the PR
+        if: steps.stale.outputs.tools != ''
+        env:
+          GH_TOKEN: ${{ secrets.DD_DEP_UPDATE_TOKEN }}
+          TOOLS: ${{ steps.stale.outputs.tools }}
+        run: |
+          if git diff --quiet -- src/runtime/toolchainPins.json; then
+            echo "The pins file didn't change."
+            exit 0
+          fi
+          branch=bot/toolchain-pins
+          gh auth setup-git
+          git config user.name "doc-detective-bot"
+          git config user.email "doc-detective-bot@users.noreply.github.com"
+          git switch -C "$branch"
+          git add src/runtime/toolchainPins.json
+          git commit -m "chore(toolchains): update pins" -m "Re-pinned: $TOOLS."
+          git push --force origin "$branch"
+          body="Re-pinned by the [Toolchain pins workflow]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID): \`$TOOLS\`. This PR's fixture run downloads and runs every new pin. See docs/maintenance/toolchain-pins.md."
+          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
+            gh pr edit "$branch" --body "$body"
+          else
+            gh pr create --head "$branch" --base "${{ github.event.repository.default_branch }}" --title "chore(toolchains): update pins" --body "$body"
+          fi

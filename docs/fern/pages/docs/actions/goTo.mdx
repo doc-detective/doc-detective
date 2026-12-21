@@ -8,9 +8,9 @@ The `goTo` action navigates the browser to a specified URL. This is typically us
 
 You can specify the target URL directly as a string, or use an object for more options:
 
-- **String Shorthand:** Provide the URL directly as the value for the `goTo` key. Use an absolute URL, a path that starts with one `/`, or a value that starts with a variable, such as `$BASE_URL/docs`. Doc Detective joins a path to the global `origin` from the configuration.
+- **String Shorthand:** Provide the URL directly as the value for the `goTo` key. Use an absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with a variable, such as `$BASE_URL/docs` or a [`$$matrix.<key>`](/docs/test-docs/platforms-and-browsers#run-once-per-value-with-matrix) reference. Doc Detective joins a path to the global `origin` from the configuration.
 - **Object Format:** Use an object with the following properties:
-  - `url`: (Required) The URL to navigate to, in the same three forms.
+  - `url`: (Required) The URL to navigate to, in the same forms.
   - `origin`: (Optional) Protocol and domain prepended to `url` when `url` is a path. Overrides the global `origin` if set.
   - `params`: (Optional) Query parameters to append to the resolved URL. Merged with config-level `originParams`.
   - `surface`: (Optional) The browser (session, window, or tab) to navigate. Omit to navigate the active tab. Naming a browser that isn't open yet opens it. To open a browser with explicit launch options (headless, window size, viewport) before navigating, use [`startSurface`](startsurface).
@@ -102,6 +102,30 @@ Assumes a global `origin`, such as `https://example.com`, is set in the configur
             "url": "/search",
             "origin": "https://www.google.com"
           }
+        }
+      ]
+    }
+  ]
+}
+```
+
+### Open a local HTML file
+
+`goTo` opens a `file://` URL, such as a built docs page or a prototype on disk. `origin` and `originParams` don't apply to it, and `params` still appends. `checkLink` and `httpRequest` take only `http://` and `https://` URLs.
+
+An absolute path only works on machines that have the file at that path. Take the URL from a variable that each machine sets, such as `PAGE_URL`:
+
+```json
+{
+  "tests": [
+    {
+      "steps": [
+        {
+          "description": "Open the local page that PAGE_URL names, such as file:///C:/docs/page.html.",
+          "goTo": "$PAGE_URL"
+        },
+        {
+          "find": "Welcome"
         }
       ]
     }
@@ -317,7 +341,7 @@ The `goTo` action supports advanced waiting conditions after navigation to ensur
 
 When using the object format, you can configure:
 
-- `timeout`: (Optional) Maximum time in milliseconds to wait for all conditions to be met. If exceeded, the goTo action fails (default: 30000).
+- `timeout`: (Optional) Maximum time in milliseconds for the page to load. The wait conditions then get the same amount of time to be met, so a `goTo` step can take up to twice this value. If either runs out, the `goTo` action fails (default: 30000). If the page doesn't load in time, the test stops, even when the step's [`onFail` routing](/reference/schemas/step-routing) says `continue` or `retry`. Doc Detective then runs the context again on a fresh browser session, as many times as [`retries`](/reference/schemas/config) allows. If the page is slow rather than stuck, raise `timeout`. The step fails with ``Couldn't open URL: the page didn't load within `timeout` (<n> ms).``
 - `waitUntil`: (Optional) Object specifying conditions to wait for:
   - `networkIdleTime`: (Optional) Wait for network activity to be idle, meaning no new requests, for this duration in milliseconds. This check always runs and you can't skip it. Set it to `0` to treat the page as network-idle as soon as the first check completes, rather than waiting for a quiet period. Defaults to `500`.
   - `domIdleTime`: (Optional) Wait for DOM mutations to stop for this duration in milliseconds. This check always runs; you can't skip it. Set it to `0` to treat the DOM as stable as soon as the first check completes rather than waiting for a quiet period (default: 1000).

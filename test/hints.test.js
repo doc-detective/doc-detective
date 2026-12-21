@@ -1767,6 +1767,8 @@ function fakeCtx(partial = {}) {
     hasStaleRecordings: false,
     viewportFloored: false,
     ranMobileContexts: false,
+    newFailureWithGeneratedTestId: false,
+    guessedNarrationWords: new Set(),
     ...partial,
   };
 }
@@ -1983,6 +1985,44 @@ describe("useMobilePlatforms hint", function () {
   });
 });
 
+// ADR 01244: editing a test without a `testId` changes its generated ID, so the
+// comparison reads its failure as new.
+describe("setStableTestIds hint", function () {
+  const run = (testId, failureStatus) => ({
+    specs: [{ specId: "s", tests: [{ testId, contexts: [null, { contextId: "c", result: "FAIL", failureStatus }] }] }],
+  });
+
+  it("walkResults flags a new failure only on a generated test ID", function () {
+    expect(walkResults(run("s~1a2b3c4d", "new")).newFailureWithGeneratedTestId).to.equal(true);
+    expect(walkResults(run("s~1a2b3c4d-2", "new")).newFailureWithGeneratedTestId).to.equal(true);
+    expect(walkResults(run("install", "new")).newFailureWithGeneratedTestId).to.equal(false);
+    expect(walkResults(run("e2e~smoke", "new")).newFailureWithGeneratedTestId).to.equal(false);
+    expect(walkResults(run("s~1a2b3c4d", "existing")).newFailureWithGeneratedTestId).to.equal(false);
+    expect(walkResults(run("s~1a2b3c4d", undefined)).newFailureWithGeneratedTestId).to.equal(false);
+    expect(walkResults({ specs: [{ tests: [{ contexts: [{ failureStatus: "new" }] }] }] }).newFailureWithGeneratedTestId).to.equal(false);
+  });
+
+  it("buildHintContext carries the signal", async function () {
+    const ctx = await buildHintContext({ results: run("s~1a2b3c4d", "new"), adapters: [] });
+    expect(ctx.newFailureWithGeneratedTestId).to.equal(true);
+  });
+
+  it("fires on the signal, and not without it", function () {
+    const hint = findHint("setStableTestIds");
+    expect(hint.when(fakeCtx({ newFailureWithGeneratedTestId: true }))).to.equal(true);
+    expect(hint.when(fakeCtx({ newFailureWithGeneratedTestId: false }))).to.equal(false);
+  });
+
+  it("is a current-run-problem hint (priority 20) that names `testId` and links the docs", function () {
+    const hint = findHint("setStableTestIds");
+    expect(hint.priority).to.equal(20);
+    expect(hint.markdown).to.include("`testId`");
+    expect(hint.markdown).to.include(
+      "https://docs.doc-detective.com/docs/ci/reporters-and-artifacts#compare-with-an-earlier-run"
+    );
+  });
+});
+
 describe("hints/index pickByPriority + priorityWeight", function () {
   it("returns the only hint when there is exactly one eligible", function () {
     const h = { id: "x", markdown: "x", when: () => true, priority: 50 };
@@ -2111,6 +2151,9 @@ describe("hints/hints (registry)", function () {
   it("prebuildWebDriverAgent: fires when an iOS context ran without managed WDA products", function () {
     const h = findHint("prebuildWebDriverAgent");
     expect(h.priority).to.equal(50);
+    // The build's time depends on the host, so the hint names no figure (#1008).
+    expect(h.markdown).to.include("which can take several minutes.");
+    expect(h.markdown).to.not.match(/\d+ minutes/);
     expect(
       h.when(fakeCtx({ ranIosContexts: true, hasManagedWdaProducts: false }))
     ).to.equal(true);
@@ -2616,6 +2659,18 @@ describe("hints/hints (registry)", function () {
         })
       )
     ).to.equal(false);
+    // Already using loadState -> skip.
+    expect(
+      h.when(
+        fakeCtx({
+          usedBrowserContexts: new Set(["chrome"]),
+          usedStepTypes: new Set(["loadVariables", "type", "click", "loadState"]),
+        })
+      )
+    ).to.equal(false);
+    // It suggests the whole login, in a step that validates.
+    expect(h.markdown).to.include('{ "saveState": "auth.json" }');
+    expect(h.markdown).to.include('{ "loadState": "auth.json" }');
     // No browser -> skip (not a login-driven flow).
     expect(
       h.when(
@@ -2999,5 +3054,49 @@ describe("listPublicVariables hint", function () {
     } finally {
       rmTmpDir(root);
     }
+  });
+});
+
+// ADR 01311: words a recording's voice had to guess, from stopRecord outputs.
+describe("addPronunciations hint", function () {
+  it("is registered at priority 30", function () {
+    expect(findHint("addPronunciations").priority).to.equal(30);
+  });
+
+  it("fires only when a voice guessed a word", function () {
+    const hint = findHint("addPronunciations");
+    expect(hint.when(fakeCtx({ guessedNarrationWords: new Set(["kubectl"]) }))).to.equal(true);
+    expect(hint.when(fakeCtx({ guessedNarrationWords: new Set() }))).to.equal(false);
+  });
+
+  it("names the words and shows the entries to add", function () {
+    const md = findHint("addPronunciations").markdown(fakeCtx({ guessedNarrationWords: new Set(["kubectl", "Grafana"]) }));
+    expect(md).to.include("`kubectl` and `Grafana`");
+    expect(md).to.include("voiceover.pronunciations");
+    expect(md).to.include('"kubectl": "');
+  });
+
+  it("collects guessed words from stopRecord outputs across the run", function () {
+    const data = walkResults({
+      specs: [
+        {
+          tests: [
+            {
+              contexts: [
+                {
+                  steps: [
+                    { stopRecord: true, outputs: { guessedWords: ["kubectl", "Grafana"] } },
+                    { stopRecord: true, outputs: { guessedWords: ["kubectl"] } },
+                    { stopRecord: true, outputs: {} },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect([...data.guessedNarrationWords]).to.deep.equal(["kubectl", "Grafana"]);
+    expect(walkResults({ specs: [] }).guessedNarrationWords.size).to.equal(0);
   });
 });

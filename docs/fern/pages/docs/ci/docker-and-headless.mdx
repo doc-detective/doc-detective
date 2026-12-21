@@ -26,6 +26,14 @@ Inside the official image, unsafe steps run automatically without `--allow-unsaf
 
 The image also sets `DOC_DETECTIVE_CACHE_DIR=/opt/doc-detective`, where its browsers are pre-installed, `DOC_DETECTIVE_SKIP_AUTO_UPDATE=1`, and `DOC_DETECTIVE_SKIP_BROWSER_UPDATE=1`, because the image tag sets the version of Doc Detective and of its browsers. For every variable Doc Detective reads, see [Environment variables](/reference/reference/cli#environment-variables).
 
+The cache also holds the toolchain for every built-in [`runCode`](/docs/actions/runcode#languages) language, so `runCode` steps run without a download. Those toolchains aren't on the container's `PATH`. For a `runShell` step that calls one, such as `go build`, list the command in the test's [`requires`](/reference/schemas/requirements), which puts the toolchain on `PATH` for that test's steps. That works for the [commands Doc Detective downloads](/docs/test-docs/platforms-and-browsers#required-commands-doc-detective-downloads), which leave out `rustc` on Linux. For a language you [define in `codeLanguages`](/docs/actions/runcode#add-or-change-a-language) with `tools`, build on the image and fetch its toolchain ahead of time:
+
+```dockerfile
+FROM docdetective/docdetective:linux
+COPY .doc-detective.json /app/
+RUN doc-detective install languages lua --yes --config /app/.doc-detective.json
+```
+
 ## Step 2: Understand headless behavior
 
 A headless environment has no display, which affects browser-driven tests:
@@ -33,7 +41,7 @@ A headless environment has no display, which affects browser-driven tests:
 - **Browser tests** run headless automatically when no display is available. On Ubuntu CI runners, Chrome and Firefox contexts fall back to headless mode.
 - **Video recording** works headless in Chrome. A context that names no browser runs headless Chrome, and the `browser` recording engine records its tab with no display. The `ffmpeg` engine captures the screen, so it needs a headed context on a real or virtual display. Headless Firefox and Safari can't be recorded.
 
-To record Firefox, Safari, or a native app on a headless Linux runner, run the context headed on Xvfb. The official Linux image includes Xvfb, so headless Firefox records there by default. When `autoRecord` is on, Doc Detective runs it headed on an Xvfb display. A macOS or Windows runner has a display already. For engine details, see [Record video](/docs/test-docs/record-video).
+To record Firefox, Safari, or a native app on a headless Linux runner, run the context headed on Xvfb. The official Linux image includes Xvfb, so headless Firefox can record there. In CI, `autoRecord` is off unless you set it to `true`. See [Record in CI](/docs/test-docs/automatic-recording#record-in-ci). When `autoRecord` is on, Doc Detective runs it headed on an Xvfb display. A macOS or Windows runner has a display already. For engine details, see [Record video](/docs/test-docs/record-video).
 
 ## Step 3: Warm runtime assets
 
@@ -46,7 +54,7 @@ export DOC_DETECTIVE_CACHE_DIR="$PWD/.doc-detective-cache"
 doc-detective install all --yes
 ```
 
-Doc Detective checks cached browsers and drivers once a day and replaces outdated ones, so a persisted cache stays current. To pin the cached builds, set `DOC_DETECTIVE_SKIP_BROWSER_UPDATE=1`, as the official image does.
+Doc Detective checks cached browsers and drivers once a day and replaces outdated ones, so a persisted cache stays current. To pin the cached builds, set `DOC_DETECTIVE_SKIP_BROWSER_UPDATE=1`, as the official image does. A run then makes no network call to check them.
 
 On a fresh `npm install`, Doc Detective also pre-warms these assets automatically. To skip that step, set `DOC_DETECTIVE_AUTOINSTALL=0`. That's useful when you want to control exactly when assets download in CI. The official container ships with assets already warmed, so you don't need this step inside it.
 
@@ -56,7 +64,7 @@ Each run front-loads whatever the cache is missing. Before executing tests, Doc 
 `docdetective/docdetective:linux` is a multi-arch image covering `linux/amd64` and `linux/arm64`. Chrome and ChromeDriver have no native `linux/arm64` build upstream, because Google's Chrome for Testing only publishes x64 binaries. On the `linux/arm64` variant, Chrome and ChromeDriver pre-warming is skipped rather than failing the image. To run Chrome-driven tests on arm64 hosts, run the `linux/amd64` variant under emulation, or use Firefox instead. Firefox and GeckoDriver both ship in the image for arm64 and run natively, so a Firefox context needs no extra setup.
 </Note>
 
-For a GitHub Actions caching recipe, see [Runtime caching](/docs/ci/github-action#runtime-caching).
+On GitHub Actions, the Doc Detective action caches these assets between runs by default. See [Runtime caching](/docs/ci/github-action#runtime-caching).
 
 ## Step 4: Run headless in CI
 
@@ -65,9 +73,12 @@ Put the pieces together in a generic, platform-agnostic pipeline step. The CLI e
 ```bash
 docker run -v .:/app \
   -e DOC_DETECTIVE_AUTOINSTALL=0 \
+  -e CI \
   docdetective/docdetective:linux \
   --input /app/docs --output /app/results.json
 ```
+
+`-e CI` passes the runner's `CI` variable into the container. Without it, the container doesn't know it's in CI, so an unset `autoRecord` stays on.
 
 `docker run` returns the container's exit code, so the step fails whenever any spec's result is `FAIL`, or whenever nothing valid was tested. For the full list of exit codes and other ways to gate the build, see [Reporters and artifacts](/docs/ci/reporters-and-artifacts#step-6-fail-ci-when-tests-fail).
 
@@ -121,7 +132,7 @@ On a runner that executes specs you don't control, set `DOC_DETECTIVE_BLOCK_LOCA
 
 **Cause:** The runtime cache isn't persisted between runs.
 
-**Solution:** Set `DOC_DETECTIVE_CACHE_DIR` to a path your CI caches, and pre-install with `doc-detective install all --yes`. See [Runtime caching](/docs/ci/github-action#runtime-caching).
+**Solution:** Set `DOC_DETECTIVE_CACHE_DIR` to a path your CI caches, and pre-install with `doc-detective install all --yes`. On GitHub Actions, the action caches these assets by default. See [Runtime caching](/docs/ci/github-action#runtime-caching).
 
 ## What's next
 

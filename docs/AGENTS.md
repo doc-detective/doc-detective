@@ -42,7 +42,7 @@ This project uses Doc Detective to test its own documentation.
 
 Two Doc Detective configs live at the docs root:
 
-- `.doc-detective.json` is used in CI ([`.github/workflows/test-docs.yml`](../.github/workflows/test-docs.yml)). The workflow runs the docs suite twice: on `ubuntu-latest`, and on `windows-latest` so the Windows-only tests (`runOn` platforms `windows`) run instead of being skipped. The Windows job fails if any Windows context is `SKIPPED`. Its `beforeAll` and `afterAll` start and stop only the static fixture server (`test/server/start.js`, port `8092`), which the inline tests on the action reference pages target.
+- `.doc-detective.json` is used in CI ([`.github/workflows/test-docs.yml`](../.github/workflows/test-docs.yml)). The workflow runs the docs suite twice: on `ubuntu-latest`, and on `windows-latest` so the Windows-only tests (`runOn` platforms `windows`) run instead of being skipped. The Windows job fails if any Windows context is `SKIPPED`. Its `beforeAll` and `afterAll` start and stop only the static fixture server (`test/server/start.js`, port `8092`), which the inline tests on the action reference pages target. It sets `concurrentRunners: true` (up to 4 tests at once), so a docs test must not depend on another test's files, ports, or order. It also sets `autoRecord: false`: an FFmpeg recording makes every browser test run one at a time (ADR 01001), and the default would record every headed context. Pages that demonstrate recording set it in their own specs or tests.
 - `.doc-detective.preview.json` is for local runs. It layers a second background process on top of the static server, starting the **Fern docs preview server** (`fern docs dev --legacy`, port `3000`). You can then write and run tests against the rendered docs site itself. Run with:
 
   ```bash
@@ -50,6 +50,34 @@ Two Doc Detective configs live at the docs root:
   ```
 
 The setup and teardown specs are in `test-setup/`. The docs preview uses the `--legacy` server for two reasons. The default preview bundle can take several minutes to build, and it's prone to a `pnpm` patch error on some platforms. The legacy server starts in seconds. This second server is intentionally **not** wired into the CI config, so `test-docs.yml` stays fast and network-independent.
+
+### Affected tests and citations
+
+On a pull request, `test-docs.yml` runs only the specs the change affects (ADR 01297). Every spec runs nightly, and when you start the workflow by hand.
+
+Cite the source code that each new test exercises. This matters for tests that run commands or reach the app. When a pull request adds one to a page with no citation, the "Require citations for new tests" step fails. Add one, then commit the file it writes:
+
+```bash
+npx @hawkeyexl/manni cite add <page>:<line> <file>:<lines>
+```
+
+Editing an existing uncited page without adding a test only gives a warning. See [Citations](https://docs.doc-detective.com/docs/ci/citations).
+
+### Docs-as-tests examples
+
+The examples on the docs-as-tests reference pages live outside `fern/pages`, in two folders that [`.github/workflows/docs-as-tests.yml`](../.github/workflows/docs-as-tests.yml) runs through the Doc Detective Action (ADR 01277):
+
+CI runs every file in an example's folder except `prose.*`. Prose is the docs as a reader sees them, with no test statements, so it isn't a test. The detected and inline variants add what detection can't infer.
+
+- `docs-as-tests/examples/<name>/` runs with the shared `docs-as-tests/examples/.doc-detective.json`, split into shards. Its `input` lists every example's files but the prose: `npm run docs:build-docs-as-tests` writes it from the files git tracks, so `git add` a new example first. Put an example here unless it needs its own config.
+- `docs-as-tests/config-examples/<name>/` holds the examples with their own `doc-detective.json`. Each runs in its own Action step in the `docs-as-tests-config` job, whose `input` lists the folder's files but the prose and the config. A new folder needs a new step there, in alphabetical order. `test/docs-as-tests-layout.test.js` fails until the steps match the folders. Keep the folder at the same depth as `examples/<name>/`, so relative paths such as `beforeAll` stay `../../../test-setup/…`, and set `"fileTypes": ["markdown"]` unless the example needs custom file types.
+
+Both folders feed the same Fern pages (`fern/pages/reference/docs-as-tests/examples/<name>/`). After you change an example, run `npm run docs:build-docs-as-tests`, `npm run docs:check-docs-as-tests`, and `npm run docs:coverage-docs-as-tests -- --check`. To run the examples locally:
+
+```bash
+npx doc-detective -c docs/docs-as-tests/examples/.doc-detective.json --shard 2/8
+npx doc-detective -c docs/docs-as-tests/config-examples/<name>/doc-detective.json -i <the step's input>
+```
 
 ## Documentation pages
 
@@ -104,6 +132,10 @@ No custom React components at this time.
 
 - Documentation must follow the [Google Developer Style Guide](https://developers.google.com/style).
 - The Vale linter implements these style rules.
+- Describe browser support by browser, never by protocol. Users don't need WebDriver BiDi, CDP, or
+  classic WebDriver to understand a feature. Say "works in Chrome; other browsers skip the step",
+  not "needs a BiDi connection". This applies to docs pages, schema descriptions, and messages. ADRs
+  and code comments may name the protocol.
 
 ### User-impact lens (applies to every docs change, including bot-authored PRs)
 

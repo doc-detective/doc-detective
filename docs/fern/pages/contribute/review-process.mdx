@@ -37,6 +37,8 @@ Before human review, automated checks verify your contribution.
 3. **Link validation**: Verifies all links work.
 4. **CLA check**: Confirms you've signed the Contributor License Agreement.
 
+The **all-checks** check waits for the other checks to finish, except the CLA check. It fails if any of them fails, times out, or is cancelled. A skipped check doesn't fail it.
+
 ### Check status indicators
 
 In your pull request, you'll see status checks:
@@ -128,6 +130,18 @@ You need to sign the Contributor License Agreement:
 1. Click the CLA check in your PR
 2. Follow the prompts to sign
 3. The check automatically re-runs after signing
+
+#### When all-checks fails
+
+**all-checks** fails because another check on your pull request failed.
+
+To fix it:
+
+1. In your pull request, select **Details** next to **all-checks**. The log names each failed check on a line such as `Failed: vale (failure)`.
+2. Fix each failed check, using the sections on this page.
+3. Push your fix. The push runs every check again, including **all-checks**.
+
+A check can also fail for a reason outside your change, such as an external site that was down. To run the checks again without changing your files, run `git commit --allow-empty -m "ci: re-run checks"`, then push. A maintainer can instead re-run the failed check. **all-checks** doesn't re-run with it, so the maintainer re-runs **all-checks** afterward.
 
 ## Human review
 
@@ -252,7 +266,7 @@ Remember, reviewers want to help you succeed:
 2. **Commit with descriptive messages**:
    ```bash
    git add docs/path/to/file.mdx
-   git commit -m "Address review feedback: clarify prerequisites"
+   git commit -m "docs: clarify prerequisites from review feedback"
    ```
 3. **Push to your branch**:
    ```bash
@@ -323,7 +337,7 @@ git merge main
 # Resolve any conflicts in your editor
 # Then commit and push
 git add .
-git commit -m "Resolve merge conflicts"
+git commit --no-edit
 git push origin your-branch-name
 ```
 
