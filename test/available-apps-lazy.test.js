@@ -189,6 +189,37 @@ describe("lazy available-apps detection", function () {
     }
   });
 
+  // The value can arrive through the config's loadVariables, which setConfig
+  // reads, so the gate must read it after setConfig (ADR 01319).
+  it("an API key with DOC_DETECTIVE_API from loadVariables (a local run) still runs locally", async function () {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-apps-lazy-loadvars-"));
+    const names = ["DOC_DETECTIVE_API", "DOC_DETECTIVE_API_FILE", "DOC_DETECTIVE_API_URL"];
+    const saved = names.map((name) => process.env[name]);
+    names.forEach((name) => delete process.env[name]);
+    process.env.DOC_DETECTIVE_API_URL = "http://127.0.0.1:1"; // nothing listens here
+    try {
+      const input = path.join(dir, "shell.spec.json");
+      fs.writeFileSync(input, JSON.stringify({ tests: [{ steps: [{ runShell: "echo hi" }] }] }));
+      const env = path.join(dir, ".env");
+      fs.writeFileSync(env, "DOC_DETECTIVE_API=1\n");
+      const results = await runTests({
+        input: [input],
+        output: path.join(dir, "out"),
+        logLevel: "silent",
+        loadVariables: env,
+        telemetry: { send: false },
+        integrations: { docDetectiveApi: { apiKey: "test-key" } },
+      });
+      assert.equal(results.summary.steps.pass, 1);
+    } finally {
+      names.forEach((name, k) => {
+        if (saved[k] === undefined) delete process.env[name];
+        else process.env[name] = saved[k];
+      });
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   // The file form keeps a run local only when its plan was handed in (ADR 01319).
   // A stray file setting mustn't move an API-keyed run onto this machine.
   for (const handedIn of [true, false]) {

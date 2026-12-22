@@ -194,10 +194,11 @@ async function runTestsAndReport(config: any, options: any, run: object) {
   // still counts; both deferred browser detection and the dispatch below
   // depend on it. A plan handed in from the API setting runs here. The file form
   // counts only with that plan: a stray setting mustn't move a run (ADR 01319).
-  const planFromApi =
+  // Read at each call, after setConfig, whose loadVariables can set it.
+  const planFromApi = () =>
     process.env.DOC_DETECTIVE_API?.trim() || (options.resolvedTests && apiEnvSet());
   const runsViaApi = (c: any) =>
-    Boolean(!planFromApi && c?.integrations?.docDetectiveApi?.apiKey);
+    Boolean(!planFromApi() && c?.integrations?.docDetectiveApi?.apiKey);
   let willRunViaApi = false;
 
   // The schema checks `shard`'s shape; index ≤ total is checked here, before
