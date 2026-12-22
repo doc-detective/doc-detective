@@ -17,7 +17,7 @@ A `runShell` command is text that a spec's author writes for a shell. A map's pa
 name, and the shell read any special characters in it as shell syntax. A map named `user guide.ditamap`
 failed, because its path split into two arguments. Other characters could change the command itself.
 
-How should Doc Detective start `dita` so that a map can have any name?
+How should Doc Detective start `dita` so that a map's name is only ever a name?
 
 ## Decision Drivers
 
@@ -44,7 +44,7 @@ program with its arguments as data. `processDitaMap` uses it for both `dita` cal
   quotes, and `%` is escaped so `cmd.exe` doesn't expand a variable.
 * The map's path is made absolute, so a name that starts with `-` can't read as an option.
 
-`spawnCommand` keeps its shell by default. Code that passes a file path to a program uses `spawnProgram`.
+`spawnCommand` keeps its shell by default, and its other callers don't change.
 
 ### User-facing interface
 
@@ -54,10 +54,11 @@ No flag, config key, or output field changes. `processDitaMaps` keeps its type (
 ```bash
 npx doc-detective --input guide.ditamap          # works, as before
 npx doc-detective --input "user guide.ditamap"   # failed before, works now
+npx doc-detective --input missing.ditamap        # skips the path with a warning, as before
 ```
 
 Two messages change, to follow the message style and because a missing program no longer has a shell to
-report it. Both are logged as errors. As before, the map is skipped and the exit code doesn't change.
+report it. Both are logged as errors. As before, the map is skipped, and a run with nothing else to test exits `2`.
 
 | When | Message |
 |---|---|
@@ -69,6 +70,8 @@ report it. Both are logged as errors. As before, the map is skipped and the exit
 * Good, because a map's name can't change what runs, and maps with spaces work.
 * Good, because the DITA path has tests on every OS now, through a stand-in `dita`.
 * Neutral, because Windows still goes through `cmd.exe`, so safety there depends on the quoting.
+* Neutral, because config loading still replaces `$NAME` in an `input` path when that variable is set. A map with
+  such a name has to be matched by its folder's glob pattern instead.
 * Bad, because there are two ways to start a process in `src/core/utils.ts`. The comment on each says when
   to use it.
 
@@ -76,7 +79,8 @@ report it. Both are logged as errors. As before, the map is skipped and the exit
 
 * `test/dita-map-paths.test.js` puts a stand-in `dita` on `PATH` and checks the exact arguments it gets for
   names with spaces and shell characters. It also checks `quoteBatchArg` on its own.
-* The `dita-map-path` case in `test/core-artifacts/detection/` runs one such map through the CLI.
+* The `dita-map-path`, `dita-map-fails`, and `dita-missing` cases in `test/core-artifacts/detection/` run the CLI
+  end to end, including both messages.
 
 ## Pros and Cons of the Options
 
