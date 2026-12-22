@@ -180,7 +180,7 @@ async function runTestSteps(
     aborted: () => Boolean(signal?.aborted),
     delay: (ms) => sleep(ms, signal),
     onRetry: (_step, stepIndex, attempt, limit) => emit({ type: "step-retry", testIndex, stepIndex, attempt, limit }),
-    runStep: async (step) => {
+    runStep: async (step, _stepIndex, context) => {
       const action = portableActionOf(step);
       if (!action) {
         const name = stepActions.find((key) => key in step);
@@ -189,7 +189,7 @@ async function runTestSteps(
       // In place: the loop gives each attempt the authored step, and routing reads this one.
       let attempt: any;
       try {
-        attempt = prepareStep(step);
+        attempt = await prepareStep(step, context);
       } catch (error: any) {
         return { status: "FAIL", description: error.message };
       }
@@ -208,7 +208,7 @@ async function runTestSteps(
         signal,
       });
       if (stopped) return { ...attempt, status: "SKIPPED", description: "Skipped: the run was stopped." };
-      return { ...attempt, ...(await finishStep({ config, step: attempt, actionResult, host })) };
+      return { ...attempt, ...(await finishStep({ config, step: attempt, actionResult, host, ...context })) };
     },
   });
   return reports;

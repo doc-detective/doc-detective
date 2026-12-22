@@ -5,7 +5,7 @@
 // (drivers, screenshots, recordings) through the hooks.
 import { contentHash } from "../../common/src/textUtils.js";
 import { sanitizeFilesystemName } from "./helpers.js";
-import { useEffectiveStep } from "./pipeline.js";
+import { useEffectiveStep, type StepContext } from "./pipeline.js";
 import {
   buildConditionContext,
   evaluateGuard,
@@ -24,7 +24,7 @@ export interface StepLoopHooks {
   /** The resultDescription of an unsafe step the gate skipped. */
   unsafeDescription: string;
   /** Runs one attempt of a step. Returns the raw result: `{ status, description, ...rest }`. */
-  runStep(step: any, stepIndex: number): Promise<any>;
+  runStep(step: any, stepIndex: number, context: StepContext): Promise<any>;
   /** Records a step report. */
   push(report: any): void;
   /** Fails the last report pushed, adding `reason` to its description. */
@@ -137,7 +137,7 @@ async function runStepLoop(steps: any[], hooks: StepLoopHooks): Promise<{ stoppe
   steps.forEach((s: any, idx: number) => {
     if (s.stepId && !indexByStepId.has(s.stepId)) indexByStepId.set(s.stepId, idx);
   });
-  // Each completed step's outputs, for later guards and routing to read
+  // Each completed step's outputs, for later fields, guards, and routing to read
   // through `$$steps.<stepId>.outputs.*`.
   const stepOutputsById: Record<string, any> = {};
   // Running a step substitutes its variables in place, which its report and
@@ -256,7 +256,7 @@ async function runStepLoop(steps: any[], hooks: StepLoopHooks): Promise<{ stoppe
     // retried step reports its final attempt's time (ADR 01083).
     const runOnce = async () => {
       const startedAt = Date.now();
-      const { status, description, ...rest } = await hooks.runStep(step, stepIndex);
+      const { status, description, ...rest } = await hooks.runStep(step, stepIndex, { platform, steps: stepOutputsById });
       return {
         ...step,
         ...rest,

@@ -235,7 +235,7 @@ A step passes only when both its implicit and custom assertions pass. Custom ass
 - Write each assertion as a string, such as `"$$outputs.exitCode == 0"`. If `assertions` holds objects, such as the assertion records in a results file, the step fails.
 
 <Note>
-Referencing other steps' outputs with `$$steps.*` in custom assertions isn't supported. Assertions can reference only the current step's `$$outputs.*` and `$$platform`.
+Custom assertions can also read an earlier step's outputs, such as `$$outputs.stdio.stdout == $$steps.first.outputs.stdio.stdout`. To use an earlier step's output in a step's other fields, such as a URL, see [Interpolation](/reference/reference/expressions#interpolation).
 </Note>
 
 ## Conditional execution

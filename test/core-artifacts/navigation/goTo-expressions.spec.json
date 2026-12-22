@@ -1,0 +1,39 @@
+{
+  "specId": "goTo-expressions",
+  "description": "`{{...}}` in `goTo` and `find` (ADR 01328).",
+  "tests": [
+    {
+      "testId": "goTo-an-expression",
+      "steps": [
+        {
+          "stepId": "page",
+          "httpRequest": {
+            "url": "http://localhost:8093/api/expressions",
+            "method": "post",
+            "request": {
+              "body": {
+                "url": "http://localhost:8092/index.html",
+                "n": 1
+              }
+            }
+          }
+        },
+        {
+          "description": "The whole URL.",
+          "goTo": "{{$$steps.page.outputs.response.body.url}}"
+        },
+        {
+          "description": "Part of the URL.",
+          "goTo": "http://localhost:8092/index.html?page={{$$steps.page.outputs.response.body.n + 1}}"
+        },
+        {
+          "description": "The page the browser is on has the computed value.",
+          "runBrowserScript": {
+            "script": "return location.search;",
+            "output": "?page={{$$steps.page.outputs.response.body.n + 1}}"
+          }
+        }
+      ]
+    }
+  ]
+}

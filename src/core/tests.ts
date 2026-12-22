@@ -5798,7 +5798,7 @@ async function runContext({
       // attempt, since a step can change the active session. The `?? driver`
       // fallback keeps `state.sessionRegistry` reachable after every session
       // closed, so a later goTo can re-open a browser through it.
-      runStep: async (step) => {
+      runStep: async (step, _stepIndex, { steps }) => {
         // Narrated recordings (ADR 01311): give the step its line before it
         // runs, so a voiced line's length is known and the hold can follow.
         const narrationHosts = [...sessionDrivers(browserSessions, driver), appSession?.recordingHost];
@@ -5822,6 +5822,7 @@ async function runContext({
           step: step,
           driver: activeDriver(browserSessions) ?? driver,
           metaValues: metaValues,
+          steps,
           options: {
             openApiDefinitions: context.openApi || [],
             annotationTheme,
@@ -6343,6 +6344,7 @@ async function runStep({
   step,
   driver,
   metaValues = {},
+  steps,
   options = {},
   processRegistry,
   appSession,
@@ -6353,6 +6355,8 @@ async function runStep({
   step: any;
   driver: any;
   metaValues?: any;
+  // Each completed step's outputs, by `stepId`, for `$$steps` (ADR 01328).
+  steps?: Record<string, { outputs?: any }>;
   // The context's artifact folders, resolved lazily. Without `downloadsDir`,
   // a `checkFile` `download` step skips (ADR 01231).
   options?: {
@@ -6365,10 +6369,10 @@ async function runStep({
   surfaceTracker?: ActiveSurfaceTracker;
 }): Promise<any> {
   let actionResult: any;
-  // The shared pipeline (src/core/portable/pipeline.ts): substitution with
-  // conditions held, then the effective step.
+  // The shared pipeline (src/core/portable/pipeline.ts): expressions and
+  // substitution with conditions held, then the effective step.
   try {
-    step = prepareStep(step);
+    step = await prepareStep(step, { platform: context?.platform, steps });
   } catch (error: any) {
     return { status: "FAIL", description: error.message };
   }
@@ -6762,7 +6766,7 @@ async function runStep({
   }
 
   // The shared pipeline: custom assertions, then the `variables` export.
-  return finishStep({ config, step, actionResult, metaValues, platform: context?.platform });
+  return finishStep({ config, step, actionResult, metaValues, platform: context?.platform, steps });
 }
 
 // Start one Appium server on a free port and resolve once it answers /status.

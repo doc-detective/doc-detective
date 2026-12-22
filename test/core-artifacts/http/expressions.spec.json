@@ -1,0 +1,242 @@
+{
+  "specId": "http-expressions",
+  "description": "`{{...}}` in request fields, `wait`, `checkLink`, `variables`, `assertions`, and `if` (ADR 01328). The API at port 8093 echoes each request's body, and its path in the `x-echo-path` header.",
+  "tests": [
+    {
+      "testId": "expressions-in-a-request",
+      "steps": [
+        {
+          "stepId": "cart",
+          "description": "The echo server returns the body it gets.",
+          "httpRequest": {
+            "url": "http://localhost:8093/api/expressions",
+            "method": "post",
+            "request": {
+              "body": {
+                "id": 7,
+                "page": 2,
+                "name": "Ada",
+                "tags": [
+                  "a",
+                  "b"
+                ],
+                "wait": "0"
+              }
+            }
+          }
+        },
+        {
+          "description": "A URL, a header, and a body. One expression keeps its type, so the page is a number.",
+          "httpRequest": {
+            "url": "http://localhost:8093/api/users/{{$$steps.cart.outputs.response.body.id}}",
+            "method": "post",
+            "request": {
+              "headers": {
+                "X-Test": "page-{{$$steps.cart.outputs.response.body.page + 1}}"
+              },
+              "body": {
+                "page": "{{$$steps.cart.outputs.response.body.page + 1}}",
+                "first": "{{$$steps.cart.outputs.response.body.page == 1}}",
+                "label": "{{$$steps.cart.outputs.response.body.name}} on {{$$steps.cart.outputs.response.body.page}}",
+                "tags": "{{$$steps.cart.outputs.response.body.tags}}",
+                "size": "{{$$steps.cart.outputs.response.body.page > 1 ? \"many\" : \"one\"}}"
+              }
+            },
+            "response": {
+              "headers": {
+                "x-echo-path": "/api/users/7",
+                "x-echo-test": "page-3"
+              },
+              "body": {
+                "page": 3,
+                "first": false,
+                "label": "Ada on 2",
+                "tags": [
+                  "a",
+                  "b"
+                ],
+                "size": "many"
+              }
+            }
+          }
+        },
+        {
+          "description": "`wait` takes a number.",
+          "wait": "{{$$steps.cart.outputs.response.body.wait * 1000}}"
+        },
+        {
+          "description": "A link check.",
+          "checkLink": "http://localhost:8092/status/{{$$steps.cart.outputs.response.body.page * 100}}"
+        }
+      ]
+    },
+    {
+      "testId": "expressions-in-variables",
+      "steps": [
+        {
+          "httpRequest": {
+            "url": "http://localhost:8093/api/expressions",
+            "method": "post",
+            "request": {
+              "body": {
+                "count": 3,
+                "first": "Ada",
+                "last": "Lovelace"
+              }
+            }
+          },
+          "variables": {
+            "HTTP_EXPR_NEXT": "{{$$response.body.count + 1}}",
+            "HTTP_EXPR_MANY": "{{$$response.body.count > 2}}",
+            "HTTP_EXPR_NAME": "{{$$response.body.first}} {{$$response.body.last}}",
+            "HTTP_EXPR_TEXT": "$$response.body.count > 2"
+          }
+        },
+        {
+          "httpRequest": {
+            "url": "http://localhost:8093/api/expressions",
+            "method": "post",
+            "request": {
+              "body": {
+                "next": "$HTTP_EXPR_NEXT",
+                "double": "{{$HTTP_EXPR_NEXT * 2}}",
+                "many": "$HTTP_EXPR_MANY",
+                "name": "$HTTP_EXPR_NAME",
+                "text": "$HTTP_EXPR_TEXT"
+              }
+            },
+            "response": {
+              "body": {
+                "next": "4",
+                "double": 8,
+                "many": "true",
+                "name": "Ada Lovelace",
+                "text": "3 > 2"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "testId": "expressions-in-conditions",
+      "steps": [
+        {
+          "stepId": "cart",
+          "description": "The echo server returns the body it gets.",
+          "httpRequest": {
+            "url": "http://localhost:8093/api/expressions",
+            "method": "post",
+            "request": {
+              "body": {
+                "id": 7,
+                "page": 2,
+                "name": "Ada",
+                "tags": [
+                  "a",
+                  "b"
+                ],
+                "wait": "0"
+              }
+            }
+          }
+        },
+        {
+          "description": "An assertion reads an earlier step.",
+          "httpRequest": {
+            "url": "http://localhost:8093/api/expressions",
+            "method": "post",
+            "request": {
+              "body": {
+                "page": 3
+              }
+            }
+          },
+          "assertions": [
+            "$$steps.cart.outputs.response.body.id == 7",
+            "$$outputs.response.body.page == {{$$steps.cart.outputs.response.body.page + 1}}"
+          ]
+        },
+        {
+          "description": "SKIPPED: the condition is false. Its request would fail.",
+          "if": "{{$$steps.cart.outputs.response.body.page}} > 5",
+          "httpRequest": {
+            "url": "http://localhost:8092/status/500"
+          }
+        },
+        {
+          "stepId": "ran",
+          "description": "The condition is true, so this runs.",
+          "if": "{{$$steps.cart.outputs.response.body.page}} < 5",
+          "httpRequest": {
+            "url": "http://localhost:8093/api/expressions",
+            "method": "post",
+            "request": {
+              "body": {
+                "ran": "yes"
+              }
+            }
+          }
+        },
+        {
+          "description": "Fails unless the step before ran.",
+          "httpRequest": {
+            "url": "http://localhost:8093/api/expressions",
+            "method": "post",
+            "request": {
+              "body": {}
+            }
+          },
+          "assertions": "$$steps.ran.outputs.response.body.ran == yes"
+        }
+      ]
+    },
+    {
+      "testId": "text-that-stays",
+      "description": "Other tools' templates, an expression with no value, and a value that looks like an expression stay as written.",
+      "steps": [
+        {
+          "stepId": "source",
+          "httpRequest": {
+            "url": "http://localhost:8093/api/expressions",
+            "method": "post",
+            "request": {
+              "body": {
+                "template": "{{$$platform}} $HTTP_EXPR_HOSTILE",
+                "hostile": "\"+(process.exit(3))+\""
+              }
+            }
+          }
+        },
+        {
+          "httpRequest": {
+            "url": "http://localhost:8093/api/expressions",
+            "method": "post",
+            "request": {
+              "body": {
+                "go": "{{.State.Status}}",
+                "vue": "{{ 1 + 1 }}",
+                "jinja": "{{ user.name | upper }}",
+                "missing": "{{$$steps.nothing.outputs.id}}",
+                "data": "{{$$steps.source.outputs.response.body.template}}",
+                "hostile": "{{$$steps.source.outputs.response.body.hostile == 1}}"
+              }
+            },
+            "response": {
+              "body": {
+                "go": "{{.State.Status}}",
+                "vue": "{{ 1 + 1 }}",
+                "jinja": "{{ user.name | upper }}",
+                "hostile": false
+              }
+            }
+          },
+          "assertions": [
+            "$$outputs.response.body.missing contains \"nothing.outputs.id}}\"",
+            "$$outputs.response.body.data == $$steps.source.outputs.response.body.template"
+          ]
+        }
+      ]
+    }
+  ]
+}

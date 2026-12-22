@@ -2077,7 +2077,7 @@ import { schemas } from "../dist/index.js";
       const step = (object) => validate({ schemaKey: "step_v3", object });
 
       it("accepts the same three URL forms on goTo, checkLink, and httpRequest", function () {
-        for (const url of ["https://example.com", "http://localhost:8092/x", "/docs", "$BASE", "$BASE/x"]) {
+        for (const url of ["https://example.com", "http://localhost:8092/x", "/docs", "$BASE", "$BASE/x", "{{$$steps.a.outputs.url}}", "{{$BASE + 1}}/x"]) {
           for (const object of [
             { goTo: url },
             { goTo: { url } },
@@ -2093,13 +2093,13 @@ import { schemas } from "../dist/index.js";
       });
 
       it("rejects a URL that only contains a variable, or a protocol-relative one", function () {
-        for (const url of ["foo $X", "example.com", "docs/x", "ftp://example.com", "//example.com"]) {
+        for (const url of ["foo $X", "foo {{$$steps.a.outputs.url}}", "{{}}", "example.com", "docs/x", "ftp://example.com", "//example.com"]) {
           for (const object of [{ goTo: url }, { checkLink: { url } }, { httpRequest: url }, { httpRequest: { url } }]) {
             const result = step(object);
             expect(result.valid, `expected invalid: ${JSON.stringify(object)}`).to.be.false;
             // goTo's pattern also takes file:// (ADR 01286).
             const pattern = object.goTo ? "^(https?://|file://|/(?!/)" : "^(https?://|/(?!/)";
-            expect(result.errors).to.include(`must match pattern "${pattern}|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)"`);
+            expect(result.errors).to.include(`must match pattern "${pattern}|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+|\\{\\{[^{}]+\\}\\})"`);
           }
         }
       });

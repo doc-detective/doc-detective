@@ -147,23 +147,18 @@ Then send the token in any later test:
 
 Use the field your API returns in place of `access_token`. Doc Detective masks the token in output, because its name contains `TOKEN` and later steps use it as `$ACCESS_TOKEN`. The variable lasts only for one run, so the run gets a fresh token every time. If a token can expire before a long run ends, request it again in the test that needs it.
 
-If the token endpoint also asks for a one-time code, generate it with `totp()` in the `variables` of an earlier step, then send it as `$NAME` in `request.body`. `totp()` doesn't work directly inside `request`:
+If the token endpoint also asks for a one-time code, generate it with `totp()` in `request.body`, inside `{{...}}`:
 
 ```json
 {
   "steps": [
-    {
-      "description": "Generate the one-time code.",
-      "runShell": "echo code",
-      "variables": { "API_OTP": "totp(\"$TOTP_SECRET\")" }
-    },
     {
       "httpRequest": {
         "url": "https://api.example.com/v1/auth/token",
         "method": "post",
         "request": {
           "headers": { "Content-Type": "application/json" },
-          "body": { "username": "$API_USER", "password": "$API_PASSWORD", "otp": "$API_OTP" }
+          "body": { "username": "$API_USER", "password": "$API_PASSWORD", "otp": "{{totp(\"$TOTP_SECRET\")}}" }
         },
         "statusCodes": [200]
       },
