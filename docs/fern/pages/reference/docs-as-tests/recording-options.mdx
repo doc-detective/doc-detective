@@ -138,6 +138,42 @@ The test's `runOn` runs it on headless Chrome only, where the video matches the 
 
 <Markdown src="examples/capture-record-checkpoints-object/_variants.mdx" />
 
+### `captions: true`
+
+**Varies:** `record.captions`, step `caption` · **Value:** `true` · **Effect:** writes a WebVTT caption file beside the video and a caption track inside it. The `wait` step's `caption` is its line. See [Captions and voiceover](/docs/test-docs/captions-and-voiceover).
+
+<Markdown src="examples/capture-record-captions-true/_variants.mdx" />
+
+### `captions` as an object
+
+**Varies:** `record.captions` · **Value:** `{ "format": "srt", "embed": false, "burn": true }` · **Effect:** writes a SubRip file, and draws the captions into the frames instead of adding a track.
+
+<Markdown src="examples/capture-record-captions-object/_variants.mdx" />
+
+### `voiceover: true`
+
+**Varies:** `record.voiceover` · **Value:** `true` · **Effect:** speaks each line with the default voice and holds the video until the line ends. Where the voice can't load, the step warns and writes captions only.
+
+<Markdown src="examples/capture-record-voiceover-true/_variants.mdx" />
+
+### `voiceover` as a name
+
+**Varies:** `record.voiceover` · **Value:** `"michael"` · **Effect:** speaks each line with the `michael` voice and otherwise the defaults.
+
+<Markdown src="examples/capture-record-voiceover-name/_variants.mdx" />
+
+### `voiceover` as an object
+
+**Varies:** `record.voiceover` · **Value:** `{ "voice": "michael", "speed": 1.1, "quality": "int8", "pronunciations": { "Hello": "hello there" } }` · **Effect:** the `michael` voice, a little faster, from the smaller model, with an inline pronunciation entry.
+
+<Markdown src="examples/capture-record-voiceover-object/_variants.mdx" />
+
+### `voiceover` with a pronunciation file
+
+**Varies:** `record.voiceover.pronunciations` · **Value:** `".pronunciations.json"` · **Effect:** reads pronunciation entries from a file beside the spec.
+
+<Markdown src="examples/capture-record-voiceover-pronunciations-file/_variants.mdx" />
+
 ### `stopRecord: true`
 
 **Varies:** `stopRecord` · **Value:** `true` · **Effect:** stops the most recent recording.
