@@ -5,6 +5,6 @@ docs/fern/pages/docs/troubleshooting/setup-issues.mdx:
         integrity: sha256-2224a798187bfc5658c84fb4a16f5fc727b1b176cf84cb9de0d65bc687534c37
       source:
         file: src/debug/findings.ts
-        lines: 77-92
-        integrity: sha256-deb9188cc0c50bed384d8fadcd86a5b659e363866145b7c72a5c0bd2211c8d91
-        commit-sha: 1f2eca5b67311868f083287a425e9a6801e39e32
+        lines: 77-94
+        integrity: sha256-3aaa9f7cf6e5c843a0c451903d89a9559435fb0fba0d5d1729929ccfb5a8d2bb
+        commit-sha: dae4fd7637446a7516be44005c83db4219b335d7
