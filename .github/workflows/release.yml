@@ -84,9 +84,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # semantic-release 26 and its plugins require node >=26.13.
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: 'npm'
           cache-dependency-path: package-lock.json
           registry-url: 'https://registry.npmjs.org'

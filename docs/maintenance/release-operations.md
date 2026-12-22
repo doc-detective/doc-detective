@@ -189,9 +189,11 @@ true. Keep both.
   alone therefore turned a breaking `perf` commit into no release. The rule's position in the
   list doesn't matter, because the highest matching release type wins.
 
-The preset is the `conventional-changelog-conventionalcommits` devDependency. Keep it on major 9.
-Major 10 needs `conventional-changelog-writer` 9, and the notes generator ships writer 8, so the
-release fails while it writes the notes. Move to 10 only with a notes generator that ships writer 9.
+The preset is the `conventional-changelog-conventionalcommits` devDependency, on major 10.
+Major 10 needs `conventional-changelog-writer` 9, which `@semantic-release/release-notes-generator` 15
+ships. Upgrade the two together. If the generator ships an older writer than the preset needs, the
+release fails while it writes the notes. The release job runs on Node 26, because semantic-release 26
+and its plugins need Node 26.13 or later.
 
 `test/release-config.test.js` runs the analyzer and the notes generator against `.releaserc.json`,
 so it fails on any of these mistakes.
