@@ -190,6 +190,21 @@ export function addRunOptions(command: Command): Command {
         "--shard <index/total>",
         "Run one slice of the specs, like 2/4, to split a run across machines, then join the slices with doc-detective merge"
       ).argParser(parseShardArg)
+    )
+    // Bare, both find the pull request's changes (ADR 01295).
+    .addOption(
+      grouped(
+        RUN_GROUP,
+        "--changed [ref]",
+        "Run only specs affected by changes since a git ref, or the pull request's base when no ref is given"
+      )
+    )
+    .addOption(
+      grouped(
+        RUN_GROUP,
+        "--related [files]",
+        "Run only specs affected by these files, or by the pull request's changes when no files are given"
+      ).argParser(commaList())
     );
   addBooleanPair(
     command,
@@ -315,6 +330,13 @@ export function addRunOptions(command: Command): Command {
 // its kebab-case spelling.
 export function cliArgv(command: Command): Record<string, any> {
   const argv: Record<string, any> = { ...command.optsWithGlobals() };
+  // Commander lets a parent's value win, even its default, so `run --no-env-file`
+  // would read the root's `true`. A flag someone typed wins, nearest command first.
+  const path: Command[] = [];
+  for (let at: Command | null = command; at; at = at.parent) path.unshift(at);
+  for (const level of path) {
+    for (const [key, value] of Object.entries(level.opts())) if (level.getOptionValueSource(key) === "cli") argv[key] = value;
+  }
   for (const [key, value] of Object.entries(argv)) {
     const kebab = key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
     if (kebab !== key) argv[kebab] = value;

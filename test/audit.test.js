@@ -128,6 +128,17 @@ describe("audit command", function () {
     assert.deepEqual(report.files[0].items.filter((i) => i.kind === "procedureStep").map((i) => i.state), ["inTest", "hasStep"]);
   });
 
+  it("doesn't credit a page with the offsets of a spec whose contentPath names it", async function () {
+    const page = "# Saving\n\nThis page explains how to save a thing and then find it again.\n\n1. Save it.\n2. Find it.\n";
+    // The spec's step offset in its own file lands on the page's "Save it.".
+    const at = page.indexOf("Save it");
+    const head = '{"contentPath":"page.md","tests":[{"steps":[';
+    fs.writeFileSync(path.join(dir, "page.md"), page);
+    fs.writeFileSync(path.join(dir, "save.spec.json"), head + " ".repeat(at - head.length) + '{"runShell":"echo one"}]}]}');
+    const report = JSON.parse(await run({ input: dir, json: true }));
+    assert.deepEqual(report.files[0].items.filter((i) => i.kind === "procedureStep").map((i) => i.state), ["untested", "untested"]);
+  });
+
   it("doesn't credit a page with a nested include's offsets in another file", async function () {
     const page = '<!-- test {"after": [{"includeSteps": "wrap.spec.json"}]} -->\n1. Save it.\n2. Find it.\n   <!-- step {"find": "it"} -->\n';
     const at = page.indexOf("Save");
@@ -378,5 +389,46 @@ describe("audit buildIndex", function () {
     const shot = (screenshot) => ({ contentPath: source, tests: [{ steps: [{ screenshot }] }] });
     const index = buildIndex([shot({ path: "home.png" }), shot({ path: "a.png", directory: "shots" }), shot({ path: path.resolve("/abs/b.png") })], undefined, out);
     assert.deepEqual([...index.screenshotFiles.keys()], [path.join(out, "home.png"), path.join(out, "shots", "a.png"), path.resolve("/abs/b.png")]);
+  });
+});
+
+describe("audit: tests without citations (ADR 01295)", function () {
+  let dir, cwd, out, err;
+  beforeEach(function () {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-audit-cite-"));
+    cwd = process.cwd();
+    process.chdir(dir);
+    out = sinon.stub(process.stdout, "write").returns(true);
+    err = sinon.stub(process.stderr, "write").returns(true);
+  });
+  afterEach(function () {
+    out.restore();
+    err.restore();
+    process.chdir(cwd);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const run = async (args) => {
+    await auditHandler({ envFile: false, ...args });
+    out.restore();
+    err.restore();
+    return out.args.map((a) => String(a[0])).join("");
+  };
+  const pageWith = (frontmatter) =>
+    `${frontmatter}# Sign up\n\n<!-- test {"testId":"t"} -->\n1. Open the app.\n<!-- step {"goTo":"http://localhost:3000"} -->\n<!-- test end -->\n`;
+
+  it("lists pages whose tests reach your app with no citation, and says how to fix it", async function () {
+    fs.writeFileSync(path.join(dir, "signup.md"), pageWith(""));
+    fs.writeFileSync(path.join(dir, "cited.md"), pageWith("---\ncitations:\n  - source: { file: src/a.ts }\n---\n"));
+    const report = JSON.parse(await run({ input: dir, json: true }));
+    assert.deepEqual(report.citations.uncited.map((u) => [path.basename(u.page), u.reaches]), [["signup.md", ["goTo"]]]);
+    const text = await (async () => {
+      out = sinon.stub(process.stdout, "write").returns(true);
+      err = sinon.stub(process.stderr, "write").returns(true);
+      return run({ input: dir });
+    })();
+    assert.match(text, /Citations {12}1 of 2 specs that reach your app or run commands cite no source code/);
+    assert.match(text, /Specs without citations:\n {2}.*signup\.md {2}\(goTo\)/);
+    assert.match(text, /manni cite add <page>:<line> <file>:<lines>/);
+    assert.match(text, /https:\/\/docs\.doc-detective\.com\/docs\/ci\/citations/);
   });
 });

@@ -657,8 +657,8 @@ $("stepForm").addEventListener("pickrequest", (e) => {
 // test at all, so what it closes isn't closed on replay.
 async function run(action, add, tryIt = false) {
   const step = onSurface(structuredClone(action.step));
-  if (mode === "inspect") return inspect({ op: "do", step, ...(add ? {} : { add: false }) });
-  const result = await api("/api/run", { step, ...(tryIt ? { tryIt: true } : {}) });
+  if (mode === "inspect") return inspect({ op: "do", step, test: shown, ...(add ? {} : { add: false }) });
+  const result = await api("/api/run", { step, test: shown, ...(tryIt ? { tryIt: true } : {}) });
   if (!result.ok) throw Object.assign(new Error(result.message), { reason: result.reason });
   return result;
 }

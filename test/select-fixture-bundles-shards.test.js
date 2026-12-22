@@ -28,6 +28,14 @@ describe("select-fixture-bundles sharded bundles (ADR 01277)", function () {
     assert.ok(!rest.some((l) => l.bundle.name === "recording"), "no unsharded recording leg");
   });
 
+  it("gives recording shards more than the default 20 minutes", function () {
+    // A macOS shard with the narration fixtures runs past 20 minutes.
+    const { shards } = selectLegs(["src/core/utils.ts"]);
+    for (const l of shards.filter((s) => s.bundle.name === "recording")) {
+      assert.equal(l.bundle.timeout, 35, `${key(l)} ${l.shard}`);
+    }
+  });
+
   it("gives every shard the bundle's whole input, equal to its merge leg's bundle", function () {
     const { shards, merges } = selectLegs(["src/core/utils.ts"], { split: true });
     const whole = Object.fromEntries(selectMatrix(["src/core/utils.ts"]).map((b) => [b.name, b]));

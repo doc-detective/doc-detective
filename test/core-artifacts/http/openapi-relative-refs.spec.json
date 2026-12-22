@@ -1,0 +1,33 @@
+{
+  "specId": "openapi-relative-refs",
+  "description": "An OpenAPI description's relative $refs resolve from the file that holds them, not the folder the run started in. Hermetic: mockResponse means no network call. See ADR 01296.",
+  "tests": [
+    {
+      "testId": "spec-level-description",
+      "description": "A description declared on the test loads a schema from another file, which loads one from a third.",
+      "openApi": [{ "name": "widgets", "descriptionPath": "./relative-refs.openapi.json" }],
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": { "operationId": "getWidget", "mockResponse": true },
+            "statusCodes": [200],
+            "response": { "body": { "name": "gear", "size": 7 } }
+          }
+        }
+      ]
+    },
+    {
+      "testId": "step-level-description",
+      "description": "The same description, named on the step.",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": { "descriptionPath": "./relative-refs.openapi.json", "operationId": "getWidget", "mockResponse": true },
+            "statusCodes": [200],
+            "response": { "body": { "name": "gear", "size": 7 } }
+          }
+        }
+      ]
+    }
+  ]
+}

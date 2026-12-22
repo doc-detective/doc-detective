@@ -140,6 +140,7 @@ export async function buildHintContext(
     recordingSerialized: options.results?.recordingSerialized === true,
     maskedNonSecretNames: new Set(maskedHitNames().filter((name) => !looksSecret(name))),
     hasStaleRecordings: walkData.hasStaleRecordings,
+    guessedNarrationWords: walkData.guessedNarrationWords,
     repeatedAppSurfaceRefs: walkData.repeatedAppSurfaceRefs,
   };
 }
@@ -388,6 +389,7 @@ interface WalkData {
   failedAnnotationTargetWithoutTimeout: boolean;
   ranIosContexts: boolean;
   hasStaleRecordings: boolean;
+  guessedNarrationWords: Set<string>;
   viewportFloored: boolean;
   ranMobileContexts: boolean;
   newFailureWithGeneratedTestId: boolean;
@@ -445,6 +447,7 @@ function emptyWalkData(): WalkData {
     failedAnnotationTargetWithoutTimeout: false,
     ranIosContexts: false,
     hasStaleRecordings: false,
+    guessedNarrationWords: new Set(),
     viewportFloored: false,
     ranMobileContexts: false,
     newFailureWithGeneratedTestId: false,
@@ -560,8 +563,13 @@ export function walkResults(results: any): WalkData {
           if (typeof browserName === "string" && browserName.length > 0) {
             data.usedBrowserContexts.add(browserName);
           }
-          // Mobile contexts record the resolved device on the context report.
-          const devicePlatform = context?.device?.platform;
+          // A mobile context's report carries `platform: "android" | "ios"`.
+          // Its `device` is stored as authored, so a name string or a
+          // descriptor without `platform` is normal there. `device` is set once
+          // the context passes its mobile preflight, so a context skipped there
+          // (iOS on Linux, say), which still carries `platform`, doesn't count.
+          const devicePlatform =
+            context?.device != null ? (context?.platform ?? context?.device?.platform) : undefined;
           // iOS-only, powers `prebuildWebDriverAgent`.
           if (devicePlatform === "ios") {
             data.ranIosContexts = true;
@@ -630,6 +638,13 @@ function inspectStep(step: any, data: WalkData): void {
   // when the committed baselines no longer match. Powers `refreshStaleRecording`.
   if (step.outputs?.stale === true) {
     data.hasStaleRecordings = true;
+  }
+  // Narrated recordings (ADR 01311): words the voice guessed. Powers
+  // `addPronunciations`.
+  if (Array.isArray(step.outputs?.guessedWords)) {
+    for (const word of step.outputs.guessedWords) {
+      if (typeof word === "string" && word !== "") data.guessedNarrationWords.add(word);
+    }
   }
   // A startSurface step that requested a viewport reports the realized size as
   // `outputs.viewport` (single-surface form) or under each entry of

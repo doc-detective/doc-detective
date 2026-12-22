@@ -9,7 +9,7 @@ import { getLineNumber, getLineStarts } from "../common/src/textUtils.js";
 import { matrixReferences, substituteMatrix } from "../common/src/matrix.js";
 import { stepActions } from "../common/src/stepActions.js";
 import { parseFileContent, reason, resolvePaths } from "./files.js";
-import { andList, orList, summarizeSchemaErrors } from "./utils.js";
+import { andList, orList, summarizeSchemaErrors, warnIfV2 } from "./utils.js";
 import { requireYaml } from "./lazyYaml.js";
 
 type Location = { line: number; startIndex: number; endIndex: number };
@@ -120,6 +120,9 @@ export async function expandIncludeSteps(config: any, spec: any, file: string): 
   if (!problems.length && included.size) {
     if (!config._includedTests) Object.defineProperty(config, "_includedTests", { value: new Set(), enumerable: false });
     for (const key of included) config._includedTests.add(key);
+    // Every file the chain read, outer ones included, which expansion
+    // otherwise leaves no trace of. Affected selection reads it (ADR 01295).
+    spec._includedFiles = [...new Set([...included].map((key) => key.replace(/#\d+$/, "")))];
   }
   return problems;
 }
@@ -241,6 +244,8 @@ async function includeOne(context: Context, step: any, chain: { key: string; lab
         : `it isn't a valid spec. ${invalid(validation, { tests: [substituted] })}`
     );
   }
+  // An included v2 test upgrades like any other authored input, so it warns too.
+  warnIfV2(validation);
   const holder = await resolvePaths({
     config,
     object: { tests: [{ steps: validation.object.tests[0].steps }] },

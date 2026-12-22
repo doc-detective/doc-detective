@@ -16,6 +16,8 @@
 #   - So a run that concludes `failure` with no failed job and >=1 `cancelled`
 #     job lost a runner. A job that hits `timeout-minutes` is `cancelled` too,
 #     but a run with only timeouts concludes `cancelled`, so it isn't rerun.
+#   - A failed merge leg whose own shard was `cancelled` isn't a real red. So a
+#     shard that times out gets the one rerun too, because its merge leg fails.
 #
 # Reruns exactly once: `rerun-failed-jobs` bumps run_attempt to 2, and the
 # re-triggered workflow_run event carries run_attempt == 2, which the guard

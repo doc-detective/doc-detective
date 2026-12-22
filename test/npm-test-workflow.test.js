@@ -243,13 +243,14 @@ describe("npm-test gate reports on every pull request", function () {
       const test = caller.jobs.test.with;
       assert.match(String(test.oses), /needs\.changes\.outputs\.oses/);
       assert.ok(String(test.oses).includes(ALL_OSES), "a failed changes job must fall back to every OS");
-      assert.equal(test["full-suite"], "${{ github.event_name != 'pull_request' }}");
+      assert.equal(test["full-suite"], "${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}");
       assert.match(String(test["changed-files"]), /needs\.changes\.outputs\.files/);
       const fixtures = caller.jobs.fixtures.with;
       assert.match(String(fixtures.oses), /needs\.changes\.outputs\.oses/);
       assert.match(String(fixtures.ios), /needs\.changes\.outputs\.ios != 'false'/);
       assert.match(String(fixtures.android), /needs\.changes\.outputs\.android != 'false'/);
-      assert.equal(fixtures.split, "${{ github.event_name == 'pull_request' }}");
+      // An approving review runs a pull request's fixtures too (ADR 01323).
+      assert.equal(fixtures.split, "${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_review' }}");
     });
 
     it("keeps the fixture fan-out off a docs-only PR", function () {

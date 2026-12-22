@@ -41,7 +41,8 @@ The report leads with procedure steps, because those are what readers follow. Th
 ## Before you begin
 
 - Docs in a [supported format](/docs/test-docs/input-formats/overview), such as Markdown, MDX, AsciiDoc, HTML, or DITA.
-- Doc Detective 5 or later. `audit` reads the same `input`, `fileTypes`, `detectSteps`, `allowUnsafeSteps`, and `origin` settings as a run.
+- Doc Detective 5.10.0 or later. If your project installs an earlier version, `npx doc-detective audit` runs that install and fails with `unknown command 'audit'`. Update it with `npm install doc-detective@^5.10.0`, or run `npx "doc-detective@^5.10.0" audit`.
+- `audit` reads the same `input`, `fileTypes`, `detectSteps`, `allowUnsafeSteps`, and `origin` settings as a run.
 
 ## Run an audit
 
@@ -59,7 +60,9 @@ The report leads with procedure steps, because those are what readers follow. Th
 
 To get the full report as JSON, for a script or a CI summary, add `--json`. To print only the first line, add `-q`.
 
-`audit` exits 0 whenever it prints a report, whatever the coverage. It exits 2 for bad usage, a bad config, or no files to audit.
+Docs can quote values from your `.env` file, so the report masks them as `***NAME***` in both the text and the JSON. See [how Doc Detective masks secrets](/docs/ci/secrets).
+
+`audit` exits 0 whenever it prints a report, whatever the coverage. It exits 2 for bad usage, a bad config, or no files to audit. `audit` skips spec files and files it can't read, so input that holds only specs has no files to audit. Audit the specs together with your docs, such as `npx doc-detective audit docs/ specs/`, and their steps still give the docs credit.
 
 ## How `audit` finds procedures
 
@@ -103,9 +106,11 @@ Each item gets one state:
 | Skipped as unsafe | The item's only steps are unsafe, such as a detected code block, and `allowUnsafeSteps` is off. |
 | Untested | No step belongs to the item. |
 
-- **Procedure steps.** A step belongs to the item it sits in. An item runs from its marker to the next item, so put a step statement on the line after the sentence it tests. A test wrapped around a list puts its other items inside a test, but only when the test has a step that runs. An empty test, or one with only `wait`, gives no credit. A test is a region that starts at a `test` statement and ends at `test end`, or at the next `test` statement. Steps that check nothing, such as `wait` and `loadVariables`, don't count.
+Steps that check nothing, such as `wait` and `loadVariables`, don't count for any item. A step outside an item, such as one in a standalone spec, can still match it. A code block matches a step whose `stepId` equals the block's `id`. A link matches a `goTo` or `checkLink` step with the same URL. An image matches a `screenshot` step that writes to the same file. The matched step follows the same rules as a step inside the item. If it's unsafe and `allowUnsafeSteps` is off, the item's state is Skipped as unsafe.
+
+- **Procedure steps.** A step belongs to the item it sits in. An item runs from its marker to the next item, so put a step statement on the line after the sentence it tests. A test wrapped around a list puts its other items inside a test, but only when the test has a step that runs. An empty test, or one with only `wait`, gives no credit. A test is a region that starts at a `test` statement and ends at `test end`, or at the next `test` statement.
 - **Code blocks.** Only runnable languages count: shell (`bash`, `sh`, `shell`, `console`, `zsh`), `http`, every language [`runCode` runs](/docs/actions/runcode#languages) and its short names, and every language you define in [`codeLanguages`](/docs/actions/runcode#add-or-change-a-language). A block has a step when detection finds a step inside it, when a step statement directly follows it, or when its `id` matches an authored `stepId`.
-- **Links.** Absolute links count, and relative links count when you set `origin`. A link has a step when any `goTo` or `checkLink` step targets the same URL. The comparison ignores fragments and trailing slashes.
+- **Links.** Absolute links count, and relative links count when you set `origin`. A link has a step when any `goTo` or `checkLink` step targets the same URL. The comparison ignores fragments and trailing slashes. A relative URL resolves the way a run opens it, under `origin`'s path: with `origin` set to `https://example.com/docs`, `/install` means `https://example.com/docs/install`. Dot segments still resolve, so `../install` means `https://example.com/install`. A link that starts with `//`, such as `//support.example/help`, keeps its own host.
 - **Images.** An image has a step when detection finds a `screenshot` step on it, or when a `screenshot` step writes to the same file.
 - **Pages.** A page counts when it has at least one step statement you wrote.
 
@@ -218,8 +223,14 @@ The guidance checks each template against the file's own file type. A custom fil
 | `coverStep`, `flagFalsePositive`, `markProcedure` | One sentence each on what to write. |
 | `syntaxes` | One entry per syntax in the run. The key is `markdown`, `mdx`, `asciidoc`, `html`, `dita`, or a custom file type's name. Each has `step`, `testStart`, `testEnd`, `ignoreStart`, `ignoreEnd`, and `procedure`. A built-in syntax also has `ignoreCodeBlock`. A custom one has `custom: true` and a `note`. |
 
+### Specs without citations
+
+The report also counts the specs that run commands or open your app's URLs, and lists the ones whose pages cite no source code. `--changed` runs those specs on every change, because it can't tell when their code changes. With `--json`, they're in `citations`: `reaching` counts the specs, and `uncited` lists each one's `specId`, `page`, and `reaches`. To fix one, cite the code it exercises. See [Link tests to the code they cover](/docs/ci/citations).
+
 ## Related
 
 - [CLI reference: `audit`](/reference/reference/cli#audit)
 - [Detected tests](/docs/test-docs/detected)
 - [Last verified on](/docs/test-docs/last-verified-on)
+- [Agent tools](/ai/ai-agents/overview), whose `/doc-detective-audit` skill has your coding assistant run `audit` and choose what to test first
+- [Link tests to the code they cover](/docs/ci/citations)

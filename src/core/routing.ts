@@ -6,7 +6,8 @@
 // `nextRetryDelay` here for routing handlers and retries.
 
 import { evaluateAssertion } from "./expressions.js";
-import { replaceEnvs, rollUpAssertions } from "./utils.js";
+import { replaceEnvs, rollUpAssertions } from "./portable/helpers.js";
+import { getHost } from "./portable/host.js";
 
 /**
  * Shape of a single prior step's recorded data, addressed by stepId.
@@ -312,12 +313,13 @@ type GuardCondition = string | string[];
  * substitution.
  */
 function bindGuardEnvs(condition: string, env: Record<string, string>): string {
+  const processEnv = getHost().env;
   const bind = (name: string): boolean => {
-    if (!Object.hasOwn(process.env, name)) return false;
+    if (!Object.hasOwn(processEnv, name)) return false;
     // `replaceEnvs` leaves an empty value unsubstituted; bind it as "".
     let value: any;
     try {
-      value = process.env[name] === "" ? "" : replaceEnvs(`$${name}`);
+      value = processEnv[name] === "" ? "" : replaceEnvs(`$${name}`);
     } catch {
       // A value that references itself, directly or through others, expands
       // without end. Leave it unbound, so the condition fails closed.
@@ -348,7 +350,7 @@ function bindGuardEnvs(condition: string, env: Record<string, string>): string {
       // JSON object or array, or a value that expands without end) stays an
       // unresolved reference, so the condition fails closed.
       if (whole) bind(whole[1]);
-      out += whole && Object.hasOwn(process.env, whole[1])
+      out += whole && Object.hasOwn(processEnv, whole[1])
         ? `$$env.${whole[1]}`
         : condition.slice(i, j + 1);
       i = j + 1;
