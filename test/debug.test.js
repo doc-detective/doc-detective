@@ -1398,6 +1398,10 @@ describe("debug/findings", function () {
     expect(denied.detail).to.equal("Couldn't create the cache directory: permission denied.");
     // A file where a folder should be, as in #1291.
     expect(cache("ENOTDIR: not a directory", "ENOTDIR").detail).to.equal("Couldn't create the cache directory: a folder in that path is a file.");
+    // A filesystem error names the path, which may hold the validator's wording.
+    const blocked = cache("ENOTDIR: not a directory, mkdir '/x/shell-metacharacter/cache'", "ENOTDIR");
+    expect(blocked.title).to.equal("Cache directory couldn't be created");
+    expect(blocked.detail).to.equal("Couldn't create the cache directory: a folder in that path is a file.");
     expect(denied.fix).to.equal("set DOC_DETECTIVE_CACHE_DIR to a writable path");
     const other = cache("boom", undefined);
     expect(other.detail).to.equal("Couldn't create the cache directory: an unexpected error.");

@@ -74,8 +74,10 @@ const cacheNotWritable: Rule = (data) => {
   // Resolving the cacheDir is the probe's first step, so no entry plus an
   // error means it couldn't be created (EACCES, unsafe path, ...).
   if (!entry && data.cache?.error) {
-    // getCacheDir rejects a shell metacharacter before it tries mkdir.
-    if (/shell-metacharacter/.test(data.cache.error)) {
+    // getCacheDir rejects a shell metacharacter before it tries mkdir, with a
+    // plain Error and no code. A filesystem error always has a code, and its
+    // message names the path, which may hold the same words.
+    if (!data.cache.errorCode && /^[^:]* contains a shell-metacharacter \(/.test(data.cache.error)) {
       return {
         severity: "error",
         title: "Cache directory path isn't safe",
