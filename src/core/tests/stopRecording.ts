@@ -995,9 +995,12 @@ async function transcode({
       let raw = "";
       let frames: number | undefined;
       child.stderr?.on("data", (d) => {
-        raw = (raw + d.toString()).slice(-200);
-        const last = [...raw.matchAll(/frame=\s*(\d+)/g)].at(-1);
+        // Search before trimming: ffmpeg's closing lines can run past 200
+        // characters after the last `frame=` and arrive in the same chunk.
+        const buf = raw + d.toString();
+        const last = [...buf.matchAll(/frame=\s*(\d+)/g)].at(-1);
         if (last) frames = Number(last[1]);
+        raw = buf.slice(-200);
         // Masked before each cut, so no fragment of a secret is left (ADR 01178).
         stderr = maskString(stderr + d.toString()).slice(-2000);
       });
