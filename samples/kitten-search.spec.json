@@ -26,8 +26,7 @@
         },
         {
           "screenshot": {
-            "path": "search-results.png",
-            "maxVariation": 0
+            "path": "search-results.png"
           }
         }
       ]

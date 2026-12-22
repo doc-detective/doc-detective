@@ -27,8 +27,7 @@
             "command": "echo",
             "args": [
               "$USER"
-            ],
-            "maxVariation": 0
+            ]
           }
         },
         {
@@ -55,8 +54,7 @@
             "statusCodes": [
               200,
               201
-            ],
-            "maxVariation": 0
+            ]
           }
         },
         {
@@ -84,7 +82,7 @@
         {
           "screenshot": {
             "path": "screenshot.png",
-            "directory": "samples",
+            "directory": ".",
             "maxVariation": 0.05,
             "overwrite": "aboveVariation"
           }
