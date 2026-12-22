@@ -2,7 +2,7 @@
 // the real detection path, so these tests exercise what `audit` sees.
 import assert from "node:assert/strict";
 import path from "node:path";
-import { computeCoverage, canonicalUrl } from "../dist/audit/coverage.js";
+import { computeCoverage, canonicalUrl, linkTargetOf } from "../dist/audit/coverage.js";
 import { detectTests } from "../dist/common/src/detectTests.js";
 import { defaultFileTypes } from "../dist/common/src/fileTypes.js";
 
@@ -77,6 +77,18 @@ describe("audit coverage", function () {
       const filePath = path.join(root, "page.md");
       const tests = await detectTests({ content, filePath, fileType, config: { detectSteps: true } });
       for (const test of tests) if (test.location) test.location.startIndex += 1;
+      const result = computeCoverage({ content, fileType, filePath, steps: [], tests, index: emptyIndex() });
+      assert.deepEqual(states(procedureSteps(result)), ["untested", "untested"]);
+    });
+
+    it("gives no credit for a test from included content that shares a statement's offset", async function () {
+      // An included test's offsets point into its own file (location.file), so
+      // matching one by offset alone would credit the host page's region.
+      const content = region("1. Open the app.\n2. Close it.", '<!-- test {"steps": [{"click": "Save"}]} -->');
+      const fileType = structuredClone(defaultFileTypes.markdown);
+      const filePath = path.join(root, "page.md");
+      const tests = await detectTests({ content, filePath, fileType, config: { detectSteps: true } });
+      for (const test of tests) if (test.location) test.location.file = path.join(root, "other.md");
       const result = computeCoverage({ content, fileType, filePath, steps: [], tests, index: emptyIndex() });
       assert.deepEqual(states(procedureSteps(result)), ["untested", "untested"]);
     });
@@ -564,6 +576,25 @@ describe("audit coverage", function () {
       assert.deepEqual(procedureSteps(result).map((item) => [item.source, item.line]), [["tagger", 3], ["tagger", 5], ["possible", 7], ["possible", 8]]);
     });
 
+    it("nests any other marker under the item above, as Asciidoctor does", async function () {
+      const content = ["1. Open the app.", ".. Click Save.", ".. Click Close.", '// (step {"find":"App"})', "2. Run the tests.", "", ". Open it.", "1. Click Save.", "", "1. Click Close.", ". Close it.", ""].join("\n");
+      const result = await audit(content, { file: "page.adoc", config: { detectSteps: false } });
+      // The step comment under the substeps belongs to step 1.
+      assert.deepEqual(procedureSteps(result).map((item) => [item.text, item.state]), [
+        ["Open the app.", "hasStep"],
+        ["Run the tests.", "untested"],
+        ["Open it.", "untested"],
+        ["Close it.", "untested"],
+      ]);
+      assert.deepEqual(result.lists, { explicit: 0, tagged: 2, possible: 0 });
+    });
+
+    it("nests a dotted substep under a numbered item after a blank line, and keeps the next item", async function () {
+      const content = ["1. Open the app.", "", ".. Click Save.", "2. Run the tests.", ""].join("\n");
+      const result = await audit(content, { file: "page.adoc", config: { detectSteps: false } });
+      assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Open the app.", "Run the tests."]);
+    });
+
     it("keeps an attached block in its item and skips items inside listings", async function () {
       const content = [". Run the command:", "+", "----", ". not an item", "----", ". Close it.", ""].join("\n");
       const result = await audit(content, { file: "page.adoc" });
@@ -640,6 +671,36 @@ describe("audit coverage", function () {
       assert.equal(canonicalUrl("/x", "https://a.example"), "https://a.example/x");
       assert.equal(canonicalUrl("/x"), null);
       assert.equal(canonicalUrl("mailto:a@b.co"), null);
+    });
+
+    it("joins a relative URL onto an origin's path, as goTo and checkLink do", function () {
+      assert.equal(canonicalUrl("/install", "https://a.example/docs"), "https://a.example/docs/install");
+      assert.equal(canonicalUrl("install", "https://a.example/docs"), "https://a.example/docs/install");
+      assert.equal(canonicalUrl("install", "https://a.example/docs/"), "https://a.example/docs/install");
+      // The runner only adds a `/` when neither side has one, so both
+      // slashes stay, as in the URL the run opens.
+      assert.equal(canonicalUrl("/install", "https://a.example/docs/"), "https://a.example/docs//install");
+    });
+
+    it("keeps a scheme-relative link's own host, taking only the origin's scheme", function () {
+      // A browser opens `//support.example/help` on support.example. No step
+      // can use that form, since goTo and checkLink take only a single `/`.
+      assert.equal(canonicalUrl("//support.example/help", "https://docs.example"), "https://support.example/help");
+      assert.equal(canonicalUrl("//support.example/help", "http://docs.example/docs"), "http://support.example/help");
+      assert.equal(canonicalUrl("//support.example/help"), null);
+    });
+
+    it("falls back to config origin for a step's empty origin, as the runner does", function () {
+      // goTo and checkLink use `step.origin || config.origin`, so "" means "unset".
+      assert.equal(linkTargetOf({ goTo: { url: "/install", origin: "" } }, "https://a.example/docs"), "https://a.example/docs/install");
+      assert.equal(linkTargetOf({ checkLink: { url: "/install", origin: "" } }, "https://a.example/docs"), "https://a.example/docs/install");
+    });
+
+    it("credits a link by a relative goTo under an origin with a path", async function () {
+      const index = emptyIndex();
+      index.linkTargets.set(canonicalUrl("/install", "https://a.example/docs"), [{ goTo: "/install" }]);
+      const result = await audit("[Install](https://a.example/docs/install)\n", { config: { detectSteps: false, origin: "https://a.example/docs" }, index });
+      assert.equal(result.items.find((item) => item.kind === "link").state, "hasStep");
     });
 
     it("drops a trailing slash from the path, never from the query", function () {
