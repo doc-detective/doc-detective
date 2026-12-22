@@ -213,9 +213,9 @@ docs/fern/pages/docs/test-docs/find-elements-by-image.mdx:
         integrity: sha256-12bba6f60836da9c9912804b95e2047c43aa0a145fe6299fbfcddb36462534fb
       source:
         file: src/core/tests/typeKeys.ts
-        lines: 642
-        integrity: sha256-d43116abc4853e276b4d1af4398ac03e662b720b69a65d5657c7cd9776950d7b
-        commit-sha: 33bd2f2e2707e348f39f081e23613b42e7055e67
+        lines: 735-738
+        integrity: sha256-4c5d8a2aa7f77ae6b68fbf9a7fc4640c6975b293c404a3e38930fafe0f7231dc
+        commit-sha: f7dd111e9c0d6d970f670cefa77267eac2941f34
     - id: image-type-focuses-proof
       claim:
         integrity: sha256-12bba6f60836da9c9912804b95e2047c43aa0a145fe6299fbfcddb36462534fb

@@ -3,6 +3,7 @@
   "include": ["dist/**/*.js"],
   "exclude": [
     "dist/common/**",
+    "dist/recorder/page/**",
     "dist/types/generated/**/*.js",
     "dist/**/*.d.ts",
     "dist/**/*.cjs",

@@ -24,6 +24,11 @@ on:
 permissions:
   contents: read
 
+# A newer push makes this run moot (ADR 01250).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   schema-refs:
     runs-on: ubuntu-latest

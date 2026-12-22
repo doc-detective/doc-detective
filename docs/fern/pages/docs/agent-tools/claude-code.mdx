@@ -15,7 +15,7 @@ Set up Doc Detective agent tools with Claude Code to test your documentation usi
 From any project directory, run:
 
 ```bash
-npx doc-detective install agents --agent claude
+npx doc-detective@5 install agents --agent claude
 ```
 
 The command auto-detects Claude Code and prompts for install scope (project or user-global) if you don't pass `--scope`. It then invokes Claude Code's native plugin management to add the `doc-detective/agent-tools` marketplace and install the `doc-detective` plugin. It pins the marketplace to the agent-tools ref that matches your Doc Detective version. For which ref that is, see [`install agents`](/reference/reference/cli/install#install-agents). Re-run the same command any time to update to the latest version. The command is idempotent and prints "already up to date" when nothing has changed.
@@ -65,7 +65,9 @@ The bootstrapping process:
 1. Detects documentation files (`.md`, `.mdx`, `.adoc`, `.rst`, `.html`, `.dita`)
 2. Generates a `.doc-detective.json` configuration file
 3. Creates test specifications for procedures with step-by-step instructions
-4. Runs the tests and fixes failures
+4. Runs the tests and tries to fix any test that doesn't match its doc
+5. In a repository with a `github.com` remote, offers to add the [Doc Detective GitHub Action](/docs/ci/github-action). If your request asks for CI, or you run `/doc-detective-init --ci`, it adds the action without asking.
+6. Reports each test's result, and flags any doc that no longer matches the product, with a proposed edit
 
 ## Generate tests for existing pages
 

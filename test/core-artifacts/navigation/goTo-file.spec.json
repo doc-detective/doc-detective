@@ -1,0 +1,43 @@
+{
+  "specId": "goTo-file",
+  "description": "`goTo` opens a `file://` URL (ADR 01286). A runShell step computes the absolute URL of the test server's index page in this checkout and exports it as `PAGE_URL`, so the spec runs on any machine and OS. No test server is needed.",
+  "tests": [
+    {
+      "testId": "goTo-file-url",
+      "description": "The string form opens `$PAGE_URL`, and the object form opens it again with `params` appended. A `find` on the page's heading confirms each load.",
+      "steps": [
+        {
+          "description": "Export the index page's file:// URL as PAGE_URL.",
+          "runShell": {
+            "command": "node -e \"process.stdout.write(require('url').pathToFileURL(require('path').resolve('test/server/public/index.html')).href)\"",
+            "workingDirectory": "../../.."
+          },
+          "variables": {
+            "PAGE_URL": "$$stdio.stdout"
+          }
+        },
+        {
+          "description": "Fail unless PAGE_URL is a file:// URL.",
+          "runShell": "node -e \"const u = process.env.PAGE_URL || ''; process.exit(u.startsWith('file:///') && u.endsWith('index.html') ? 0 : 1)\""
+        },
+        {
+          "goTo": "$PAGE_URL"
+        },
+        {
+          "find": "Common HTML Elements"
+        },
+        {
+          "goTo": {
+            "url": "$PAGE_URL",
+            "params": {
+              "from": "fixture"
+            }
+          }
+        },
+        {
+          "find": "Common HTML Elements"
+        }
+      ]
+    }
+  ]
+}

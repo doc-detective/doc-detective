@@ -1,0 +1,115 @@
+---
+title: Test routing, written as tests
+sidebar-title: Test routing
+description: Short procedures that each route on one test result with `onPass`, `onFail`, `onWarning`, or `onSkip`, in every supported format.
+---
+
+Each example on this page varies one setting in a short procedure, shown as prose, detected tests, inline tests, and a standalone spec. For what each tab holds, see [Navigation and interaction](/reference/docs-as-tests/navigation-interaction).
+
+Detection finds no steps in these procedures, because the URLs and commands sit in code. So every variant runs the same `step` statements, and the detected and inline files differ only in `detectSteps`.
+
+An `onFail` or `onWarning` entry on a test that passes never applies. Those examples show the shape, and their effect says what happens when the entry applies.
+
+## Test routing permutations
+
+### `onPass`, `continue`
+
+**Varies:** `test.onPass` · **Value:** `[{"continue": true}]` · **Effect:** the next test runs. This is the default after a pass.
+
+<Markdown src="examples/data-route-test-onpass-continue/_variants.mdx" />
+
+### `onPass`, `stop: test`
+
+**Varies:** `test.onPass` · **Value:** `[{"stop": "test"}]` · **Effect:** does nothing, because the test already finished. The next test runs.
+
+<Markdown src="examples/data-route-test-onpass-stop-test/_variants.mdx" />
+
+### `onPass`, `stop: spec`
+
+**Varies:** `test.onPass` · **Value:** `[{"stop": "spec"}]` · **Effect:** skips the spec's remaining tests after this one passes. The first test runs on macOS and Linux only, so on Windows the stop never applies and the other tests run.
+
+<Markdown src="examples/data-route-test-onpass-stop-spec/_variants.mdx" />
+
+### `onPass`, `goToTest`
+
+**Varies:** `test.onPass` · **Value:** `[{"goToTest": "data-route-test-onpass-gototest-products"}]` · **Effect:** jumps to the products test, so the cart test doesn't run and isn't in the results.
+
+<Markdown src="examples/data-route-test-onpass-gototest/_variants.mdx" />
+
+### `onFail`, `continue`
+
+**Varies:** `test.onFail` · **Value:** `[{"continue": true}]` · **Effect:** applies only if the test fails, and runs the next test. Here the test passes.
+
+<Markdown src="examples/data-route-test-onfail-continue/_variants.mdx" />
+
+### `onFail`, `stop: test`
+
+**Varies:** `test.onFail` · **Value:** `[{"stop": "test"}]` · **Effect:** applies only if the test fails, and does nothing more: the next test still runs. That's the default. Here the test passes.
+
+<Markdown src="examples/data-route-test-onfail-stop-test/_variants.mdx" />
+
+### `onFail`, `stop: spec`
+
+**Varies:** `test.onFail` · **Value:** `[{"stop": "spec"}]` · **Effect:** applies only if the test fails, and skips the spec's remaining tests. Here the test passes.
+
+<Markdown src="examples/data-route-test-onfail-stop-spec/_variants.mdx" />
+
+### `onFail`, `goToTest`
+
+**Varies:** `test.onFail` · **Value:** `[{"goToTest": "data-route-test-onfail-gototest-products"}]` · **Effect:** applies only if the test fails, and jumps to the products test. Here the test passes.
+
+<Markdown src="examples/data-route-test-onfail-gototest/_variants.mdx" />
+
+### `onWarning`, `continue`
+
+**Varies:** `test.onWarning` · **Value:** `[{"continue": true}]` · **Effect:** applies only if the test ends with a warning, and runs the next test. Here the test passes.
+
+<Markdown src="examples/data-route-test-onwarning-continue/_variants.mdx" />
+
+### `onWarning`, `stop: test`
+
+**Varies:** `test.onWarning` · **Value:** `[{"stop": "test"}]` · **Effect:** applies only if the test ends with a warning, and does nothing more. Here the test passes.
+
+<Markdown src="examples/data-route-test-onwarning-stop-test/_variants.mdx" />
+
+### `onWarning`, `stop: spec`
+
+**Varies:** `test.onWarning` · **Value:** `[{"stop": "spec"}]` · **Effect:** applies only if the test ends with a warning, and skips the spec's remaining tests. Here the test passes.
+
+<Markdown src="examples/data-route-test-onwarning-stop-spec/_variants.mdx" />
+
+### `onWarning`, `goToTest`
+
+**Varies:** `test.onWarning` · **Value:** `[{"goToTest": "data-route-test-onwarning-gototest-products"}]` · **Effect:** applies only if the test ends with a warning, and jumps to the products test. Here the test passes.
+
+<Markdown src="examples/data-route-test-onwarning-gototest/_variants.mdx" />
+
+### `onSkip`, `continue`
+
+**Varies:** `test.onSkip` · **Value:** `[{"continue": true}]` · **Effect:** on macOS and Linux the Windows test is skipped, and the next test runs. This is the default. On Windows every test runs.
+
+<Markdown src="examples/data-route-test-onskip-continue/_variants.mdx" />
+
+### `onSkip`, `stop: test`
+
+**Varies:** `test.onSkip` · **Value:** `[{"stop": "test"}]` · **Effect:** does nothing, because the skipped test already finished. The next test runs.
+
+<Markdown src="examples/data-route-test-onskip-stop-test/_variants.mdx" />
+
+### `onSkip`, `stop: spec`
+
+**Varies:** `test.onSkip` · **Value:** `[{"stop": "spec"}]` · **Effect:** on macOS and Linux the Windows test is skipped, so the spec's remaining tests are skipped too. On Windows every test runs.
+
+<Markdown src="examples/data-route-test-onskip-stop-spec/_variants.mdx" />
+
+### `onSkip`, `goToTest`
+
+**Varies:** `test.onSkip` · **Value:** `[{"goToTest": "data-route-test-onskip-gototest-products"}]` · **Effect:** on macOS and Linux the Windows test is skipped and jumps to the products test, so the cart test doesn't run. On Windows every test runs.
+
+<Markdown src="examples/data-route-test-onskip-gototest/_variants.mdx" />
+
+### `onSkip` entry `if`
+
+**Varies:** `test.onSkip` · **Value:** `[{"if": "$$platform != windows", "goToTest": "data-route-test-onskip-if-products"}]` · **Effect:** a test routing entry's `if` reads `$$platform`. It's true on macOS and Linux, where the Windows test is skipped.
+
+<Markdown src="examples/data-route-test-onskip-if/_variants.mdx" />

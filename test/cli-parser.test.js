@@ -33,6 +33,19 @@ describe("CLI parser", function () {
     expect(r.stdout).to.include("scope: global");
   });
 
+  it("keeps a `--no-` flag given after a subcommand, over the root's default for it", async function () {
+    const parse = async (...args) => {
+      let argv;
+      await buildProgram({ runTests: async (a) => (argv = a) }).parseAsync(args, { from: "user" });
+      return [argv.envFile, argv["env-file"], argv.logLevel];
+    };
+    expect(await parse("run")).to.deep.equal([true, true, undefined]);
+    expect(await parse("run", "--no-env-file")).to.deep.equal([false, false, undefined]);
+    expect(await parse("--no-env-file", "run")).to.deep.equal([false, false, undefined]);
+    // Given twice, the one nearest the command's inputs wins.
+    expect((await parse("--log-level", "debug", "run", "--log-level", "error"))[2]).to.equal("error");
+  });
+
   it("explains a nested command through `help`", function () {
     const r = runCli(["help", "install", "browsers"]);
     expect(r.status, r.stderr).to.equal(0);

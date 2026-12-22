@@ -1,0 +1,14 @@
+{
+  "specId": "inline-cleanup-file-target",
+  "description": "Cleanup spec named by inline-cleanup.spec.json's `after-file-form` test. The fixture run also picks this file up as a standalone spec, so its step stays self-contained and passing.",
+  "tests": [
+    {
+      "steps": [
+        {
+          "stepId": "file-cleanup",
+          "runShell": "echo file cleanup"
+        }
+      ]
+    }
+  ]
+}

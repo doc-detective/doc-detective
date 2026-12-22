@@ -1,0 +1,53 @@
+{
+  "specId": "runCode-ruby",
+  "description": "Runs `ruby` code: output and `args`, a non-zero exit code, the short name `rb` (ADR 01259). Runs on every OS. CI installs the toolchain.",
+  "tests": [
+    {
+      "testId": "runCode-ruby-output",
+      "steps": [
+        {
+          "runCode": {
+            "language": "ruby",
+            "code": "puts \"hello #{ARGV[0]}\"\n",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-ruby-exit-code",
+      "steps": [
+        {
+          "runCode": {
+            "language": "ruby",
+            "code": "exit 3\n",
+            "exitCodes": [
+              3
+            ],
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-ruby-short-name",
+      "steps": [
+        {
+          "runCode": {
+            "language": "rb",
+            "code": "puts \"hello #{ARGV[0]}\"\n",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    }
+  ]
+}

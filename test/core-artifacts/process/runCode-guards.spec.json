@@ -1,0 +1,45 @@
+{
+  "specId": "runCode-guards",
+  "description": "runCode cases that must not pass (ADR 01259), through the real CLI.",
+  "tests": [
+    {
+      "testId": "runCode-compile-errors",
+      "description": "Code that doesn't compile fails in every compiled language, even with `exitCodes: [1]`.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/process/runcode-nested.cjs compile-errors",
+            "workingDirectory": "../../..",
+            "timeout": 900000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-unknown-language",
+      "description": "An unknown language fails and lists the known ones.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/process/runcode-nested.cjs unknown-language",
+            "workingDirectory": "../../..",
+            "timeout": 900000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-detected-unrun",
+      "description": "A detected Go fence doesn't run without a `fileTypes` rule, even with `--allow-unsafe`.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/process/runcode-nested.cjs detected-unrun",
+            "workingDirectory": "../../..",
+            "timeout": 900000
+          }
+        }
+      ]
+    }
+  ]
+}
