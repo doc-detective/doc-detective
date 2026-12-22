@@ -334,7 +334,8 @@ Open your PRs and carry them through approval and merge.
 - **Earn the Claude bot's approval.** The Claude review bot (`claude[bot]`) approves the PR's current head
   once no **Important** finding is open (see [REVIEW.md](REVIEW.md)). On Low- and Medium-tier PRs, that
   approval is enough to merge. High-tier PRs need a maintainer too ([ADR 01292](adrs/01292-risk-tiered-approval.md)).
-  It never approves a PR a bot opened, so Promptless and app-opened PRs need a maintainer.
+  It approves a Promptless PR only if every file is a published docs page or `CONTRIBUTIONS.md`
+  ([ADR 01327](adrs/01327-let-the-review-bot-approve-promptless-docs.md)). Other PRs a bot opened need a maintainer.
 - **Get there by fixing.** Fix its findings and push. The bot reviews again after each push.
 - **Tag each bot finding's outcome before you resolve it.** Reply on its thread with one line:
   `outcome: fixed`, `outcome: wrong`, `outcome: intentional`, or `outcome: didn't matter`, then a reason.
@@ -413,11 +414,8 @@ docs changelog. Specs they save or embed aren't in preview.
 
 ## Release channels
 
-| Branch | npm dist-tag | Install |
-|---|---|---|
-| `main` | `latest` | `npm i doc-detective` |
-| `next` | `next` | `npm i doc-detective@next` |
-| `feat/**` (any depth) | `<slug>` (lowercased branch suffix, non-alphanumeric → `-`) | `npm i doc-detective@<slug>` |
+Only `main` publishes, to the `latest` dist-tag ([ADR 01325](adrs/01325-publish-only-from-main.md)). `4.x`, `next`,
+and feature branches publish nothing. To try a branch, check it out and run `npm ci && npm run build`.
 
 Both `doc-detective` and `doc-detective-common` are **always published in lockstep** at the same version. Never edit a `version` field in either `package.json`. [scripts/sync-common-version.js](scripts/sync-common-version.js) and semantic-release manage it.
 
@@ -473,5 +471,5 @@ Every user-facing knob flows through the merged `config` object: flags override 
 - [.husky/commit-msg](.husky/commit-msg): local hook
 - [.github/workflows/release.yml](.github/workflows/release.yml): release pipeline
 - [.github/workflows/commitlint.yml](.github/workflows/commitlint.yml): PR enforcement
-- [.github/workflows/cleanup-dist-tag.yml](.github/workflows/cleanup-dist-tag.yml): auto-remove `feat/**` dist-tags on branch delete
+- [.github/workflows/cleanup-dist-tag.yml](.github/workflows/cleanup-dist-tag.yml): remove a deleted `feat/**` branch's old dist-tag
 - [.github/workflows/npm-test.yaml](.github/workflows/npm-test.yaml): matrix tests, plus post-release Docker and downstream jobs
