@@ -14,7 +14,7 @@ description: "Reference for the `Element (detailed)` schema."
 
 Field | Type | Description | Default
 :-- | :-- | :-- | :--
-elementText | string | Optional. Display text or regex pattern (enclosed in forward slashes) of the element. If combined with `selector`, the element must match both the text and the selector. | —
+elementText | one of:<br/>- string<br/>- object([Semantic match (elementText)](/reference/schemas/semantic-match-elementtext)) | Optional. Display text or regex pattern (enclosed in forward slashes) of the element. If combined with `selector`, the element must match both the text and the selector. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to. | —
 selector | string | Optional. Selector of the element. If combined with `elementText`, the element must match both the text and the selector. | —
 elementId | string | Optional. ID attribute of the element to find. Supports exact match or regex pattern using /pattern/ syntax. | —
 elementTestId | string | Optional. data-testid attribute of the element to find. Supports exact match or regex pattern using /pattern/ syntax. | —

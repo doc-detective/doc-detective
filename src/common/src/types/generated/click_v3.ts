@@ -32,9 +32,9 @@ export type ClickElementDetailed = {
    */
   surface?: SurfaceByBrowserEngine | BrowserSurface | AppSurface;
   /**
-   * Display text of the element to click. If combined with other element finding fields, the element must match all specified criteria.
+   * Display text of the element to click. If combined with other element finding fields, the element must match all specified criteria. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
    */
-  elementText?: string;
+  elementText?: string | SemanticMatchElementText;
   /**
    * Selector of the element to click. If combined with other element finding fields, the element must match all specified criteria.
    */
@@ -210,4 +210,10 @@ export interface ByCriteria2 {
    * Window title to match. Substring, or /regex/.
    */
   title?: string;
+}
+export interface SemanticMatchElementText {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
 }

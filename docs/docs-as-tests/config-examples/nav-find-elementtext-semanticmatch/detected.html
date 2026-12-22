@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Find a reply by what it means</title></head>
+<body>
+<!-- test {"testId":"nav-find-elementtext-semanticmatch","detectSteps":true} -->
+<h1>Find a reply by what it means</h1>
+<ol>
+  <li>Go to <a href="http://localhost:8092/chat-replies.html">the chat page</a>.
+    <!-- step {"goTo":"http://localhost:8092/chat-replies.html"} --></li>
+  <li>Find the reply that says hello.
+    <!-- step {"find":{"selector":".reply","elementText":{"semanticMatch":"Says hello."}}} --></li>
+  <li>Click the reply that says hello.
+    <!-- step {"click":{"selector":".reply","elementText":{"semanticMatch":"Says hello."}}} --></li>
+</ol>
+<!-- test end -->
+</body>
+</html>

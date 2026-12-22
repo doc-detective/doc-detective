@@ -12,9 +12,9 @@ export type ElementDetailed = {
   [k: string]: unknown;
 } & {
   /**
-   * Display text or regex pattern (enclosed in forward slashes) of the element. If combined with `selector`, the element must match both the text and the selector.
+   * Display text or regex pattern (enclosed in forward slashes) of the element. If combined with `selector`, the element must match both the text and the selector. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
    */
-  elementText?: string;
+  elementText?: string | SemanticMatchElementText;
   /**
    * Selector of the element. If combined with `elementText`, the element must match both the text and the selector.
    */
@@ -83,9 +83,9 @@ export type ElementDetailed1 = {
   [k: string]: unknown;
 } & {
   /**
-   * Display text or regex pattern (enclosed in forward slashes) of the element. If combined with `selector`, the element must match both the text and the selector.
+   * Display text or regex pattern (enclosed in forward slashes) of the element. If combined with `selector`, the element must match both the text and the selector. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
    */
-  elementText?: string;
+  elementText?: string | SemanticMatchElementText1;
   /**
    * Selector of the element. If combined with `elementText`, the element must match both the text and the selector.
    */
@@ -195,6 +195,18 @@ export interface DragAndDrop {
    * The browser window/tab the source and target elements live in. Omit to act on the active tab. The targeted tab stays focused afterward.
    */
   surface?: SurfaceByBrowserEngine | BrowserSurface;
+}
+export interface SemanticMatchElementText {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
+}
+export interface SemanticMatchElementText1 {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
 }
 export interface BrowserSurface {
   /**

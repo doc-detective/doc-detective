@@ -18,7 +18,7 @@ Wait for a specific element to be present. At least one finding field must be sp
 Field | Type | Description | Default
 :-- | :-- | :-- | :--
 selector | string | Optional. Selector for the element to wait for. On browser surfaces, a CSS selector. On app surfaces, a native selector — an XPath (`//`), or `~` for an accessibility id; CSS is rejected at runtime. | —
-elementText | string | Optional. Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax. | —
+elementText | one of:<br/>- string<br/>- object([Semantic match (elementText)](/reference/schemas/semantic-match-elementtext)) | Optional. Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to. | —
 elementId | string | Optional. ID attribute of the element to find. Supports exact match or regex pattern using /pattern/ syntax. | —
 elementTestId | string | Optional. data-testid attribute of the element to find. Supports exact match or regex pattern using /pattern/ syntax. | —
 elementClass | one of:<br/>- string<br/>- array of string | Optional. Class or array of classes that the element must have. Each class supports exact match or regex pattern using /pattern/ syntax. Element must have all specified classes. | —

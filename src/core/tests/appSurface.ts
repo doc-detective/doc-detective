@@ -1122,6 +1122,10 @@ function buildAppLocator(
   },
   platform?: string
 ): { strategy: string; value: string } | { error: string } {
+  // App surfaces match text natively, with no decision model (ADR 01314).
+  if (criteria.elementText && typeof criteria.elementText === "object") {
+    return { error: "Couldn't find an element: `elementText.semanticMatch` works in browsers only." };
+  }
   // An image can't be matched here, and a native selector beside it mustn't hide that.
   if (typeof criteria.selector === "string" && criteria.elementImage === undefined) {
     const kind = classifyNativeSelector(criteria.selector);

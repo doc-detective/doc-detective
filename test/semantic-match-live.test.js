@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { runTests } from "../dist/core/index.js";
 
 // The real decision model (ADR 01312): the default, `nemotron-3.5-decision-8b`
@@ -95,6 +96,43 @@ describe("runShell stdio semanticMatch, live (ADR 01312)", function () {
       console.log(JSON.stringify([step.result, step.resultDescription, step.outputs.semanticMatch], null, 2));
       assert.equal(step.result, "PASS", step.resultDescription);
       assert.equal(step.outputs.semanticMatch.answer.verdict, "entailment");
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("finds the chat reply whose text is clearly entailed, in a browser (ADR 01314)", async function () {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "semantic-live-element-"));
+    const page = path.join(tempDir, "chat.html");
+    fs.writeFileSync(
+      page,
+      '<!DOCTYPE html><html lang="en"><body>' +
+        '<div class="reply">Hi! What would you like to know?</div>' +
+        '<div class="reply">A vector database stores embeddings, numeric vectors for text or images, and finds the items most similar to a query.</div>' +
+        "</body></html>"
+    );
+    const input = path.join(tempDir, "live-element.spec.json");
+    fs.writeFileSync(
+      input,
+      JSON.stringify({
+        tests: [
+          {
+            steps: [
+              { goTo: pathToFileURL(page).href },
+              { find: { selector: ".reply", elementText: { semanticMatch: "Explains that a vector database stores embeddings and finds similar items." } } },
+            ],
+          },
+        ],
+      })
+    );
+    try {
+      const result = await runTests({ input, logLevel: "info", autoScreenshot: false, autoRecord: false, exitOnFail: false });
+      const context = result.specs[0].tests[0].contexts[0];
+      const step = context.steps[1];
+      console.log(JSON.stringify([context.result, step?.result, step?.resultDescription, step?.outputs?.semanticMatch], null, 2));
+      assert.equal(step.result, "PASS", step.resultDescription);
+      assert.equal(step.outputs.semanticMatch.verdict, "entailment");
+      assert.match(step.outputs.element.text, /vector database stores embeddings/);
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }

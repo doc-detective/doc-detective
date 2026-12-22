@@ -17,7 +17,7 @@ Use it for a procedure step such as "Choose your avatar image". A `click` on a f
 |-------|------|-------------|---------|
 | `path` | string or array of strings | **Required.** File or files to set. A relative path resolves against the spec file, unless [`relativePathBase`](/reference/schemas/config) is `cwd`. Use an array only for an input that accepts several files. | |
 | `selector` | string | CSS or XPath selector of the file input or its label. | |
-| `elementText` | string | Display text of the file input's label. | |
+| `elementText` | string or object | Display text of the file input's label. An object with `semanticMatch` matches the label whose text means what the statement says, among the labels the other finding fields narrow to. | |
 | `elementId`, `elementTestId`, `elementClass`, `elementAttribute`, `elementAria` | as in [`click`](/docs/actions/click) | Other ways to find the file input or its label. The element must match every field you set. | |
 | `frame` | string or array of strings | Selector of the iframe that holds the input. See [Elements inside an iframe](/docs/actions/find#elements-inside-an-iframe). | The top page |
 | `timeout` | integer | Milliseconds to wait for the element. `0` checks once. | `5000` |

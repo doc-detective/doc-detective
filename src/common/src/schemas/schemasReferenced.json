@@ -1904,7 +1904,14 @@
                 "type": "string"
               },
               "elementText": {
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+                  }
+                ]
               },
               "elementId": {
                 "type": "string"
@@ -2031,367 +2038,290 @@
       },
       "$id": "elementImage_v3.schema.json"
     },
-    "wait_v3": {
+    "find_v3": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "default": 5000,
       "anyOf": [
         {
-          "type": [
-            "number",
-            "boolean"
-          ],
-          "minimum": 0
+          "$ref": "find_v3.nodefaults.schema.json#/components/schemas/string"
         },
         {
-          "$ref": "wait_v3.nodefaults.schema.json#/components/schemas/string"
+          "$ref": "find_v3.nodefaults.schema.json#/components/schemas/object"
         }
       ],
+      "definitions": {
+        "semanticMatchText": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "semanticMatch"
+          ],
+          "properties": {
+            "semanticMatch": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
       "components": {
         "schemas": {
           "string": {
-            "type": "string",
-            "pattern": "^\\$[A-Za-z0-9_]+$",
-            "transform": [
-              "trim"
-            ]
-          }
-        }
-      },
-      "$id": "wait_v3.schema.json"
-    },
-    "upload_v3": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "path"
-      ],
-      "anyOf": [
-        {
-          "required": [
-            "selector"
-          ]
-        },
-        {
-          "required": [
-            "elementText"
-          ]
-        },
-        {
-          "required": [
-            "elementId"
-          ]
-        },
-        {
-          "required": [
-            "elementTestId"
-          ]
-        },
-        {
-          "required": [
-            "elementClass"
-          ]
-        },
-        {
-          "required": [
-            "elementAttribute"
-          ]
-        },
-        {
-          "required": [
-            "elementAria"
-          ]
-        }
-      ],
-      "properties": {
-        "path": {
-          "anyOf": [
-            {
-              "type": "string",
-              "minLength": 1,
-              "pattern": "\\S"
-            },
-            {
-              "type": "array",
-              "minItems": 1,
-              "items": {
-                "type": "string",
-                "minLength": 1,
-                "pattern": "\\S"
+            "type": "string"
+          },
+          "object": {
+            "type": "object",
+            "anyOf": [
+              {
+                "required": [
+                  "selector"
+                ]
+              },
+              {
+                "required": [
+                  "elementText"
+                ]
+              },
+              {
+                "required": [
+                  "elementId"
+                ]
+              },
+              {
+                "required": [
+                  "elementTestId"
+                ]
+              },
+              {
+                "required": [
+                  "elementClass"
+                ]
+              },
+              {
+                "required": [
+                  "elementAttribute"
+                ]
+              },
+              {
+                "required": [
+                  "elementAria"
+                ]
+              },
+              {
+                "required": [
+                  "elementImage"
+                ]
               }
-            }
-          ]
-        },
-        "timeout": {
-          "type": "integer",
-          "minimum": 0,
-          "default": 5000
-        },
-        "surface": {
-          "anyOf": [
-            {
-              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byEngineName"
-            },
-            {
-              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
-            },
-            {
-              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
-            }
-          ]
-        },
-        "elementText": {
-          "type": "string"
-        },
-        "selector": {
-          "type": "string"
-        },
-        "elementId": {
-          "type": "string"
-        },
-        "elementTestId": {
-          "type": "string"
-        },
-        "elementClass": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "array",
-              "items": {
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "surface": {
+                "anyOf": [
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byEngineName"
+                  },
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
+                  },
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
+                  }
+                ]
+              },
+              "elementText": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+                  }
+                ]
+              },
+              "selector": {
                 "type": "string"
-              }
-            }
-          ]
-        },
-        "elementAttribute": {
-          "type": "object",
-          "additionalProperties": {
-            "type": [
-              "boolean",
-              "number",
-              "string"
-            ]
-          }
-        },
-        "elementAria": {
-          "type": "string"
-        },
-        "frame": {
-          "$ref": "frame_v3.schema.json#"
-        }
-      },
-      "$id": "upload_v3.schema.json"
-    },
-    "frame_v3": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "anyOf": [
-        {
-          "type": "string",
-          "minLength": 1,
-          "pattern": "\\S"
-        },
-        {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "pattern": "\\S"
-          }
-        }
-      ],
-      "$id": "frame_v3.schema.json"
-    },
-    "surface_v3": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "anyOf": [
-        {
-          "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byName"
-        },
-        {
-          "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/process"
-        },
-        {
-          "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
-        },
-        {
-          "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
-        }
-      ],
-      "components": {
-        "schemas": {
-          "byName": {
-            "type": "string",
-            "minLength": 1,
-            "pattern": "\\S",
-            "transform": [
-              "trim"
-            ]
-          },
-          "byEngineName": {
-            "type": "string",
-            "enum": [
-              "chrome",
-              "firefox",
-              "safari",
-              "webkit"
-            ],
-            "transform": [
-              "trim"
-            ]
-          },
-          "process": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "process"
-            ],
-            "properties": {
-              "process": {
-                "type": "string",
-                "minLength": 1,
-                "pattern": "\\S",
-                "transform": [
-                  "trim"
-                ]
-              }
-            }
-          },
-          "browser": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "browser"
-            ],
-            "properties": {
-              "browser": {
-                "type": "string",
-                "enum": [
-                  "chrome",
-                  "firefox",
-                  "safari",
-                  "webkit"
-                ]
               },
-              "name": {
-                "type": "string",
-                "minLength": 1,
-                "pattern": "\\S",
-                "transform": [
-                  "trim"
-                ]
+              "elementId": {
+                "type": "string"
               },
-              "window": {
-                "$ref": "#/components/schemas/windowOrTabSelector"
+              "elementTestId": {
+                "type": "string"
               },
-              "tab": {
-                "$ref": "#/components/schemas/windowOrTabSelector"
-              }
-            }
-          },
-          "app": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "app"
-            ],
-            "properties": {
-              "app": {
-                "type": "string",
-                "minLength": 1,
-                "pattern": "\\S",
-                "transform": [
-                  "trim"
-                ]
-              },
-              "window": {
-                "$ref": "#/components/schemas/appWindowSelector"
-              }
-            }
-          },
-          "appWindowSelector": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "string",
-                "minLength": 1,
-                "pattern": "\\S",
-                "transform": [
-                  "trim"
-                ]
-              },
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "minProperties": 1,
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "pattern": "\\S",
-                    "transform": [
-                      "trim"
-                    ]
+              "elementClass": {
+                "anyOf": [
+                  {
+                    "type": "string"
                   },
-                  "index": {
-                    "type": "integer"
-                  },
-                  "title": {
-                    "type": "string",
-                    "minLength": 1
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
-                }
-              }
-            ]
-          },
-          "windowOrTabSelector": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "string",
-                "minLength": 1,
-                "pattern": "\\S",
-                "transform": [
-                  "trim"
                 ]
               },
-              {
+              "elementAttribute": {
                 "type": "object",
-                "additionalProperties": false,
-                "minProperties": 1,
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "pattern": "\\S",
-                    "transform": [
-                      "trim"
-                    ]
-                  },
-                  "index": {
-                    "type": "integer"
-                  },
-                  "title": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "url": {
-                    "type": "string",
-                    "minLength": 1
-                  }
+                "additionalProperties": {
+                  "type": [
+                    "boolean",
+                    "number",
+                    "string"
+                  ]
                 }
+              },
+              "elementImage": {
+                "$ref": "elementImage_v3.schema.json#"
+              },
+              "frame": {
+                "$ref": "frame_v3.schema.json#"
+              },
+              "elementAria": {
+                "type": "string"
+              },
+              "timeout": {
+                "type": "integer",
+                "minimum": 0,
+                "default": 5000
+              },
+              "moveTo": {
+                "type": "boolean",
+                "default": false
+              },
+              "click": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "$ref": "click_v3.nodefaults.schema.json#/components/schemas/button",
+                    "default": "left"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "button": {
+                        "$ref": "click_v3.nodefaults.schema.json#/components/schemas/button",
+                        "default": "left"
+                      },
+                      "duration": {
+                        "$ref": "click_v3.nodefaults.schema.json#/components/schemas/duration"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "type": {
+                "allOf": [
+                  {
+                    "$ref": "type_v3.schema.json#"
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "selector"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `selector` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "elementText"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `elementText` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "elementId"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `elementId` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "elementTestId"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `elementTestId` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "elementClass"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `elementClass` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "elementAttribute"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `elementAttribute` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "elementAria"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `elementAria` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "elementImage"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `elementImage` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "frame"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `frame` (`find` already locates the element)"
+                    }
+                  }
+                ]
               }
-            ]
+            }
           }
         }
       },
-      "$id": "surface_v3.schema.json"
+      "$id": "find_v3.schema.json"
     },
     "type_v3": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -2460,7 +2390,14 @@
                     "type": "string"
                   },
                   "elementText": {
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+                      }
+                    ]
                   },
                   "elementId": {
                     "type": "string"
@@ -2679,6 +2616,546 @@
         }
       },
       "$id": "type_v3.schema.json"
+    },
+    "frame_v3": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        }
+      ],
+      "$id": "frame_v3.schema.json"
+    },
+    "surface_v3": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byName"
+        },
+        {
+          "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/process"
+        },
+        {
+          "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
+        },
+        {
+          "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
+        }
+      ],
+      "components": {
+        "schemas": {
+          "byName": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "transform": [
+              "trim"
+            ]
+          },
+          "byEngineName": {
+            "type": "string",
+            "enum": [
+              "chrome",
+              "firefox",
+              "safari",
+              "webkit"
+            ],
+            "transform": [
+              "trim"
+            ]
+          },
+          "process": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "process"
+            ],
+            "properties": {
+              "process": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "transform": [
+                  "trim"
+                ]
+              }
+            }
+          },
+          "browser": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "browser"
+            ],
+            "properties": {
+              "browser": {
+                "type": "string",
+                "enum": [
+                  "chrome",
+                  "firefox",
+                  "safari",
+                  "webkit"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "transform": [
+                  "trim"
+                ]
+              },
+              "window": {
+                "$ref": "#/components/schemas/windowOrTabSelector"
+              },
+              "tab": {
+                "$ref": "#/components/schemas/windowOrTabSelector"
+              }
+            }
+          },
+          "app": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "app"
+            ],
+            "properties": {
+              "app": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "transform": [
+                  "trim"
+                ]
+              },
+              "window": {
+                "$ref": "#/components/schemas/appWindowSelector"
+              }
+            }
+          },
+          "appWindowSelector": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "transform": [
+                  "trim"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "transform": [
+                      "trim"
+                    ]
+                  },
+                  "index": {
+                    "type": "integer"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            ]
+          },
+          "windowOrTabSelector": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "transform": [
+                  "trim"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "transform": [
+                      "trim"
+                    ]
+                  },
+                  "index": {
+                    "type": "integer"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "$id": "surface_v3.schema.json"
+    },
+    "click_v3": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "allOf": [
+        {
+          "not": {
+            "enum": [
+              true,
+              false
+            ]
+          },
+          "errorMessage": {
+            "not": "must be string or object (got ${0}). To click an element whose text is \"${0}\", quote it: \"click\": \"${0}\""
+          }
+        },
+        {
+          "anyOf": [
+            {
+              "$ref": "click_v3.nodefaults.schema.json#/components/schemas/string"
+            },
+            {
+              "$ref": "click_v3.nodefaults.schema.json#/components/schemas/object"
+            }
+          ]
+        }
+      ],
+      "components": {
+        "schemas": {
+          "string": {
+            "type": "string"
+          },
+          "button": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right",
+              "middle"
+            ],
+            "default": "left"
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "object": {
+            "additionalProperties": false,
+            "type": "object",
+            "anyOf": [
+              {
+                "required": [
+                  "selector"
+                ]
+              },
+              {
+                "required": [
+                  "elementText"
+                ]
+              },
+              {
+                "required": [
+                  "elementId"
+                ]
+              },
+              {
+                "required": [
+                  "elementTestId"
+                ]
+              },
+              {
+                "required": [
+                  "elementClass"
+                ]
+              },
+              {
+                "required": [
+                  "elementAttribute"
+                ]
+              },
+              {
+                "required": [
+                  "elementAria"
+                ]
+              },
+              {
+                "required": [
+                  "elementImage"
+                ]
+              }
+            ],
+            "properties": {
+              "timeout": {
+                "type": "integer",
+                "minimum": 0,
+                "default": 5000
+              },
+              "button": {
+                "$ref": "#/components/schemas/button",
+                "default": "left"
+              },
+              "duration": {
+                "$ref": "#/components/schemas/duration"
+              },
+              "surface": {
+                "anyOf": [
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byEngineName"
+                  },
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
+                  },
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
+                  }
+                ]
+              },
+              "elementText": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+                  }
+                ]
+              },
+              "selector": {
+                "type": "string"
+              },
+              "elementId": {
+                "type": "string"
+              },
+              "elementTestId": {
+                "type": "string"
+              },
+              "elementClass": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
+              "elementAttribute": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "boolean",
+                    "number",
+                    "string"
+                  ]
+                }
+              },
+              "elementImage": {
+                "$ref": "elementImage_v3.schema.json#"
+              },
+              "frame": {
+                "$ref": "frame_v3.schema.json#"
+              },
+              "elementAria": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "$id": "click_v3.schema.json"
+    },
+    "wait_v3": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "default": 5000,
+      "anyOf": [
+        {
+          "type": [
+            "number",
+            "boolean"
+          ],
+          "minimum": 0
+        },
+        {
+          "$ref": "wait_v3.nodefaults.schema.json#/components/schemas/string"
+        }
+      ],
+      "components": {
+        "schemas": {
+          "string": {
+            "type": "string",
+            "pattern": "^\\$[A-Za-z0-9_]+$",
+            "transform": [
+              "trim"
+            ]
+          }
+        }
+      },
+      "$id": "wait_v3.schema.json"
+    },
+    "upload_v3": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "selector"
+          ]
+        },
+        {
+          "required": [
+            "elementText"
+          ]
+        },
+        {
+          "required": [
+            "elementId"
+          ]
+        },
+        {
+          "required": [
+            "elementTestId"
+          ]
+        },
+        {
+          "required": [
+            "elementClass"
+          ]
+        },
+        {
+          "required": [
+            "elementAttribute"
+          ]
+        },
+        {
+          "required": [
+            "elementAria"
+          ]
+        }
+      ],
+      "properties": {
+        "path": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          ]
+        },
+        "timeout": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 5000
+        },
+        "surface": {
+          "anyOf": [
+            {
+              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byEngineName"
+            },
+            {
+              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
+            },
+            {
+              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
+            }
+          ]
+        },
+        "elementText": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+            }
+          ]
+        },
+        "selector": {
+          "type": "string"
+        },
+        "elementId": {
+          "type": "string"
+        },
+        "elementTestId": {
+          "type": "string"
+        },
+        "elementClass": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "elementAttribute": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "boolean",
+              "number",
+              "string"
+            ]
+          }
+        },
+        "elementAria": {
+          "type": "string"
+        },
+        "frame": {
+          "$ref": "frame_v3.schema.json#"
+        }
+      },
+      "$id": "upload_v3.schema.json"
     },
     "test_v3": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -3619,7 +4096,14 @@
                             "type": "string"
                           },
                           "elementText": {
-                            "type": "string"
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+                              }
+                            ]
                           },
                           "elementId": {
                             "type": "string"
@@ -5618,7 +6102,14 @@
                 "type": "string"
               },
               "elementText": {
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+                  }
+                ]
               },
               "elementId": {
                 "type": "string"
@@ -6254,7 +6745,14 @@
             ],
             "properties": {
               "elementText": {
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+                  }
+                ]
               },
               "selector": {
                 "type": "string"
@@ -7028,7 +7526,14 @@
             ],
             "properties": {
               "elementText": {
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+                  }
+                ]
               },
               "selector": {
                 "type": "string"
@@ -7629,433 +8134,6 @@
         }
       },
       "$id": "runShell_v3.schema.json"
-    },
-    "find_v3": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "anyOf": [
-        {
-          "$ref": "find_v3.nodefaults.schema.json#/components/schemas/string"
-        },
-        {
-          "$ref": "find_v3.nodefaults.schema.json#/components/schemas/object"
-        }
-      ],
-      "components": {
-        "schemas": {
-          "string": {
-            "type": "string"
-          },
-          "object": {
-            "type": "object",
-            "anyOf": [
-              {
-                "required": [
-                  "selector"
-                ]
-              },
-              {
-                "required": [
-                  "elementText"
-                ]
-              },
-              {
-                "required": [
-                  "elementId"
-                ]
-              },
-              {
-                "required": [
-                  "elementTestId"
-                ]
-              },
-              {
-                "required": [
-                  "elementClass"
-                ]
-              },
-              {
-                "required": [
-                  "elementAttribute"
-                ]
-              },
-              {
-                "required": [
-                  "elementAria"
-                ]
-              },
-              {
-                "required": [
-                  "elementImage"
-                ]
-              }
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "surface": {
-                "anyOf": [
-                  {
-                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byEngineName"
-                  },
-                  {
-                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
-                  },
-                  {
-                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
-                  }
-                ]
-              },
-              "elementText": {
-                "type": "string"
-              },
-              "selector": {
-                "type": "string"
-              },
-              "elementId": {
-                "type": "string"
-              },
-              "elementTestId": {
-                "type": "string"
-              },
-              "elementClass": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  }
-                ]
-              },
-              "elementAttribute": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": [
-                    "boolean",
-                    "number",
-                    "string"
-                  ]
-                }
-              },
-              "elementImage": {
-                "$ref": "elementImage_v3.schema.json#"
-              },
-              "frame": {
-                "$ref": "frame_v3.schema.json#"
-              },
-              "elementAria": {
-                "type": "string"
-              },
-              "timeout": {
-                "type": "integer",
-                "minimum": 0,
-                "default": 5000
-              },
-              "moveTo": {
-                "type": "boolean",
-                "default": false
-              },
-              "click": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "$ref": "click_v3.nodefaults.schema.json#/components/schemas/button",
-                    "default": "left"
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "button": {
-                        "$ref": "click_v3.nodefaults.schema.json#/components/schemas/button",
-                        "default": "left"
-                      },
-                      "duration": {
-                        "$ref": "click_v3.nodefaults.schema.json#/components/schemas/duration"
-                      }
-                    },
-                    "additionalProperties": false
-                  }
-                ]
-              },
-              "type": {
-                "allOf": [
-                  {
-                    "$ref": "type_v3.schema.json#"
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "selector"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `selector` (`find` already locates the element)"
-                    }
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "elementText"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `elementText` (`find` already locates the element)"
-                    }
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "elementId"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `elementId` (`find` already locates the element)"
-                    }
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "elementTestId"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `elementTestId` (`find` already locates the element)"
-                    }
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "elementClass"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `elementClass` (`find` already locates the element)"
-                    }
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "elementAttribute"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `elementAttribute` (`find` already locates the element)"
-                    }
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "elementAria"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `elementAria` (`find` already locates the element)"
-                    }
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "elementImage"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `elementImage` (`find` already locates the element)"
-                    }
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "frame"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `frame` (`find` already locates the element)"
-                    }
-                  }
-                ]
-              }
-            }
-          }
-        }
-      },
-      "$id": "find_v3.schema.json"
-    },
-    "click_v3": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "allOf": [
-        {
-          "not": {
-            "enum": [
-              true,
-              false
-            ]
-          },
-          "errorMessage": {
-            "not": "must be string or object (got ${0}). To click an element whose text is \"${0}\", quote it: \"click\": \"${0}\""
-          }
-        },
-        {
-          "anyOf": [
-            {
-              "$ref": "click_v3.nodefaults.schema.json#/components/schemas/string"
-            },
-            {
-              "$ref": "click_v3.nodefaults.schema.json#/components/schemas/object"
-            }
-          ]
-        }
-      ],
-      "components": {
-        "schemas": {
-          "string": {
-            "type": "string"
-          },
-          "button": {
-            "type": "string",
-            "enum": [
-              "left",
-              "right",
-              "middle"
-            ],
-            "default": "left"
-          },
-          "duration": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "object": {
-            "additionalProperties": false,
-            "type": "object",
-            "anyOf": [
-              {
-                "required": [
-                  "selector"
-                ]
-              },
-              {
-                "required": [
-                  "elementText"
-                ]
-              },
-              {
-                "required": [
-                  "elementId"
-                ]
-              },
-              {
-                "required": [
-                  "elementTestId"
-                ]
-              },
-              {
-                "required": [
-                  "elementClass"
-                ]
-              },
-              {
-                "required": [
-                  "elementAttribute"
-                ]
-              },
-              {
-                "required": [
-                  "elementAria"
-                ]
-              },
-              {
-                "required": [
-                  "elementImage"
-                ]
-              }
-            ],
-            "properties": {
-              "timeout": {
-                "type": "integer",
-                "minimum": 0,
-                "default": 5000
-              },
-              "button": {
-                "$ref": "#/components/schemas/button",
-                "default": "left"
-              },
-              "duration": {
-                "$ref": "#/components/schemas/duration"
-              },
-              "surface": {
-                "anyOf": [
-                  {
-                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byEngineName"
-                  },
-                  {
-                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
-                  },
-                  {
-                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
-                  }
-                ]
-              },
-              "elementText": {
-                "type": "string"
-              },
-              "selector": {
-                "type": "string"
-              },
-              "elementId": {
-                "type": "string"
-              },
-              "elementTestId": {
-                "type": "string"
-              },
-              "elementClass": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  }
-                ]
-              },
-              "elementAttribute": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": [
-                    "boolean",
-                    "number",
-                    "string"
-                  ]
-                }
-              },
-              "elementImage": {
-                "$ref": "elementImage_v3.schema.json#"
-              },
-              "frame": {
-                "$ref": "frame_v3.schema.json#"
-              },
-              "elementAria": {
-                "type": "string"
-              }
-            }
-          }
-        }
-      },
-      "$id": "click_v3.schema.json"
     },
     "checkLink_v3": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -12019,7 +12097,14 @@
                 "type": "string"
               },
               "elementText": {
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+                  }
+                ]
               },
               "elementId": {
                 "type": "string"
@@ -12150,361 +12235,282 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "anyOf": [
         {
-          "type": [
-            "number",
-            "boolean"
-          ],
-          "minimum": 0
+          "$ref": "find_v3.nodefaults.schema.json#/components/schemas/string"
         },
         {
-          "$ref": "wait_v3.nodefaults.schema.json#/components/schemas/string"
+          "$ref": "find_v3.nodefaults.schema.json#/components/schemas/object"
         }
       ],
+      "definitions": {
+        "semanticMatchText": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "semanticMatch"
+          ],
+          "properties": {
+            "semanticMatch": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
       "components": {
         "schemas": {
           "string": {
-            "type": "string",
-            "pattern": "^\\$[A-Za-z0-9_]+$",
-            "transform": [
-              "trim"
-            ]
-          }
-        }
-      },
-      "$id": "wait_v3.nodefaults.schema.json"
-    },
-    {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "path"
-      ],
-      "anyOf": [
-        {
-          "required": [
-            "selector"
-          ]
-        },
-        {
-          "required": [
-            "elementText"
-          ]
-        },
-        {
-          "required": [
-            "elementId"
-          ]
-        },
-        {
-          "required": [
-            "elementTestId"
-          ]
-        },
-        {
-          "required": [
-            "elementClass"
-          ]
-        },
-        {
-          "required": [
-            "elementAttribute"
-          ]
-        },
-        {
-          "required": [
-            "elementAria"
-          ]
-        }
-      ],
-      "properties": {
-        "path": {
-          "anyOf": [
-            {
-              "type": "string",
-              "minLength": 1,
-              "pattern": "\\S"
-            },
-            {
-              "type": "array",
-              "minItems": 1,
-              "items": {
-                "type": "string",
-                "minLength": 1,
-                "pattern": "\\S"
+            "type": "string"
+          },
+          "object": {
+            "type": "object",
+            "anyOf": [
+              {
+                "required": [
+                  "selector"
+                ]
+              },
+              {
+                "required": [
+                  "elementText"
+                ]
+              },
+              {
+                "required": [
+                  "elementId"
+                ]
+              },
+              {
+                "required": [
+                  "elementTestId"
+                ]
+              },
+              {
+                "required": [
+                  "elementClass"
+                ]
+              },
+              {
+                "required": [
+                  "elementAttribute"
+                ]
+              },
+              {
+                "required": [
+                  "elementAria"
+                ]
+              },
+              {
+                "required": [
+                  "elementImage"
+                ]
               }
-            }
-          ]
-        },
-        "timeout": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "surface": {
-          "anyOf": [
-            {
-              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byEngineName"
-            },
-            {
-              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
-            },
-            {
-              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
-            }
-          ]
-        },
-        "elementText": {
-          "type": "string"
-        },
-        "selector": {
-          "type": "string"
-        },
-        "elementId": {
-          "type": "string"
-        },
-        "elementTestId": {
-          "type": "string"
-        },
-        "elementClass": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "array",
-              "items": {
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "surface": {
+                "anyOf": [
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byEngineName"
+                  },
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
+                  },
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
+                  }
+                ]
+              },
+              "elementText": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+                  }
+                ]
+              },
+              "selector": {
                 "type": "string"
-              }
-            }
-          ]
-        },
-        "elementAttribute": {
-          "type": "object",
-          "additionalProperties": {
-            "type": [
-              "boolean",
-              "number",
-              "string"
-            ]
-          }
-        },
-        "elementAria": {
-          "type": "string"
-        },
-        "frame": {
-          "$ref": "frame_v3.nodefaults.schema.json#"
-        }
-      },
-      "$id": "upload_v3.nodefaults.schema.json"
-    },
-    {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "anyOf": [
-        {
-          "type": "string",
-          "minLength": 1,
-          "pattern": "\\S"
-        },
-        {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "pattern": "\\S"
-          }
-        }
-      ],
-      "$id": "frame_v3.nodefaults.schema.json"
-    },
-    {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "anyOf": [
-        {
-          "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byName"
-        },
-        {
-          "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/process"
-        },
-        {
-          "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
-        },
-        {
-          "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
-        }
-      ],
-      "components": {
-        "schemas": {
-          "byName": {
-            "type": "string",
-            "minLength": 1,
-            "pattern": "\\S",
-            "transform": [
-              "trim"
-            ]
-          },
-          "byEngineName": {
-            "type": "string",
-            "enum": [
-              "chrome",
-              "firefox",
-              "safari",
-              "webkit"
-            ],
-            "transform": [
-              "trim"
-            ]
-          },
-          "process": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "process"
-            ],
-            "properties": {
-              "process": {
-                "type": "string",
-                "minLength": 1,
-                "pattern": "\\S",
-                "transform": [
-                  "trim"
-                ]
-              }
-            }
-          },
-          "browser": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "browser"
-            ],
-            "properties": {
-              "browser": {
-                "type": "string",
-                "enum": [
-                  "chrome",
-                  "firefox",
-                  "safari",
-                  "webkit"
-                ]
               },
-              "name": {
-                "type": "string",
-                "minLength": 1,
-                "pattern": "\\S",
-                "transform": [
-                  "trim"
-                ]
+              "elementId": {
+                "type": "string"
               },
-              "window": {
-                "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/windowOrTabSelector"
+              "elementTestId": {
+                "type": "string"
               },
-              "tab": {
-                "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/windowOrTabSelector"
-              }
-            }
-          },
-          "app": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "app"
-            ],
-            "properties": {
-              "app": {
-                "type": "string",
-                "minLength": 1,
-                "pattern": "\\S",
-                "transform": [
-                  "trim"
-                ]
-              },
-              "window": {
-                "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/appWindowSelector"
-              }
-            }
-          },
-          "appWindowSelector": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "string",
-                "minLength": 1,
-                "pattern": "\\S",
-                "transform": [
-                  "trim"
-                ]
-              },
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "minProperties": 1,
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "pattern": "\\S",
-                    "transform": [
-                      "trim"
-                    ]
+              "elementClass": {
+                "anyOf": [
+                  {
+                    "type": "string"
                   },
-                  "index": {
-                    "type": "integer"
-                  },
-                  "title": {
-                    "type": "string",
-                    "minLength": 1
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
-                }
-              }
-            ]
-          },
-          "windowOrTabSelector": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "string",
-                "minLength": 1,
-                "pattern": "\\S",
-                "transform": [
-                  "trim"
                 ]
               },
-              {
+              "elementAttribute": {
                 "type": "object",
-                "additionalProperties": false,
-                "minProperties": 1,
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "pattern": "\\S",
-                    "transform": [
-                      "trim"
-                    ]
-                  },
-                  "index": {
-                    "type": "integer"
-                  },
-                  "title": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "url": {
-                    "type": "string",
-                    "minLength": 1
-                  }
+                "additionalProperties": {
+                  "type": [
+                    "boolean",
+                    "number",
+                    "string"
+                  ]
                 }
+              },
+              "elementImage": {
+                "$ref": "elementImage_v3.nodefaults.schema.json#"
+              },
+              "frame": {
+                "$ref": "frame_v3.nodefaults.schema.json#"
+              },
+              "elementAria": {
+                "type": "string"
+              },
+              "timeout": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "moveTo": {
+                "type": "boolean"
+              },
+              "click": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "$ref": "click_v3.nodefaults.schema.json#/components/schemas/button"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "button": {
+                        "$ref": "click_v3.nodefaults.schema.json#/components/schemas/button"
+                      },
+                      "duration": {
+                        "$ref": "click_v3.nodefaults.schema.json#/components/schemas/duration"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "type": {
+                "allOf": [
+                  {
+                    "$ref": "type_v3.nodefaults.schema.json#"
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "selector"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `selector` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "elementText"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `elementText` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "elementId"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `elementId` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "elementTestId"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `elementTestId` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "elementClass"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `elementClass` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "elementAttribute"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `elementAttribute` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "elementAria"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `elementAria` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "elementImage"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `elementImage` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "frame"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `frame` (`find` already locates the element)"
+                    }
+                  }
+                ]
               }
-            ]
+            }
           }
         }
       },
-      "$id": "surface_v3.nodefaults.schema.json"
+      "$id": "find_v3.nodefaults.schema.json"
     },
     {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -12571,7 +12577,14 @@
                     "type": "string"
                   },
                   "elementText": {
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+                      }
+                    ]
                   },
                   "elementId": {
                     "type": "string"
@@ -12790,6 +12803,541 @@
         }
       },
       "$id": "type_v3.nodefaults.schema.json"
+    },
+    {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        }
+      ],
+      "$id": "frame_v3.nodefaults.schema.json"
+    },
+    {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byName"
+        },
+        {
+          "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/process"
+        },
+        {
+          "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
+        },
+        {
+          "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
+        }
+      ],
+      "components": {
+        "schemas": {
+          "byName": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "transform": [
+              "trim"
+            ]
+          },
+          "byEngineName": {
+            "type": "string",
+            "enum": [
+              "chrome",
+              "firefox",
+              "safari",
+              "webkit"
+            ],
+            "transform": [
+              "trim"
+            ]
+          },
+          "process": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "process"
+            ],
+            "properties": {
+              "process": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "transform": [
+                  "trim"
+                ]
+              }
+            }
+          },
+          "browser": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "browser"
+            ],
+            "properties": {
+              "browser": {
+                "type": "string",
+                "enum": [
+                  "chrome",
+                  "firefox",
+                  "safari",
+                  "webkit"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "transform": [
+                  "trim"
+                ]
+              },
+              "window": {
+                "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/windowOrTabSelector"
+              },
+              "tab": {
+                "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/windowOrTabSelector"
+              }
+            }
+          },
+          "app": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "app"
+            ],
+            "properties": {
+              "app": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "transform": [
+                  "trim"
+                ]
+              },
+              "window": {
+                "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/appWindowSelector"
+              }
+            }
+          },
+          "appWindowSelector": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "transform": [
+                  "trim"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "transform": [
+                      "trim"
+                    ]
+                  },
+                  "index": {
+                    "type": "integer"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            ]
+          },
+          "windowOrTabSelector": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "transform": [
+                  "trim"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "transform": [
+                      "trim"
+                    ]
+                  },
+                  "index": {
+                    "type": "integer"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "$id": "surface_v3.nodefaults.schema.json"
+    },
+    {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "allOf": [
+        {
+          "not": {
+            "enum": [
+              true,
+              false
+            ]
+          },
+          "errorMessage": {
+            "not": "must be string or object (got ${0}). To click an element whose text is \"${0}\", quote it: \"click\": \"${0}\""
+          }
+        },
+        {
+          "anyOf": [
+            {
+              "$ref": "click_v3.nodefaults.schema.json#/components/schemas/string"
+            },
+            {
+              "$ref": "click_v3.nodefaults.schema.json#/components/schemas/object"
+            }
+          ]
+        }
+      ],
+      "components": {
+        "schemas": {
+          "string": {
+            "type": "string"
+          },
+          "button": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right",
+              "middle"
+            ]
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "object": {
+            "additionalProperties": false,
+            "type": "object",
+            "anyOf": [
+              {
+                "required": [
+                  "selector"
+                ]
+              },
+              {
+                "required": [
+                  "elementText"
+                ]
+              },
+              {
+                "required": [
+                  "elementId"
+                ]
+              },
+              {
+                "required": [
+                  "elementTestId"
+                ]
+              },
+              {
+                "required": [
+                  "elementClass"
+                ]
+              },
+              {
+                "required": [
+                  "elementAttribute"
+                ]
+              },
+              {
+                "required": [
+                  "elementAria"
+                ]
+              },
+              {
+                "required": [
+                  "elementImage"
+                ]
+              }
+            ],
+            "properties": {
+              "timeout": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "button": {
+                "$ref": "click_v3.nodefaults.schema.json#/components/schemas/button"
+              },
+              "duration": {
+                "$ref": "click_v3.nodefaults.schema.json#/components/schemas/duration"
+              },
+              "surface": {
+                "anyOf": [
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byEngineName"
+                  },
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
+                  },
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
+                  }
+                ]
+              },
+              "elementText": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+                  }
+                ]
+              },
+              "selector": {
+                "type": "string"
+              },
+              "elementId": {
+                "type": "string"
+              },
+              "elementTestId": {
+                "type": "string"
+              },
+              "elementClass": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
+              "elementAttribute": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "boolean",
+                    "number",
+                    "string"
+                  ]
+                }
+              },
+              "elementImage": {
+                "$ref": "elementImage_v3.nodefaults.schema.json#"
+              },
+              "frame": {
+                "$ref": "frame_v3.nodefaults.schema.json#"
+              },
+              "elementAria": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "$id": "click_v3.nodefaults.schema.json"
+    },
+    {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "type": [
+            "number",
+            "boolean"
+          ],
+          "minimum": 0
+        },
+        {
+          "$ref": "wait_v3.nodefaults.schema.json#/components/schemas/string"
+        }
+      ],
+      "components": {
+        "schemas": {
+          "string": {
+            "type": "string",
+            "pattern": "^\\$[A-Za-z0-9_]+$",
+            "transform": [
+              "trim"
+            ]
+          }
+        }
+      },
+      "$id": "wait_v3.nodefaults.schema.json"
+    },
+    {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "selector"
+          ]
+        },
+        {
+          "required": [
+            "elementText"
+          ]
+        },
+        {
+          "required": [
+            "elementId"
+          ]
+        },
+        {
+          "required": [
+            "elementTestId"
+          ]
+        },
+        {
+          "required": [
+            "elementClass"
+          ]
+        },
+        {
+          "required": [
+            "elementAttribute"
+          ]
+        },
+        {
+          "required": [
+            "elementAria"
+          ]
+        }
+      ],
+      "properties": {
+        "path": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          ]
+        },
+        "timeout": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "surface": {
+          "anyOf": [
+            {
+              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byEngineName"
+            },
+            {
+              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
+            },
+            {
+              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
+            }
+          ]
+        },
+        "elementText": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+            }
+          ]
+        },
+        "selector": {
+          "type": "string"
+        },
+        "elementId": {
+          "type": "string"
+        },
+        "elementTestId": {
+          "type": "string"
+        },
+        "elementClass": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "elementAttribute": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "boolean",
+              "number",
+              "string"
+            ]
+          }
+        },
+        "elementAria": {
+          "type": "string"
+        },
+        "frame": {
+          "$ref": "frame_v3.nodefaults.schema.json#"
+        }
+      },
+      "$id": "upload_v3.nodefaults.schema.json"
     },
     {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -13705,7 +14253,14 @@
                             "type": "string"
                           },
                           "elementText": {
-                            "type": "string"
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+                              }
+                            ]
                           },
                           "elementId": {
                             "type": "string"
@@ -15683,7 +16238,14 @@
                 "type": "string"
               },
               "elementText": {
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+                  }
+                ]
               },
               "elementId": {
                 "type": "string"
@@ -16313,7 +16875,14 @@
             ],
             "properties": {
               "elementText": {
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+                  }
+                ]
               },
               "selector": {
                 "type": "string"
@@ -17071,7 +17640,14 @@
             ],
             "properties": {
               "elementText": {
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "find_v3.nodefaults.schema.json#/definitions/semanticMatchText"
+                  }
+                ]
               },
               "selector": {
                 "type": "string"
@@ -17648,426 +18224,6 @@
         }
       },
       "$id": "runShell_v3.nodefaults.schema.json"
-    },
-    {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "anyOf": [
-        {
-          "$ref": "find_v3.nodefaults.schema.json#/components/schemas/string"
-        },
-        {
-          "$ref": "find_v3.nodefaults.schema.json#/components/schemas/object"
-        }
-      ],
-      "components": {
-        "schemas": {
-          "string": {
-            "type": "string"
-          },
-          "object": {
-            "type": "object",
-            "anyOf": [
-              {
-                "required": [
-                  "selector"
-                ]
-              },
-              {
-                "required": [
-                  "elementText"
-                ]
-              },
-              {
-                "required": [
-                  "elementId"
-                ]
-              },
-              {
-                "required": [
-                  "elementTestId"
-                ]
-              },
-              {
-                "required": [
-                  "elementClass"
-                ]
-              },
-              {
-                "required": [
-                  "elementAttribute"
-                ]
-              },
-              {
-                "required": [
-                  "elementAria"
-                ]
-              },
-              {
-                "required": [
-                  "elementImage"
-                ]
-              }
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "surface": {
-                "anyOf": [
-                  {
-                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byEngineName"
-                  },
-                  {
-                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
-                  },
-                  {
-                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
-                  }
-                ]
-              },
-              "elementText": {
-                "type": "string"
-              },
-              "selector": {
-                "type": "string"
-              },
-              "elementId": {
-                "type": "string"
-              },
-              "elementTestId": {
-                "type": "string"
-              },
-              "elementClass": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  }
-                ]
-              },
-              "elementAttribute": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": [
-                    "boolean",
-                    "number",
-                    "string"
-                  ]
-                }
-              },
-              "elementImage": {
-                "$ref": "elementImage_v3.nodefaults.schema.json#"
-              },
-              "frame": {
-                "$ref": "frame_v3.nodefaults.schema.json#"
-              },
-              "elementAria": {
-                "type": "string"
-              },
-              "timeout": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "moveTo": {
-                "type": "boolean"
-              },
-              "click": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "$ref": "click_v3.nodefaults.schema.json#/components/schemas/button"
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "button": {
-                        "$ref": "click_v3.nodefaults.schema.json#/components/schemas/button"
-                      },
-                      "duration": {
-                        "$ref": "click_v3.nodefaults.schema.json#/components/schemas/duration"
-                      }
-                    },
-                    "additionalProperties": false
-                  }
-                ]
-              },
-              "type": {
-                "allOf": [
-                  {
-                    "$ref": "type_v3.nodefaults.schema.json#"
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "selector"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `selector` (`find` already locates the element)"
-                    }
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "elementText"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `elementText` (`find` already locates the element)"
-                    }
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "elementId"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `elementId` (`find` already locates the element)"
-                    }
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "elementTestId"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `elementTestId` (`find` already locates the element)"
-                    }
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "elementClass"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `elementClass` (`find` already locates the element)"
-                    }
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "elementAttribute"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `elementAttribute` (`find` already locates the element)"
-                    }
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "elementAria"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `elementAria` (`find` already locates the element)"
-                    }
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "elementImage"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `elementImage` (`find` already locates the element)"
-                    }
-                  },
-                  {
-                    "not": {
-                      "type": "object",
-                      "required": [
-                        "frame"
-                      ]
-                    },
-                    "errorMessage": {
-                      "not": "must not set `frame` (`find` already locates the element)"
-                    }
-                  }
-                ]
-              }
-            }
-          }
-        }
-      },
-      "$id": "find_v3.nodefaults.schema.json"
-    },
-    {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "allOf": [
-        {
-          "not": {
-            "enum": [
-              true,
-              false
-            ]
-          },
-          "errorMessage": {
-            "not": "must be string or object (got ${0}). To click an element whose text is \"${0}\", quote it: \"click\": \"${0}\""
-          }
-        },
-        {
-          "anyOf": [
-            {
-              "$ref": "click_v3.nodefaults.schema.json#/components/schemas/string"
-            },
-            {
-              "$ref": "click_v3.nodefaults.schema.json#/components/schemas/object"
-            }
-          ]
-        }
-      ],
-      "components": {
-        "schemas": {
-          "string": {
-            "type": "string"
-          },
-          "button": {
-            "type": "string",
-            "enum": [
-              "left",
-              "right",
-              "middle"
-            ]
-          },
-          "duration": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "object": {
-            "additionalProperties": false,
-            "type": "object",
-            "anyOf": [
-              {
-                "required": [
-                  "selector"
-                ]
-              },
-              {
-                "required": [
-                  "elementText"
-                ]
-              },
-              {
-                "required": [
-                  "elementId"
-                ]
-              },
-              {
-                "required": [
-                  "elementTestId"
-                ]
-              },
-              {
-                "required": [
-                  "elementClass"
-                ]
-              },
-              {
-                "required": [
-                  "elementAttribute"
-                ]
-              },
-              {
-                "required": [
-                  "elementAria"
-                ]
-              },
-              {
-                "required": [
-                  "elementImage"
-                ]
-              }
-            ],
-            "properties": {
-              "timeout": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "button": {
-                "$ref": "click_v3.nodefaults.schema.json#/components/schemas/button"
-              },
-              "duration": {
-                "$ref": "click_v3.nodefaults.schema.json#/components/schemas/duration"
-              },
-              "surface": {
-                "anyOf": [
-                  {
-                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byEngineName"
-                  },
-                  {
-                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
-                  },
-                  {
-                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
-                  }
-                ]
-              },
-              "elementText": {
-                "type": "string"
-              },
-              "selector": {
-                "type": "string"
-              },
-              "elementId": {
-                "type": "string"
-              },
-              "elementTestId": {
-                "type": "string"
-              },
-              "elementClass": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  }
-                ]
-              },
-              "elementAttribute": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": [
-                    "boolean",
-                    "number",
-                    "string"
-                  ]
-                }
-              },
-              "elementImage": {
-                "$ref": "elementImage_v3.nodefaults.schema.json#"
-              },
-              "frame": {
-                "$ref": "frame_v3.nodefaults.schema.json#"
-              },
-              "elementAria": {
-                "type": "string"
-              }
-            }
-          }
-        }
-      },
-      "$id": "click_v3.nodefaults.schema.json"
     },
     {
       "$schema": "http://json-schema.org/draft-07/schema#",

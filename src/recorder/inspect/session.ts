@@ -335,6 +335,10 @@ export function createInspectSession({
     const surface = active as EngineSurface | null;
     const keys = typeof typed === "object" && !Array.isArray(typed) ? typed.keys : typed;
     if (!surface || !hasText(keys)) return null;
+    // The inspector has no decision model, so it can't find the field to check (ADR 01314).
+    // Before the tab switch, whose catch would replace this reason with its own.
+    if ([typed?.elementText].flat().some((value) => value && typeof value === "object"))
+      refuse("Couldn't run the step: the inspector can't check a field it would find by `elementText.semanticMatch` for a password.");
     if (inTab !== undefined)
       return engine
         .inTab(inTab, surface.name, () => passwordVariable(typed))
@@ -460,6 +464,9 @@ export function createInspectSession({
       // With no field, every node would "match"; `tree` already lists them.
       if (!Object.keys(criteria).length)
         refuse(`Couldn't run \`query\`: give at least one of ${QUERY_KEYS.slice(0, -1).map((k) => `\`${k}\``).join(", ")}, or \`${QUERY_KEYS.at(-1)}\`.`);
+      // The inspector matches text as the page shows it, with no decision model (ADR 01314).
+      if ([criteria.elementText].flat().some((value) => value && typeof value === "object"))
+        refuse("Couldn't run `query`: `elementText` takes text or a `/pattern/` here, not `semanticMatch`.");
       checkPattern(criteria.elementText);
       checkPattern(criteria.elementAria);
       // Inside a `frame` only, when one is given (ADR 01289).

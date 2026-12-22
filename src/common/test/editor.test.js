@@ -214,6 +214,8 @@ describe("describeStep", function () {
       [{ goTo: { url: "https://x.test" } }, "Go to https://x.test"],
       [{ checkLink: { url: "https://x.test" } }, "Check the link https://x.test"],
       [{ type: ["$TAB$", "a"] }, "Type Tab, “a”"],
+      // A statement isn't the element's text (ADR 01314): the next locator names it.
+      [{ click: { selector: ".reply", elementText: { semanticMatch: "Says hi." } } }, "Click `.reply`"],
       [{ description: "only" }, "Empty step"],
       [null, "Empty step"],
     ];
@@ -275,6 +277,11 @@ describe("rateLocator", function () {
   it("returns null for a value with no locator", function () {
     for (const v of [null, undefined, 5, "", {}, { timeout: 5 }]) expect(rateLocator(v)).to.equal(null);
   });
+
+  it("rates the next locator when elementText isn't a string, such as a semanticMatch (ADR 01314)", function () {
+    expect(rateLocator({ selector: ".reply", elementText: { semanticMatch: "Says hello." } })).to.deep.equal({ kind: "CSS", rating: "Fragile" });
+    expect(rateLocator({ elementText: { semanticMatch: "Says hello." } })).to.equal(null);
+  });
 });
 
 describe("stepTarget", function () {
@@ -288,6 +295,7 @@ describe("stepTarget", function () {
       [{ dragAndDrop: { source: { elementAria: "Card" }, target: "Done" } }, { kind: "Label", value: "Card", rating: "Good" }],
       [{ dragAndDrop: { source: "Card", target: "Done" } }, { kind: "Text", value: "Card", rating: "Readable" }],
       [{ screenshot: { crop: { selector: "#chart" } } }, { kind: "CSS", value: "#chart", rating: "Fragile" }],
+      [{ find: { selector: ".reply", elementText: { semanticMatch: "Says hello." } } }, { kind: "CSS", value: ".reply", rating: "Fragile" }],
     ];
     for (const [step, target] of cases) expect(stepTarget(step), JSON.stringify(step)).to.deep.equal(target);
   });

@@ -1,6 +1,7 @@
 import { diag } from "../../cliOutput.js";
 import { findByImage, isVisualMatch } from "./visualMatch.js";
 import { distance } from "../../cliHelp.js";
+import { getHost, type SemanticMatchResult } from "../portable/host.js";
 
 export {
   findElementBySelectorAndText,
@@ -669,6 +670,7 @@ async function findElementByCriteria({
   driver,
   all = false,
   cacheDir,
+  config,
 }: {
   selector?: any;
   elementText?: any;
@@ -688,7 +690,21 @@ async function findElementByCriteria({
   // it keep the original first-match-and-stop behavior; `elements` is always
   // populated, so `element` stays the first match either way.
   all?: boolean;
+  // The run's config, for `elementText.semanticMatch`'s decision model.
+  config?: any;
 }) {
+  // A statement to judge the text by, rather than text to match (ADR 01314).
+  if (elementText && typeof elementText === "object") {
+    return findBySemanticText({
+      statement: elementText.semanticMatch,
+      others: { selector, elementId, elementTestId, elementClass, elementAttribute, elementAria, elementImage },
+      timeout,
+      driver,
+      all,
+      cacheDir,
+      config,
+    });
+  }
   // The step normalizer lists a `find` step's classes, but annotation, mask,
   // and crop targets arrive as authored: one class is a list of one.
   if (typeof elementClass === "string") elementClass = [elementClass];
@@ -727,7 +743,7 @@ async function findElementByCriteria({
       .map(([name]) => name);
     const scope = named.length
       ? async () => {
-          const found = await findElementByCriteria({ ...others, timeout: 0, driver, all: true });
+          const found = await findElementByCriteria({ ...others, timeout: 0, driver, all: true, config });
           const regions = [];
           for (const element of found.elements ?? []) {
             const boxes = await driver
@@ -1075,4 +1091,134 @@ async function findElementByCriteria({
     foundBy: null,
     error: `Couldn't find an element within \`timeout\` (${timeout} ms).`,
   };
+}
+
+// The most candidates one poll judges by meaning (ADR 01314).
+const SEMANTIC_CANDIDATE_CAP = 50;
+// `elementImage` can't narrow: an image match has no text to judge.
+const NARROWING_FIELDS = ["selector", "elementAria", "elementId", "elementTestId", "elementClass", "elementAttribute"] as const;
+
+/**
+ * Find an element whose text entails `statement` (ADR 01314). The other
+ * finding fields narrow the candidates first; each candidate's normalized text
+ * is judged through the host's `semanticMatch`, once per text for the step.
+ * Empty text is never asked about. The engine takes one premise per call, so a
+ * poll's new texts are one call each.
+ */
+async function findBySemanticText({
+  statement,
+  others,
+  timeout,
+  driver,
+  all,
+  cacheDir,
+  config,
+}: {
+  statement: string;
+  others: Record<(typeof NARROWING_FIELDS)[number] | "elementImage", any>;
+  timeout: number;
+  driver: any;
+  all: boolean;
+  cacheDir?: string;
+  config?: any;
+}) {
+  const fail = (error: string) => ({ element: null, elements: [], foundBy: null, error });
+  if (others.elementImage) {
+    return fail("Couldn't find an element: `elementText.semanticMatch` can't be combined with `elementImage`.");
+  }
+  const narrowing = NARROWING_FIELDS.find((field) => others[field]);
+  if (!narrowing) {
+    return fail("Couldn't find an element: `elementText.semanticMatch` needs `selector` or another finding field to narrow the elements.");
+  }
+  const host = getHost();
+  // Verdicts by text, for this step.
+  const verdicts = new Map<string, SemanticMatchResult>();
+  const judge = async (text: string): Promise<SemanticMatchResult> => {
+    if (!host.semanticMatch) return { skipped: "this host can't run one" };
+    try {
+      return await host.semanticMatch({ statement, streams: [{ name: "elementText", text }], config });
+    } catch (error: any) {
+      // A bug, not a model or config problem; the detail goes to the debug log.
+      diag(`semanticMatch error: ${error?.stack ?? error}`);
+      return { failed: "an unexpected error stopped the check" };
+    }
+  };
+  const startTime = Date.now();
+  // `timeout: 0` checks once, so its one poll judges every new text.
+  const expired = () => timeout > 0 && Date.now() - startTime >= timeout;
+  const { elementImage: _image, ...narrowers } = others;
+  do {
+    const found: any = await findElementByCriteria({ ...narrowers, timeout: 0, driver, all: true, cacheDir, config });
+    const candidates: any[] = found.elements ?? [];
+    // A narrowing error that isn't a plain miss won't clear by waiting.
+    // ponytail: told apart by the miss message, the only other error the narrowing call returns.
+    if (found.error && !candidates.length && !String(found.error).startsWith("Couldn't find an element within")) return fail(found.error);
+    if (candidates.length > SEMANTIC_CANDIDATE_CAP) {
+      return fail(
+        `Couldn't find an element: \`${narrowing}\` matched ${candidates.length} elements, more than the ${SEMANTIC_CANDIDATE_CAP} \`elementText.semanticMatch\` judges. Narrow \`${narrowing}\`.`
+      );
+    }
+    const matched: { element: any; result: SemanticMatchResult }[] = [];
+    // Normalized text, or null when the element is gone or has none.
+    const textOf = async (element: any) => {
+      try {
+        return normalizeText(await element.getText()) || null;
+      } catch {
+        return null; // Gone since the poll found it.
+      }
+    };
+    for (let i = 0; i < candidates.length; i++) {
+      const element = candidates[i];
+      const text = await textOf(element);
+      if (!text) continue;
+      if (!verdicts.has(text)) {
+        if (expired()) {
+          // The step's time is up, even partway through this poll. Without
+          // `all`, a later candidate can still match from the cache. With
+          // `all`, a partial set would pass as every match, so it fails instead.
+          if (!all) continue;
+          const left = new Set([text]);
+          for (const rest of candidates.slice(i + 1)) {
+            const restText = await textOf(rest);
+            if (restText && !verdicts.has(restText)) left.add(restText);
+          }
+          return fail(
+            `Couldn't find every element: \`elementText.semanticMatch\` ran out of time with ${left.size} texts left to judge. Raise \`timeout\`.`
+          );
+        }
+        const result = await judge(text);
+        if ("failed" in result) return fail(`Couldn't find an element: ${result.failed}.`);
+        if ("skipped" in result) return fail(`Couldn't find an element: couldn't run the decision model, because ${result.skipped}.`);
+        verdicts.set(text, result);
+      }
+      const result = verdicts.get(text)!;
+      if ("verdict" in result && result.verdict === "entailment") {
+        // The judge can be slow; the cached verdict makes a retry next poll cheap.
+        if (!(await stillExists(driver, element))) continue;
+        // A streaming reply can change while it's judged; the new text waits for its own verdict.
+        if ((await textOf(element)) !== text) continue;
+        matched.push({ element, result });
+        if (!all) break;
+      }
+    }
+    if (matched.length) {
+      return {
+        element: matched[0].element,
+        elements: matched.map((m) => m.element),
+        foundBy: [...new Set([...[found.foundBy ?? narrowing].flat(), "elementText"])],
+        error: null,
+        semanticMatch: matched[0].result,
+      };
+    }
+    if (Date.now() - startTime >= timeout) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  } while (Date.now() - startTime < timeout);
+  // The closest is the most entailing text, shown with its own verdict.
+  const judged = [...verdicts.values()].filter((r): r is Extract<SemanticMatchResult, { verdict: string }> => "verdict" in r);
+  const closest = judged.sort((a, b) => b.probabilities.entailment - a.probabilities.entailment)[0];
+  const option = closest && (closest.verdict === "unsure" ? "entailment" : closest.verdict);
+  return fail(
+    `Couldn't find an element whose text entails \`semanticMatch\` after ${timeout} ms. Checked ${verdicts.size} texts.` +
+      (closest ? ` Closest: ${closest.verdict} ${closest.probabilities[option as "entailment"].toFixed(2)}.` : "")
+  );
 }

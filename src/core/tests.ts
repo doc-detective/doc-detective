@@ -2128,7 +2128,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
         contexts: new Array(test.contexts.length),
       };
       specReport.tests.push(testReport);
-      const { testGuardSkip, deferredGuard, recordingNameConflict, usedContextIds } =
+      const { testGuardSkip, deferredGuard, deferredSemantic, recordingNameConflict, usedContextIds } =
         await prepareTestPreflight({
           config,
           spec,
@@ -2160,6 +2160,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
           noteContextDone(specReport.specId, testReport.testId, result.contextReport);
         } else {
           if (deferredGuard) result.job.deferredGuard = true;
+          if (deferredSemantic) result.job.deferredSemantic = true;
           jobs.push(result.job);
         }
       });
@@ -2585,6 +2586,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
     // A test guard that reads `$VAR` is checked when the test's first context
     // starts, once per test so every context agrees (ADR 01264).
     const deferredGuards = new Map<any, Promise<boolean>>();
+    const semanticSkips = new Map<any, Promise<string | null>>();
     const runJob = async (job: any) => {
       try {
         if (job.deferredGuard) {
@@ -2603,6 +2605,35 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
               ...(context.matrix && { matrix: context.matrix }),
               result: "SKIPPED",
               resultDescription: "Skipped: test guard `if` condition not met.",
+              steps: [],
+            };
+            return;
+          }
+        }
+        // The decision-model probe (ADR 01314) runs here, after `beforeAll`,
+        // once per test so every context agrees and the warning logs once.
+        if (job.deferredSemantic) {
+          if (!semanticSkips.has(job.test)) {
+            semanticSkips.set(
+              job.test,
+              decisionModelSkipCause(config, job.spec).then((cause) => {
+                if (!cause) return null;
+                const message = semanticSkipMessage(job.test, cause);
+                log(config, "warning", message);
+                return message;
+              })
+            );
+          }
+          const skip = await semanticSkips.get(job.test);
+          if (skip) {
+            const { context } = job;
+            job.contexts[job.slot] = {
+              contextId: context.contextId,
+              platform: context.platform,
+              browser: context.browser,
+              ...(context.matrix && { matrix: context.matrix }),
+              result: "SKIPPED",
+              resultDescription: skip,
               steps: [],
             };
             return;
@@ -3995,6 +4026,50 @@ function specIsRouted(spec: any): boolean {
   );
 }
 
+// The actions whose values locate elements (ADR 01314). Others, such as
+// `httpRequest` bodies or `runShell` fields, hold data an `elementText` key
+// in which locates nothing.
+const LOCATING_ACTIONS = ["find", "click", "type", "dragAndDrop", "goTo", "screenshot", "upload", "annotate"];
+
+// Whether any step locates an element by `elementText.semanticMatch`: in a
+// locating action's value, at any depth, so crops, annotations,
+// `waitUntil.find`, and drag ends count.
+function usesSemanticElementText(steps: any): boolean {
+  const within = (value: any): boolean => {
+    if (!value || typeof value !== "object") return false;
+    if (Array.isArray(value)) return value.some(within);
+    const text = value.elementText;
+    if (text && typeof text === "object" && typeof text.semanticMatch === "string") return true;
+    return Object.values(value).some(within);
+  };
+  return (Array.isArray(steps) ? steps : []).some((step: any) => LOCATING_ACTIONS.some((action) => within(step?.[action])));
+}
+
+// Why no decision model can run for this run, or null when one can, through
+// the host (ADR 01314). It asks one small question when the test starts, after
+// `beforeAll`, so a model loads and a server `beforeAll` started answers before
+// the test's first step. Once per run's config, but a probe from a `beforeAll`
+// test isn't kept: a later `beforeAll` spec may still start the server. A
+// config mistake comes back `failed`, which isn't a skip: the step names it.
+const decisionModelProbes = new WeakMap<object, Promise<string | null>>();
+function decisionModelSkipCause(config: any, spec: any): Promise<string | null> {
+  const key = config && typeof config === "object" ? config : decisionModelProbes;
+  let probe = decisionModelProbes.get(key);
+  if (!probe) {
+    const host = getHost();
+    probe = host.semanticMatch
+      ? host
+          .semanticMatch({ statement: "The text says ok.", streams: [{ name: "probe", text: "ok" }], config })
+          .then((r) => ("skipped" in r ? r.skipped : null), () => null)
+      : Promise.resolve("this host can't run one");
+    if (phaseOf(spec) !== "beforeAll") decisionModelProbes.set(key, probe);
+  }
+  return probe;
+}
+
+const semanticSkipMessage = (test: any, cause: string) =>
+  `Skipped: test \`${test.testId}\` locates an element by \`elementText.semanticMatch\`, and Doc Detective couldn't run the decision model, because ${cause}.`;
+
 /**
  * Per-test preflight shared by both paths: evaluates the test-level guard `if`
  * (only when not already spec-guard-skipped), scans for a recording-name
@@ -4019,6 +4094,7 @@ async function prepareTestPreflight({
 }): Promise<{
   testGuardSkip: boolean;
   deferredGuard: boolean;
+  deferredSemantic: boolean;
   recordingNameConflict: string | null;
   usedContextIds: Set<string>;
 }> {
@@ -4067,12 +4143,37 @@ async function prepareTestPreflight({
       `Skipped: test \`${test.testId}\` reuses recording name \`${recordingNameConflict}\` while a recording with that name is still active. Names must be unique among recordings that overlap in time.`
     );
   }
+  // Preflight (ADR 01314): a test that locates an element by
+  // `elementText.semanticMatch` needs a decision model. When none can run, the
+  // whole test is skipped before it starts, so no step fails for the wrong
+  // reason. A config mistake isn't a skip: the step fails, naming it. Job
+  // building (`deferEnvGuard`) runs before `beforeAll`, so there the probe
+  // waits for the test to start (the flat pool's runJob); the routed sequencer
+  // calls this at the test's start already.
+  delete test.__semanticSkip;
+  let deferredSemantic = false;
+  if (
+    !specGuardSkip &&
+    !testGuardSkip &&
+    !recordingNameConflict &&
+    test.contexts.some((c: any) => usesSemanticElementText(c?.steps))
+  ) {
+    if (deferEnvGuard) {
+      deferredSemantic = true;
+    } else {
+      const cause = await decisionModelSkipCause(config, spec);
+      if (cause) {
+        test.__semanticSkip = semanticSkipMessage(test, cause);
+        log(config, "warning", test.__semanticSkip);
+      }
+    }
+  }
   // Track contextIds within this test so the deterministic fallback can suffix
   // collisions, mirroring resolveTests' deriveContextId.
   const usedContextIds = new Set<string>(
     test.contexts.map((c: any) => c.contextId).filter(Boolean)
   );
-  return { testGuardSkip, deferredGuard, recordingNameConflict, usedContextIds };
+  return { testGuardSkip, deferredGuard, deferredSemantic, recordingNameConflict, usedContextIds };
 }
 
 /**
@@ -4200,6 +4301,21 @@ function prepareContextSlot({
         ...(context.matrix && { matrix: context.matrix }),
         result: "SKIPPED",
         resultDescription: `Skipped: recording name \`${recordingNameConflict}\` is reused while a recording with that name is still active. Names must be unique among recordings that overlap in time.`,
+        steps: [],
+      },
+    };
+  }
+  // No decision model for `elementText.semanticMatch` (ADR 01314).
+  if (test.__semanticSkip) {
+    return {
+      kind: "skipped",
+      contextReport: {
+        contextId: context.contextId,
+        platform: context.platform,
+        browser: context.browser,
+        ...(context.matrix && { matrix: context.matrix }),
+        result: "SKIPPED",
+        resultDescription: test.__semanticSkip,
         steps: [],
       },
     };

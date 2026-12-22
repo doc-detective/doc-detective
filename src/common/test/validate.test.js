@@ -617,6 +617,31 @@ import { schemas } from "../dist/index.js";
         }
       });
 
+      it("should validate elementText as a semanticMatch object everywhere it locates (ADR 01314)", function () {
+        const meaning = { semanticMatch: "Explains vector databases." };
+        for (const object of [
+          { find: { selector: ".reply", elementText: meaning } },
+          { click: { selector: ".reply", elementText: meaning } },
+          { type: { keys: "x", selector: "input", elementText: meaning } },
+          { dragAndDrop: { source: { selector: ".a", elementText: meaning }, target: { selector: ".b", elementText: meaning } } },
+          { goTo: { url: "https://example.com", waitUntil: { find: { selector: ".reply", elementText: meaning } } } },
+          { screenshot: { path: "a.png", crop: { selector: ".reply", elementText: meaning } } },
+          { upload: { path: "a.txt", selector: "input", elementText: meaning } },
+        ]) {
+          const result = validate({ schemaKey: "step_v3", object });
+          expect(result.valid, `${JSON.stringify(object)} — ${result.errors}`).to.be.true;
+        }
+        const literal = validate({ schemaKey: "step_v3", object: { find: { selector: ".reply", elementText: "Hello" } } });
+        expect(literal.object.find.elementText).to.equal("Hello");
+      });
+
+      it("should reject a malformed elementText semanticMatch (ADR 01314)", function () {
+        for (const elementText of [{}, { semanticMatch: "" }, { semanticMatch: "x", threshold: 1 }, { semanticMatch: ["x"] }]) {
+          const result = validate({ schemaKey: "step_v3", object: { find: { selector: ".reply", elementText } } });
+          expect(result.valid, `expected invalid: ${JSON.stringify(elementText)}`).to.be.false;
+        }
+      });
+
       it("should validate integrations.inference entries (ADR 01312)", function () {
         for (const inference of [
           [{ name: "local", provider: "decision" }],

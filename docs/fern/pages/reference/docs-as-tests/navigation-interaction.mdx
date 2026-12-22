@@ -188,6 +188,12 @@ Each example finds one element with one locator field of [`find`](/docs/actions/
 
 <Markdown src="examples/nav-find-elementtext-string/_variants.mdx" />
 
+### `elementText` as `semanticMatch`
+
+**Varies:** `find.elementText` · **Value:** `{"semanticMatch":"Says hello."}` · **Effect:** the steps find, then click, the `.reply` whose text a decision model judges says hello. The example's config points `integrations.inference` at the docs test server's decision endpoint, so it runs without model weights. See [Check a chat reply](/docs/test-docs/check-output-meaning#check-a-chat-reply).
+
+<Markdown src="examples/nav-find-elementtext-semanticmatch/_variants.mdx" />
+
 ### `elementText: "/^Submit Pri/"`
 
 **Varies:** `find.elementText` · **Value:** `"/^Submit Pri/"` · **Effect:** the step finds the first element whose visible text matches the regular expression.

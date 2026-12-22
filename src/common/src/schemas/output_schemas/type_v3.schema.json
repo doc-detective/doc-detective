@@ -761,8 +761,27 @@
                           "description": "Selector for the element to wait for. On browser surfaces, a CSS selector. On app surfaces, a native selector — an XPath (`//`), or `~` for an accessibility id; CSS is rejected at runtime."
                         },
                         "elementText": {
-                          "type": "string",
-                          "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax."
+                          "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "title": "Semantic match (elementText)",
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "semanticMatch"
+                              ],
+                              "properties": {
+                                "semanticMatch": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`."
+                                }
+                              }
+                            }
+                          ]
                         },
                         "elementId": {
                           "type": "string",
@@ -989,8 +1008,27 @@
                           "description": "Selector for the element to wait for. On browser surfaces, a CSS selector. On app surfaces, a native selector — an XPath (`//`), or `~` for an accessibility id; CSS is rejected at runtime."
                         },
                         "elementText": {
-                          "type": "string",
-                          "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax."
+                          "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "title": "Semantic match (elementText)",
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "semanticMatch"
+                              ],
+                              "properties": {
+                                "semanticMatch": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`."
+                                }
+                              }
+                            }
+                          ]
                         },
                         "elementId": {
                           "type": "string",
@@ -1166,8 +1204,27 @@
               "description": "Selector for the element to type into. If not specified, the typing occurs in the active element."
             },
             "elementText": {
-              "type": "string",
-              "description": "Display text of the element to type into. If combined with other element finding fields, the element must match all specified criteria."
+              "description": "Display text of the element to type into. If combined with other element finding fields, the element must match all specified criteria. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "title": "Semantic match (elementText)",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "semanticMatch"
+                  ],
+                  "properties": {
+                    "semanticMatch": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`."
+                    }
+                  }
+                }
+              ]
             },
             "elementId": {
               "type": "string",
@@ -1563,8 +1620,27 @@
                         "description": "Selector for the element to wait for. On browser surfaces, a CSS selector. On app surfaces, a native selector — an XPath (`//`), or `~` for an accessibility id; CSS is rejected at runtime."
                       },
                       "elementText": {
-                        "type": "string",
-                        "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax."
+                        "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "title": "Semantic match (elementText)",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "semanticMatch"
+                            ],
+                            "properties": {
+                              "semanticMatch": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`."
+                              }
+                            }
+                          }
+                        ]
                       },
                       "elementId": {
                         "type": "string",
@@ -1812,8 +1888,27 @@
                         "description": "Selector for the element to wait for. On browser surfaces, a CSS selector. On app surfaces, a native selector — an XPath (`//`), or `~` for an accessibility id; CSS is rejected at runtime."
                       },
                       "elementText": {
-                        "type": "string",
-                        "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax."
+                        "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "title": "Semantic match (elementText)",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "semanticMatch"
+                            ],
+                            "properties": {
+                              "semanticMatch": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`."
+                              }
+                            }
+                          }
+                        ]
                       },
                       "elementId": {
                         "type": "string",
@@ -2069,8 +2164,27 @@
                         "description": "Selector for the element to wait for. On browser surfaces, a CSS selector. On app surfaces, a native selector — an XPath (`//`), or `~` for an accessibility id; CSS is rejected at runtime."
                       },
                       "elementText": {
-                        "type": "string",
-                        "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax."
+                        "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "title": "Semantic match (elementText)",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "semanticMatch"
+                            ],
+                            "properties": {
+                              "semanticMatch": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`."
+                              }
+                            }
+                          }
+                        ]
                       },
                       "elementId": {
                         "type": "string",
@@ -2999,8 +3113,27 @@
                             "description": "Selector for the element to wait for. On browser surfaces, a CSS selector. On app surfaces, a native selector — an XPath (`//`), or `~` for an accessibility id; CSS is rejected at runtime."
                           },
                           "elementText": {
-                            "type": "string",
-                            "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax."
+                            "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "title": "Semantic match (elementText)",
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "semanticMatch"
+                                ],
+                                "properties": {
+                                  "semanticMatch": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`."
+                                  }
+                                }
+                              }
+                            ]
                           },
                           "elementId": {
                             "type": "string",
@@ -3227,8 +3360,27 @@
                             "description": "Selector for the element to wait for. On browser surfaces, a CSS selector. On app surfaces, a native selector — an XPath (`//`), or `~` for an accessibility id; CSS is rejected at runtime."
                           },
                           "elementText": {
-                            "type": "string",
-                            "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax."
+                            "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "title": "Semantic match (elementText)",
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "semanticMatch"
+                                ],
+                                "properties": {
+                                  "semanticMatch": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`."
+                                  }
+                                }
+                              }
+                            ]
                           },
                           "elementId": {
                             "type": "string",
@@ -3404,8 +3556,27 @@
                 "description": "Selector for the element to type into. If not specified, the typing occurs in the active element."
               },
               "elementText": {
-                "type": "string",
-                "description": "Display text of the element to type into. If combined with other element finding fields, the element must match all specified criteria."
+                "description": "Display text of the element to type into. If combined with other element finding fields, the element must match all specified criteria. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "title": "Semantic match (elementText)",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "semanticMatch"
+                    ],
+                    "properties": {
+                      "semanticMatch": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`."
+                      }
+                    }
+                  }
+                ]
               },
               "elementId": {
                 "type": "string",
@@ -3801,8 +3972,27 @@
                           "description": "Selector for the element to wait for. On browser surfaces, a CSS selector. On app surfaces, a native selector — an XPath (`//`), or `~` for an accessibility id; CSS is rejected at runtime."
                         },
                         "elementText": {
-                          "type": "string",
-                          "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax."
+                          "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "title": "Semantic match (elementText)",
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "semanticMatch"
+                              ],
+                              "properties": {
+                                "semanticMatch": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`."
+                                }
+                              }
+                            }
+                          ]
                         },
                         "elementId": {
                           "type": "string",
@@ -4050,8 +4240,27 @@
                           "description": "Selector for the element to wait for. On browser surfaces, a CSS selector. On app surfaces, a native selector — an XPath (`//`), or `~` for an accessibility id; CSS is rejected at runtime."
                         },
                         "elementText": {
-                          "type": "string",
-                          "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax."
+                          "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "title": "Semantic match (elementText)",
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "semanticMatch"
+                              ],
+                              "properties": {
+                                "semanticMatch": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`."
+                                }
+                              }
+                            }
+                          ]
                         },
                         "elementId": {
                           "type": "string",
@@ -4307,8 +4516,27 @@
                           "description": "Selector for the element to wait for. On browser surfaces, a CSS selector. On app surfaces, a native selector — an XPath (`//`), or `~` for an accessibility id; CSS is rejected at runtime."
                         },
                         "elementText": {
-                          "type": "string",
-                          "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax."
+                          "description": "Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "title": "Semantic match (elementText)",
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "semanticMatch"
+                              ],
+                              "properties": {
+                                "semanticMatch": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`."
+                                }
+                              }
+                            }
+                          ]
                         },
                         "elementId": {
                           "type": "string",

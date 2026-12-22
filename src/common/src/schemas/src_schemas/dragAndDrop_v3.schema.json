@@ -100,8 +100,15 @@
         ],
         "properties": {
           "elementText": {
-            "type": "string",
-            "description": "Display text or regex pattern (enclosed in forward slashes) of the element. If combined with `selector`, the element must match both the text and the selector."
+            "description": "Display text or regex pattern (enclosed in forward slashes) of the element. If combined with `selector`, the element must match both the text and the selector. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "find_v3.schema.json#/definitions/semanticMatchText"
+              }
+            ]
           },
           "selector": {
             "type": "string",

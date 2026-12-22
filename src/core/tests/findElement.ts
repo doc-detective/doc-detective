@@ -326,7 +326,8 @@ async function findInBrowser({ config, step, driver, scope, timeout, click, near
     element: foundElement,
     foundBy,
     error,
-  } = await findElementByCriteria({
+    semanticMatch,
+  }: any = await findElementByCriteria({
     selector: step.find.selector || undefined,
     elementText: step.find.elementText || undefined,
     elementId: step.find.elementId,
@@ -338,6 +339,7 @@ async function findInBrowser({ config, step, driver, scope, timeout, click, near
     timeout,
     driver: scope,
     cacheDir: config?.cacheDir,
+    config,
   });
 
   if (!foundElement) {
@@ -352,6 +354,8 @@ async function findInBrowser({ config, step, driver, scope, timeout, click, near
   // Set element in outputs
   result.outputs = await setElementOutputs({ element });
   result.outputs.found = true;
+  // The matched element's verdict, for `elementText.semanticMatch` (ADR 01314).
+  if (semanticMatch) result.outputs.semanticMatch = semanticMatch;
   // Evaluate the existence assertion now (PASS). Sub-effects below remain
   // EXECUTION and may still set FAIL with no extra record.
   await finalizeFound({ result });

@@ -83,9 +83,9 @@ export type GoToURLDetailed = {
        */
       selector?: string;
       /**
-       * Display text of the element to wait for. Matched against the element's full visible text with whitespace normalized (leading/trailing trimmed, internal runs collapsed), so framework-fragmented text still matches. Wrap the value in slashes (`/pattern/`) to match a substring by regular expression instead of the whole normalized text.
+       * Display text of the element to wait for. Matched against the element's full visible text with whitespace normalized (leading/trailing trimmed, internal runs collapsed), so framework-fragmented text still matches. Wrap the value in slashes (`/pattern/`) to match a substring by regular expression instead of the whole normalized text. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
        */
-      elementText?: string;
+      elementText?: string | SemanticMatchElementText;
       /**
        * ID attribute of the element to find. Supports exact match or regex pattern using /pattern/ syntax.
        */
@@ -222,6 +222,12 @@ export interface ByCriteria1 {
    * Page URL to match. Substring, or /regex/.
    */
   url?: string;
+}
+export interface SemanticMatchElementText {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
 }
 export interface NewTabAndNewWindowAreMutuallyExclusive {
   [k: string]: unknown;

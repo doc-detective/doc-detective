@@ -211,8 +211,15 @@
             "description": "Selector of the element to annotate. Browser surfaces only."
           },
           "elementText": {
-            "type": "string",
-            "description": "Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax."
+            "description": "Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "find_v3.schema.json#/definitions/semanticMatchText"
+              }
+            ]
           },
           "elementId": {
             "type": "string",

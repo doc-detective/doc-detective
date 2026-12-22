@@ -1,5 +1,8 @@
-// Semantic match on runShell.stdio (ADR 01312) and on httpRequest responses
-// (ADR 01313), run by semantic.spec.json in this directory.
+// Semantic match on runShell.stdio (ADR 01312), on httpRequest responses
+// (ADR 01313), and on elementText (ADR 01314), run by semantic.spec.json in
+// this directory. elementText cases run headless Firefox against the test
+// server's chat-replies.html. Their tests in semantic.spec.json are gated with
+// `runOn` to headless Firefox, so a machine with no browser skips them there.
 //
 //   node test/core-artifacts/semantic/semantic.cjs <case>
 //
@@ -136,10 +139,49 @@ const cases = {
   },
 };
 
+// elementText cases: several steps, judged by their context's result and one step.
+const CHAT = `${SERVER}/chat-replies.html`;
+const MEANING = { semanticMatch: STATEMENT };
+const browserCases = {
+  "element-find": {
+    baseUrl: SERVER,
+    steps: [{ goTo: CHAT }, { find: { selector: ".reply", elementText: MEANING } }],
+    context: "PASS",
+    check: { index: 1, verdict: "entailment" },
+  },
+  "element-click": {
+    baseUrl: SERVER,
+    steps: [{ goTo: CHAT }, { click: { selector: ".reply", elementText: MEANING } }, { find: { selector: "#clicked", elementText: "reply-2" } }],
+    context: "PASS",
+    check: { index: 1, verdict: "entailment" },
+  },
+  "element-skip": {
+    baseUrl: "http://localhost:9",
+    steps: [{ goTo: CHAT }, { find: { selector: ".reply", elementText: MEANING } }],
+    context: "SKIPPED",
+    description:
+      "Skipped: test `chat` locates an element by `elementText.semanticMatch`, and Doc Detective couldn't run the decision model, because the decision server at `http://localhost:9/` didn't answer.",
+  },
+  "element-literal": {
+    baseUrl: SERVER,
+    steps: [{ goTo: CHAT }, { find: { selector: ".reply", elementText: "Thinking about it." } }],
+    context: "PASS",
+    check: { index: 1 },
+  },
+  "element-regex": {
+    baseUrl: SERVER,
+    steps: [{ goTo: CHAT }, { find: { selector: ".reply", elementText: "/says hello/" } }],
+    context: "PASS",
+    check: { index: 1 },
+  },
+};
+
 const name = process.argv[2];
+if (browserCases[name]) runBrowserCase(name, browserCases[name]);
+
 const c = cases[name];
 if (!c) {
-  console.error(`Unknown case "${name}". Cases: ${Object.keys(cases).join(", ")}`);
+  console.error(`Unknown case "${name}". Cases: ${[...Object.keys(cases), ...Object.keys(browserCases)].join(", ")}`);
   process.exit(2);
 }
 const root = path.resolve(__dirname, "../../..");
@@ -211,3 +253,58 @@ if (semantic && results.every((r) => r?.skipped === INSTALL)) {
 }
 if (JSON.stringify(got) !== JSON.stringify(want)) fail(`got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}.`);
 console.log(`Case ${name}: ${step.result}, check ${check.result}.`);
+
+function runBrowserCase(name, c) {
+  const root = path.resolve(__dirname, "../../..");
+  const dir = path.join(root, ".tmp", "fixture-semantic", name);
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "semantic.spec.json"), JSON.stringify({ tests: [{ testId: "chat", steps: c.steps }] }));
+  const config = {
+    telemetry: { send: false },
+    autoScreenshot: false,
+    autoRecord: false,
+    runOn: [{ platforms: ["windows", "mac", "linux"], browsers: [{ name: "firefox", headless: true }] }],
+    integrations: {
+      inference: [{ name: "test-server", provider: "decision", baseUrl: c.baseUrl, models: { decision: "nemotron-3.5-decision-8b" } }],
+    },
+  };
+  const env = { ...process.env, DOC_DETECTIVE_CONFIG: JSON.stringify(config), DOC_DETECTIVE_SKIP_AUTO_UPDATE: "1" };
+  const run = spawnSync(process.execPath, [path.join(root, "bin", "doc-detective.js"), "-i", "semantic.spec.json", "-o", "results.json"], {
+    cwd: dir,
+    env,
+    encoding: "utf8",
+    // Under the fixture step's 330000 ms, with room for a cold install of the library.
+    timeout: 300_000,
+  });
+  const fail = (message) => {
+    console.error(`Case ${name}: ${message}`);
+    console.error(`stderr: ${run.stderr}`);
+    process.exit(1);
+  };
+  if (run.error) fail(`didn't finish: ${run.error.message}`);
+  const report = JSON.parse(fs.readFileSync(path.join(dir, "results.json"), "utf8"));
+  // The context for this host: the others are SKIPPED for their platform.
+  const host = { win32: "windows", darwin: "mac" }[process.platform] ?? "linux";
+  const context = report.specs?.[0]?.tests?.[0]?.contexts?.find((ctx) => ctx.platform === host);
+  if (!context) fail("the results file has no context.");
+  // A runner that can't install the library skips the test at its preflight,
+  // as the stdio and http cases skip their check (ADR 01314).
+  const installSkip =
+    "Skipped: test `chat` locates an element by `elementText.semanticMatch`, and Doc Detective couldn't run the decision model, because `@hawkeyexl/inference` couldn't be installed.";
+  if (context.result === "SKIPPED" && context.resultDescription === installSkip) {
+    console.log(`Case ${name}: the library couldn't be installed, so the test was skipped.`);
+    process.exit(0);
+  }
+  if (context.result !== c.context) fail(`context ${context.result} (${context.resultDescription}), expected ${c.context}.`);
+  if (c.description && context.resultDescription !== c.description) fail(`description ${JSON.stringify(context.resultDescription)}.`);
+  if (c.check) {
+    const step = context.steps?.[c.check.index];
+    if (step?.result !== "PASS") fail(`step ${c.check.index} ${step?.result}: ${step?.resultDescription}`);
+    const verdict = step.outputs?.semanticMatch?.verdict;
+    if (verdict !== c.check.verdict) fail(`outputs.semanticMatch.verdict ${verdict}, expected ${c.check.verdict}.`);
+    if (c.check.verdict && step.outputs.semanticMatch.stream !== "elementText") fail("outputs.semanticMatch.stream isn't elementText.");
+  }
+  console.log(`Case ${name}: context ${context.result}.`);
+  process.exit(0);
+}
