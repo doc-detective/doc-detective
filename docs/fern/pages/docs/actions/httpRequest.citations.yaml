@@ -9,9 +9,9 @@ docs/fern/pages/docs/actions/httpRequest.mdx:
     - id: http-openapi-values
       source:
         file: src/core/portable/actions/httpRequest.ts
-        lines: 141-232
-        integrity: sha256-866475d6d0472592140d7e3b5ad5662e9f25c57b60f3b0151595ea6bac557180
-        commit-sha: cda461981adb650ee67b8588419214398a84acea
+        lines: 149-241
+        integrity: sha256-7b71cfc233c536fcc3a3f4787eba846f43dee7e0e8eb0cf4089175fdf61b5b50
+        commit-sha: d7242720b7753bc71823042f950ae0c4ac56040d
     - id: http-response-checks
       source:
         file: src/core/portable/actions/httpRequest.ts
@@ -69,9 +69,9 @@ docs/fern/pages/docs/actions/httpRequest.mdx:
     - id: step-variables
       source:
         file: src/core/portable/pipeline.ts
-        lines: 150-176
-        integrity: sha256-20931dcaa90bc85cb39421c952d10ab755094f25fa7c7734b38506e8171e211b
-        commit-sha: 404d521cc9c5e521ee118337a8c37385a897caf2
+        lines: 227-256
+        integrity: sha256-079748d38d37a8d7e5ccfdb53029bf9db50c4604d346aa66d091c14093ece525
+        commit-sha: d7242720b7753bc71823042f950ae0c4ac56040d
     - id: http-shorthand
       source:
         file: src/common/src/normalize/httpRequest.ts

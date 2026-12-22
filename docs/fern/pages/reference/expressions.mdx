@@ -3,7 +3,7 @@ title: Expressions
 description: Reference runtime values, compare them, and compute new ones in step fields, variables, conditions, and assertions.
 ---
 
-Expressions let you reference values produced during a test run, compare them, and compute new ones. Use an expression to fill in a step's field from an earlier step, capture a value into a step variable, guard a step or test with a condition, or write a custom assertion.
+Expressions let you reference values produced during a test run, compare them, and compute new ones. Use an expression to fill in a step's field from an earlier step or to capture a value into a step variable. You can also use one to guard a step or test with a condition, or to write a custom assertion.
 
 ## Meta-value references
 
@@ -83,7 +83,7 @@ Doc Detective joins a relative file path to the spec's folder before the run, so
 
 ### Text that stays as written
 
-Many tools use double curly braces for their own templates. In a field, Doc Detective reads `{{...}}` as an expression only when it's valid and has a `$$` reference, a `$NAME` variable that's set, or a [function](#function-operators). So `docker inspect -f '{{.State.Status}}'` and `{{ 1 + 1 }}` stay as you wrote them.
+Many tools use double curly braces for their own templates. In a field, Doc Detective reads `{{...}}` as an expression only when it's valid and refers to something. That's a `$$` reference, a `$NAME` variable that's set, or a [function](#function-operators). So `docker inspect -f '{{.State.Status}}'` and `{{ 1 + 1 }}` stay as you wrote them.
 
 When Doc Detective can't resolve an expression, it leaves the original `{{...}}` text in place, logs a warning with the reason, and runs the step. That happens when a step it names hasn't run, a `jq` query is malformed, or the result is `null`, such as when `extract()` finds nothing. A request or response body can hold a `null`, so there it's kept. Other expressions in the same field still resolve.
 
