@@ -12,6 +12,7 @@ import {
   reportOutputDir,
   summarizeSchemaErrors,
   timestamp,
+  warnIfV2,
 } from "./core/utils.js";
 import { apiEnvSet, checkDeprecatedEnv, checkEnvAliases, envFlag, isDebugRequested, setEnvWarningSink, warnOnce } from "./envFlag.js";
 import { REPORTER_NAMES, splitList } from "./cliOptions.js";
@@ -193,6 +194,7 @@ async function getConfigFromEnv() {
         cause: envValidation.errors,
       });
     }
+    warnIfV2(envValidation);
 
     // Log the validated shape, with beforeAny renamed.
     log(`CLI:ENV_CONFIG:\n${JSON.stringify(renamed, null, 2)}`, "debug", renamed);
@@ -353,6 +355,7 @@ function assertValidConfig(config: any, source: string): any {
   if (!validation.valid) {
     throw new Error(configErrorMessage(source, validation.errorObjects, renamed), { cause: validation.errors });
   }
+  warnIfV2(validation);
   // With addDefaults: false, validate() returns the object it was given, the
   // renamed copy, unless it migrated a v2 config to v3. So a v3 source returns
   // the caller's own object, and a v2 one its v3 form.
