@@ -69,9 +69,9 @@ docs/fern/pages/docs/actions/httpRequest.mdx:
     - id: step-variables
       source:
         file: src/core/portable/pipeline.ts
-        lines: 227-256
-        integrity: sha256-079748d38d37a8d7e5ccfdb53029bf9db50c4604d346aa66d091c14093ece525
-        commit-sha: d7242720b7753bc71823042f950ae0c4ac56040d
+        lines: 235-269
+        integrity: sha256-452c02b0516997596ba040c1657abd381e28e701ce50efd9d10b0d2789170b37
+        commit-sha: aaaa6343c1aed47853965e504ca53e9208b532db
     - id: http-shorthand
       source:
         file: src/common/src/normalize/httpRequest.ts
