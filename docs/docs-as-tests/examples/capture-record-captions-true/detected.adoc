@@ -1,0 +1,19 @@
+= Record typing in a field
+
+// (test {"testId":"capture-record-captions-true","detectSteps":true,"autoRecord":false,"runOn":[{"platforms":["windows","mac","linux"],"browsers":{"name":"chrome","headless":true}}]})
+
+. Go to http://localhost:8092/type-echo.html[the type echo page].
++
+// (step {"goTo":"http://localhost:8092/type-echo.html"})
+. Start recording with captions.
++
+// (step {"record":{"path":"captions-true.webm","directory":".dd-output","overwrite":"true","captions":true}})
+. Click *Type here:*.
+. Type "Hello".
+. Wait a moment, then stop the recording.
++
+// (step {"wait":1000,"caption":"Wait for the page to echo the text."})
++
+// (step {"stopRecord":true})
+
+// (test end)
