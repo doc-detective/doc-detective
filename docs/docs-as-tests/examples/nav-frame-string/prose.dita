@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE task PUBLIC "-//OASIS//DTD DITA Task//EN" "task.dtd">
+<task id="nav-frame-string">
+  <title>Pay in an embedded form</title>
+  <taskbody>
+    <steps>
+      <step><cmd>Go to <xref href="http://localhost:8092/iframe-parent.html" scope="external" format="html">the checkout page</xref>.</cmd></step>
+      <step><cmd>In the payment form, enter 4242 as the card number.</cmd></step>
+      <step><cmd>Attach your receipt.</cmd></step>
+      <step><cmd>Click the form's pay button.</cmd></step>
+      <step><cmd>Check that the form shows your payment.</cmd></step>
+      <step><cmd>Check that <b>Top page not paid</b> still appears below the page's own button.</cmd></step>
+    </steps>
+  </taskbody>
+</task>

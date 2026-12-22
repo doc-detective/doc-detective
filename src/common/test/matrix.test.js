@@ -85,11 +85,12 @@ describe("matrix helpers (ADR 01240)", function () {
       assert.equal(substituteMatrix("$$matrix.locale.png", combination), "de-DE.png");
     });
 
-    it("ignores __proto__ keys", function () {
+    it("substitutes under __proto__ keys, off the prototype", function () {
       const value = JSON.parse('{"__proto__": "$$matrix.locale", "a": "$$matrix.locale"}');
       const out = substituteMatrix(value, combination);
       assert.equal(out.a, "de-DE");
       assert.equal(Object.getPrototypeOf(out), Object.prototype);
+      assert.equal(Object.getOwnPropertyDescriptor(out, "__proto__").value, "de-DE");
     });
   });
 
@@ -143,5 +144,23 @@ describe("matrix helpers (ADR 01240)", function () {
         "step 6's `path` `s.txt` is the same for every `matrix` combination. Add `$$matrix.locale` to it.",
       ]);
     });
+  });
+});
+
+// ADR 01267: `includeSteps` reuses these helpers for `$$with.<key>`.
+describe("the with namespace (ADR 01267)", function () {
+  it("collects and substitutes only its own namespace", function () {
+    const step = { goTo: "$$with.base/x", type: "$$with.count", find: "$$matrix.locale" };
+    assert.deepEqual([...matrixReferences(step, "with")].sort(), ["base", "count"]);
+    assert.deepEqual([...matrixReferences(step)], ["locale"]);
+    assert.deepEqual(substituteMatrix(step, { base: "https://a", count: 3 }, "with"), {
+      goTo: "https://a/x",
+      type: 3,
+      find: "$$matrix.locale",
+    });
+  });
+
+  it("leaves a reference with no value as written", function () {
+    assert.equal(substituteMatrix("$$with.user", {}, "with"), "$$with.user");
   });
 });

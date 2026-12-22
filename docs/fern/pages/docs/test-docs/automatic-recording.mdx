@@ -23,6 +23,7 @@ With no setting at all, outside CI, Doc Detective records each context from its 
 | Headless Chrome, the default browser | The `browser` engine records the tab. It needs no display. |
 | Headless Chrome with its own `record` step | Not recorded automatically. Your `record` step wins, since a Chrome context records one tab at a time. |
 | Headed Chrome, Firefox, or Safari | The `ffmpeg` engine records the screen. |
+| On macOS, a context with its own `record` step that uses the `ffmpeg` engine | Not recorded automatically. Your `record` step wins, since macOS can give frames to only one screen capture at a time. |
 | Headless Firefox | Runs headed so the `ffmpeg` engine can record it, when the host can capture the screen. On Linux with Xvfb installed, it runs on an Xvfb display, so no window appears. With only `DISPLAY`, the window opens on that display. Otherwise it stays headless and isn't recorded. |
 | A native app on Windows or macOS | The `ffmpeg` engine records the whole display. |
 | An Android or iOS app, or mobile web | The device records its own screen. |
@@ -56,7 +57,7 @@ Doc Detective saves each video in the run folder, on a stable path. The same con
 <outputDir>/.doc-detective/runs/<runId>/specs/<specId>/tests/<testId>/contexts/<contextId>/recordings/<contextId>.mp4
 ```
 
-The recording runs alongside any `record` and `stopRecord` steps you write. An untargeted `stopRecord` never stops it, so a stray `stopRecord: true` can't cut the video short. While recordings are on, the `runFolder` reporter runs even if `reporters` leaves it out. See [Reporters and artifacts](/docs/ci/reporters-and-artifacts).
+Except where the table says yours wins, the recording runs alongside any `record` and `stopRecord` steps you write. An untargeted `stopRecord` never stops it, so a stray `stopRecord: true` can't cut the video short. While recordings are on, the `runFolder` reporter runs even if `reporters` leaves it out. See [Reporters and artifacts](/docs/ci/reporters-and-artifacts).
 
 ## Where the recording shows up
 
@@ -94,6 +95,7 @@ The field is absent when Doc Detective didn't try to record the context. That me
 - `autoRecord` is unset and the run is in CI.
 - The context drives no browser, app, or device, and doesn't type into a background process.
 - A headless Chrome context has its own `record` step.
+- A macOS context has its own `record` step that uses the `ffmpeg` engine.
 - `autoRecord` is unset and the host check below failed.
 
 A context that [types into a background process](/docs/actions/type#type-to-a-background-process) with `"surface": { "process": "<name>" }` drives no browser, app, or device, so there's nothing to record. Doc Detective still tries, so its `autoRecording` is SKIPPED with `Skipped: the context has no browser, app, or device session to record. Set \`autoRecord: false\` to turn off automatic recording.` The context still passes. Like any recording that didn't pass, it's listed as an item of its own in the `terminal`, `markdown`, and `junit` reports. To leave it out, set `autoRecord` to `false` on those tests, or at the spec or config level.
@@ -180,11 +182,11 @@ The flag sets the config level, so a spec or test that sets `autoRecord` to `tru
 
 **Solution:** set `autoRecord` to `false` to keep it headless, or name `chrome` in the context, which records headless.
 
-### Recordings overlap on Windows or macOS
+### Recordings overlap on Windows
 
 **Cause:** the run sets `concurrentRunners` above 1 and `autoRecord` to `true`, so the `ffmpeg` engine records the same physical screen for several contexts at once. Doc Detective warns when this happens.
 
-**Solution:** leave `autoRecord` unset, which records those contexts one at a time, or use headless Chrome, which records each tab on its own. See [Two concurrent recordings overlap on Windows or macOS](/docs/test-docs/record-video-guide#two-concurrent-recordings-overlap-on-windows-or-macos).
+**Solution:** leave `autoRecord` unset, which records those contexts one at a time, or use headless Chrome, which records each tab on its own. See [Two concurrent recordings overlap on Windows](/docs/test-docs/record-video-guide#two-concurrent-recordings-overlap-on-windows).
 
 ## What's next
 

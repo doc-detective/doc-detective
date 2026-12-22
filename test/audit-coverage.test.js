@@ -24,6 +24,7 @@ async function audit(content, { file = "page.md", fileType, config = {}, index =
     index,
     origin: config.origin,
     allowUnsafe: config.allowUnsafeSteps ?? false,
+    codeLanguages: config.codeLanguages,
   });
 }
 
@@ -339,6 +340,15 @@ describe("audit coverage", function () {
       assert.equal(blocked.items.find((item) => item.kind === "codeBlock").state, "skipped");
       const allowed = await audit("```bash\nnpm test\n```\n", { config: { allowUnsafeSteps: true } });
       assert.equal(allowed.items.find((item) => item.kind === "codeBlock").state, "hasStep");
+    });
+
+    // ADR 01259: runCode can run these, so their blocks are testable.
+    it("counts runCode's built-in languages and codeLanguages keys as runnable", async function () {
+      const content = ["go", "ts", "c++", "lua", "json"].map((l) => "```" + l + "\nx\n```\n").join("\n");
+      const result = await audit(content, { config: { codeLanguages: { lua: { file: "main.lua", run: "lua {file}" } } } });
+      const blocks = result.items.filter((item) => item.kind === "codeBlock");
+      assert.deepEqual(blocks.map((b) => [b.language, b.state]), [["go", "untested"], ["ts", "untested"], ["c++", "untested"], ["lua", "untested"]]);
+      assert.equal(result.notRunnable, 1);
     });
 
     it("counts other languages as not runnable", async function () {

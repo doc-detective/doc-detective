@@ -165,7 +165,7 @@ Show help only when Node.js fails
    ```shell
    node --help
    ```
-   <!-- step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]} -->
+   <!-- step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]} -->
 3. Print the npm version:
 
    ```shell
@@ -195,7 +195,7 @@ Show help only when Node.js fails
    ```shell
    node --help
    ```
-   {/* step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]} */}
+   {/* step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]} */}
 3. Print the npm version:
 
    ```shell
@@ -229,7 +229,7 @@ node --version
 node --help
 ----
 +
-// (step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]})
+// (step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]})
 . Print the npm version:
 +
 [source,shell]
@@ -258,7 +258,7 @@ npm --version
     <!-- step {"runShell":"node --version","stepId":"version"} --></li>
   <li>If that failed, print the help for <code>node</code>:
     <pre><code class="language-shell">node --help</code></pre>
-    <!-- step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]} --></li>
+    <!-- step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]} --></li>
   <li>Print the npm version:
     <pre><code class="language-shell">npm --version</code></pre>
     <!-- step {"stepId":"npm","runShell":"npm --version"} --></li>
@@ -291,7 +291,7 @@ Show help only when Node.js fails
 
       node --help
 
-   .. step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]}
+   .. step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]}
 
 #. Print the npm version:
 
@@ -320,7 +320,7 @@ Show help only when Node.js fails
           <data name="doc-detective" value='step {"runShell":"node --version","stepId":"version"}'/></info></step>
       <step><cmd>If that failed, print the help for <codeph>node</codeph>:</cmd>
         <info><codeblock outputclass="language-shell">node --help</codeblock>
-          <data name="doc-detective" value='step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]}'/></info></step>
+          <data name="doc-detective" value='step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]}'/></info></step>
       <step><cmd>Print the npm version:</cmd>
         <info><codeblock outputclass="language-shell">npm --version</codeblock>
           <data name="doc-detective" value='step {"stepId":"npm","runShell":"npm --version"}'/></info></step>
@@ -353,7 +353,7 @@ Show help only when Node.js fails
    ```shell
    node --help
    ```
-   <!-- step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]} -->
+   <!-- step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]} -->
 3. Print the npm version:
 
    ```shell
@@ -383,7 +383,7 @@ Show help only when Node.js fails
    ```shell
    node --help
    ```
-   {/* step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]} */}
+   {/* step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]} */}
 3. Print the npm version:
 
    ```shell
@@ -417,7 +417,7 @@ node --version
 node --help
 ----
 +
-// (step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]})
+// (step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]})
 . Print the npm version:
 +
 [source,shell]
@@ -446,7 +446,7 @@ npm --version
     <!-- step {"runShell":"node --version","stepId":"version"} --></li>
   <li>If that failed, print the help for <code>node</code>:
     <pre><code class="language-shell">node --help</code></pre>
-    <!-- step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]} --></li>
+    <!-- step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]} --></li>
   <li>Print the npm version:
     <pre><code class="language-shell">npm --version</code></pre>
     <!-- step {"stepId":"npm","runShell":"npm --version"} --></li>
@@ -479,7 +479,7 @@ Show help only when Node.js fails
 
       node --help
 
-   .. step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]}
+   .. step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]}
 
 #. Print the npm version:
 
@@ -508,7 +508,7 @@ Show help only when Node.js fails
           <data name="doc-detective" value='step {"runShell":"node --version","stepId":"version"}'/></info></step>
       <step><cmd>If that failed, print the help for <codeph>node</codeph>:</cmd>
         <info><codeblock outputclass="language-shell">node --help</codeblock>
-          <data name="doc-detective" value='step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]}'/></info></step>
+          <data name="doc-detective" value='step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"continue":true}]}'/></info></step>
       <step><cmd>Print the npm version:</cmd>
         <info><codeblock outputclass="language-shell">npm --version</codeblock>
           <data name="doc-detective" value='step {"stepId":"npm","runShell":"npm --version"}'/></info></step>
@@ -537,7 +537,7 @@ Show help only when Node.js fails
           "stepId": "version"
         },
         {
-          "if": "$$steps.version.outputs.exitCode != 0",
+          "if": "$$$steps.version.outputs.exitCode != 0",
           "runShell": "node --help",
           "onSkip": [
             {
@@ -565,7 +565,7 @@ tests:
     steps:
       - runShell: node --version
         stepId: version
-      - if: $$steps.version.outputs.exitCode != 0
+      - if: $$$steps.version.outputs.exitCode != 0
         runShell: node --help
         onSkip:
           - continue: true

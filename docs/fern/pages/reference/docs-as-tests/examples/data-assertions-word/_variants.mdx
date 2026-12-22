@@ -107,7 +107,7 @@ Check the account fields
    ```json
    {"name":"Wren","plan":"team"}
    ```
-   <!-- step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.body.name contains \"Wr\"","$$outputs.response.body.plan oneOf [free, team, enterprise]","$$outputs.response.body.name matches /^W[a-z]+$/"]} -->
+   <!-- step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.body.name contains \"Wr\"","$$$outputs.response.body.plan oneOf [free, team, enterprise]","$$$outputs.response.body.name matches /^W[a-z]+$/"]} -->
 
 <!-- test end -->
 ````
@@ -125,7 +125,7 @@ Check the account fields
    ```json
    {"name":"Wren","plan":"team"}
    ```
-   {/* step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.body.name contains \"Wr\"","$$outputs.response.body.plan oneOf [free, team, enterprise]","$$outputs.response.body.name matches /^W[a-z]+$/"]} */}
+   {/* step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.body.name contains \"Wr\"","$$$outputs.response.body.plan oneOf [free, team, enterprise]","$$$outputs.response.body.name matches /^W[a-z]+$/"]} */}
 
 {/* test end */}
 ````
@@ -145,7 +145,7 @@ Check the account fields
 {"name":"Wren","plan":"team"}
 ----
 +
-// (step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.body.name contains \"Wr\"","$$outputs.response.body.plan oneOf [free, team, enterprise]","$$outputs.response.body.name matches /^W[a-z]+$/"]})
+// (step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.body.name contains \"Wr\"","$$$outputs.response.body.plan oneOf [free, team, enterprise]","$$$outputs.response.body.name matches /^W[a-z]+$/"]})
 
 // (test end)
 ```
@@ -163,7 +163,7 @@ Check the account fields
 <ol>
   <li>Create an account. Send a <code>POST</code> request to <code>http://localhost:8092/api/accounts</code> with this body:
     <pre><code class="language-json">{"name":"Wren","plan":"team"}</code></pre>
-    <!-- step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.body.name contains \"Wr\"","$$outputs.response.body.plan oneOf [free, team, enterprise]","$$outputs.response.body.name matches /^W[a-z]+$/"]} --></li>
+    <!-- step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.body.name contains \"Wr\"","$$$outputs.response.body.plan oneOf [free, team, enterprise]","$$$outputs.response.body.name matches /^W[a-z]+$/"]} --></li>
 </ol>
 <!-- test end -->
 </body>
@@ -185,7 +185,7 @@ Check the account fields
 
       {"name":"Wren","plan":"team"}
 
-   .. step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.body.name contains \"Wr\"","$$outputs.response.body.plan oneOf [free, team, enterprise]","$$outputs.response.body.name matches /^W[a-z]+$/"]}
+   .. step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.body.name contains \"Wr\"","$$$outputs.response.body.plan oneOf [free, team, enterprise]","$$$outputs.response.body.name matches /^W[a-z]+$/"]}
 
 .. test end
 ```
@@ -203,7 +203,7 @@ Check the account fields
     <steps>
       <step><cmd>Create an account. Send a <codeph>POST</codeph> request to <codeph>http://localhost:8092/api/accounts</codeph> with this body:</cmd>
         <info><codeblock outputclass="language-json">{"name":"Wren","plan":"team"}</codeblock>
-          <data name="doc-detective" value='step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.body.name contains \"Wr\"","$$outputs.response.body.plan oneOf [free, team, enterprise]","$$outputs.response.body.name matches /^W[a-z]+$/"]}'/></info></step>
+          <data name="doc-detective" value='step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.body.name contains \"Wr\"","$$$outputs.response.body.plan oneOf [free, team, enterprise]","$$$outputs.response.body.name matches /^W[a-z]+$/"]}'/></info></step>
     </steps>
     <data name="doc-detective" value="test end"/>
   </taskbody>
@@ -227,7 +227,7 @@ Check the account fields
    ```json
    {"name":"Wren","plan":"team"}
    ```
-   <!-- step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.body.name contains \"Wr\"","$$outputs.response.body.plan oneOf [free, team, enterprise]","$$outputs.response.body.name matches /^W[a-z]+$/"]} -->
+   <!-- step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.body.name contains \"Wr\"","$$$outputs.response.body.plan oneOf [free, team, enterprise]","$$$outputs.response.body.name matches /^W[a-z]+$/"]} -->
 
 <!-- test end -->
 ````
@@ -245,7 +245,7 @@ Check the account fields
    ```json
    {"name":"Wren","plan":"team"}
    ```
-   {/* step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.body.name contains \"Wr\"","$$outputs.response.body.plan oneOf [free, team, enterprise]","$$outputs.response.body.name matches /^W[a-z]+$/"]} */}
+   {/* step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.body.name contains \"Wr\"","$$$outputs.response.body.plan oneOf [free, team, enterprise]","$$$outputs.response.body.name matches /^W[a-z]+$/"]} */}
 
 {/* test end */}
 ````
@@ -265,7 +265,7 @@ Check the account fields
 {"name":"Wren","plan":"team"}
 ----
 +
-// (step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.body.name contains \"Wr\"","$$outputs.response.body.plan oneOf [free, team, enterprise]","$$outputs.response.body.name matches /^W[a-z]+$/"]})
+// (step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.body.name contains \"Wr\"","$$$outputs.response.body.plan oneOf [free, team, enterprise]","$$$outputs.response.body.name matches /^W[a-z]+$/"]})
 
 // (test end)
 ```
@@ -283,7 +283,7 @@ Check the account fields
 <ol>
   <li>Create an account. Send a <code>POST</code> request to <code>http://localhost:8092/api/accounts</code> with this body:
     <pre><code class="language-json">{"name":"Wren","plan":"team"}</code></pre>
-    <!-- step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.body.name contains \"Wr\"","$$outputs.response.body.plan oneOf [free, team, enterprise]","$$outputs.response.body.name matches /^W[a-z]+$/"]} --></li>
+    <!-- step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.body.name contains \"Wr\"","$$$outputs.response.body.plan oneOf [free, team, enterprise]","$$$outputs.response.body.name matches /^W[a-z]+$/"]} --></li>
 </ol>
 <!-- test end -->
 </body>
@@ -305,7 +305,7 @@ Check the account fields
 
       {"name":"Wren","plan":"team"}
 
-   .. step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.body.name contains \"Wr\"","$$outputs.response.body.plan oneOf [free, team, enterprise]","$$outputs.response.body.name matches /^W[a-z]+$/"]}
+   .. step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.body.name contains \"Wr\"","$$$outputs.response.body.plan oneOf [free, team, enterprise]","$$$outputs.response.body.name matches /^W[a-z]+$/"]}
 
 .. test end
 ```
@@ -323,7 +323,7 @@ Check the account fields
     <steps>
       <step><cmd>Create an account. Send a <codeph>POST</codeph> request to <codeph>http://localhost:8092/api/accounts</codeph> with this body:</cmd>
         <info><codeblock outputclass="language-json">{"name":"Wren","plan":"team"}</codeblock>
-          <data name="doc-detective" value='step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.body.name contains \"Wr\"","$$outputs.response.body.plan oneOf [free, team, enterprise]","$$outputs.response.body.name matches /^W[a-z]+$/"]}'/></info></step>
+          <data name="doc-detective" value='step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.body.name contains \"Wr\"","$$$outputs.response.body.plan oneOf [free, team, enterprise]","$$$outputs.response.body.name matches /^W[a-z]+$/"]}'/></info></step>
     </steps>
     <data name="doc-detective" value="test end"/>
   </taskbody>
@@ -356,9 +356,9 @@ Check the account fields
             }
           },
           "assertions": [
-            "$$outputs.response.body.name contains \"Wr\"",
-            "$$outputs.response.body.plan oneOf [free, team, enterprise]",
-            "$$outputs.response.body.name matches /^W[a-z]+$/"
+            "$$$outputs.response.body.name contains \"Wr\"",
+            "$$$outputs.response.body.plan oneOf [free, team, enterprise]",
+            "$$$outputs.response.body.name matches /^W[a-z]+$/"
           ]
         }
       ]
@@ -383,9 +383,9 @@ tests:
               name: Wren
               plan: team
         assertions:
-          - $$outputs.response.body.name contains "Wr"
-          - $$outputs.response.body.plan oneOf [free, team, enterprise]
-          - $$outputs.response.body.name matches /^W[a-z]+$/
+          - $$$outputs.response.body.name contains "Wr"
+          - $$$outputs.response.body.plan oneOf [free, team, enterprise]
+          - $$$outputs.response.body.name matches /^W[a-z]+$/
 ```
 
       </Tab>

@@ -57,4 +57,9 @@ describe("schema reference examples", function () {
     };
     assert.deepEqual(generateExampleFromSchema(schema), { crop: "example", stable: true });
   });
+
+  it("never sets `elementImage` and `frame` together", function () {
+    const schema = { type: "object", properties: { elementImage: { type: "string" }, frame: { type: "string" } } };
+    assert.deepEqual(generateExampleFromSchema(schema), { elementImage: "example" });
+  });
 });

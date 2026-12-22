@@ -28,6 +28,10 @@ import {
   privateAddressOf,
   sanitizeFilesystemName,
   compileFilter,
+  isGlobPattern,
+  globBase,
+  ignoredBy,
+  isBuiltInExcluded,
   isRetryableSessionError,
   isSessionAlive,
   isPageBroken,
@@ -101,6 +105,12 @@ describe("classifyStepFailure", function () {
       "connect ECONNREFUSED 127.0.0.1:4723",
       "invalid session id",
       "The browser never left its initial blank document (data:,): navigation didn't take.",
+      "Couldn't find `go`, which `go` code needs. Install Go and add it to your PATH.",
+      "Couldn't run `csharp` code. It needs the .NET SDK 10 or later, and `dotnet` is 8.0.100. Update it.",
+      "Couldn't download Go 1.27.4 from `https://go.dev/dl/go.tar.gz`: the connection timed out. Check your network, or install Go and add it to your PATH.",
+      "Couldn't install Go 1.27.4. The download's checksum doesn't match the expected one, so Doc Detective deleted it.",
+      "Couldn't install `lua@5.4` with mise: lua not found in mise tool registry.",
+      "Couldn't find `cc`, which Rust needs on macOS to link programs. Install the Xcode command line tools with `xcode-select --install`.",
     ]) {
       assert.deepEqual(classifyStepFailure({ result: "FAIL", resultDescription }), { resultCode: "environment" }, resultDescription);
     }
@@ -120,6 +130,55 @@ describe("core/utils coverage", function () {
   afterEach(function () {
     if (sandbox) sandbox.restore();
     sandbox = undefined;
+  });
+
+  // ADR 01278.
+  describe("glob input helpers", function () {
+    const root = path.resolve("/work/docs");
+    const at = (...parts) => path.join(root, ...parts);
+
+    it("isGlobPattern spots *, ?, [ and {", function () {
+      for (const p of ["docs/**/*.md", "a?.md", "[ab].md", "*.{md,mdx}"]) assert.equal(isGlobPattern(p), true, p);
+      for (const p of ["docs/a.md", "docs", ""]) assert.equal(isGlobPattern(p), false, p);
+    });
+
+    it("globBase is the literal folder before the first glob character", function () {
+      assert.equal(globBase(at("**", "*.md")), root);
+      assert.equal(globBase(at("guide*", "a.md")), root);
+      assert.equal(globBase(root.split(path.sep).join("/") + "/x/*.md"), path.join(root, "x"));
+      // A relative pattern searches from the working directory, not the file system root.
+      assert.equal(globBase("*.md"), process.cwd());
+      assert.equal(globBase("docs/**/*.md"), path.resolve("docs"));
+    });
+
+    it("ignoredBy returns the first matching pattern, for / and \\ patterns", function () {
+      const patterns = [at("drafts", "**"), root.split(path.sep).join("/") + "/**/*.draft.md"];
+      assert.equal(ignoredBy(at("drafts", "a.md"), patterns), patterns[0]);
+      assert.equal(ignoredBy(at("x", "y.draft.md"), patterns), patterns[1]);
+      assert.equal(ignoredBy(at("a.md"), patterns), undefined);
+      assert.equal(ignoredBy(at("a.md"), undefined), undefined);
+      assert.equal(ignoredBy(at("a.md"), []), undefined);
+    });
+
+    it("ignoredBy prunes a folder that a trailing /** names, but not on a file pattern", function () {
+      const patterns = [at("drafts", "**")];
+      assert.equal(ignoredBy(at("drafts"), patterns, true), patterns[0]);
+      assert.equal(ignoredBy(at("drafts"), patterns, false), undefined);
+      assert.equal(ignoredBy(at("drafts"), [at("drafts", "*.md")], true), undefined);
+      assert.equal(ignoredBy(at("x", "drafts"), [at("**", "drafts")], true), at("**", "drafts"));
+    });
+
+    it("ignoredBy resolves a relative pattern against the working directory", function () {
+      assert.equal(ignoredBy(path.resolve("drafts", "a.md"), ["drafts/**"]), "drafts/**");
+    });
+
+    it("isBuiltInExcluded matches node_modules and .doc-detective segments below the root only", function () {
+      assert.equal(isBuiltInExcluded(root, at("node_modules", "x", "a.md")), true);
+      assert.equal(isBuiltInExcluded(root, at(".doc-detective", "runs")), true);
+      assert.equal(isBuiltInExcluded(root, at("my-node_modules-notes.md")), false);
+      assert.equal(isBuiltInExcluded(at("node_modules", "pkg"), at("node_modules", "pkg", "README.md")), false);
+      assert.equal(isBuiltInExcluded(root, path.dirname(root)), false);
+    });
   });
 
   describe("compileFilter", function () {
@@ -592,6 +651,11 @@ describe("core/utils coverage", function () {
       else process.env.DD_TEST_VAL = prevVal;
       if (prevObj === undefined) delete process.env.DD_TEST_OBJ;
       else process.env.DD_TEST_OBJ = prevObj;
+    });
+    it("inserts a value with $& / $$ / $` / $' literally", function () {
+      process.env.DD_TEST_VAL = "a$&b$$c$`d$'e";
+      assert.equal(replaceEnvs("$DD_TEST_VAL"), "a$&b$$c$`d$'e");
+      assert.equal(replaceEnvs("x-$DD_TEST_VAL-y"), "x-a$&b$$c$`d$'e-y");
     });
     it("returns falsy input unchanged", function () {
       assert.equal(replaceEnvs(""), "");

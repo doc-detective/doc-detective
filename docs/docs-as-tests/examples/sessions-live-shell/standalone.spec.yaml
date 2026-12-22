@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/doc-detective/doc-detective/main/src/common/dist/schemas/spec_v3.schema.json
+tests:
+  - testId: sessions-live-shell
+    steps:
+      - startSurface:
+          process: bash
+          name: sessions-term
+      - runShell:
+          command: export GREETING=hello
+          surface: sessions-term
+      - runCode:
+          language: bash
+          code: echo "$GREETING from one shell"
+          surface:
+            process: sessions-term
+          stdio: hello from one shell
+      - closeSurface: sessions-term

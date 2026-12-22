@@ -7,7 +7,7 @@
       "title": "HTTP request (simple)",
       "description": "Send a GET request to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable. A path is joined to `origin` from the config.",
       "type": "string",
-      "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+      "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
       "transform": [
         "trim"
       ]
@@ -31,9 +31,9 @@
       "properties": {
         "url": {
           "title": "Target URL",
-          "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.",
+          "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
           "type": "string",
-          "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+          "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
           "transform": [
             "trim"
           ]
@@ -95,7 +95,7 @@
                     },
                     "server": {
                       "type": "string",
-                      "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description."
+                      "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from."
                     },
                     "validateAgainstSchema": {
                       "type": "string",
@@ -462,7 +462,7 @@
         },
         "allowAdditionalFields": {
           "type": "boolean",
-          "description": "If `false`, the step fails when the response data contains fields not specified in the response body.",
+          "description": "If `false`, the step fails when the response data contains fields not specified in the response body, in objects and in the objects inside arrays. Extra array items aren't fields.",
           "default": true
         },
         "path": {
@@ -499,7 +499,7 @@
         "title": "HTTP request (simple)",
         "description": "Send a GET request to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable. A path is joined to `origin` from the config.",
         "type": "string",
-        "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+        "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
         "transform": [
           "trim"
         ]
@@ -547,9 +547,9 @@
         "properties": {
           "url": {
             "title": "Target URL",
-            "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.",
+            "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
             "type": "string",
-            "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+            "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
             "transform": [
               "trim"
             ]
@@ -611,7 +611,7 @@
                       },
                       "server": {
                         "type": "string",
-                        "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description."
+                        "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from."
                       },
                       "validateAgainstSchema": {
                         "type": "string",
@@ -978,7 +978,7 @@
           },
           "allowAdditionalFields": {
             "type": "boolean",
-            "description": "If `false`, the step fails when the response data contains fields not specified in the response body.",
+            "description": "If `false`, the step fails when the response data contains fields not specified in the response body, in objects and in the objects inside arrays. Extra array items aren't fields.",
             "default": true
           },
           "path": {

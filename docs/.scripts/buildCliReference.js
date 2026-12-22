@@ -99,7 +99,7 @@ const REFERENCE_DESCRIPTIONS = {
   "spec": "Run only specs whose specId matches the given regex (case-insensitive). Give one comma-separated list of patterns, once; a spec passes if any pattern matches.",
   "hints": "After a test run, show one applicable post-run hint with code samples and links. Some hints intentionally fire on failures (e.g. enableDebugLog). Disable with --no-hints.",
   "verification": "What to write back into source files after a run: `existing` (default) fills only the verified-by entries and badge tests a page declares, `true` also declares them on passing pages and inline tests, `false` writes nothing back. Overrides `verification.write`.",
-  "overwrite-screenshots": "Set `overwrite` for every `screenshot` step in the run, including automatic screenshots that compare against a reference: `true` replaces every reference, `false` never replaces one, and `aboveVariation` replaces a reference only when the capture differs by more than `maxVariation`, or `maxDiffPixels` when set. Given with no value, it means `true`. Beats config `overwriteScreenshots`, which beats each step's own `overwrite`. Any other value exits `2` with `error: option '--overwrite-screenshots [mode]' argument 'maybe' is invalid. Allowed choices are true, false, aboveVariation.`",
+  "overwrite-screenshots": "Set `overwrite` for every `screenshot` step in the run: `true` replaces every reference, `false` never replaces one, and `aboveVariation` replaces a reference only when the capture differs by more than `maxVariation`, or `maxDiffPixels` when set. Given with no value, it means `true`. Beats config `overwriteScreenshots`, which beats each step's own `overwrite`. Any other value exits `2` with `error: option '--overwrite-screenshots [mode]' argument 'maybe' is invalid. Allowed choices are true, false, aboveVariation.`",
   "auto-screenshot": "On by default. Capture a screenshot after every step that drives a browser, native app, or device. Images are saved in the per-run artifact folder (<output>/.doc-detective/runs/<runId>/) under the nested resource tree specs/<specId>/tests/<testId>/contexts/<contextId>/screenshots/, named with each step's order, action, and ID, so the same step lands on the same relative path in every run's folder for run-over-run comparison. While it's on, the runFolder reporter runs even if --reporters leaves it out. Use --no-auto-screenshot to turn it off; it sets the config level, so a spec's or test's autoScreenshot: true still wins.",
   "auto-record": "On by default, and off by default in CI (when the CI environment variable is non-empty). Record a video of every context that drives a browser, native app, or device, in addition to any explicit record steps: headless Chrome with the browser engine, headed browsers and desktop apps with the ffmpeg engine, and Android and iOS devices on the device. Headless Firefox runs headed so it can be recorded, when the host can capture the screen. Passing --auto-record makes it strict: a recording the host can't make is SKIPPED, and one that fails to start fails. Videos are saved in the per-run artifact folder (<output>/.doc-detective/runs/<runId>/) under specs/<specId>/tests/<testId>/contexts/<contextId>/recordings/. While it's on, the runFolder reporter runs even if --reporters leaves it out. Use --no-auto-record to turn it off; it sets the config level, so a spec's or test's autoRecord: true still wins.",
   "auto-update": "Check the npm registry on startup for a newer doc-detective and self-update before running. Use --no-auto-update (or set autoUpdate: false in config) to pin to the installed version.",
@@ -123,25 +123,27 @@ const REFERENCE_DESCRIPTIONS = {
 
 // A commander Option in the shape the tables below render. Hidden options (the
 // `--no-` forms and alternate spellings) aren't documented as rows.
-function readOption(option) {
+// `own`: use the command's own help text, not the run-flag reference text of a
+// flag with the same name.
+function readOption(option, own = false) {
   const name = option.long.replace(/^--/, "");
   return {
     name,
     alias: option.short ? option.short.replace(/^-/, "") : undefined,
     type: option.required || option.optional ? "string" : "boolean",
     array: option.variadic,
-    description: REFERENCE_DESCRIPTIONS[name] ?? option.description,
+    description: (!own && REFERENCE_DESCRIPTIONS[name]) || option.description,
     default: option.defaultValue,
   };
 }
 
-function readOptions(command, { except = new Set() } = {}) {
+function readOptions(command, { except = new Set(), own = false } = {}) {
   return command.options
     .filter(
       (option) =>
         !option.hidden && option.long !== "--version" && !except.has(option.long)
     )
-    .map(readOption);
+    .map((option) => readOption(option, own));
 }
 
 // A command's help description, without the examples and line breaks that are
@@ -284,7 +286,7 @@ function installSummary(subcommands) {
 }
 
 function buildPage(data) {
-  const { runFlags, audit, lsp, debug, installSubcommands, configSchema } = data;
+  const { runFlags, audit, lsp, debug, merge, record, installSubcommands, configSchema } = data;
 
   const negatable = negatableFlags(runFlags);
 
@@ -320,7 +322,7 @@ function buildPage(data) {
     "npx doc-detective [command] [options]",
     "```",
     "",
-    "A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
+    "A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `merge`, `inspect`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
     ""
   );
 
@@ -458,6 +460,28 @@ function buildPage(data) {
     ""
   );
 
+  // inspect.
+  parts.push(
+    "### inspect",
+    "",
+    record.describe
+      ? escapeMdxBraces(record.describe)
+      : "Record clicks and typing on a web page in Chrome, and save them as a test.",
+    "",
+    "Opens the page in Chrome. Interactive runs open the Recorder window beside it, where you edit the steps, add more by picking elements, run or step through the test, and save. With `--input`, it opens a spec's test instead, runs the test's opening `goTo` or `startSurface` steps, and saves the whole spec back to the file, or to `--output`. An Arazzo document is never written to: its test saves to `recording.spec.json`, or to `--output`. Without the window, the test runs to the end before recording starts. Press Enter in the terminal, or close the page window, to stop and save. With `--no-editor`, interactive runs show a checklist of the recorded steps to keep instead. `--yes` or `--no-input` saves them all with no review. With `--stdio`, no window opens and Chrome runs headless: an agent builds the test step by step, sending one JSON request per line on stdin and reading one JSON reply per line on stdout. Only steps that pass join the test, and `--app` then takes any app `startSurface` starts. `inspect --help` lists the protocol's requests. For the full workflow, see [Record a test](/docs/get-started/record-a-test).",
+    ""
+  );
+  if (record.options.length > 0) {
+    parts.push(optionTable(record.options), "");
+  }
+  parts.push(
+    "```bash",
+    "npx doc-detective inspect https://example.com --output sign-in.spec.json",
+    "npx doc-detective inspect https://example.com --stdio --output example.spec.json",
+    "```",
+    ""
+  );
+
   // validate.
   parts.push(
     "### validate",
@@ -479,6 +503,23 @@ function buildPage(data) {
     ""
   );
 
+  // merge.
+  parts.push(
+    "### merge",
+    "",
+    escapeMdxBraces(merge.describe),
+    "",
+    "Each argument is a results file from a `--shard` run, or a folder whose `.json` files are all read. A folder works on Windows, where the shell doesn't expand `results/*.json`. Before writing anything, `merge` checks that each file is a `--shard` result with an index from `1` to its total and whole-number summary counts. Its spec counts must match its `shard.specKeys`. It checks that every file has the same `shard.total` and `shard.runKey`. `runKey` covers which specs the run has, by file and `specId`, and each spec file's content. It checks that every shard from `1` to the total appears exactly once, that no spec (by its `shard.specKeys` entry) ran in two shards, and that together the shards ran exactly the run's specs. Any problem exits `2` and names the file, shard, or spec. It also checks that every shard ran with the same config (`shard.configKey`), apart from per-shard settings such as `shard`, `output`, and `reporters`.",
+    "",
+    "The merged result has the same shape as a single run's, with `shards` in place of `shard` and a `shardIndex` on each spec. It goes through the same reporters, `--output`, verdict line, and exit codes as a run. It gets its own run folder, holding `testResults.json`, so a later run's `--compare-to` can use it, and automatic screenshot and recording paths are rewritten to point from that folder to each shard's files. `merge` takes `--config`, `--output`, `--output-dir`, `--reporters`, `--fail-on`, `--no-exit-on-fail`, and the global flags, which work as they do in a run.",
+    "",
+    "```bash",
+    "npx doc-detective merge results --output results.json",
+    "npx doc-detective merge results -r junit --output-dir report --fail-on new",
+    "```",
+    ""
+  );
+
   // Exit codes.
   parts.push(
     "## Exit codes",
@@ -487,7 +528,7 @@ function buildPage(data) {
     "",
     "| Code | Meaning |",
     "|------|---------|",
-    "| `0` | No spec failed (with `--fail-on new`, no failure is new), and at least one spec ran |",
+    "| `0` | No spec failed (with `--fail-on new`, no failure is new), and at least one spec ran, or this shard got no specs from a run that has some (`--shard`), or the change affected none of the run's specs (`--changed`, `--related`) |",
     "| `1` | At least one spec failed (with `--fail-on new`, at least one failure is new) |",
     "| `2` | Nothing valid was tested, or the CLI couldn't proceed: a usage error, invalid config, no specs, every spec skipped, an invalid spec, a declined install, or a crash |",
     "| `130`, `143` | Interrupted by `SIGINT` or `SIGTERM` |",
@@ -545,7 +586,7 @@ function buildPage(data) {
     "| `DOC_DETECTIVE_DEBUG` | Boolean | Off | Shows debugging output, like `-d`. |",
     "| `DEBUG` | `1`, `true`, `*`, or a comma-separated list with `doc-detective` or `doc-detective:*` | Unset | Shows debugging output, like `-d`. A pattern for another package leaves it off. |",
     "| `DOC_DETECTIVE_SKIP_AUTO_UPDATE` | Boolean | Off | Sets `autoUpdate: false`. `--auto-update` beats it. |",
-    "| `DOC_DETECTIVE_SKIP_BROWSER_UPDATE` | Boolean | Off | Keeps outdated cached browsers and drivers instead of replacing them with the latest build. A missing browser still installs, and `install browsers --force` still reinstalls. |",
+    "| `DOC_DETECTIVE_SKIP_BROWSER_UPDATE` | Boolean | Off | Keeps the cached browsers and drivers, and makes no network call to check for newer builds. A missing browser still installs, and `install browsers --force` still reinstalls. |",
     "| `DO_NOT_TRACK` | Any value | Unset | Sets `telemetry.send: false`. |",
     "| `DOC_DETECTIVE_NO_COLOR` | Boolean | Off | Turns off color, like `--no-color`. `NO_COLOR` and `FORCE_COLOR` keep their usual meaning. |",
     "| `DOC_DETECTIVE_NO_INPUT` | Boolean | Off | Never prompts, like `--no-input`. |",
@@ -615,6 +656,10 @@ async function main() {
   const { buildProgram } = await import(
     pathToFileURL(path.join(repoRoot, "dist", "cliProgram.js")).href
   );
+  const { addGlobalOptions } = await import(
+    pathToFileURL(path.join(repoRoot, "dist", "cliOptions.js")).href
+  );
+  const { Command } = await import("commander");
   const program = buildProgram({ runTests: () => {} });
   const runFlags = readOptions(program);
   const runFlagNames = new Set(program.options.map((option) => option.long));
@@ -633,6 +678,21 @@ async function main() {
     options: readOptions(debugCommand, { except: runFlagNames }),
   };
 
+  const recordCommand = subcommand(program, "inspect");
+  const record = {
+    describe: prose(recordCommand.description()),
+    // `inspect --output` is its own flag (the spec file), not the run flag, so
+    // only the global flags, documented once above, are left out.
+    options: readOptions(recordCommand, {
+      except: new Set(
+        addGlobalOptions(new Command()).options.map((option) => option.long)
+      ),
+      own: true,
+    }),
+  };
+
+  const merge = { describe: prose(subcommand(program, "merge").description()) };
+
   const auditCommand = subcommand(program, "audit");
   const audit = {
     describe: prose(auditCommand.description()),
@@ -648,6 +708,8 @@ async function main() {
       audit,
       lsp,
       debug,
+      merge,
+      record,
       installSubcommands,
       configSchema,
     })

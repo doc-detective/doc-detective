@@ -1,0 +1,22 @@
+{
+  "tests": [
+    {
+      "testId": "src-embed",
+      "steps": [
+        {
+          "httpRequest": {
+            "url": "http://localhost:8093/api/from-src",
+            "statusCodes": [
+              200
+            ],
+            "response": {
+              "headers": {
+                "x-server": "doc-detective-echo-server"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

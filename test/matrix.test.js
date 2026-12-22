@@ -119,6 +119,16 @@ describe("resolveTests with a matrix (ADR 01240)", function () {
     return { resolved, invalid: cfg._invalidSpecs ?? [] };
   };
 
+  it("gives each context its own steps, with no matrix too, since a run fills variables into them", async function () {
+    const step = { runShell: "echo $TOKEN" };
+    Object.defineProperty(step, "_fromAfter", { value: true });
+    const { resolved } = await resolve([spec([{ testId: "t", runOn: [{ platforms: ["windows"] }, { platforms: ["linux"] }], steps: [step] }])]);
+    const [first, second] = resolved.specs[0].tests[0].contexts;
+    first.steps[0].runShell = "echo one";
+    assert.equal(second.steps[0].runShell, "echo $TOKEN");
+    assert.equal(second.steps[0]._fromAfter, true);
+  });
+
   it("expands a scalar key used in steps into one context per value", async function () {
     const { resolved } = await resolve([
       spec([{ testId: "t", runOn: [{ matrix: { locale: ["en", "de"] } }], steps: [{ runShell: "echo $$matrix.locale" }] }]),

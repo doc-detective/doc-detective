@@ -3,7 +3,7 @@
 <topic id="http-mock-harpath">
   <title>Replay recorded API responses</title>
   <body>
-    <data name="doc-detective" value='test {"testId":"http-mock-harpath","detectSteps":true,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}'/>
+    <data name="doc-detective" value='test {"testId":"http-mock-harpath","detectSteps":true,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}'/>
     <p>Answer requests with the responses recorded in <codeph>plans.har</codeph>.</p>
     <data name="doc-detective" value='step {"mockRequest":{"harPath":"plans.har"}}'/>
     <p>Open the test site at <codeph>http://localhost:8092/</codeph>.</p>

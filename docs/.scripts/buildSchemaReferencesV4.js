@@ -97,6 +97,14 @@ function getEffectiveProperties(schema) {
       if (Array.isArray(sub?.not?.required)) exclusive.push(sub.not.required);
     }
   }
+  // `dependencies: { a: { properties: { b: false } } }` forbids `a` with `b`.
+  for (const [key, dep] of Object.entries(schema.dependencies || {})) {
+    for (const [other, allowed] of Object.entries(dep?.properties || {})) {
+      if (allowed === false) exclusive.push([key, other]);
+    }
+  }
+  // A step that sets both fails when it runs (ADR 01255).
+  exclusive.push(["elementImage", "frame"]);
   return properties ? { properties, required, exclusive } : null;
 }
 
@@ -287,6 +295,8 @@ function generateSchemaMarkdown(schemaId, schema) {
     for (const [propName, propSchema] of Object.entries(
       effectiveFields.properties
     )) {
+      // A `false` schema forbids the key, as includeSteps does for stepId.
+      if (propSchema === false) continue;
       const row = generatePropertyRow(propName, propSchema, parentForRequired);
       fields.push(row);
     }
@@ -665,6 +675,7 @@ async function main() {
     "find_v3",
     "goTo_v3",
     "httpRequest_v3",
+    "includeSteps_v3",
     "loadCookie_v3",
     "loadState_v3",
     "loadVariables_v3",
@@ -676,6 +687,7 @@ async function main() {
     "runShell_v3",
     "saveCookie_v3",
     "saveState_v3",
+    "upload_v3",
     "screenshot_v3",
     "spec_v3",
     "step_v3",

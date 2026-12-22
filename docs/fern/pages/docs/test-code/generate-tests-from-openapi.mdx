@@ -32,7 +32,12 @@ Register the description once under `integrations.openApi` in your `.doc-detecti
 }
 ```
 
-`descriptionPath` accepts a local path or a URL, and Doc Detective resolves any `$ref`s in the description when it loads it. Both the description and its `$ref`s can be on `localhost` or a private network. If the runner sets `DOC_DETECTIVE_BLOCK_LOCAL_URLS`, a `descriptionPath` URL or `$ref` on a private or loopback address fails to load, while a local path still works. See [Refuse local URLs on shared runners](/docs/ci/docker-and-headless#refuse-local-urls-on-shared-runners). A config-level entry applies to every test in the run, so this is the best place to declare a description you reuse across specs.
+`descriptionPath` accepts a local path or a URL, and Doc Detective resolves any `$ref`s in the description when it loads it.
+
+{/* cite openapi-relative-ref openapi-relative-ref-proof */}
+A relative `$ref` resolves from the file that holds it, not from the folder you run Doc Detective in.
+
+Both the description and its `$ref`s can be on `localhost` or a private network. If the runner sets `DOC_DETECTIVE_BLOCK_LOCAL_URLS`, a `descriptionPath` URL or `$ref` on a private or loopback address fails to load, while a local path still works. See [Refuse local URLs on shared runners](/docs/ci/docker-and-headless#refuse-local-urls-on-shared-runners). A config-level entry applies to every test in the run, so this is the best place to declare a description you reuse across specs.
 
 If you'd rather keep everything in one file, skip the config and load the description directly from the step instead. See [Step 2](#step-2-reference-an-operation-from-a-step).
 
@@ -96,7 +101,7 @@ In a step, set `httpRequest.openApi` to the operation you want to call. There ar
 
   {/* step {"stepId":"openapi-descriptionpath","description":"Resolve getUserById via inline descriptionPath","httpRequest":{"openApi":{"descriptionPath":"./reqres.openapi.json","operationId":"getUserById","mockResponse":true},"request":{"parameters":{"id":3}},"response":{}}} */}
 
-Doc Detective derives the URL and method from the operation and substitutes path parameters (such as `{id}`) from the values you pass in `request.parameters`. You can still set `request.headers`, `request.parameters`, `request.body`, and `response` expectations on the step, and they layer on top of whatever the description provides.
+Doc Detective derives the URL and method from the operation. It fills in path parameters (such as `{id}`) from the description's examples, or with a generated value. To choose the value yourself, set `url` on the step. Values in `request.parameters` go in the query string. You can still set `request.headers`, `request.parameters`, `request.body`, and `response` expectations on the step, and they layer on top of whatever the description provides.
 
 ## Step 3: Override the Authorization header
 
@@ -180,7 +185,11 @@ When an operation defines more than one example, set `exampleKey` to choose whic
 
 ## Step 5: Validate the response and mock unfinished endpoints
 
-By default, Doc Detective validates both the request and the response against the operation's schema (`validateAgainstSchema` defaults to `both`). When the response doesn't match the schema, the step fails and exposes the result as `$$responseSchemaValid`. To narrow or turn off that check, set `validateAgainstSchema` to `request`, `response`, or `none`.
+By default, Doc Detective validates both the request and the response against the operation's schema (`validateAgainstSchema` defaults to `both`). When the response doesn't match the schema, the step fails and exposes the result as `$$responseSchemaValid`. To narrow or turn off that check, set `validateAgainstSchema` to `request`, `response`, or `none`. OpenAPI 3.0 and 3.1 schemas are both checked. To see which keywords that covers, see [Check types, formats, and patterns](/docs/actions/httprequest#check-types-formats-and-patterns).
+
+The response schema is the one for the status the API returned, then for the response's `Content-Type`. So a step that accepts a 404 checks the body against the operation's `404` response, or its `default` one.
+
+A variable in a JSON request body holds text. When the request schema asks for a number or boolean, Doc Detective converts a value that's only a variable, such as `"quantity": "$QUANTITY"`. It sends the converted body if that body matches the schema. A variable inside longer text, such as `"Order $ID"`, stays text. If the body still doesn't match, the step fails with the validation error. With `validateAgainstSchema` set to `response` or `none`, Doc Detective sends the values as strings.
 
 If the endpoint isn't built yet, set `mockResponse` to `true`. Doc Detective skips the network call and returns the operation's example as the response. Without an example, it generates the response from the schema: fields with a `default` get that value, and other fields get random values. Those values can change between runs, so don't assert their exact values. You can then write and run tests before the API exists:
 
@@ -201,6 +210,10 @@ If the endpoint isn't built yet, set `mockResponse` to `true`. Doc Detective ski
 {/* step {"stepId":"openapi-mockresponse","description":"Mock the createUser response from the description","httpRequest":{"openApi":{"name":"reqres","operationId":"createUser","mockResponse":true,"statusCode":201,"useExample":"request"},"response":{}}} */}
 
 {/* test end */}
+
+### Choose the server
+
+A step sends its request to the nearest server in the description. That's the operation's own `servers` entry, then its path's, then the description's. Server variables use their defaults. A relative server joins your config's `origin`, or the URL the description loaded from when there's no `origin`. To use another one, such as a staging server, set `server` on the step's `openApi` or on the integration.
 
 ## Step 6: Run the test
 
@@ -223,9 +236,35 @@ Run the spec and read the result.
   </Tab>
 </Tabs>
 
+## Run Arazzo workflows
+
+If you describe multi-step flows in an [Arazzo](https://spec.openapis.org/arazzo/latest.html) document, pass it to `--input` like a spec:
+
+```bash
+npx doc-detective --input orders.arazzo.yaml
+```
+
+Doc Detective treats any JSON or YAML file with a top-level `arazzo` key as an Arazzo document. It translates the document into a spec. Each workflow becomes a test, in `dependsOn` order. Each step becomes an `httpRequest` step that finds its operation in the descriptions under `sourceDescriptions`. A relative URL there resolves from the document's folder, or from the working directory when the config sets [`relativePathBase`](/reference/schemas/config) to `cwd`.
+
+- **Inputs** are variables. `$inputs.orderId` reads `$orderId`, so set `orderId` in the environment or a `.env` file. An input's `default` applies when the variable isn't set. On Windows, variable names ignore case, so an input named `username` reads the system's `USERNAME`, and Doc Detective warns you. Rename the input, or set the variable yourself. Every file in a run shares its variables. If two files give one input different defaults, the second file is invalid. Set the variable yourself to run both. A default lasts only for the run. Within one document, two workflows can't give one input different defaults.
+- **Step outputs** become `variables`. A later `$steps.create.outputs.id` reads the value the `create` step captured.
+- **Numbers and booleans** in a JSON body keep their type when the operation's request schema asks for one. `quantity: $inputs.quantity` sends `2`, not `"2"`, to an `integer` property.
+- **Text around a variable** needs a separator. Doc Detective can't translate `{$inputs.id}suffix`, because nothing marks where the variable's name ends. `{$inputs.id}-suffix` works.
+- **Success criteria** set `statusCodes` and assertions. A step that expects `$statusCode == 404` passes on a 404. A step with no `$statusCode` criterion must also get a success status that the operation declares.
+- **`onSuccess` and `onFailure`** actions map to `onPass` and `onFail` routing. Both can end the workflow or go to a step. `onFailure` can also retry. A workflow's `successActions` and `failureActions` apply to every step, after the step's own actions. A step's action replaces the workflow's action of the same `name`.
+- **References** must lead somewhere. A reference to a step, output, or workflow that doesn't exist makes the document invalid. A workflow that reads another one's output must list it in `dependsOn`. The document is also invalid with an input that's missing from the workflow's `inputs`.
+
+A document that uses something Doc Detective can't run, such as a step that calls another workflow, is invalid. By default, one invalid file stops the run before any test starts, and the error lists everything that didn't translate. To skip invalid files with a warning and run the rest, use `--no-exit-on-fail` or set `exitOnFail` to `false`.
+
+To step through a workflow, or to save it as a spec you can extend, open the document with [`inspect`](/docs/get-started/record-a-test#open-an-arazzo-document):
+
+```bash
+npx doc-detective inspect --input orders.arazzo.yaml --test create-order
+```
+
 ## Verify it works
 
-Each step that resolved its operation, sent the request (or returned a mock), and matched its schema and response expectations reports `PASS`. A request that fails schema validation reports `FAIL` with the validation error. To see where results land, see [Reporters and artifacts](/docs/ci/reporters-and-artifacts).
+Each step that resolved its operation, sent the request (or returned a mock), and matched its schema and response expectations reports `PASS`. A request that fails schema validation reports `FAIL` with the validation error. A step also reports `FAIL` when its OpenAPI description doesn't load, or when Doc Detective can't read the operation from the description. The step's [`onFail` routing](/reference/schemas/step-routing) then runs. To see where results land, see [Reporters and artifacts](/docs/ci/reporters-and-artifacts).
 
 ## Troubleshooting
 

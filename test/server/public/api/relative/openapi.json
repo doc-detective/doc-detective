@@ -1,0 +1,14 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "A relative server and a form body (ADRs 01301 and 01299 fixture)", "version": "0.0.1" },
+  "servers": [{ "url": "v1" }],
+  "paths": {
+    "/token": {
+      "post": {
+        "operationId": "getToken",
+        "requestBody": { "content": { "application/x-www-form-urlencoded": { "schema": { "type": "object", "required": ["grant_type"] } } } },
+        "responses": { "200": { "description": "The echoed form, which the server parses by its content type." } }
+      }
+    }
+  }
+}
