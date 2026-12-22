@@ -54,7 +54,7 @@ Re-encoding the same raw WebM: no rate gave 1000 fps and 1.30 MB; `fps=30` gave 
 - Neutral, because a quiet page is also written at 30 fps (duplicate frames), where it used to come out at a lower
   rate. Duplicate frames compress to almost nothing in h264, so the size stays close.
 - Neutral, because motion faster than 30 fps is resampled. Doc recordings don't need more.
-- Neutral, because the filter drops the only frame of a one-frame capture: mp4 then exits 0 with no frames, and the
+- Neutral, because the filter drops the only frame of a one-frame capture. mp4 then exits 0 with no frames, and the
   bundled ffmpeg crashes on gif. When the filtered encode writes no frames, it runs again without the filter, which
   keeps that frame at the capture's own rate.
 
