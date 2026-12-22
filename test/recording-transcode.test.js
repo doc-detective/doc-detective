@@ -104,4 +104,17 @@ describe("transcode: variable-frame-rate browser capture", function () {
     // ~2 s × 30 fps; the unpinned encode wrote ~2,000 frames at 1000 fps.
     assert.ok(frames >= 50 && frames <= 70, `frames=${frames}`);
   });
+
+  it("keeps the only frame of a one-frame capture", async function () {
+    const ffmpegPath = await getFfmpegPath({});
+    const src = path.join(tmpDir, "one.webm");
+    await run(ffmpegPath, ["-y", "-f", "lavfi", "-i", "testsrc=s=64x64:d=1:r=1000", "-frames:v", "1", "-c:v", "libvpx", "-b:v", "200k", src]);
+    for (const ext of ["mp4", "gif"]) {
+      const out = path.join(tmpDir, `one.${ext}`);
+      await transcode({ config: {}, sourcePath: src, targetPath: out, deleteSource: false, fps: BROWSER_RECORDING_FPS });
+      const stderr = await run(ffmpegPath, ["-i", out, "-f", "null", "-"]);
+      const frames = Number([...stderr.matchAll(/frame=\s*(\d+)/g)].at(-1)?.[1] ?? 0);
+      assert.ok(frames >= 1, `${ext}: frames=${frames}`);
+    }
+  });
 });

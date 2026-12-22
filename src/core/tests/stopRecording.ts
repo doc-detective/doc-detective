@@ -982,38 +982,50 @@ async function transcode({
   ...options
 }: TranscodeOptions & { config: any; deleteSource: boolean }): Promise<void> {
   const { sourcePath, targetPath } = options;
-  const ffmpegArgs = transcodeArgs(options);
   const ffmpegPath = await getFfmpegPath({ cacheDir: config?.cacheDir });
-  await new Promise<void>((resolve, reject) => {
-    // spawn (not execFile): a long/noisy ffmpeg transcode can emit megabytes
-    // of progress on stderr, which would overflow execFile's internal buffer
-    // (ERR_CHILD_PROCESS_STDIO_MAXBUFFER). We stream stderr into a bounded tail.
-    const child = spawn(ffmpegPath, ffmpegArgs);
-    let stderr = "";
-    child.stderr?.on("data", (d) => {
-      // Masked before each cut, so no fragment of a secret is left (ADR 01178).
-      stderr = maskString(stderr + d.toString()).slice(-2000);
+  const runFfmpeg = (args: string[]) =>
+    new Promise<{ code: number | null; stderr: string }>((resolve, reject) => {
+      // spawn (not execFile): a long/noisy ffmpeg transcode can emit megabytes
+      // of progress on stderr, which would overflow execFile's internal buffer
+      // (ERR_CHILD_PROCESS_STDIO_MAXBUFFER). We stream stderr into a bounded tail.
+      const child = spawn(ffmpegPath, args);
+      let stderr = "";
+      child.stderr?.on("data", (d) => {
+        // Masked before each cut, so no fragment of a secret is left (ADR 01178).
+        stderr = maskString(stderr + d.toString()).slice(-2000);
+      });
+      child.on("close", (code) => resolve({ code, stderr })).on("error", reject);
     });
-    child
-      .on("close", (code) => {
-        if (code === 0) {
-          if (deleteSource && sourcePath !== targetPath) {
-            try {
-              fs.unlinkSync(sourcePath);
-            } catch {
-              /* ignore */
-            }
-          }
-          log(config, "debug", `Finished processing file: ${targetPath}`);
-          resolve();
-        } else {
-          reject(
-            new Error(`ffmpeg exited with code ${code}: ${stderr.slice(-600)}`)
-          );
-        }
-      })
-      .on("error", reject);
-  });
+  let { code, stderr } = await runFfmpeg(transcodeArgs(options));
+  // The fps filter drops the only frame of a one-frame capture: mp4 then
+  // exits 0 with no frames, and gif crashes. Encode it again without the
+  // filter, which keeps that frame.
+  if (options.fps && wroteNoFrames(code, stderr, targetPath)) {
+    ({ code, stderr } = await runFfmpeg(transcodeArgs({ ...options, fps: undefined })));
+  }
+  if (code !== 0) {
+    throw new Error(`ffmpeg exited with code ${code}: ${stderr.slice(-600)}`);
+  }
+  if (deleteSource && sourcePath !== targetPath) {
+    try {
+      fs.unlinkSync(sourcePath);
+    } catch {
+      /* ignore */
+    }
+  }
+  log(config, "debug", `Finished processing file: ${targetPath}`);
+}
+
+// ffmpeg's last progress line counts the frames it wrote. A crash can leave
+// no progress line, so an empty output file counts as no frames too.
+function wroteNoFrames(code: number | null, stderr: string, targetPath: string): boolean {
+  const frames = [...stderr.matchAll(/frame=\s*(\d+)/g)].at(-1)?.[1];
+  if (code === 0 && frames !== undefined) return Number(frames) === 0;
+  try {
+    return fs.statSync(targetPath).size === 0;
+  } catch {
+    return true;
+  }
 }
 
 // How long the recorder tab gets to finish the recording after it's stopped.

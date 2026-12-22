@@ -54,13 +54,17 @@ Re-encoding the same raw WebM: no rate gave 1000 fps and 1.30 MB; `fps=30` gave 
 - Neutral, because a quiet page is also written at 30 fps (duplicate frames), where it used to come out at a lower
   rate. Duplicate frames compress to almost nothing in h264, so the size stays close.
 - Neutral, because motion faster than 30 fps is resampled. Doc recordings don't need more.
+- Neutral, because the filter drops the only frame of a one-frame capture: mp4 then exits 0 with no frames, and the
+  bundled ffmpeg crashes on gif. When the filtered encode writes no frames, it runs again without the filter, which
+  keeps that frame at the capture's own rate.
 
 ### Confirmation
 
 - `test/recording-transcode.test.js` asserts that `transcodeArgs` puts `fps=30` first for the browser path. It
   covers mp4 and gif, with and without a probed size. The crop and plain paths get no rate filter. The test also
   transcodes a generated 1 ms-timebase WebM with frame bursts, which the unpinned transcode wrote at 1000 fps. It
-  asserts about 30 fps and about duration × 30 frames.
+  asserts about 30 fps and about duration × 30 frames. A one-frame 1 ms-timebase WebM must keep its frame in mp4 and
+  gif.
 - The `test/core-artifacts/recording/browser-frame-rate.spec.json` fixture records an `aboveVariation` span with five
   steps inside it in headed Chrome, and asserts the probed `fps` is at most 30. Locally on Windows: 4.73 s, 30 fps,
   142 frames, 127 KB.
