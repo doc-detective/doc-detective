@@ -1,7 +1,7 @@
 Replay recorded API responses
 =============================
 
-.. test {"testId":"http-mock-harpath","detectSteps":true,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}
+.. test {"testId":"http-mock-harpath","detectSteps":true,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}
 
 Answer requests with the responses recorded in ``plans.har``.
 

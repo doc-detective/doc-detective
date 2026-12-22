@@ -1,0 +1,114 @@
+# Re-run a head's `all-checks` when a review changes what it needs (ADR 01326).
+#
+# An approval starts the fixtures (ADR 01323), so an `all-checks` that already
+# failed for lack of them has to run again. It must be the SAME run: GitHub
+# judges the newest `all-checks` of each event, so a second run from the review
+# event can't clear the pull_request run's failure.
+#
+# Not for forks: their review events get a read-only token. Add `ci:full`, or
+# re-run `all-checks` by hand.
+
+name: Re-run all-checks
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  actions: write
+
+# A group keeps one waiting run, evaluated before the job's `if:`. So a review
+# that starts nothing gets a group of its own, or it could evict an approval.
+concurrency:
+  group: rerun-all-checks-${{ (github.event.review.state == 'approved' || github.event.action == 'dismissed') && github.event.pull_request.number || format('ignored-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  # all-checks.cjs ignores this name, so the two never wait on each other.
+  rerun-all-checks:
+    if: >-
+      ${{ (github.event.review.state == 'approved' || github.event.action == 'dismissed')
+      && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Re-run the head's all-checks unless it passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # A running all-checks reads the review state on every poll, so it
+          # needs no help. The exception is one that read it just before this
+          # review and is about to fail, which takes about a minute. Watch for two.
+          status=unknown # what the last successful read saw
+          misses=0       # failed reads in a row
+          reran=         # the last head whose run we re-ran
+          pass=0
+          limit=8
+          while [ $((pass += 1)) -le "$limit" ]; do
+            if [ "$pass" -gt 1 ]; then sleep 15; fi
+            # Two PRs can share a commit, so take the run that names this PR, or
+            # else one that names none. Read the PR last, right before acting.
+            if ! latest=$(gh api "repos/$REPO/actions/workflows/all-checks.yml/runs?event=pull_request&head_sha=$SHA&per_page=20" \
+                --jq '[(.workflow_runs[] | select(any(.pull_requests[]; .number == '"$PR"'))),
+                       (.workflow_runs[] | select((.pull_requests | length) == 0))][0] // empty
+                  | "\(.id) \(.status) \(.conclusion // "-")"') \
+              || ! pr=$(gh api "repos/$REPO/pulls/$PR" --jq '"\(.head.sha) \(.state)"'); then
+              misses=$((misses + 1))
+              continue
+            fi
+            misses=0
+            read -r head state <<< "$pr"
+            if [ "$state" = closed ]; then
+              echo "The PR is closed."
+              exit 0
+            fi
+            # Re-running an old head's run would cancel the new head's: they
+            # share a concurrency group. The new one reads the review state.
+            if [ "$head" != "$SHA" ]; then
+              if [ -z "$reran" ]; then
+                echo "The PR has moved past $SHA. Its new run reads this review."
+                exit 0
+              fi
+              # The push landed during our re-run, which may have cancelled
+              # the new head's run. Look after that one instead.
+              SHA=$head
+              continue
+            elif [ "$reran" = "$SHA" ]; then
+              echo "Re-ran all-checks on $SHA."
+              exit 0
+            fi
+            read -r id status conclusion <<< "$latest" || true
+            if [ -z "$id" ]; then
+              echo "::warning::No all-checks run on $SHA to re-run. Push a commit, or add ci:full."
+              exit 0
+            fi
+            if [ "$status" = completed ]; then
+              if [ "$conclusion" = success ]; then
+                echo "all-checks already passed on $SHA."
+                exit 0
+              fi
+              if gh run rerun "$id" --repo "$REPO"; then
+                # Leave time to see whether a push landed meanwhile.
+                reran=$SHA
+                limit=$((pass + 4))
+              else
+                status=unknown
+              fi
+            elif [ "$status" != in_progress ] && [ -z "$reran" ]; then
+              echo "all-checks hasn't started yet, so it will read this review."
+              exit 0
+            fi
+          done
+          if [ "$reran" = "$SHA" ]; then
+            echo "::warning::Re-ran all-checks on $SHA, but couldn't check whether the PR has moved since."
+            exit 0
+          fi
+          # One failed read at the end is a blip. More could hide a failed run.
+          if [ "$status" = unknown ] || [ "$misses" -gt 1 ]; then
+            echo "::error::Couldn't re-run all-checks on $SHA: GitHub's API kept failing. If all-checks failed, re-run it by hand."
+            exit 1
+          fi
+          echo "all-checks is still running or waiting on $SHA, so it will read this review."
