@@ -189,7 +189,7 @@ By default, Doc Detective validates both the request and the response against th
 
 The response schema is the one for the status the API returned, then for the response's `Content-Type`. So a step that accepts a 404 checks the body against the operation's `404` response, or its `default` one.
 
-A variable in a JSON request body, such as `"quantity": "$QUANTITY"`, takes the number or boolean type the request schema asks for.
+A variable in a JSON request body holds text. When the request schema asks for a number or boolean, Doc Detective converts a value that's only a variable, such as `"quantity": "$QUANTITY"`. It sends the converted body if that body matches the schema. A variable inside longer text, such as `"Order $ID"`, stays text. If the body still doesn't match, the step fails with the validation error. With `validateAgainstSchema` set to `response` or `none`, Doc Detective sends the values as strings.
 
 If the endpoint isn't built yet, set `mockResponse` to `true`. Doc Detective skips the network call and returns the operation's example as the response. Without an example, it generates the response from the schema: fields with a `default` get that value, and other fields get random values. Those values can change between runs, so don't assert their exact values. You can then write and run tests before the API exists:
 
@@ -264,7 +264,7 @@ npx doc-detective inspect --input orders.arazzo.yaml --test create-order
 
 ## Verify it works
 
-Each step that resolved its operation, sent the request (or returned a mock), and matched its schema and response expectations reports `PASS`. A request that fails schema validation reports `FAIL` with the validation error. To see where results land, see [Reporters and artifacts](/docs/ci/reporters-and-artifacts).
+Each step that resolved its operation, sent the request (or returned a mock), and matched its schema and response expectations reports `PASS`. A request that fails schema validation reports `FAIL` with the validation error. A step also reports `FAIL` when its OpenAPI description doesn't load, or when Doc Detective can't read the operation from the description. The step's [`onFail` routing](/reference/schemas/step-routing) then runs. To see where results land, see [Reporters and artifacts](/docs/ci/reporters-and-artifacts).
 
 ## Troubleshooting
 
