@@ -249,7 +249,8 @@ describe("npm-test gate reports on every pull request", function () {
       assert.match(String(fixtures.oses), /needs\.changes\.outputs\.oses/);
       assert.match(String(fixtures.ios), /needs\.changes\.outputs\.ios != 'false'/);
       assert.match(String(fixtures.android), /needs\.changes\.outputs\.android != 'false'/);
-      assert.equal(fixtures.split, "${{ github.event_name == 'pull_request' }}");
+      // An approving review runs a pull request's fixtures too (ADR 01323).
+      assert.equal(fixtures.split, "${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_review' }}");
     });
 
     it("keeps the fixture fan-out off a docs-only PR", function () {

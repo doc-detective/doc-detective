@@ -1,3 +1,16 @@
+## [5.21.0](https://github.com/doc-detective/doc-detective/compare/v5.20.0...v5.21.0) (2026-12-20)
+
+### Features
+
+* **record:** captions and voiceover from the docs' prose ([#1292](https://github.com/doc-detective/doc-detective/issues/1292)) ([3cd050b](https://github.com/doc-detective/doc-detective/commit/3cd050b27a3f8913a588eb9e9357ba67796d51e3))
+* **results:** name the files a run wrote in `files` ([13d9a04](https://github.com/doc-detective/doc-detective/commit/13d9a047794d374c6a3ff80062232803dd36f718))
+
+### Bug Fixes
+
+* **results:** keep --json output when a file reporter fails ([cc16cc7](https://github.com/doc-detective/doc-detective/commit/cc16cc763151f567d9128ffe142f2c47d20f0f72))
+* **results:** match --output to a reporter's file on disk, and name a failed write ([1959b71](https://github.com/doc-detective/doc-detective/commit/1959b71d69ed22c697955d892d5a9bfe5fcb7588))
+* **results:** name only files that exist, masked, in `files` ([53cf14a](https://github.com/doc-detective/doc-detective/commit/53cf14a7d6f309f1e95a2edf993a617fc0e53696))
+
 ## [5.20.0](https://github.com/doc-detective/doc-detective/compare/v5.19.0...v5.20.0) (2026-12-17)
 
 ### Features

@@ -179,7 +179,7 @@ One track for the whole doc-testing job, subdivided by the interface the documen
 | Multiple tabs, windows & browsers | W2, W3 | | goTo `newTab`/`newWindow` + browser-session opening, `surface` session/window/tab selectors, whole-browser `closeSurface`. |
 | Test native & mobile apps (experimental) | W2, D1 | | The native-app-surfaces journey, split into four per-platform experimental guides (below) that live under `docs/test-docs/native-apps/`. Each guide covers the platform's setup, one runnable worked example, the platform-specific gotchas, and where to go next. Each deep-links into the `startSurface`/`click`/`type`/`find`/`swipe` action pages and the generated reference (app-descriptor, device-descriptor) rather than duplicating them. |
 | Windows app tutorial (experimental) | W1, W2 | | Authored: `/docs/test-docs/windows-app-tutorial`. End-to-end path for a reader who has never run Doc Detective. Covers install on Windows, a first Character Map test, and reading results and a failure. Then moves the test inline into a Markdown how-to that refreshes its screenshot. Ends by adapting it to the reader's own app (identifiers, UIA inspection). Deep-links to the Windows guide below for reference detail. |
-| Test native Windows apps (experimental) | W2, D1 | | NovaWindows driver, executable/UWP identifiers, `runOn: ["windows"]`, UIA element mapping, window selectors, `workingDirectory` (rejected on Windows). |
+| Test native Windows apps (experimental) | W2, D1 | | NovaWindows driver, executable/UWP identifiers, `runOn: ["windows"]`, UIA element mapping, window selectors, `workingDirectory` (executable-path apps only; AppUserModelID apps are rejected). |
 | Test native macOS apps (experimental) | W2, D1 | | Mac2 driver, Accessibility (TCC) permission gate, `runOn: ["mac"]`, AX element mapping, `args`/`env`. |
 | Test Android apps (experimental) | W2, D1 | | UiAutomator2 driver on a managed emulator, `install android`, `runOn: ["android"]`, device selection, `10.0.2.2` loopback, permission dialogs, device keys, gestures. |
 | Test iOS apps (experimental) | W2, D1 | | XCUITest driver on a managed simulator (macOS host only), `install ios`, `runOn: ["ios"]`, simulator selection, WebDriverAgent build, device keys, gestures. |
@@ -195,7 +195,7 @@ One track for the whole doc-testing job, subdivided by the interface the documen
 | Run a mock backend for API tests | D2 | | Authored: `/docs/test-docs/mock-backend`. Recipe: start a mock server (Prism, json-server) as a `startSurface` `process` surface with `waitUntil`, point `httpRequest` at it, stop it with `closeSurface`. Inline test uses a dependency-free Node stand-in (`mock-api-server.cjs`). |
 | Run an existing Karate suite | D2 | | Authored: `/docs/test-docs/karate-suite`. Recipe (Karate 2.x): `runShell` runs `karate run -f karate:jsonl` and gates on `exitCodes`, then reads the `SUITE_EXIT` summary from `karate-events.jsonl` into step `variables` with the built-in `jq()` (no jq install). Explains Karate for API contracts vs. Doc Detective for doc procedures, screenshots, and recordings. Inline test uses labeled stub commands (no Java in the docs suite). |
 | Cookies & variables | D2 | | `saveCookie` / `loadCookie` / `loadVariables` / outputs. |
-| mockRequest action | D2, W2 | | Authored: `/docs/actions/mockrequest`. Answer browser requests with a fixed response, for stable screenshots and error states. Chrome only; Firefox and Safari skip. |
+| mockRequest action | D2, W2 | | Authored: `/docs/actions/mockrequest`. Answer browser requests with a fixed response, a sequence of responses (`responses`), or a replayed HAR file (`harPath`). Use it for stable screenshots, polling pages, and error states. Chrome only; Firefox and Safari skip. |
 | checkFile action | W2, D1 | | Authored: `/docs/actions/checkfile`. Wait for a finished file or browser download and check its text. "Check a download" leads; downloads land in the run folder. `download` works in desktop Chrome and Firefox; Safari skips. |
 | Generate tests from OpenAPI | D3 | | `openApi` integration. |
 | Embed a runnable API procedure in your docs | D4, W1 (readers: R1, R2) | | Authored: `/docs/test-docs/embed-api-widget` (`test-code/embed-api-widget.mdx`). The `<doc-detective-run>` widget (ADR 01299). Load the script and embed a spec by `src` or inline. Covers the attributes, what readers see, the security model, and the limits (only `httpRequest`, `checkLink`, `wait`; other actions `SKIPPED`). Written for the site owner (Diego, or Wren). The owner learns Rosa's experience from its "What readers see" and "How the widget protects readers" sections. It links to the reader page, so owners can point readers there. |
@@ -328,6 +328,10 @@ bundle and emits the field/type/default tables.
 
 Existing 18 pages (guides, content templates, repo guides) keep their content. They move to a
 dedicated tab so they don't sit inside the user-facing Documentation tab.
+
+| Page | CUJ | ★ | Notes |
+|---|---|---|---|
+| Onboarding checklist | C1 | | `/contribute/contribute/onboarding`. An ordered first-contribution checklist for code and docs contributors. It runs from joining the project to review, with setup and PR rules taken from `CLAUDE.md`. Modeled on the AsyncAPI docs onboarding checklist (issue #67). Links into the other Contribute pages rather than repeating them. |
 
 ### Support: `support.mdx`, `legal/`, `../changelog/`
 

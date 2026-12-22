@@ -17326,7 +17326,7 @@
         "title": "Environment details"
       },
       "debug": {
-        "description": "Deprecated and ignored. Previously reserved for an interactive step-through debugger that was never implemented. Retained so existing configs continue to validate. For diagnostics, run `doc-detective debug` or set the `DOC_DETECTIVE_DEBUG` environment variable.",
+        "description": "Deprecated and ignored. Previously reserved for an interactive step-through debugger that was never implemented. Existing configs still validate, but setting it prints a warning on stderr. Remove it. To step through a test, run `doc-detective inspect`. For diagnostics, run `doc-detective debug` or set the `DOC_DETECTIVE_DEBUG` environment variable.",
         "deprecated": true,
         "anyOf": [
           {
@@ -20880,9 +20880,6 @@
       },
       {
         "concurrentRunners": 4
-      },
-      {
-        "debug": false
       },
       {
         "integrations": {
@@ -43262,7 +43259,7 @@
             "title": "Environment details"
           },
           "debug": {
-            "description": "Deprecated and ignored. Previously reserved for an interactive step-through debugger that was never implemented. Retained so existing configs continue to validate. For diagnostics, run `doc-detective debug` or set the `DOC_DETECTIVE_DEBUG` environment variable.",
+            "description": "Deprecated and ignored. Previously reserved for an interactive step-through debugger that was never implemented. Existing configs still validate, but setting it prints a warning on stderr. Remove it. To step through a test, run `doc-detective inspect`. For diagnostics, run `doc-detective debug` or set the `DOC_DETECTIVE_DEBUG` environment variable.",
             "deprecated": true,
             "anyOf": [
               {
@@ -46816,9 +46813,6 @@
           },
           {
             "concurrentRunners": 4
-          },
-          {
-            "debug": false
           },
           {
             "integrations": {
@@ -103993,6 +103987,10 @@
                                                   },
                                                   "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
                                                 },
+                                                "workingDirectory": {
+                                                  "type": "string",
+                                                  "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
+                                                },
                                                 "install": {
                                                   "type": "string",
                                                   "minLength": 1,
@@ -104547,6 +104545,10 @@
                                                           "type": "string"
                                                         },
                                                         "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                                                      },
+                                                      "workingDirectory": {
+                                                        "type": "string",
+                                                        "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                                                       },
                                                       "install": {
                                                         "type": "string",
@@ -105307,6 +105309,10 @@
                                                       "type": "string"
                                                     },
                                                     "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                                                  },
+                                                  "workingDirectory": {
+                                                    "type": "string",
+                                                    "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                                                   },
                                                   "install": {
                                                     "type": "string",
@@ -178624,6 +178630,10 @@
                                                         },
                                                         "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
                                                       },
+                                                      "workingDirectory": {
+                                                        "type": "string",
+                                                        "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
+                                                      },
                                                       "install": {
                                                         "type": "string",
                                                         "minLength": 1,
@@ -179178,6 +179188,10 @@
                                                                 "type": "string"
                                                               },
                                                               "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                                                            },
+                                                            "workingDirectory": {
+                                                              "type": "string",
+                                                              "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                                                             },
                                                             "install": {
                                                               "type": "string",
@@ -179938,6 +179952,10 @@
                                                             "type": "string"
                                                           },
                                                           "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                                                        },
+                                                        "workingDirectory": {
+                                                          "type": "string",
+                                                          "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                                                         },
                                                         "install": {
                                                           "type": "string",
@@ -258876,6 +258894,10 @@
                                                   },
                                                   "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
                                                 },
+                                                "workingDirectory": {
+                                                  "type": "string",
+                                                  "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
+                                                },
                                                 "install": {
                                                   "type": "string",
                                                   "minLength": 1,
@@ -259430,6 +259452,10 @@
                                                           "type": "string"
                                                         },
                                                         "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                                                      },
+                                                      "workingDirectory": {
+                                                        "type": "string",
+                                                        "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                                                       },
                                                       "install": {
                                                         "type": "string",
@@ -260190,6 +260216,10 @@
                                                       "type": "string"
                                                     },
                                                     "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                                                  },
+                                                  "workingDirectory": {
+                                                    "type": "string",
+                                                    "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                                                   },
                                                   "install": {
                                                     "type": "string",
@@ -333507,6 +333537,10 @@
                                                         },
                                                         "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
                                                       },
+                                                      "workingDirectory": {
+                                                        "type": "string",
+                                                        "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
+                                                      },
                                                       "install": {
                                                         "type": "string",
                                                         "minLength": 1,
@@ -334061,6 +334095,10 @@
                                                                 "type": "string"
                                                               },
                                                               "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                                                            },
+                                                            "workingDirectory": {
+                                                              "type": "string",
+                                                              "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                                                             },
                                                             "install": {
                                                               "type": "string",
@@ -334821,6 +334859,10 @@
                                                             "type": "string"
                                                           },
                                                           "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                                                        },
+                                                        "workingDirectory": {
+                                                          "type": "string",
+                                                          "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                                                         },
                                                         "install": {
                                                           "type": "string",
@@ -429465,6 +429507,10 @@
                                         },
                                         "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
                                       },
+                                      "workingDirectory": {
+                                        "type": "string",
+                                        "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
+                                      },
                                       "install": {
                                         "type": "string",
                                         "minLength": 1,
@@ -430019,6 +430065,10 @@
                                                 "type": "string"
                                               },
                                               "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                                            },
+                                            "workingDirectory": {
+                                              "type": "string",
+                                              "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                                             },
                                             "install": {
                                               "type": "string",
@@ -430779,6 +430829,10 @@
                                             "type": "string"
                                           },
                                           "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                                        },
+                                        "workingDirectory": {
+                                          "type": "string",
+                                          "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                                         },
                                         "install": {
                                           "type": "string",
@@ -504096,6 +504150,10 @@
                                               },
                                               "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
                                             },
+                                            "workingDirectory": {
+                                              "type": "string",
+                                              "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
+                                            },
                                             "install": {
                                               "type": "string",
                                               "minLength": 1,
@@ -504650,6 +504708,10 @@
                                                       "type": "string"
                                                     },
                                                     "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                                                  },
+                                                  "workingDirectory": {
+                                                    "type": "string",
+                                                    "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                                                   },
                                                   "install": {
                                                     "type": "string",
@@ -505410,6 +505472,10 @@
                                                   "type": "string"
                                                 },
                                                 "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                                              },
+                                              "workingDirectory": {
+                                                "type": "string",
+                                                "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                                               },
                                               "install": {
                                                 "type": "string",
@@ -526731,6 +526797,10 @@
             },
             "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
           },
+          "workingDirectory": {
+            "type": "string",
+            "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
+          },
           "install": {
             "type": "string",
             "minLength": 1,
@@ -527285,6 +527355,10 @@
                     "type": "string"
                   },
                   "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                },
+                "workingDirectory": {
+                  "type": "string",
+                  "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                 },
                 "install": {
                   "type": "string",
@@ -528045,6 +528119,10 @@
                 "type": "string"
               },
               "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+            },
+            "workingDirectory": {
+              "type": "string",
+              "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
             },
             "install": {
               "type": "string",
@@ -580768,6 +580846,10 @@
                         },
                         "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
                       },
+                      "workingDirectory": {
+                        "type": "string",
+                        "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
+                      },
                       "install": {
                         "type": "string",
                         "minLength": 1,
@@ -581322,6 +581404,10 @@
                                 "type": "string"
                               },
                               "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                            },
+                            "workingDirectory": {
+                              "type": "string",
+                              "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                             },
                             "install": {
                               "type": "string",
@@ -582082,6 +582168,10 @@
                             "type": "string"
                           },
                           "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                        },
+                        "workingDirectory": {
+                          "type": "string",
+                          "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                         },
                         "install": {
                           "type": "string",
@@ -659946,6 +660036,10 @@
                               },
                               "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
                             },
+                            "workingDirectory": {
+                              "type": "string",
+                              "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
+                            },
                             "install": {
                               "type": "string",
                               "minLength": 1,
@@ -660500,6 +660594,10 @@
                                       "type": "string"
                                     },
                                     "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                                  },
+                                  "workingDirectory": {
+                                    "type": "string",
+                                    "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                                   },
                                   "install": {
                                     "type": "string",
@@ -661260,6 +661358,10 @@
                                   "type": "string"
                                 },
                                 "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                              },
+                              "workingDirectory": {
+                                "type": "string",
+                                "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                               },
                               "install": {
                                 "type": "string",
@@ -734577,6 +734679,10 @@
                                     },
                                     "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
                                   },
+                                  "workingDirectory": {
+                                    "type": "string",
+                                    "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
+                                  },
                                   "install": {
                                     "type": "string",
                                     "minLength": 1,
@@ -735131,6 +735237,10 @@
                                             "type": "string"
                                           },
                                           "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                                        },
+                                        "workingDirectory": {
+                                          "type": "string",
+                                          "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                                         },
                                         "install": {
                                           "type": "string",
@@ -735891,6 +736001,10 @@
                                         "type": "string"
                                       },
                                       "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+                                    },
+                                    "workingDirectory": {
+                                      "type": "string",
+                                      "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
                                     },
                                     "install": {
                                       "type": "string",

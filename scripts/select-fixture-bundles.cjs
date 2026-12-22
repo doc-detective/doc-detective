@@ -36,8 +36,9 @@ const BUNDLES = [
   // Sharded (ADR 01277): recordings serialize on one display mutex inside a
   // run, so the group's only parallelism is more runners. Each shard leg runs
   // the whole dir with `--shard <i>/<n>`, and a merge leg per OS gives the
-  // verdict.
-  { name: "recording", dirs: ["recording"], shards: 2 },
+  // verdict. A macOS shard with the narration fixtures (ADR 01311) runs past
+  // the default 20 minutes: the voice holds after each spoken line.
+  { name: "recording", dirs: ["recording"], shards: 2, timeout: 35 },
   // Downloads every pinned runCode toolchain (ADR 01260), about 2 GB cold.
   // fixtures.yml caches them by the pins file, so a warm leg is quick.
   { name: "toolchains", dirs: ["toolchains"], timeout: 60 },

@@ -1,5 +1,5 @@
 import { validate } from "../../common/src/validate.js";
-import { invalidStepMessage } from "../utils.js";
+import { invalidStepMessage, isDeviceWebContext } from "../utils.js";
 import { switchToSurface } from "./browserSurface.js";
 import {
   findAppElement,
@@ -374,8 +374,16 @@ async function findInBrowser({ config, step, driver, scope, timeout, click, near
 
     // moveTo() works in page coordinates, which an element in a frame lacks.
     if (step.find.frame !== undefined) await element.moveTo();
-    else await moveTo({ config, step: moveToStep, driver, element });
-    result.description = result.description + " Moved to element.";
+    else {
+      const moved = await moveTo({ config, step: moveToStep, driver, element });
+      if (moved.status === "FAIL") {
+        result.status = "FAIL";
+        result.description += ` ${moved.description}`;
+        return result;
+      }
+    }
+    // A mobile browser only scrolls: it has no pointer to move (ADR 01321).
+    result.description += isDeviceWebContext(driver) ? " Scrolled to element." : " Moved to element.";
   }
 
   // Click element. A left/default click is argument-less: with options wdio
