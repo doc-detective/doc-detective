@@ -507,6 +507,9 @@ navigation:
           - page: Contribute to the docs
             path: pages/contribute/index.mdx
             slug: index
+          - page: Onboarding checklist
+            path: pages/contribute/onboarding.mdx
+            slug: onboarding
           - page: Quick start
             path: pages/contribute/quick-start.mdx
             slug: quick-start

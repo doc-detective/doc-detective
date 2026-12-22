@@ -128,6 +128,17 @@ describe("audit command", function () {
     assert.deepEqual(report.files[0].items.filter((i) => i.kind === "procedureStep").map((i) => i.state), ["inTest", "hasStep"]);
   });
 
+  it("doesn't credit a page with the offsets of a spec whose contentPath names it", async function () {
+    const page = "# Saving\n\nThis page explains how to save a thing and then find it again.\n\n1. Save it.\n2. Find it.\n";
+    // The spec's step offset in its own file lands on the page's "Save it.".
+    const at = page.indexOf("Save it");
+    const head = '{"contentPath":"page.md","tests":[{"steps":[';
+    fs.writeFileSync(path.join(dir, "page.md"), page);
+    fs.writeFileSync(path.join(dir, "save.spec.json"), head + " ".repeat(at - head.length) + '{"runShell":"echo one"}]}]}');
+    const report = JSON.parse(await run({ input: dir, json: true }));
+    assert.deepEqual(report.files[0].items.filter((i) => i.kind === "procedureStep").map((i) => i.state), ["untested", "untested"]);
+  });
+
   it("doesn't credit a page with a nested include's offsets in another file", async function () {
     const page = '<!-- test {"after": [{"includeSteps": "wrap.spec.json"}]} -->\n1. Save it.\n2. Find it.\n   <!-- step {"find": "it"} -->\n';
     const at = page.indexOf("Save");
