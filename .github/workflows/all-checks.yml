@@ -15,6 +15,9 @@ on:
     # A ci:* label starts more checks on the same commit (ADR 01269), so a label
     # change re-runs this. So does a title edit, which re-runs commitlint.
     types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled, edited]
+  # No pull_request_review trigger. GitHub judges the newest run of each event
+  # separately, so a review's run could pass while this one's old failure still
+  # blocks the merge. rerun-all-checks.yml re-runs this one instead (ADR 01326).
   # Required, so it must report on the queue's commit too (ADR 01293). There it
   # waits only for what runs in the queue.
   merge_group:
@@ -25,6 +28,8 @@ permissions:
   contents: read
   # To tell apart two workflows' checks that share a name.
   actions: read
+  # The review state and labels, to know whether fixtures must run (ADR 01323).
+  pull-requests: read
 
 # A newer push makes this run moot.
 concurrency:
@@ -43,4 +48,7 @@ jobs:
       - name: Wait for every other check to pass
         env:
           GH_TOKEN: ${{ github.token }}
+          # To expect an approved PR's fixtures on this head (ADR 01323).
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
         run: node scripts/all-checks.cjs "${{ github.repository }}" "${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}"

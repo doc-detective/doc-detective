@@ -83,9 +83,21 @@ export interface CoverageInput {
 export function canonicalUrl(url: string, origin?: string): string | null {
   let parsed: URL;
   try {
-    parsed = new URL(url, origin);
+    parsed = new URL(url);
   } catch {
-    return null;
+    // A relative URL joins onto `origin` exactly as goTo and checkLink join
+    // it: a `/` is added only when neither side has one, so `/x` and `x`
+    // both stay under the origin's path.
+    // A scheme-relative `//host/path` link names its own host and takes only
+    // the origin's scheme, as in a browser.
+    try {
+      if (!origin) return null;
+      parsed = url.startsWith("//")
+        ? new URL(url, origin)
+        : new URL(origin + (origin.endsWith("/") || url.startsWith("/") ? "" : "/") + url);
+    } catch {
+      return null;
+    }
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
   // Credentials stay, so different users' URLs never match.
@@ -98,7 +110,7 @@ export function canonicalUrl(url: string, origin?: string): string | null {
 export function linkTargetOf(step: any, origin?: string): string | null {
   const value = step[actionOf(step) ?? ""];
   const url = typeof value === "string" ? value : value?.url;
-  return typeof url === "string" ? canonicalUrl(url, value?.origin ?? origin) : null;
+  return typeof url === "string" ? canonicalUrl(url, value?.origin || origin) : null;
 }
 
 /** The step's action key, such as `goTo`. */
@@ -153,10 +165,13 @@ export function computeCoverage({ content, fileType, filePath, steps, tests = []
     const next = testStatements[i + 1];
     const end = !next ? content.length : next.type === "testEnd" ? next._endIndex : next._startIndex;
     // Detection sets a test's `location` from this same `collectStatements`
-    // pass over the same content, so the offsets match by construction. A
-    // statement with no test (a bare `test start`, or one detection skipped)
-    // has no own steps. test/audit-coverage.test.js guards the match.
-    const own = tests.find((test) => test.location?.startIndex === s._startIndex)?.steps ?? [];
+    // pass over the same content, so the offsets match. A test from included
+    // content carries `location.file` and its own file's offsets, so it's
+    // skipped here. A statement with no test (a bare `test start`, or one
+    // detection skipped) has no own steps. test/audit-coverage.test.js guards
+    // the match.
+    const own =
+      tests.find((test) => test.location?.startIndex === s._startIndex && !test.location?.file)?.steps ?? [];
     if (running([...stepsIn(s._startIndex, end), ...own]).length) testRegions.push([s._startIndex, end]);
   });
   const isInTest = (start: number, end: number) => testRegions.some(([a, b]) => start < b && a < end);

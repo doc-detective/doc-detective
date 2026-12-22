@@ -4297,6 +4297,9 @@
                   "type": "string"
                 }
               },
+              "workingDirectory": {
+                "type": "string"
+              },
               "install": {
                 "type": "string",
                 "minLength": 1
@@ -4400,6 +4403,11 @@
               },
               "description": {
                 "$ref": "#/components/schemas/description"
+              },
+              "caption": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
               },
               "unsafe": {
                 "$ref": "#/components/schemas/unsafe",
@@ -4624,6 +4632,7 @@
         "resultDescription": {},
         "resultCode": {},
         "resultHint": {},
+        "caption": {},
         "stepId": {},
         "description": {},
         "unsafe": {},
@@ -6446,6 +6455,49 @@
                   }
                 }
               },
+              "captions": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "format": {
+                        "type": "string",
+                        "enum": [
+                          "vtt",
+                          "srt"
+                        ],
+                        "default": "vtt"
+                      },
+                      "embed": {
+                        "type": "boolean",
+                        "default": true
+                      },
+                      "burn": {
+                        "type": "boolean",
+                        "default": false
+                      }
+                    }
+                  }
+                ]
+              },
+              "voiceover": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "$ref": "voiceover_v3.nodefaults.schema.json#/components/schemas/voice",
+                    "default": "heart"
+                  },
+                  {
+                    "$ref": "voiceover_v3.nodefaults.schema.json#"
+                  }
+                ]
+              },
               "checkpoints": {
                 "anyOf": [
                   {
@@ -6516,6 +6568,103 @@
         }
       },
       "$id": "record_v3.schema.json"
+    },
+    "voiceover_v3": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "voice": {
+          "$ref": "#/components/schemas/voice",
+          "default": "heart"
+        },
+        "speed": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2,
+          "default": 1
+        },
+        "quality": {
+          "type": "string",
+          "enum": [
+            "full",
+            "int8"
+          ],
+          "default": "full"
+        },
+        "pronunciations": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S",
+              "transform": [
+                "trim"
+              ]
+            },
+            {
+              "$ref": "voiceover_v3.nodefaults.schema.json#/components/schemas/pronunciations"
+            }
+          ]
+        }
+      },
+      "components": {
+        "schemas": {
+          "voice": {
+            "type": "string",
+            "enum": [
+              "heart",
+              "michael"
+            ],
+            "default": "heart"
+          },
+          "pronunciations": {
+            "type": "object",
+            "propertyNames": {
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "say"
+                  ],
+                  "properties": {
+                    "say": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "\\S"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "phonemes"
+                  ],
+                  "properties": {
+                    "phonemes": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "\\S"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "$id": "voiceover_v3.schema.json"
     },
     "saveCookie_v3": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -9390,6 +9539,17 @@
         },
         "autoRecord": {
           "type": "boolean"
+        },
+        "voiceover": {
+          "anyOf": [
+            {
+              "$ref": "voiceover_v3.nodefaults.schema.json#/components/schemas/voice",
+              "default": "heart"
+            },
+            {
+              "$ref": "voiceover_v3.nodefaults.schema.json#"
+            }
+          ]
         },
         "autoUpdate": {
           "type": "boolean",
@@ -14137,6 +14297,9 @@
                   "type": "string"
                 }
               },
+              "workingDirectory": {
+                "type": "string"
+              },
               "install": {
                 "type": "string",
                 "minLength": 1
@@ -14236,6 +14399,11 @@
               },
               "description": {
                 "$ref": "step_v3.nodefaults.schema.json#/components/schemas/description"
+              },
+              "caption": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
               },
               "unsafe": {
                 "$ref": "step_v3.nodefaults.schema.json#/components/schemas/unsafe"
@@ -14454,6 +14622,7 @@
         "resultDescription": {},
         "resultCode": {},
         "resultHint": {},
+        "caption": {},
         "stepId": {},
         "description": {},
         "unsafe": {},
@@ -16266,6 +16435,45 @@
                   }
                 }
               },
+              "captions": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "format": {
+                        "type": "string",
+                        "enum": [
+                          "vtt",
+                          "srt"
+                        ]
+                      },
+                      "embed": {
+                        "type": "boolean"
+                      },
+                      "burn": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                ]
+              },
+              "voiceover": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "$ref": "voiceover_v3.nodefaults.schema.json#/components/schemas/voice"
+                  },
+                  {
+                    "$ref": "voiceover_v3.nodefaults.schema.json#"
+                  }
+                ]
+              },
               "checkpoints": {
                 "anyOf": [
                   {
@@ -16334,6 +16542,99 @@
         }
       },
       "$id": "record_v3.nodefaults.schema.json"
+    },
+    {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "voice": {
+          "$ref": "voiceover_v3.nodefaults.schema.json#/components/schemas/voice"
+        },
+        "speed": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2
+        },
+        "quality": {
+          "type": "string",
+          "enum": [
+            "full",
+            "int8"
+          ]
+        },
+        "pronunciations": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S",
+              "transform": [
+                "trim"
+              ]
+            },
+            {
+              "$ref": "voiceover_v3.nodefaults.schema.json#/components/schemas/pronunciations"
+            }
+          ]
+        }
+      },
+      "components": {
+        "schemas": {
+          "voice": {
+            "type": "string",
+            "enum": [
+              "heart",
+              "michael"
+            ]
+          },
+          "pronunciations": {
+            "type": "object",
+            "propertyNames": {
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "say"
+                  ],
+                  "properties": {
+                    "say": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "\\S"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "phonemes"
+                  ],
+                  "properties": {
+                    "phonemes": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "\\S"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "$id": "voiceover_v3.nodefaults.schema.json"
     },
     {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -19116,6 +19417,16 @@
         },
         "autoRecord": {
           "type": "boolean"
+        },
+        "voiceover": {
+          "anyOf": [
+            {
+              "$ref": "voiceover_v3.nodefaults.schema.json#/components/schemas/voice"
+            },
+            {
+              "$ref": "voiceover_v3.nodefaults.schema.json#"
+            }
+          ]
         },
         "autoUpdate": {
           "type": "boolean"

@@ -36,17 +36,120 @@ describe("moveTo action (coverage)", function () {
   }
 
   // A driver whose `.action("pointer").move(...).perform()` chain is stubbable.
-  function makeDriver({ performImpl } = {}) {
-    const driver = { state: {} };
+  // `execute` stands in for the browser script that scrolls the element into
+  // view and reads its viewport rect; by default the element is already in view,
+  // so its viewport rect is its location and size.
+  function makeDriver({ performImpl, executeImpl } = {}) {
+    const driver = { state: {}, events: [] };
+    driver.execute =
+      executeImpl ||
+      (async (_fn, el) => ({ ...(await el.getLocation()), ...(await el.getSize()) }));
     driver.action = () => {
       const chain = {
-        move: () => chain,
+        move: (args) => {
+          driver.events.push(["move", args]);
+          return chain;
+        },
         perform: performImpl || (async () => {}),
       };
       return chain;
     };
     return driver;
   }
+
+  // An element below the fold: its document location is past the viewport,
+  // so the pointer must target where it sits after the scroll.
+  it("scrolls the element into view before moving, and moves in viewport coordinates", async () => {
+    const element = makeElement({ location: { x: 100, y: 1600 } });
+    const driver = makeDriver({
+      executeImpl: async (fn, el) => {
+        assert.equal(typeof fn, "function");
+        assert.equal(el, element);
+        driver.events.push(["scroll"]);
+        return { x: 100, y: 390, width: 40, height: 20 };
+      },
+    });
+    const result = await moveTo({ config, step: { alignment: "center" }, driver, element });
+    assert.equal(result.status, "PASS");
+    assert.deepEqual(
+      driver.events.map(([kind]) => kind),
+      ["scroll", "move"]
+    );
+    assert.equal(driver.events[1][1].x, 120);
+    assert.equal(driver.events[1][1].y, 400);
+    assert.equal(driver.events[1][1].origin, "viewport");
+  });
+
+  // The script itself: scrolls only an element that isn't fully in view, and
+  // returns the rect read after the scroll.
+  it("the scroll script centers an off-screen element and returns its post-scroll rect", async () => {
+    let script;
+    const driver = makeDriver({
+      executeImpl: async (fn) => {
+        script = fn;
+        return { x: 0, y: 0, width: 1, height: 1 };
+      },
+    });
+    await moveTo({ config, step: {}, driver, element: makeElement() });
+    global.window = { innerWidth: 800, innerHeight: 600 };
+    try {
+      let top = 1600;
+      const scrolls = [];
+      const el = {
+        getBoundingClientRect: () => ({ left: 10, top, width: 40, height: 20, right: 50, bottom: top + 20 }),
+        scrollIntoView: (opts) => {
+          scrolls.push(opts);
+          top = 290;
+        },
+      };
+      assert.deepEqual(script(el), { x: 10, y: 290, width: 40, height: 20 });
+      assert.deepEqual(scrolls, [{ block: "center", inline: "center", behavior: "instant" }]);
+      // Already in view: no scroll.
+      assert.deepEqual(script(el), { x: 10, y: 290, width: 40, height: 20 });
+      assert.equal(scrolls.length, 1);
+    } finally {
+      delete global.window;
+    }
+  });
+
+  // Inside the window but clipped by a scrolling ancestor: still scrolled.
+  it("the scroll script scrolls an element its overflow container clips", async () => {
+    let script;
+    const driver = makeDriver({
+      executeImpl: async (fn) => {
+        script = fn;
+        return { x: 0, y: 0, width: 1, height: 1 };
+      },
+    });
+    await moveTo({ config, step: {}, driver, element: makeElement() });
+    global.window = { innerWidth: 800, innerHeight: 600 };
+    global.getComputedStyle = (node) => node.style;
+    try {
+      let top = 400;
+      const scrolls = [];
+      const box = {
+        style: { overflow: "auto", overflowX: "auto", overflowY: "auto" },
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 200, right: 300, bottom: 200 }),
+        parentElement: { style: { overflow: "visible", overflowX: "visible", overflowY: "visible" }, getBoundingClientRect: () => ({}), parentElement: null },
+      };
+      const el = {
+        parentElement: box,
+        getBoundingClientRect: () => ({ left: 10, top, width: 40, height: 20, right: 50, bottom: top + 20 }),
+        scrollIntoView: (opts) => {
+          scrolls.push(opts);
+          top = 90;
+        },
+      };
+      assert.deepEqual(script(el), { x: 10, y: 90, width: 40, height: 20 });
+      assert.equal(scrolls.length, 1);
+      // Visible inside the container now: no second scroll.
+      script(el);
+      assert.equal(scrolls.length, 1);
+    } finally {
+      delete global.window;
+      delete global.getComputedStyle;
+    }
+  });
 
   it("returns FAIL when element is missing (no elementId)", async () => {
     const driver = makeDriver();
@@ -168,7 +271,39 @@ describe("moveTo action (coverage)", function () {
       element: makeElement(),
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Couldn't move mouse/);
+    assert.equal(result.description, "Couldn't move the pointer to the element: the driver refused the move.");
+  });
+
+  // Mobile browsers reject W3C pointer actions, so there the scroll is the move.
+  it("scrolls but skips the pointer move in a mobile browser", async () => {
+    const driver = makeDriver({
+      performImpl: async () => {
+        throw new Error("actions not supported");
+      },
+    });
+    driver.isMobile = true;
+    driver.capabilities = { browserName: "safari" };
+    driver.execute = async (_fn, el) => {
+      driver.events.push(["scroll"]);
+      return { ...(await el.getLocation()), ...(await el.getSize()) };
+    };
+    const result = await moveTo({ config, step: { alignment: "center" }, driver, element: makeElement() });
+    assert.equal(result.status, "PASS");
+    assert.equal(result.description, "Scrolled the element into view. A mobile browser has no pointer to move.");
+    // The scroll ran; the pointer move didn't.
+    assert.deepEqual(driver.events.map(([kind]) => kind), ["scroll"]);
+  });
+
+  it("returns FAIL when the scroll-and-read script throws", async () => {
+    const driver = makeDriver({
+      executeImpl: async () => {
+        throw new Error("stale element reference");
+      },
+    });
+    const result = await moveTo({ config, step: {}, driver, element: makeElement() });
+    assert.equal(result.status, "FAIL");
+    assert.equal(result.description, "Couldn't move the pointer to the element: couldn't scroll it into view.");
+    assert.deepEqual(driver.events, []);
   });
 });
 
@@ -184,6 +319,8 @@ describe("instantiateCursor (coverage)", function () {
   // to driver.execute (readyState probe, viewport probe, cursor-creation body,
   // display toggle) in-process. This exercises the real function bodies rather
   // than skipping them — nothing here touches a real browser.
+  // Every element the cursor script creates, for assertions on its style.
+  let createdEls = [];
   function installDomStub({
     ready = "complete",
     innerWidth = 800,
@@ -197,7 +334,11 @@ describe("instantiateCursor (coverage)", function () {
     });
     global.document = {
       readyState: ready,
-      createElement: () => makeEl(),
+      createElement: () => {
+        const el = makeEl();
+        createdEls.push(el);
+        return el;
+      },
       head: { appendChild() {} },
       body: { appendChild() {} },
       // Immediately invoke each registered listener with a fake event so the
@@ -247,6 +388,16 @@ describe("instantiateCursor (coverage)", function () {
     };
     return driver;
   }
+
+  // moveTo scrolls before it moves (ADR 01321) and the mousemove handler
+  // places the overlay from clientX/clientY, so the overlay must be fixed to
+  // the viewport, or a scrolled page draws it above the visible area.
+  it("draws the cursor overlay fixed to the viewport", async () => {
+    createdEls = [];
+    await instantiateCursor(makeDriver({}));
+    const css = createdEls.map((el) => el.textContent || "").join("\n");
+    assert.match(css, /dd-mouse-pointer\s*\{[^}]*position:\s*fixed/);
+  });
 
   it("cursor already present: skips instantiation, PASS", async () => {
     const performActions = sinon.spy(async () => {});
