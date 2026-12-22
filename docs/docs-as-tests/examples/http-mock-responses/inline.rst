@@ -1,7 +1,7 @@
 Stub a job that changes state
 =============================
 
-.. test {"testId":"http-mock-responses","detectSteps":false,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}
+.. test {"testId":"http-mock-responses","detectSteps":false,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}
 
 Stub the job endpoint with four responses, sent in order. The first is ``queued``, with status ``202`` and a ``retry-after`` header. The others are the list of finished stages, the ``running`` status, and the ``done`` status in ``job.json``.
 
