@@ -83,13 +83,18 @@ RUN [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tl
             (New-Object System.Net.WebClient).DownloadFile($url, $path) \
         } -ArgumentList $dl.Url, $dl.Path \
     }; \
+    # A failed DownloadFile leaves the job Completed and replays its error from
+    # Receive-Job, which Stop would turn into a bare exception naming no tool.
+    # So collect the errors quietly and check them alongside the state.
     $jobs | Wait-Job | ForEach-Object { \
-        if ($_.State -ne 'Completed') { \
-            Receive-Job $_; \
-            throw ('Download job failed: ' + $_.Name + ' (state=' + $_.State + ')') \
+        $job = $_; \
+        $errs = $null; \
+        Receive-Job $job -ErrorAction SilentlyContinue -ErrorVariable errs | Out-Null; \
+        if ($job.State -ne 'Completed' -or $errs) { \
+            $url = ($downloads | Where-Object { $_.Name -eq $job.Name }).Url; \
+            throw ('Download job failed: ' + $job.Name + ' (' + $url + ', state=' + $job.State + '): ' + (($errs | ForEach-Object { $_.ToString() }) -join '; ')) \
         }; \
-        Receive-Job $_ | Out-Null; \
-        Remove-Job $_ \
+        Remove-Job $job \
     }; \
     Write-Host 'Installing Node.js...'; \
     $nodeInstall = Start-Process -FilePath 'msiexec.exe' -ArgumentList '/i', 'C:\node-installer.msi', '/quiet', '/norestart' -Wait -PassThru; \
