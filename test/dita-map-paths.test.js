@@ -86,5 +86,6 @@ describe("quoteBatchArg", function () {
   it("keeps a quote or a trailing backslash from ending the argument early", function () {
     assert.equal(quoteBatchArg('a"b'), '"a""b"');
     assert.equal(quoteBatchArg("C:\\my docs\\"), '"C:\\my docs\\\\"');
+    assert.equal(quoteBatchArg('a\\"b'), '"a\\\\""b"');
   });
 });

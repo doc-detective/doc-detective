@@ -4028,7 +4028,9 @@ function spawnProgram(program: string, args: string[], options: any = {}) {
 function quoteBatchArg(arg: string): string {
   if (/^[\w-]+$/.test(arg)) return arg;
   const escaped = arg
-    .replace(/(\\*)("|$)/g, (_, slashes: string, quote: string) => slashes + slashes + (quote && '""'))
+    // Backslashes count as escapes only before a quote, including the closing one.
+    .replace(/\\+/g, (run: string, at: number) => ((arg[at + run.length] ?? '"') === '"' ? run + run : run))
+    .replace(/"/g, '""')
     .replace(/%/g, "%%cd:~,%");
   return `"${escaped}"`;
 }
