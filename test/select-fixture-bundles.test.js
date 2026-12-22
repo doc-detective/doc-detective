@@ -274,7 +274,13 @@ describe("select-fixture-bundles", function () {
       const { jobs } = wf();
       const action = (steps) => steps.find((s) => String(s.uses).startsWith("doc-detective/github-action@"));
       const run = action(jobs.fixtures.steps);
-      assert.match(run.uses, /# v2\.5\.0$|@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9/);
+      // `shard` and `merge_shards` arrived in v2.5.0. YAML parsing drops the
+      // pin's `# vX.Y.Z` comment, so read it from the raw file.
+      const raw = fs.readFileSync(path.join(process.cwd(), ".github", "workflows", "fixtures.yml"), "utf8");
+      const pinned = raw.match(new RegExp(`uses: ${run.uses.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")} # v(\\d+)\\.(\\d+)\\.(\\d+)`));
+      assert.ok(pinned, `${run.uses} carries a # vX.Y.Z comment`);
+      const [major, minor] = pinned.slice(1).map(Number);
+      assert.ok(major > 2 || (major === 2 && minor >= 5), `the action is pinned at v2.5.0 or later, found ${pinned[0]}`);
       assert.equal(run.with.shard, "${{ matrix.shard }}");
       assert.equal(run.with.compare_to, "false");
       const merge = action(jobs["fixtures-merge"].steps);
