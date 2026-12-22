@@ -156,8 +156,18 @@ async function moveTo({config, step, driver, element}: {config: any; step: any; 
     dimensions = isVisualMatch(element)
     ? visualRect(element)
     : await driver.execute((el: any) => {
-        const inView = (r: DOMRect) =>
-          r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth;
+        const within = (r: DOMRect, c: { top: number; left: number; bottom: number; right: number }) =>
+          r.top >= c.top && r.left >= c.left && r.bottom <= c.bottom && r.right <= c.right;
+        // In the window, and not clipped by a scrolling ancestor.
+        const inView = (r: DOMRect) => {
+          if (!within(r, { top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth })) return false;
+          for (let p = el.parentElement; p; p = p.parentElement) {
+            const s = getComputedStyle(p);
+            if (/auto|scroll|hidden|clip/.test(`${s.overflow} ${s.overflowX} ${s.overflowY}`) && !within(r, p.getBoundingClientRect()))
+              return false;
+          }
+          return true;
+        };
         // `instant`, so a page's `scroll-behavior: smooth` can't leave the
         // rect below reading where the element was before the scroll.
         if (!inView(el.getBoundingClientRect()))

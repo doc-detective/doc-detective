@@ -112,6 +112,45 @@ describe("moveTo action (coverage)", function () {
     }
   });
 
+  // Inside the window but clipped by a scrolling ancestor: still scrolled.
+  it("the scroll script scrolls an element its overflow container clips", async () => {
+    let script;
+    const driver = makeDriver({
+      executeImpl: async (fn) => {
+        script = fn;
+        return { x: 0, y: 0, width: 1, height: 1 };
+      },
+    });
+    await moveTo({ config, step: {}, driver, element: makeElement() });
+    global.window = { innerWidth: 800, innerHeight: 600 };
+    global.getComputedStyle = (node) => node.style;
+    try {
+      let top = 400;
+      const scrolls = [];
+      const box = {
+        style: { overflow: "auto", overflowX: "auto", overflowY: "auto" },
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 200, right: 300, bottom: 200 }),
+        parentElement: { style: { overflow: "visible", overflowX: "visible", overflowY: "visible" }, getBoundingClientRect: () => ({}), parentElement: null },
+      };
+      const el = {
+        parentElement: box,
+        getBoundingClientRect: () => ({ left: 10, top, width: 40, height: 20, right: 50, bottom: top + 20 }),
+        scrollIntoView: (opts) => {
+          scrolls.push(opts);
+          top = 90;
+        },
+      };
+      assert.deepEqual(script(el), { x: 10, y: 90, width: 40, height: 20 });
+      assert.equal(scrolls.length, 1);
+      // Visible inside the container now: no second scroll.
+      script(el);
+      assert.equal(scrolls.length, 1);
+    } finally {
+      delete global.window;
+      delete global.getComputedStyle;
+    }
+  });
+
   it("returns FAIL when element is missing (no elementId)", async () => {
     const driver = makeDriver();
     const result = await moveTo({ config, step: {}, driver, element: null });
