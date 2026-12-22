@@ -682,7 +682,7 @@ export const HINTS: Hint[] = [
       "  \"httpRequest\": {",
       "    \"url\": \"https://api.example.com/health\",",
       "    \"statusCodes\": [200],",
-      "    \"response\": { \"body\": { \"$.status\": \"ok\" } }",
+      "    \"response\": { \"body\": { \"status\": \"ok\" } }",
       "  }",
       "}",
       "```",
@@ -830,7 +830,7 @@ export const HINTS: Hint[] = [
       "Running `node` or `python` in `runShell`? Switch to `runCode` for inline snippets — no shell-quoting traps, and you can assert on the result directly:",
       "",
       "```json",
-      "{ \"runCode\": { \"language\": \"node\", \"code\": \"console.log(1+1)\" } }",
+      "{ \"runCode\": { \"language\": \"javascript\", \"code\": \"console.log(1+1)\" } }",
       "```",
     ].join("\n"),
     when: (ctx) =>
