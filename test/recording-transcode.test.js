@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { getFfmpegPath } from "../dist/core/tests/ffmpegRecorder.js";
+import { registerEnvValue, resetMasking } from "../dist/core/masking.js";
 import {
   transcodeArgs,
   transcode,
@@ -115,6 +116,22 @@ describe("transcode: variable-frame-rate browser capture", function () {
       const stderr = await run(ffmpegPath, ["-i", out, "-f", "null", "-"]);
       const frames = Number([...stderr.matchAll(/frame=\s*(\d+)/g)].at(-1)?.[1] ?? 0);
       assert.ok(frames >= 1, `${ext}: frames=${frames}`);
+    }
+  });
+
+  it("keeps that frame when a secret's value masks ffmpeg's `frame=` count", async function () {
+    const ffmpegPath = await getFfmpegPath({});
+    const src = path.join(tmpDir, "one.webm");
+    await run(ffmpegPath, ["-y", "-f", "lavfi", "-i", "testsrc=s=64x64:d=1:r=1000", "-frames:v", "1", "-c:v", "libvpx", "-b:v", "200k", src]);
+    registerEnvValue("API_TOKEN", "frame");
+    try {
+      const out = path.join(tmpDir, "one.mp4");
+      await transcode({ config: {}, sourcePath: src, targetPath: out, deleteSource: false, fps: BROWSER_RECORDING_FPS });
+      const stderr = await run(ffmpegPath, ["-i", out, "-f", "null", "-"]);
+      const frames = Number([...stderr.matchAll(/frame=\s*(\d+)/g)].at(-1)?.[1] ?? 0);
+      assert.ok(frames >= 1, `frames=${frames}`);
+    } finally {
+      resetMasking();
     }
   });
 });

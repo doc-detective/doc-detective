@@ -984,23 +984,30 @@ async function transcode({
   const { sourcePath, targetPath } = options;
   const ffmpegPath = await getFfmpegPath({ cacheDir: config?.cacheDir });
   const runFfmpeg = (args: string[]) =>
-    new Promise<{ code: number | null; stderr: string }>((resolve, reject) => {
+    new Promise<{ code: number | null; stderr: string; frames?: number }>((resolve, reject) => {
       // spawn (not execFile): a long/noisy ffmpeg transcode can emit megabytes
       // of progress on stderr, which would overflow execFile's internal buffer
       // (ERR_CHILD_PROCESS_STDIO_MAXBUFFER). We stream stderr into a bounded tail.
       const child = spawn(ffmpegPath, args);
       let stderr = "";
+      // The frame count comes from the raw text, since a mask could hide
+      // `frame=`. The raw tail is only parsed here, never logged or returned.
+      let raw = "";
+      let frames: number | undefined;
       child.stderr?.on("data", (d) => {
+        raw = (raw + d.toString()).slice(-200);
+        const last = [...raw.matchAll(/frame=\s*(\d+)/g)].at(-1);
+        if (last) frames = Number(last[1]);
         // Masked before each cut, so no fragment of a secret is left (ADR 01178).
         stderr = maskString(stderr + d.toString()).slice(-2000);
       });
-      child.on("close", (code) => resolve({ code, stderr })).on("error", reject);
+      child.on("close", (code) => resolve({ code, stderr, frames })).on("error", reject);
     });
-  let { code, stderr } = await runFfmpeg(transcodeArgs(options));
+  let { code, stderr, frames } = await runFfmpeg(transcodeArgs(options));
   // The fps filter drops the only frame of a one-frame capture: mp4 then
   // exits 0 with no frames, and gif crashes. Encode it again without the
   // filter, which keeps that frame.
-  if (options.fps && wroteNoFrames(code, stderr, targetPath)) {
+  if (options.fps && wroteNoFrames(code, frames, targetPath)) {
     ({ code, stderr } = await runFfmpeg(transcodeArgs({ ...options, fps: undefined })));
   }
   if (code !== 0) {
@@ -1018,9 +1025,8 @@ async function transcode({
 
 // ffmpeg's last progress line counts the frames it wrote. A crash can leave
 // no progress line, so an empty output file counts as no frames too.
-function wroteNoFrames(code: number | null, stderr: string, targetPath: string): boolean {
-  const frames = [...stderr.matchAll(/frame=\s*(\d+)/g)].at(-1)?.[1];
-  if (code === 0 && frames !== undefined) return Number(frames) === 0;
+function wroteNoFrames(code: number | null, frames: number | undefined, targetPath: string): boolean {
+  if (code === 0 && frames !== undefined) return frames === 0;
   try {
     return fs.statSync(targetPath).size === 0;
   } catch {

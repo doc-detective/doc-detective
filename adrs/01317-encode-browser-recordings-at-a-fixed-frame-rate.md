@@ -50,7 +50,8 @@ Re-encoding the same raw WebM: no rate gave 1000 fps and 1.30 MB; `fps=30` gave 
 ### Consequences
 
 - Good, because the video's size and frame count follow its duration (at most 30 per second), whatever the span holds.
-- Good, because every browser-engine recording now reports `fps: 30`, a predictable value for `verify` and the outputs.
+- Good, because a browser-engine recording now reports `fps: 30`, a predictable value for `verify` and the outputs.
+  A one-frame capture is the exception, as below.
 - Neutral, because a quiet page is also written at 30 fps (duplicate frames), where it used to come out at a lower
   rate. Duplicate frames compress to almost nothing in h264, so the size stays close.
 - Neutral, because motion faster than 30 fps is resampled. Doc recordings don't need more.
