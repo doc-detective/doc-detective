@@ -825,11 +825,28 @@ const cases = {
   // A map's name reaches `dita` whole, whatever characters it holds (ADR 01329).
   // The stand-in in fake-dita/ fails when it can't find the map it's given.
   "dita-map-path": {
-    file: "user guide & $HOME (v1).ditamap",
+    file: "user guide & $dd_unset (v1).ditamap",
     path: path.join(__dirname, "fake-dita"),
     config: { processDitaMaps: true },
     content: '<map><topicref href="topic.dita"/></map>\n',
     expect: [[shell("from-map")]],
+  },
+  // The stand-in rejects an empty map, so the run has nothing to test.
+  "dita-map-fails": {
+    file: "empty.ditamap",
+    path: path.join(__dirname, "fake-dita"),
+    run: true,
+    content: "",
+    exit: 2,
+    stderr: "Couldn't process the DITA map `",
+  },
+  // Needs a machine without DITA-OT, like CI's.
+  "dita-missing": {
+    file: "guide.ditamap",
+    run: true,
+    content: '<map><topicref href="topic.dita"/></map>\n',
+    exit: 2,
+    stderr: "Couldn't run the `dita` command, so Doc Detective can't process `",
   },
   "string-actions": {
     file: "doc.md",

@@ -48,6 +48,36 @@
       ]
     },
     {
+      "testId": "dita-map-fails",
+      "description": "When `dita` can't process a map, the run says so, skips the map, and exits 2 because nothing is left to test.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/detection/dry-run-detect.cjs dita-map-fails",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "testId": "dita-missing",
+      "description": "Without the `dita` command, the run says how to install it or turn map processing off, and exits 2 because nothing is left to test.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/detection/dry-run-detect.cjs dita-missing",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
       "testId": "string-actions",
       "description": "A markup definition's `actions` as a string detects one step.",
       "steps": [

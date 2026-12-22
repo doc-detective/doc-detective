@@ -43,11 +43,13 @@ describe("DITA map paths", function () {
     return { map, specs };
   }
 
-  // Every character here is legal in a Windows file name too.
+  // Every character here is legal in a Windows file name too. `$dd_unset` is a
+  // variable that isn't set: a shell drops it, and config loading, which fills
+  // in variables that are set, leaves it alone.
   for (const name of [
     "plain.ditamap",
     "user guide.ditamap",
-    "guide $HOME & (v1); ^x 'q' `t` !a! ~ #1.ditamap",
+    "guide $dd_unset & (v1); ^x 'q' `t` !a! ~ #1.ditamap",
     "guide %PATH% 100%.ditamap",
     "-v.ditamap",
   ]) {

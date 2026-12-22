@@ -3927,7 +3927,7 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
   // command string is author-controlled test content, never untrusted external
   // input, so switching to an arg-array / execFile form would break the
   // contract. CodeQL "unsafe shell command" here is acknowledged and dismissed
-  // as won't-fix / by design. A command that takes a file path goes through
+  // as won't-fix / by design. `dita`, which takes a map's path, goes through
   // spawnProgram() instead, since a file's name isn't author-written shell.
   const runCommand = spawn(cmd, args, spawnOptions);
   // A process that never started still closes, with a negative errno as its code.
