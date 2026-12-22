@@ -37,6 +37,7 @@ iOS app surfaces run only on a macOS host, on an iOS simulator that Doc Detectiv
   - The app token of an AppUserModelID. `Microsoft.WindowsCalculator_8wekyb3d8bbwe!App` becomes `WindowsCalculator`.
 - `args`: (Optional, desktop only) An array of launch arguments to pass to the app. On macOS they reach the app as a real argument array. On Windows they join into a single shell-style argument string for the driver. An argument that contains spaces must therefore carry its own quotes. The Android and iOS drivers don't accept `args`, and setting it there fails the step with guidance.
 - `env`: (Optional, macOS only) Extra environment variables for the launched app. The Windows, Android, and iOS drivers don't support `env`. Setting it there fails the step with guidance. Instead, set variables in the shell that launches Doc Detective, or launch the app with [`runShell`](/docs/actions/runshell).
+- `workingDirectory`: (Optional, Windows only) The folder to start the app in, when `app` is an executable path. Omit it to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When [`relativePathBase`](/reference/schemas/config) is `cwd`, it resolves against the current directory instead. The step fails if the folder doesn't exist, or if its path contains `[`, `]`, or a `%NAME%` sequence. Setting `workingDirectory` fails the step with guidance on macOS, Android, and iOS, whose drivers can't start an app in a folder. It also fails for an AppUserModelID app, which starts through `explorer.exe`. To start one of those apps in a folder, launch it with [`runShell`](/docs/actions/runshell).
 - `device`: (Optional, Android and iOS) The device the app runs on, as a device name or a device descriptor object. Omit it for a desktop app, or (in an Android or iOS context) to use the context's default device. See [Choose the emulator](#choose-the-emulator) and [Choose the simulator](#choose-the-simulator).
 - `install`: (Optional, Android and iOS) A path to an app bundle to install on the device before launch. This lets you test an app that isn't already on the device. Use an `.apk` on Android, or an `.app` or `.ipa` on iOS. When you set `install` on iOS, the installable payload also becomes the app to launch, overriding `app`. It's a mobile-only field, so setting it on a desktop app surface fails the step.
 - `activity`: (Optional, Android) The main activity to launch, overriding the package's default launcher activity. Only meaningful on Android; setting it on iOS fails the step, since iOS launches by bundle identifier or installed app payload.
@@ -98,14 +99,16 @@ To target an app explicitly, name it in a `surface` object:
 Doc Detective locates elements on an app surface through the platform's accessibility layer. That's UI Automation on Windows, the accessibility (AX) tree on macOS, UiAutomator2 on Android, and XCUITest on iOS. The element criteria you already use in the browser map onto native controls:
 
 - `elementText` matches a control's visible text. On macOS and iOS this covers a control's title, label, or value, so it also matches the content of text views and value displays. On Android it matches a widget's `text` attribute.
-- `elementId` and `elementTestId` match a control's automation ID (its accessibility identifier on macOS and iOS, its resource ID on Android).
+- `elementId` and `elementTestId` match a control's automation ID (its accessibility identifier on macOS and iOS, its resource ID on Android). On Android, give the full resource ID (`com.example:id/save`) or its short name (`save`). Web content in an app, such as a page in Chrome or a WebView, exposes each HTML `id` as a bare resource ID. `elementId` takes it as-is.
 - `elementAria` matches a control's role, and its accessible name when you provide one. Pass the accessible name as a string; the `{ role, name }` object form isn't available yet. On Android the role maps to the widget's class (for example, `button` to `android.widget.Button`) and the accessible name matches its content description.
+
+Text matches the way it does in the browser. A `/pattern/` value in `elementText`, `elementId`, `elementTestId`, or `elementAria` is a regular expression, such as `"elementText": "/^Display is \\d+$/"`. Plain `elementText` and `elementAria` values treat a run of whitespace as one space. They also ignore invisible formatting characters, such as the bidirectional marks some apps put around numbers. Text you copy from the Recorder window's [element panel](/docs/get-started/record-a-test#add-steps-on-an-app) therefore matches even when the app adds characters you can't see. When an element has the `elementId` you gave but different text, the failure message shows the text it has.
 
 On Android, a control's `text` and its content description are two distinct attributes. `elementText` and `elementAria`'s name therefore target different things, and one control can carry both. On Windows, macOS, and iOS the two collapse to a single accessible name, so setting both `elementText` and `elementAria` on one step conflicts and fails. Specify one.
 
 For controls the semantic fields can't reach, `selector` accepts a native locator instead of a CSS selector:
 
-- An **XPath**. On Windows the element names are UIA control types, such as `//Button[@Name="Save"]`. On macOS and iOS they're XCUIElementType tags, such as `//XCUIElementTypeButton[@title="Add"]`. On Android they're widget classes, such as `//android.widget.Button[@text="Save"]`.
+- An **XPath**. On Windows the element names are UIA control types, such as `//Button[@Name="Save"]`. On macOS and iOS they're XCUIElementType tags, such as `//XCUIElementTypeButton[@title="Add"]`. On Android they're widget classes, such as `//android.widget.Button[@text="Save"]`. A selector starting with `/` or `(` counts as XPath, so absolute paths such as the `/*/…` ones `record` writes work too.
 - An **accessibility ID**, prefixed with `~`, such as `~SaveButton`. On Android this resolves to the control's content description, not its resource ID. A lone `elementId`/`elementTestId` already targets the resource ID for you.
 
 CSS selectors are browser-only and fail on app surfaces, as do the `elementClass` and `elementAttribute` fields. The error message names the supported alternatives.
@@ -311,6 +314,15 @@ Close an app surface with [`closeSurface`](/docs/actions/closesurface), referenc
 ```
 
 You don't have to close every app explicitly. Doc Detective closes any app surfaces that are still open when the run finishes.
+
+### Apps that were already running
+
+On Windows and macOS, the app driver can attach to an app that's already open instead of launching a new copy. On Windows 11, for example, Notepad runs every window in one process, so a `notepad.exe` surface can attach to a window you already had open. When Doc Detective detects this, it doesn't close or restart the app. If the check can't run, for example because PowerShell or `osascript` fails, the step launches the app as before.
+
+- On Windows, the surface might attach to a window that was open before the step. Closing the surface, or the end of the run, then leaves that window open.
+- On macOS, if the app is running when the step starts, Doc Detective attaches to it without relaunching it and leaves it running afterward. Because the app doesn't relaunch, it ignores `args` and `env`.
+
+In both cases the step still passes. Its description and the log carry a warning that the test attached to an app that was already running. The test then acts on that app's current state, such as an open document. For a clean, repeatable run, close the app before you run the test.
 
 ## Examples
 

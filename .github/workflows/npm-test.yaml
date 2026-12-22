@@ -21,13 +21,26 @@ on:
     # them at all — so a docs-only PR sat at "blocked" with nothing failing and
     # no way to satisfy the gate. The filter moved into the `changes` job below,
     # which decides whether there is anything to exercise. See ADR 01103.
+  # An approval starts the fixture fan-out, which a pull request otherwise runs
+  # only with the ci:full label (ADR 01323). Other reviews are ignored below.
+  # A dismissed blocking review can leave the PR approved with no new review.
+  pull_request_review:
+    types: [submitted, dismissed]
+  # Four of this workflow's checks are required, so they must report on the
+  # merge queue's commit too (ADR 01293).
+  merge_group:
   workflow_dispatch:
 
 # A label event for a label that isn't ci:* can't change what runs. It gets a
 # concurrency group of its own, so it doesn't cancel the run in progress, and
-# its `changes` job skips, so it reports nothing (ADR 01269).
+# its `changes` job skips, so it reports nothing (ADR 01269). Reviews get groups
+# of their own too, so they never cancel the pull request's run: an approval's
+# or a dismissal's `-review` group, or a throwaway one for any other review,
+# whose `changes` job skips (ADR 01323). A review on a ci:full PR counts as
+# "any other": it starts no fixtures, so it must not cancel a run that did. Groups are keyed by PR number, not
+# branch name, so a branch named `x-review` can't collide with `x`'s review run.
 concurrency:
-  group: test-${{ github.head_ref || github.ref }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && !startsWith(github.event.label.name, 'ci:') && format('-ignored-{0}', github.run_id) || '' }}
+  group: test-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}${{ github.event_name == 'pull_request_review' && ((github.event.review.state == 'approved' || github.event.action == 'dismissed') && !contains(github.event.pull_request.labels.*.name, 'ci:full') && '-review' || format('-ignored-{0}', github.run_id)) || ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !startsWith(github.event.label.name, 'ci:') && format('-ignored-{0}', github.run_id) || '') }}
   cancel-in-progress: true
 
 permissions:
@@ -51,11 +64,12 @@ jobs:
   # file list it selects tests from.
   changes:
     name: Detect code changes
-    if: ${{ !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !startsWith(github.event.label.name, 'ci:')) }}
+    if: ${{ !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !startsWith(github.event.label.name, 'ci:')) && (github.event_name != 'pull_request_review' || ((github.event.review.state == 'approved' || github.event.action == 'dismissed') && !contains(github.event.pull_request.labels.*.name, 'ci:full'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       code: ${{ steps.decide.outputs.code }}
+      full: ${{ steps.gate.outputs.full }}
       oses: ${{ steps.decide.outputs.oses }}
       ios: ${{ steps.decide.outputs.ios }}
       android: ${{ steps.decide.outputs.android }}
@@ -71,7 +85,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          # Set only in the merge queue, which has no PR to list files from.
+          MG_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
+          # Changed filenames are PR-controlled. One named like a workflow
+          # command (`::set-output …`, `::notice …`) must not run as one, so
+          # every listing runs with commands stopped under a random token, and
+          # the output heredoc's delimiter is random too (ADR 01323).
+          stop=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
           code=true
           # Fail-safe platform scope: every OS and both mobile leg sets, and no
           # file list, which runs every test.
@@ -99,7 +120,7 @@ jobs:
             # `|| true` keeps grep's no-match exit out of `set -e`.
             got=$(printf '%s\n' "$records" | grep -c '[^[:space:]]' || true)
             files=$(printf '%s\n' "$records" | tr '\t' '\n' | grep '[^[:space:]]' || true)
-            printf 'changed files:\n%s\n' "$files"
+            printf '::stop-commands::%s\nchanged files:\n%s\n::%s::\n' "$stop" "$files" "$stop"
             # The count must be TRUSTWORTHY before the list can be. A failed or
             # non-numeric metadata call must not read as "zero changed files":
             # that would skip the check below and hand a possibly-truncated list
@@ -122,6 +143,19 @@ jobs:
             else
               echo "could not read changed_files; running the matrix"
             fi
+          # The merge queue: diff the queue's commit against its base. Both
+          # sides of a rename appear with --no-renames, as a delete and an add.
+          # No truncation to worry about, and any git failure runs the matrix.
+          elif [ -n "$MG_BASE" ] && git fetch --no-tags --depth=1 origin "$MG_BASE" \
+            && files=$(git diff --name-only --no-renames "$MG_BASE" HEAD); then
+            printf '::stop-commands::%s\nchanged files:\n%s\n::%s::\n' "$stop" "$files" "$stop"
+            if decision=$(printf '%s\n' "$files" | node scripts/select-test-matrix.cjs --json); then
+              code=$(printf '%s' "$decision" | jq -r '.code')
+              oses=$(printf '%s' "$decision" | jq -c '.oses')
+              ios=$(printf '%s' "$decision" | jq -r '.ios')
+              android=$(printf '%s' "$decision" | jq -r '.android')
+              selectable=$files
+            fi
           fi
           # Only an explicit "false" skips. Anything else (crash, empty,
           # unexpected) coerces to true so the matrix stays on.
@@ -141,7 +175,37 @@ jobs:
           # completely and is short enough to pass along. Empty runs every test.
           count=$(printf '%s\n' "$selectable" | grep -c '[^[:space:]]' || true)
           [ "${count:-0}" -le 300 ] || selectable=''
-          { echo 'files<<EOF_CHANGED_FILES'; printf '%s\n' "$selectable"; echo 'EOF_CHANGED_FILES'; } >> "$GITHUB_OUTPUT"
+          { echo "files<<EOF_CHANGED_FILES_$stop"; printf '%s\n' "$selectable"; echo "EOF_CHANGED_FILES_$stop"; } >> "$GITHUB_OUTPUT"
+      # Full run (the fixture fan-out) or not (ADR 01323). A pull request waits
+      # for an approval or the ci:full label. A review on a ci:full PR doesn't
+      # start them: the label or push run covers that head. Read the CURRENT review state, not
+      # the event's, so a dismissed approval holds back again. A failed read
+      # leaves the decision empty, which the selector treats as run.
+      - name: Decide whether this is a full run
+        id: gate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          EVENT: ${{ github.event_name }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          REVIEW_DECISION=''
+          if [ -n "$PR" ]; then
+            REVIEW_DECISION=$(timeout 60 gh pr view "$PR" --repo "${{ github.repository }}" --json reviewDecision --jq '.reviewDecision') || REVIEW_DECISION=''
+          fi
+          export REVIEW_DECISION
+          full=$(node scripts/select-full-ci.cjs) || full=true
+          [ "$full" = "false" ] || full=true
+          echo "event=$EVENT review decision=${REVIEW_DECISION:-unknown} labels=$LABELS full=$full"
+          if [ "$full" != "true" ]; then
+            if [ "$EVENT" = "pull_request_review" ] && printf ',%s,' "$LABELS" | grep -q ',ci:full,'; then
+              echo "A review on a \`ci:full\` PR doesn't start the fixtures; the label or push run covers this head."
+            else
+              echo "Fixtures held back until the PR is approved or labeled ci:full."
+            fi
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
 
   # Smoke + unit/integration matrix (mocha) and the coverage ratchets. The bulk
   # of the *.spec.json fixtures no longer run here — see the `fixtures` job.
@@ -158,15 +222,21 @@ jobs:
   #
   # `needs.changes.result != 'skipped'`: an ignored label event skips
   # `changes` on purpose (see concurrency), and must not run anything.
+  #
+  # Not on an approving review: the pull_request run already reported the
+  # required contexts on this commit, and this skipped caller emits no nested
+  # check runs, so they stand. The review run is for the fixtures (ADR 01323).
   test:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.result != 'skipped' }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request_review' && needs.changes.result != 'skipped' }}
     uses: ./.github/workflows/test.yml
     with:
       run-matrix: ${{ needs.changes.result != 'success' || needs.changes.outputs.code == 'true' }}
       # Ubuntu plus the opted-in OSes on a PR; every OS if `changes` failed.
       oses: ${{ needs.changes.outputs.oses || '["ubuntu-latest","windows-latest","macos-latest"]' }}
-      full-suite: ${{ github.event_name != 'pull_request' }}
+      # The full suite runs 2 node 24 shards, but shards 3 and 4 are required,
+      # so the merge queue keeps the PR's shape (ADR 01293).
+      full-suite: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
       changed-files: ${{ needs.changes.outputs.files }}
     secrets:
       # Only forward HERETTO_* on trusted contexts (manual dispatch). PR
@@ -187,10 +257,14 @@ jobs:
   # without it a docs typo would fan out every bundle, Android and iOS included.
   fixtures:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    # Not in the merge queue: no fixture check is required, they ran on the PR,
+    # and the queue has no PR for the selector to narrow from (ADR 01293).
+    # On a pull request, only once it's approved or labeled ci:full (`full`,
+    # ADR 01323). An approving review re-runs this workflow to start them.
+    if: ${{ !cancelled() && github.event_name != 'merge_group' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || (needs.changes.outputs.code == 'true' && needs.changes.outputs.full != 'false')) }}
     uses: ./.github/workflows/fixtures.yml
     with:
       oses: ${{ needs.changes.outputs.oses || '["ubuntu-latest","windows-latest","macos-latest"]' }}
       ios: ${{ needs.changes.outputs.ios != 'false' }}
       android: ${{ needs.changes.outputs.android != 'false' }}
-      split: ${{ github.event_name == 'pull_request' }}
+      split: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_review' }}

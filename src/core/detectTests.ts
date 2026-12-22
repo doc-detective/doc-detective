@@ -11,10 +11,29 @@ import crypto from "node:crypto";
 import { validate } from "../common/src/validate.js";
 import { contentHash } from "../common/src/textUtils.js";
 import { readFile, resolvePaths } from "./files.js";
-import { log, fetchFile, makeRunTempDir, spawnCommand, runConcurrent, summarizeSchemaErrors, shortJson, specFileDigest } from "./utils.js";
+import {
+  log,
+  fetchFile,
+  makeRunTempDir,
+  spawnCommand,
+  runConcurrent,
+  summarizeSchemaErrors,
+  shortJson,
+  redactUrlForOutput,
+  specFileDigest,
+  isGlobPattern,
+  toGlob,
+  globBase,
+  ignoredBy,
+  isBuiltInExcluded,
+} from "./utils.js";
 import { diag } from "../cliOutput.js";
 import { loadHerettoContent, createApiClient, createRestApiClient, findScenario, getResourceDependencies, DEFAULT_SCENARIO_NAME } from "./integrations/heretto.js";
 import { requireYaml } from "./lazyYaml.js";
+import { isArazzo, defaultText, sameDefault } from "./portable/arazzo.js";
+import { loadSpec, shadowedInputs } from "./portable/loadSpec.js";
+import type { ArazzoInput } from "./portable/arazzo.js";
+import { hostWithOrigin } from "./nodeHost.js";
 import { expandIncludes, remapLocations, realpath } from "./includes.js";
 import { expandIncludeSteps, stepLocations, testKey } from "./includeSteps.js";
 import { matrixReferences } from "../common/src/matrix.js";
@@ -34,7 +53,7 @@ function loadParseContent() {
 // detection order and results are unchanged regardless of this value.
 const DETECTION_PARSE_CONCURRENCY = 8;
 
-export { detectTests, parseTests, generateSpecId, skipInvalidSpec, noteInvalidSpec, substituteFilePath };
+export { detectTests, startRunDefaults, endRunDefaults, parseTests, generateSpecId, skipInvalidSpec, noteInvalidSpec, substituteFilePath };
 
 /**
  * Replaces `$1` in a runShell fileType's strings with the file's path.
@@ -65,6 +84,8 @@ function substituteFilePath(value: any, file: string, platform: string = process
  * @returns {Promise<Array>} Array of test specifications
  */
 async function detectTests({ config }: { config: any }) {
+  // Defaults a detection outside any run left behind aren't this one's values.
+  dropOwners((owner) => !activeRuns.has(owner));
   const files = await qualifyFiles({ config });
   log(config, "debug", `FILES:`);
   log(config, "debug", files);
@@ -185,6 +206,84 @@ function skipInvalidSpec(config: any, file: string, message: string, validation:
   if (!config._strictSpecs) log(config, "warning", `${message}\n${summary}`);
 }
 
+// Arazzo input defaults this process put in process.env, by variable, with who
+// needs each one: the runs in progress, or a config that only detected tests.
+// ponytail: process.env is process-wide, as it is for step exports, so runs that
+// overlap still read each other's defaults. Give each run its own env to end that.
+const appliedDefaults = new Map<string, { name: string; text: string; value: any; source: string; owners: Set<object> }>();
+const activeRuns = new Set<object>();
+// Windows reads environment variables in any case.
+const envKey = (name: string) => (process.platform === "win32" ? name.toUpperCase() : name);
+
+// Takes away the owners `gone` picks, then clears each default nobody needs,
+// unless something has set the variable since.
+function dropOwners(gone: (owner: object) => boolean) {
+  for (const [key, { name, text, owners }] of appliedDefaults) {
+    for (const owner of owners) if (gone(owner)) owners.delete(owner);
+    if (owners.size) continue;
+    if (process.env[name] === text) delete process.env[name];
+    appliedDefaults.delete(key);
+  }
+}
+
+/** Marks a run as in progress. One with pre-resolved tests keeps the defaults already set, since detecting those tests set them. */
+function startRunDefaults(run: object, preResolved: boolean) {
+  activeRuns.add(run);
+  if (preResolved) for (const { owners } of appliedDefaults.values()) owners.add(run);
+}
+
+/** Clears the defaults only this run needed. Call it when the run settles, either way. */
+function endRunDefaults(run: object) {
+  activeRuns.delete(run);
+  dropOwners((owner) => owner === run);
+}
+
+// Sets each input's default, unless the variable has a value. A file's default
+// can't stand in for another file's, so two that differ throw, before any is set.
+function applyRunDefaults(inputs: ArazzoInput[], source: string, owner: object) {
+  const withDefault = inputs.filter((input) => input.default !== undefined);
+  for (const { name, default: value } of withDefault) {
+    const applied = appliedDefaults.get(envKey(name));
+    if (applied && !sameDefault(applied.value, value)) {
+      throw new Error(`The input \`${name}\` has a different default in \`${applied.source}\`. Set the \`${name}\` variable to choose the value for both.`);
+    }
+  }
+  for (const { name, default: value } of withDefault) {
+    appliedDefaults.get(envKey(name))?.owners.add(owner);
+    if (process.env[name] !== undefined) continue;
+    const text = defaultText(value);
+    process.env[name] = text;
+    appliedDefaults.set(envKey(name), { name, text, value, source, owners: new Set([owner]) });
+  }
+}
+
+// An Arazzo document (top-level `arazzo` key) runs as the spec it translates
+// to (ADR 01298). Returns null, noted as an invalid spec, when it can't
+// translate.
+async function arazzoFileToSpec(config: any, source: string, doc: any): Promise<any> {
+  try {
+    // A downloaded document's relative URLs resolve against where it came from,
+    // and a local one's as a spec's paths do (resolvePaths), so translation reads
+    // the description the run reads.
+    const remote = config._remoteUrls?.get(path.resolve(source));
+    const locate = (url: string) =>
+      /^https?:\/\//i.test(url) ? url : remote ? new URL(url, remote).href : path.resolve(config.relativePathBase === "cwd" ? "." : path.dirname(source), url);
+    const { spec, inputs } = await loadSpec(doc, { host: hostWithOrigin(config.origin), locate });
+    for (const entry of spec.openApi ?? []) entry.descriptionPath = locate(entry.descriptionPath);
+    // Defaults apply only once the translated spec is valid, so a rejected
+    // file can't set variables for the files after it.
+    const validation = validate({ schemaKey: "spec_v3", object: spec, addDefaults: false, structuredErrors: true });
+    if (!validation.valid) throw new Error(summarizeSchemaErrors(validation.errorObjects, spec));
+    for (const warning of shadowedInputs(inputs, process.env)) log(config, "warning", warning);
+    applyRunDefaults(inputs, remote ? redactUrlForOutput(String(remote)) : path.resolve(source), config._run ?? config);
+    return spec;
+  } catch (error: any) {
+    noteInvalidSpec(config, source, error.message);
+    if (!config._strictSpecs) log(config, "warning", `Skipped: ${source} is an Arazzo document that can't run.\n${error.message}`);
+    return null;
+  }
+}
+
 async function isValidSourceFile({ config, files, source, allowedExtensions }: { config: any; files: Set<string>; source: string; allowedExtensions: Set<string> }) {
   log(config, "debug", `validation: ${source}`);
   const allowed = allowedExtensions;
@@ -225,6 +324,10 @@ async function isValidSourceFile({ config, files, source, allowedExtensions }: {
         `${source} isn't a valid test specification. Skipping.`
       );
       return false;
+    }
+    if (isArazzo(content)) {
+      content = await arazzoFileToSpec(config, source, content);
+      if (!content) return false;
     }
     const validation = validate({
       schemaKey: "spec_v3",
@@ -532,8 +635,35 @@ async function qualifyFiles({ config }: { config: any }) {
       isFile = stat.isFile();
       isDir = stat.isDirectory();
     } catch {
+      // Not a path, so maybe a pattern (ADR 01278). Its sorted matches take its
+      // place in the sequence, in its phase. The search skips what `ignore`
+      // names and the built-in folders.
+      if (!isURL && isGlobPattern(source)) {
+        const pattern = path.isAbsolute(source) ? source : path.resolve(source);
+        const base = globBase(pattern);
+        const matches = fs
+          .globSync(toGlob(pattern), {
+            exclude: (match: string) => isBuiltInExcluded(base, match) || !!ignoredBy(match, config.ignore, true),
+          })
+          .map((match) => path.resolve(match))
+          .sort();
+        if (matches.length === 0) log(config, "warning", `Skipped: no files match \`${pattern}\`.`);
+        // concat, not a spread into splice: a spread passes each match as an
+        // argument, and V8 caps arguments at about 65k.
+        const entries = matches.map((match) => ({ source: match, phase }));
+        sequence = sequence.slice(0, i + 1).concat(entries, sequence.slice(i + 1));
+        continue;
+      }
       log(config, "warning", `Cannot access path: ${source}. Skipping.`);
       continue;
+    }
+    // A local path that `ignore` names is left out, even when listed directly.
+    if (!isURL) {
+      const pattern = ignoredBy(path.resolve(source), config.ignore, isDir);
+      if (pattern) {
+        log(config, "debug", `Skipped: \`${path.resolve(source)}\` matches \`ignore\` pattern \`${pattern}\`.`);
+        continue;
+      }
     }
 
     // If ditamap, process with `dita` to build files
@@ -574,9 +704,9 @@ async function qualifyFiles({ config }: { config: any }) {
         const objects = fs.readdirSync(dir);
         for (const object of objects) {
           const content = path.resolve(dir + "/" + object);
-          if (content.includes("node_modules")) continue;
-          // Doc Detective's own artifacts (run folders, summaries) aren't docs to test.
-          if (object === ".doc-detective") continue;
+          // node_modules and Doc Detective's own artifacts (run folders,
+          // summaries) aren't docs to test.
+          if (isBuiltInExcluded(source, content)) continue;
           // One statSync, reused for both predicates (same value per path).
           // statSync (not the Dirent from readdirSync withFileTypes) is kept
           // deliberately so symlink following is unchanged from before.
@@ -600,6 +730,11 @@ async function qualifyFiles({ config }: { config: any }) {
               "debug",
               `Skipping unreadable directory entry ${content}: ${err?.message ?? err}`
             );
+            continue;
+          }
+          const ignorePattern = ignoredBy(content, config.ignore, isDir);
+          if (ignorePattern) {
+            log(config, "debug", `Skipped: \`${content}\` matches \`ignore\` pattern \`${ignorePattern}\`.`);
             continue;
           }
           if (
@@ -851,6 +986,10 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
         } catch (err: any) {
           diag(`Failed to read/parse ${file}: ${err.message}`);
           content = await readFile({ fileURLOrPath: file });
+        }
+        if (isArazzo(content)) {
+          content = await arazzoFileToSpec(config, file, content);
+          if (!content) return null;
         }
       }
     } else {

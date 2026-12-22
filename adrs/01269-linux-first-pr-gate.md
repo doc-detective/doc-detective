@@ -8,6 +8,8 @@ decision-makers: hawkeyexl
 
 > Status note (ADR 01277): the `general-2` split is superseded. Under `split`, `general` now
 > runs as two `--shard` legs and a merge leg. The platform scope and opt-in labels stand.
+> `release.yml` now passes `split: true`, so the release gate splits `general` too. See the status
+> note in [ADR 01249](01249-general-fixture-bundle-timeout-45-min.md).
 
 ## Context and Problem Statement
 

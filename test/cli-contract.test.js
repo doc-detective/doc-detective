@@ -237,6 +237,46 @@ describe("CLI contract", function () {
       expect(fs.existsSync(path.join(cwd, ".doc-detective", "runs"))).to.equal(true);
     });
 
+    // ADR 01306: the results name the files the run wrote, as absolute paths.
+    it("names the run folder, its files, and --output in `files`", function () {
+      expect(run(["-i", "pass.spec.json", "-o", "results.json"]).status).to.equal(0);
+      const results = JSON.parse(fs.readFileSync(path.join(cwd, "results.json"), "utf8"));
+      const runDir = results.runDir;
+      expect(results.files).to.deep.equal({
+        runDir,
+        runResults: path.join(runDir, "testResults.json"),
+        runReport: path.join(runDir, "testResults.html"),
+        runSummary: path.join(runDir, "testResults.md"),
+        output: path.join(cwd, "results.json"),
+      });
+      for (const file of Object.values(results.files)) expect(fs.existsSync(file), file).to.equal(true);
+      expect(validate({ schemaKey: "report_v3", object: results }).valid).to.equal(true);
+    });
+
+    it("names each standalone reporter's file in `files`", function () {
+      const r = run(["-i", "pass.spec.json", "-r", "json,html,junit,markdown,cucumber", "--output-dir", "out", "-o", "r.json"]);
+      expect(r.status, r.stderr).to.equal(0);
+      const { files, runId } = JSON.parse(fs.readFileSync(path.join(cwd, "r.json"), "utf8"));
+      const out = path.join(cwd, "out");
+      expect(files).to.include({
+        output: path.join(cwd, "r.json"),
+        html: path.join(out, `testResults-${runId}.html`),
+        junit: path.join(out, "junit.xml"),
+        markdown: path.join(out, "doc-detective-summary.md"),
+        cucumber: path.join(out, "cucumber.json"),
+      });
+      // --output replaces the json reporter, so it writes no second copy.
+      expect(files).to.not.have.property("json");
+    });
+
+    it("puts `files` in --json stdout at a quiet log level", function () {
+      const r = run(["-i", "pass.spec.json", "--json", "-l", "silent"]);
+      expect(r.status, r.stderr).to.equal(0);
+      const { files, runDir } = JSON.parse(r.stdout);
+      expect(files.runSummary).to.equal(path.join(runDir, "testResults.md"));
+      expect(fs.existsSync(files.runSummary)).to.equal(true);
+    });
+
     it("isn't broken by a stale null results file from 4.x", function () {
       fs.writeFileSync(path.join(cwd, "testResults-1.json"), "null");
       const r = run(["run", "."]);
@@ -336,6 +376,12 @@ describe("CLI contract", function () {
         expect(r.stderr).to.include(`error: option '--shard <index/total>' argument '${value}' is invalid. ${expected}\n`);
       });
     }
+
+    it("points --shard's help at merging the shards", function () {
+      const r = run(["--help"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(0);
+      expect(r.stdout.replace(/\s+/g, " ")).to.match(/--shard <index\/total> .*doc-detective merge/);
+    });
 
     it("refuses a config `shard` index above its total with exit 2", function () {
       writeConfig({ shard: "5/4" });
@@ -667,6 +713,13 @@ describe("CLI contract", function () {
       expect(r.status, r.stdout + r.stderr).to.equal(1);
       const merged = JSON.parse(fs.readFileSync(path.join(cwd, "merged.json"), "utf8"));
       expect(fs.existsSync(path.join(merged.runDir, "testResults.json")), merged.runDir).to.equal(true);
+      // The merged run's own files, not a shard's (ADR 01306).
+      expect(merged.files).to.deep.include({
+        runDir: merged.runDir,
+        runResults: path.join(merged.runDir, "testResults.json"),
+        runSummary: path.join(merged.runDir, "testResults.md"),
+        output: path.join(cwd, "merged.json"),
+      });
       const next = run(["-i", "pass.spec.json,fail.spec.json", "--compare-to", merged.runDir, "-o", "next.json"]);
       expect(next.status, next.stdout + next.stderr).to.equal(1);
       const compared = JSON.parse(fs.readFileSync(path.join(cwd, "next.json"), "utf8"));
@@ -907,6 +960,103 @@ describe("CLI contract", function () {
       }
     });
 
+    // ADR 01307: stdout reporters wait for the file reporters, but not on their success.
+    it("still prints --json when a file reporter fails, then rejects", async function () {
+      const lines = [];
+      const original = console.log;
+      console.log = (line) => lines.push(String(line));
+      let error;
+      try {
+        const failing = async () => {
+          throw new Error("disk full");
+        };
+        await outputResults({ reporters: [failing, "jsonStdoutReporter"], logLevel: "silent" }, cwd, { specs: [] }).catch(
+          (e) => (error = e)
+        );
+      } finally {
+        console.log = original;
+      }
+      expect(error?.message).to.equal("disk full");
+      expect(JSON.parse(lines.join("\n"))).to.deep.equal({ specs: [] });
+    });
+
+    // Captures console.log while `outputResults` runs; returns [lines, error].
+    const capture = async (config, results, options) => {
+      const lines = [];
+      const original = console.log;
+      console.log = (line) => lines.push(String(line));
+      try {
+        await outputResults({ logLevel: "silent", ...config }, cwd, results, options);
+        return [lines, undefined];
+      } catch (error) {
+        return [lines, error];
+      } finally {
+        console.log = original;
+      }
+    };
+
+    it("writes --output before --json prints, and names it in both", async function () {
+      const output = path.join(cwd, "r.json");
+      const results = { specs: [] };
+      const [lines, error] = await capture({ reporters: ["jsonStdoutReporter"], output }, results);
+      expect(error).to.equal(undefined);
+      expect(JSON.parse(lines.join("\n")).files).to.deep.equal({ output });
+      expect(JSON.parse(fs.readFileSync(output, "utf8")).files).to.deep.equal({ output });
+    });
+
+    it("leaves out `output` when the --output write fails, still prints --json, then rejects", async function () {
+      fs.writeFileSync(path.join(cwd, "parent"), "a file, not a folder");
+      const [lines, error] = await capture(
+        { reporters: ["jsonStdoutReporter"], output: path.join(cwd, "parent", "r.json") },
+        { specs: [] }
+      );
+      expect(error).to.be.an("error");
+      expect(JSON.parse(lines.join("\n"))).to.deep.equal({ specs: [] });
+    });
+
+    it("names the run folder's summary when its JSON write fails", async function () {
+      const runDir = path.join(cwd, ".doc-detective", "runs", "r1");
+      fs.mkdirSync(path.join(runDir, "testResults.json"), { recursive: true });
+      const results = { runDir, runId: "r1", specs: [] };
+      await capture({ reporters: ["runFolder"] }, results, { command: "runTests" });
+      expect(results.files).to.deep.equal({
+        runDir,
+        runReport: path.join(runDir, "testResults.html"),
+        runSummary: path.join(runDir, "testResults.md"),
+      });
+    });
+
+    it("doesn't name a reporter's file that --output overwrote", async function () {
+      const output = path.join(cwd, "junit.xml");
+      const results = { specs: [] };
+      await capture({ reporters: ["junit"], output, outputDir: cwd }, results);
+      expect(results.files).to.deep.equal({ output });
+    });
+
+    it("finds that --output overwrote a reporter's file through another path to it", async function () {
+      fs.writeFileSync(path.join(cwd, "junit.xml"), "");
+      fs.linkSync(path.join(cwd, "junit.xml"), path.join(cwd, "results.json"));
+      const output = path.join(cwd, "results.json");
+      const results = { specs: [] };
+      await capture({ reporters: ["junit"], output, outputDir: cwd }, results);
+      expect(results.files).to.deep.equal({ output });
+    });
+
+    it("says which --output write failed, in the message rule's words", async function () {
+      fs.writeFileSync(path.join(cwd, "parent"), "a file, not a folder");
+      const output = path.join(cwd, "parent", "r.json");
+      const [, error] = await capture({ reporters: [], output }, { specs: [] });
+      expect(error.message).to.match(/^Couldn't write the results to .+parent.r\.json: .+\. Check `--output`\.$/);
+    });
+
+    it("masks a secret in the paths `files` names", async function () {
+      const { registerEnvValue } = await import("../dist/core/masking.js");
+      registerEnvValue("FILES_PATH_TOKEN", "files-path-secret-7f3a");
+      const results = { specs: [] };
+      await capture({ reporters: [], output: path.join(cwd, "files-path-secret-7f3a.json") }, results);
+      expect(results.files.output).to.not.include("files-path-secret-7f3a");
+    });
+
     it("names the platform and browser in the fourth --plain column", async function () {
       const counts = { pass: 1, fail: 0, warning: 0, skipped: 0 };
       const lines = [];
@@ -1099,6 +1249,23 @@ describe("CLI contract", function () {
       }
     });
 
+    it("teaches an agent every `inspect --stdio` op, within 80 columns", async function () {
+      // The ops come from the session's own refusal, so the help can't drift from them.
+      const { createInspectSession } = await import("../dist/recorder/inspect/session.js");
+      const { message } = await createInspectSession({ engine: {}, output: "x" }).handle({ op: "nope" });
+      const ops = [...message.split("Use ")[1].matchAll(/`(\w+)`/g)].map((m) => m[1]);
+      expect(ops).to.include.members(["start", "do", "close"]);
+      const help = run(["inspect", "--help"]).stdout;
+      expect(help).to.include("Agent protocol (--stdio):");
+      for (const op of ops) expect(help, op).to.include(`{"op":"${op}"`);
+      for (const line of help.split("\n")) expect(line.length, line).to.be.at.most(80);
+    });
+
+    it("has no `record` command (ADR 01284)", function () {
+      expect(run(["--help"]).stdout).to.not.match(/^\s+inspect/m);
+      expect(run(["inspect", "--help"]).stdout).to.not.include("record --stdio");
+    });
+
     it("lists the support path in top-level help", function () {
       expect(run(["--help"]).stdout).to.include("github.com/doc-detective/doc-detective/issues");
     });
@@ -1131,6 +1298,28 @@ describe("CLI contract", function () {
       expect(r.stderr).to.include("unknown command 'instal'");
       expect(r.stderr).to.include("Did you mean install?");
     });
+
+    it("points `record` at `inspect` (ADR 01284)", function () {
+      // With `--stdio` too, which the root doesn't know: the command is the problem, not the flag.
+      for (const args of [["record", "https://example.com"], ["record", "https://example.com", "--stdio"]]) {
+        const r = run(args);
+        expect(r.status, args.join(" ")).to.equal(2);
+        expect(r.stderr.split(/\r?\n/)[0], args.join(" ")).to.equal("error: unknown command 'record'. (Did you mean inspect?)");
+      }
+    });
+
+    for (const [args, line] of [
+      [["inspect"], "Couldn't start recording: give a URL or `--app`, or use `--stdio`."],
+      [["inspect", "https://example.com", "--stdio", "--yes"], "Couldn't start recording: `--stdio` can't be used with `--yes`."],
+      [["inspect", "--stdio", "--replay"], "Couldn't start recording: `--stdio` can't be used with `--replay`."],
+      [["inspect", "--stdio", "--no-editor"], "Couldn't start recording: `--stdio` can't be used with `--no-editor`."],
+    ])
+      it(`exits 2 for \`${args.join(" ")}\` (ADR 01281)`, function () {
+        const r = run(args);
+        expect(r.status).to.equal(2);
+        expect(r.stderr.trim()).to.equal(line);
+        expect(r.stdout).to.equal("");
+      });
 
     it("points a bare path at `run`", function () {
       const r = run(["docs/guide.md"]);

@@ -229,8 +229,10 @@ describe("local URL guard (ADR 01162)", function () {
       // connecting or at connect time.
       "/openapi-ref-redirect.yaml": () => text(openApiYaml(`http://other.example.test:${port}/redirect`)),
       "/openapi-ref-to-rebind.yaml": () => text(openApiYaml(`http://other.example.test:${port}/to-rebind`)),
-      // Relative refs in a description resolve against the working directory.
-      "/openapi-file.yaml": () => text(openApiYaml("./local-secret.json")),
+      "/openapi-file.yaml": () => text(openApiYaml(localFileUrl)),
+      // Relative refs in a description resolve against its own URL (ADR 01296).
+      "/deep/openapi.yaml": () => text(openApiYaml("./item.json")),
+      "/deep/item.json": () => json({ type: "boolean" }),
       "/public-doc.yaml": () =>
         text(`type: object\nproperties:\n  item:\n    $ref: '${secret()}'\n`),
       "/public-doc.json": () => refTo(secret()),
@@ -258,6 +260,7 @@ describe("local URL guard (ADR 01162)", function () {
       "/to-rebind": () => [302, `http://rebind.example.test:${port}/ref.png`],
       "/to-public": () => [302, `http://public.example.test:${port}/public-doc.json`],
       "/to-public-root.yaml": () => [302, `http://public.example.test:${port}/openapi.yaml`],
+      "/to-deep.yaml": () => [302, "/deep/openapi.yaml"],
       "/to-js": () => [302, "javascript:alert(1)"],
       "/loop": () => [307, "/loop"],
       "/no-location": () => [302, undefined],
@@ -798,6 +801,16 @@ describe("local URL guard (ADR 01162)", function () {
       definition.paths["/items"].get.responses["200"].content["application/json"].schema;
     assert.equal(schema.properties.id.type, "integer");
   });
+
+  // A redirect moves the base, as it does for a link in a web page.
+  for (const doc of ["deep/openapi.yaml?token=x", "to-deep.yaml"]) {
+    it(`resolves a remote description's relative $ref against its URL (${doc})`, async function () {
+      const definition = await loadDescription(`http://localhost:${port}/${doc}`);
+      const schema =
+        definition.paths["/items"].get.responses["200"].content["application/json"].schema;
+      assert.equal(schema.type, "boolean");
+    });
+  }
 
   it("loads a localhost description with a localhost $ref", async function () {
     const definition = await loadDescription(`http://localhost:${port}/openapi.yaml`);

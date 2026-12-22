@@ -25,7 +25,7 @@ name: Fixture Matrix
 on:
   workflow_call:
     # Platform scope (ADR 01269). The defaults are the full grid, so
-    # release.yml, which passes no inputs, keeps every leg before publish.
+    # release.yml, which passes only `split`, keeps every leg before publish.
     # npm-test.yaml narrows a pull request to Ubuntu plus what its labels and
     # paths opt in to.
     inputs:
@@ -644,6 +644,11 @@ jobs:
     # Headroom for the second (mobile-web, phase A5) gated run on the same
     # emulator — chromedriver download + Chrome session.
     timeout-minutes: 45
+    # Un-gates android-chrome-webview-autoscroll. Not set on the managed-boot
+    # leg, whose starved Pixel-profile Chrome 113 drops its web content from
+    # the accessibility tree mid-scroll (see that test's description).
+    env:
+      DD_FIXTURE_CHROME_AUTOSCROLL: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -878,6 +883,9 @@ jobs:
     if: needs.select.outputs.androidLegs != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    # Un-gates android-chrome-webview-autoscroll (see the reuse leg).
+    env:
+      DD_FIXTURE_CHROME_AUTOSCROLL: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -892,6 +900,13 @@ jobs:
       # Expose the freshly-built package so the action's bare `npx doc-detective`
       # (version: '') resolves THIS build instead of the published one.
       - run: npm link --no-audit --no-fund
+
+      # android-chrome-webview opens the test page from inside the emulator via
+      # the 10.0.2.2 host-loopback alias, so the server must be up first.
+      - name: Start test servers
+        run: |
+          node test/server/start.js &
+          node test/server/wait-ready.js
 
       # The action enables KVM (android: auto detects the android specs) and runs
       # the linked local build — no manual KVM step, no `install android`. Doc

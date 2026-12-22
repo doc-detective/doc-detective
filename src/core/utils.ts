@@ -1,5 +1,4 @@
-import { diag } from "../cliOutput.js";
-import { keepTail, maskDeep, maskString, noteVariableReference, registerEnvFile, registerEnvValue } from "./masking.js";
+import { keepTail, maskString } from "./masking.js";
 import { nearestCommand } from "../cliHelp.js";
 import { envFlag } from "../envFlag.js";
 import type { ErrorObject } from "ajv";
@@ -28,14 +27,25 @@ import { createRequire } from "node:module";
 import type { AxiosRequestConfig } from "axios";
 import { applyVerification, declarePage, VERIFIED_TOOL } from "./verification.js";
 import { validate } from "../common/src/validate.js";
+// Importing the Node host installs it as the portable core's host.
+import { loadAxios, loadEnvs } from "./nodeHost.js";
+import {
+  rollUpResults,
+  rollUpAssertions,
+  isRelativeUrl,
+  parseHeaders,
+  appendQueryParams,
+  redactUrlForOutput,
+  logLevelEnabled,
+  log,
+  replaceEnvs,
+  calculateFractionalDifference,
+  setInvalidStepMessage,
+  sanitizeFilesystemName,
+} from "./portable/helpers.js";
 
-// axios (~70 modules with its deps) loads on first use rather than at CLI
-// startup (see test/startup-modules.test.js). Cached, so hot paths pay the
-// dynamic import once.
-let axiosModule: Promise<typeof import("axios").default> | undefined;
-export function loadAxios(): Promise<typeof import("axios").default> {
-  return (axiosModule ??= import("axios").then((m) => m.default));
-}
+export { loadAxios };
+setInvalidStepMessage(invalidStepMessage);
 
 /**
  * Browser and driver versions for a context's report (ADR 01163), read from
@@ -139,6 +149,11 @@ export {
   sanitizeFilesystemName,
   hasVariable,
   compileFilter,
+  isGlobPattern,
+  toGlob,
+  globBase,
+  ignoredBy,
+  isBuiltInExcluded,
   isRetryableSessionError,
   classifyStepFailure,
   isSessionAlive,
@@ -379,29 +394,6 @@ async function runResourceAware<T>(
     }
   }
   await Promise.all(Array.from({ length: workerCount }, () => worker()));
-}
-
-// Roll child results up to a parent result: FAIL > WARNING > all-SKIPPED >
-// PASS. An empty list rolls up to SKIPPED (vacuously "all children skipped").
-function rollUpResults(children: Array<{ result?: string }>): string {
-  if (children.some((child) => child.result === "FAIL")) return "FAIL";
-  if (children.some((child) => child.result === "WARNING")) return "WARNING";
-  if (children.every((child) => child.result === "SKIPPED")) return "SKIPPED";
-  return "PASS";
-}
-
-// Roll up an action's verification ASSERTIONS to a step status. Unlike
-// `rollUpResults`, an empty (or falsy) assertion set rolls up to PASS, not
-// SKIPPED: zero applicable assertions plus successful EXECUTION is a PASS (the
-// action did its work, there was simply nothing to verify). Use this — not
-// `rollUpResults` — wherever an action's `assertions` array may legitimately be
-// empty (click/type/dragAndDrop/runBrowserScript). Actions that always emit at
-// least one record stay on `rollUpResults`.
-function rollUpAssertions(
-  assertions?: Array<{ result?: string }> | null
-): string {
-  if (!assertions || assertions.length === 0) return "PASS";
-  return rollUpResults(assertions);
 }
 
 // Bind a temp listener to port 0, capture the OS-assigned port, and release
@@ -1364,6 +1356,47 @@ function isTransientProcessInitError(
   return TRANSIENT_PROCESS_INIT_EXIT_CODES.has(Number(match[1]));
 }
 
+// Glob inputs and `ignore` (ADR 01278). Patterns use `/`; `\` is a separator,
+// never an escape, so Windows paths work as patterns.
+const GLOB_CHARS = /[*?[{]/;
+function toGlob(p: string): string {
+  return p.split("\\").join("/");
+}
+
+function isGlobPattern(source: string): boolean {
+  return GLOB_CHARS.test(source);
+}
+
+// The folder a pattern searches from: everything before the segment holding
+// the first glob character.
+function globBase(pattern: string): string {
+  const segments = toGlob(pattern).split("/");
+  const first = segments.findIndex((segment) => GLOB_CHARS.test(segment));
+  return path.resolve(segments.slice(0, first === -1 ? segments.length : first).join("/") || ".");
+}
+
+// The first `ignore` pattern that matches `file`, if any. A folder also matches
+// a pattern that names its contents, `folder/**`, so a walk can skip it whole.
+function ignoredBy(file: string, patterns: unknown, isDir = false): string | undefined {
+  if (!Array.isArray(patterns)) return undefined;
+  const target = toGlob(file);
+  return patterns.find((pattern: string) => {
+    const glob = toGlob(path.isAbsolute(pattern) ? pattern : path.resolve(pattern));
+    if (path.matchesGlob(target, glob)) return true;
+    return isDir && glob.endsWith("/**") && path.matchesGlob(target, glob.slice(0, -3));
+  });
+}
+
+// `node_modules` and Doc Detective's own `.doc-detective` folders are never
+// searched. Only segments below `root` count, so a project that lives inside
+// a `node_modules` folder can still be tested.
+function isBuiltInExcluded(root: string, file: string): boolean {
+  return path
+    .relative(root, file)
+    .split(/[\\/]/)
+    .some((segment) => segment === "node_modules" || segment === ".doc-detective");
+}
+
 function compileFilter(patterns?: string[] | unknown): RegExp[] {
   if (!Array.isArray(patterns) || patterns.length === 0) return [];
   // Trim each pattern before compiling so config / env / CLI inputs all
@@ -1906,22 +1939,15 @@ function runExitCode(results: any, config: any = {}): number {
   const specs = results?.summary?.specs;
   const tested = specs ? (specs.pass || 0) + (specs.fail || 0) + (specs.warning || 0) : 0;
   // A shard that got no specs from a non-empty run did its part (ADR 01275).
-  if (tested === 0) return results?.shard?.specs === 0 && results.shard.runSpecs > 0 ? 0 : 2;
+  // So did a run whose change affected none of its specs (ADR 01295).
+  if (tested === 0) {
+    const didItsPart = (slice: any) => slice?.specs === 0 && slice.runSpecs > 0;
+    return didItsPart(results?.shard) || didItsPart(results?.affected) ? 0 : 2;
+  }
   if (!shouldFailRun(results)) return 0;
   const compared = results.comparison?.summary;
   if (config.failOn === "new" && compared) return compared.new > 0 ? 1 : 0;
   return 1;
-}
-
-function isRelativeUrl(url: string) {
-  try {
-    new URL(url);
-    // If no error is thrown, it's a complete URL
-    return false;
-  } catch (error) {
-    // If URL constructor throws an error, it's a relative URL
-    return true;
-  }
 }
 
 // Is this WebdriverIO session a DEVICE (iOS/Android) session running in a WEB
@@ -1956,74 +1982,6 @@ const SETTLE_CEILING_MAX_MS = 3000;
  */
 function computeSettleCeiling(waitTimeout: number, elapsedMs: number): number {
   return Math.max(0, Math.min(SETTLE_CEILING_MAX_MS, waitTimeout - elapsedMs));
-}
-
-/**
- * Request headers as an object. The schema's string form has one
- * `Name: value` header per line; a line splits on its first colon, since values
- * hold colons (URLs, times), and a line without a name or a value is skipped.
- */
-function parseHeaders(headers: Record<string, string> | string | undefined): Record<string, string> {
-  if (typeof headers !== "string") return headers ?? {};
-  const out: Record<string, string> = {};
-  for (const line of headers.split(/\r?\n/)) {
-    const idx = line.indexOf(":");
-    if (idx === -1) continue;
-    const key = line.slice(0, idx).trim();
-    const value = line.slice(idx + 1).trim();
-    if (key && value) out[key] = value;
-  }
-  return out;
-}
-
-function appendQueryParams(
-  url: string,
-  params: Record<string, unknown> | undefined | null
-): string {
-  if (!params || typeof params !== "object" || Array.isArray(params)) return url;
-  const entries = Object.entries(params).filter(
-    ([, v]) => v !== undefined && v !== null
-  );
-  if (entries.length === 0) return url;
-
-  // Split off the fragment so new params land before it, not inside.
-  const hashIdx = url.indexOf("#");
-  const fragment = hashIdx >= 0 ? url.slice(hashIdx) : "";
-  const base = hashIdx >= 0 ? url.slice(0, hashIdx) : url;
-
-  const queryIdx = base.indexOf("?");
-  const pathAndAuthority = queryIdx >= 0 ? base.slice(0, queryIdx) : base;
-  const existingQuery = queryIdx >= 0 ? base.slice(queryIdx + 1) : "";
-
-  // Walk the existing query and drop only the segments whose key collides
-  // with a new entry; everything else is preserved byte-for-byte. Then
-  // append the new pairs (encoded fresh). This avoids re-encoding any
-  // non-colliding pair — `URLSearchParams.toString()` would otherwise
-  // normalize `+` for spaces and percent-encode `:` / `,` etc., which
-  // breaks signed URLs and strict backends. New params always go through
-  // encodeURIComponent so callers can pass arbitrary strings.
-  const newKeys = new Set(entries.map(([k]) => k));
-  const preservedSegments = existingQuery
-    ? existingQuery.split("&").filter((segment) => {
-        if (!segment) return false;
-        const eqIdx = segment.indexOf("=");
-        const rawKey = eqIdx >= 0 ? segment.slice(0, eqIdx) : segment;
-        let decodedKey: string;
-        try {
-          decodedKey = decodeURIComponent(rawKey);
-        } catch {
-          decodedKey = rawKey;
-        }
-        return !newKeys.has(decodedKey);
-      })
-    : [];
-  const newPairs = entries.map(
-    ([k, v]) =>
-      `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`
-  );
-
-  const query = [...preservedSegments, ...newPairs].join("&");
-  return pathAndAuthority + (query ? "?" + query : "") + fragment;
 }
 
 // Delete transient scratch files from the doc-detective temp directory.
@@ -2088,19 +2046,6 @@ function hasVariable(value: unknown): boolean {
   return typeof value === "string" && /\$[A-Za-z0-9_]/.test(value);
 }
 
-// Replace characters that are invalid in filenames on Windows (and often
-// problematic on other platforms) with `_`. Keeps dots, hyphens, and
-// alphanumerics untouched so names stay recognizable. Also rejects leading
-// dots that could turn the file into a traversal segment.
-function sanitizeFilesystemName(name: string, fallback: string): string {
-  if (!name || name === "." || name === "..") return fallback;
-  // Control chars 0x00-0x1f + Windows reserved: < > : " / \ | ? *
-  const cleaned = name.replace(/[\x00-\x1f<>:"/\\|?*]/g, "_");
-  // After replacement, guard against all-dots or empty results.
-  if (!cleaned || /^\.+$/.test(cleaned)) return fallback;
-  return cleaned;
-}
-
 // Derive a safe on-disk filename from a URL. URL-derived strings can contain
 // path separators (`/`, `\`), traversal segments (`..`), or characters that
 // are invalid in filenames on Windows (`:<>"|?*`). `path.basename` strips
@@ -2116,35 +2061,6 @@ function safeFilenameFromUrl(fileURL: string, fallback: string): string {
   raw = raw.split("?")[0].split("#")[0];
   const base = path.basename(raw.replace(/\\/g, "/"));
   return sanitizeFilesystemName(base, fallback);
-}
-
-// Strip query string and fragment from a URL for display/logging. S3
-// pre-signed URLs carry tokens/signatures in the query; leaking them into
-// step descriptions, debug logs, or result outputs exposes credentials.
-// The full URL with query is still used for the fetch itself — only the
-// *reported* form is redacted.
-function redactUrlForOutput(value: string): string {
-  try {
-    const url = new URL(value);
-    url.search = "";
-    url.hash = "";
-    // `toString()` re-serializes userinfo, so a basic-auth URL would publish
-    // its password alongside the host. These strings land in step descriptions,
-    // warnings, reports and CI logs, so clear both before serializing.
-    url.password = "";
-    url.username = "";
-    return url.toString();
-  } catch {
-    const stripped = value.split("?")[0].split("#")[0];
-    // Nothing parsed this, so match the authority textually: userinfo sits
-    // between `//` and the first `/`. `[^/]*` cannot cross that boundary, so it
-    // stops at the last `@` of the authority and leaves a later `@` in the path
-    // alone.
-    return stripped.replace(
-      /^((?:[a-zA-Z][a-zA-Z0-9+.-]*:)?\/\/)[^/]*@/,
-      "$1"
-    );
-  }
 }
 
 // Private/loopback/link-local IP ranges that binary URL fetches refuse to
@@ -2519,69 +2435,6 @@ function deepMerge(target: any, override: any): any {
       : override[key];
   }
   return result;
-}
-
-/**
- * Loads environment variables from a specified .env file.
- *
- * @async
- * @param {string} envsFile - Path to the environment variables file.
- * @param {Object} [options]
- * @param {boolean} [options.override=true] - Replace variables already set. The
- *   `loadVariables` step does, on purpose. A config-level `loadVariables` only
- *   fills unset ones, so the shell wins (ADR 01165).
- * @returns {Promise<Object>} An object containing the operation result.
- * @returns {string} returns.status - "PASS" if environment variables were loaded successfully, "FAIL" otherwise.
- * @returns {string} returns.description - A description of the operation result.
- */
-async function loadEnvs(envsFile: string, { override = true }: { override?: boolean } = {}) {
-  const fileExists = fs.existsSync(envsFile);
-  if (fileExists) {
-    const { default: dotenv } = await import("dotenv");
-    const { parsed } = dotenv.config({ path: envsFile, override, quiet: true });
-    registerEnvFile(parsed);
-    return { status: "PASS", description: "Envs set." };
-  } else {
-    return { status: "FAIL", description: "Invalid file." };
-  }
-}
-
-// Pure predicate: would `log(config, level, ...)` actually print at this
-// config.logLevel? Exported so hot call sites can GUARD expensive message
-// construction (e.g. `JSON.stringify(bigObject, null, 2)`) behind a cheap
-// check — the stringify then only runs when the message would be printed.
-// `log` itself delegates to this so the level policy has a single source of
-// truth and can never drift from the guard.
-function logLevelEnabled(config: any, level: string): boolean {
-  // Default an undefined/empty logLevel to "info" (parity with src/utils.ts#log,
-  // which already defaults to info). Without this fallback none of the branches
-  // below match an undefined logLevel, so the 2-arg `log(message, level)` form —
-  // which resets config to {} — silently dropped EVERY message, swallowing the
-  // error/warning logs emitted at 2-arg call sites in expressions.ts. An explicit
-  // level such as "silent" is preserved, so intentional silencing still
-  // suppresses all output. Defaulting here (rather than in `log`) keeps the guard
-  // predicate and `log` as a single source of truth for the level policy.
-  const currentLevel = config.logLevel || "info";
-  if (currentLevel === "error" && level === "error") return true;
-  if (
-    currentLevel === "warning" &&
-    (level === "error" || level === "warning")
-  )
-    return true;
-  if (
-    currentLevel === "info" &&
-    (level === "error" || level === "warning" || level === "info")
-  )
-    return true;
-  if (
-    currentLevel === "debug" &&
-    (level === "error" ||
-      level === "warning" ||
-      level === "info" ||
-      level === "debug")
-  )
-    return true;
-  return false;
 }
 
 /**
@@ -3164,36 +3017,6 @@ export async function applyEmulation(driver: any, browser: any): Promise<void> {
   }
 }
 
-function logLabel(config: any, level: string): string {
-  if (config?.logLevel === "debug") {
-    return `${new Date().toISOString()} (${level.toUpperCase()}) `;
-  }
-  if (level === "warning") return "Warning: ";
-  if (level === "error") return "Error: ";
-  return "";
-}
-
-async function log(config: any, level: string, message?: any) {
-  if (message === undefined) {
-    // 2-arg form: log(message, level)
-    message = config;
-    config = {};
-  }
-  const logLevelMatch = logLevelEnabled(config, level);
-
-  if (logLevelMatch) {
-    // stdout is for results. Labels and timestamps appear only at debug level.
-    const label = logLabel(config, level);
-    if (typeof message === "string") {
-      diag(`${label}${message}`);
-    } else if (typeof message === "object") {
-      if (label) diag(label.trimEnd());
-      // Masked before stringifying, so keys and escaped forms mask too (ADR 01178).
-      diag(JSON.stringify(maskDeep(message), null, 2));
-    }
-  }
-}
-
 // --- context `requires` gate ---------------------------------------------
 // Evaluates a context's `requires` capability gate (context_v3.requires):
 // `"node"` → `["node","ffmpeg"]` → `{ commands, files, env }`. All entries are
@@ -3321,67 +3144,6 @@ function evaluateContextRequirements({
       missing.push(`environment variable \`${name}\``);
   }
   return { met: missing.length === 0, missing };
-}
-
-// Env-var reference matcher for replaceEnvs, hoisted to module scope so it is
-// compiled ONCE rather than per string node on every recursive walk. The
-// trailing `(?![a-zA-Z0-9_$])` guard means a `$NAME$` token (a dollar on BOTH
-// sides — the `$KEY$` special-key / device-key sentinel vocabulary, e.g.
-// `$HOME$`, `$ENTER$`) is never treated as an env-var reference. Without it,
-// `$HOME$` matched the `$HOME` prefix and — on any host where $HOME is set
-// (every Unix box) — got rewritten to the home path, corrupting the sentinel.
-// A real env ref is `$NAME` NOT followed by another `$` (or word char).
-// Safe to share: used only via `String.prototype.match`, which does not rely
-// on or leave mutated `lastIndex` state.
-const ENV_VAR_REGEX = /\$[a-zA-Z0-9_]+(?![a-zA-Z0-9_$])/g;
-
-function replaceEnvs(stringOrObject: any): any {
-  if (!stringOrObject) return stringOrObject;
-  if (typeof stringOrObject === "object") {
-    // Iterate through object and recursively resolve variables
-    Object.keys(stringOrObject).forEach((key) => {
-      if (key === "__proto__" || key === "constructor" || key === "prototype") return;
-      // Resolve all variables in key value
-      stringOrObject[key] = replaceEnvs(stringOrObject[key]);
-    });
-  } else if (typeof stringOrObject === "string") {
-    const matches = stringOrObject.match(ENV_VAR_REGEX);
-    // If no matches, return string
-    if (!matches) return stringOrObject;
-    // Iterate matches
-    matches.forEach((match) => {
-      // Check if is declared variable. Own properties only: `$__proto__` or
-      // `$constructor` would otherwise read process.env's inherited members.
-      const name = match.substring(1);
-      let value: any = Object.hasOwn(process.env, name) ? process.env[name] : undefined;
-      noteVariableReference(name);
-      if (value) {
-        // A substituted value is masked in output (ADR 01178).
-        registerEnvValue(name, value);
-        // If match is the entire string instead of just being a substring, try to convert value to object
-        try {
-          if (
-            match.length === stringOrObject.length &&
-            typeof JSON.parse(value) === "object"
-          ) {
-            value = JSON.parse(value);
-          }
-        } catch {}
-        // Attempt to load additional variables in value
-        value = replaceEnvs(value);
-        // Replace match with variable value
-        if (typeof value === "string") {
-          // Replace match with value. Supports whole- and sub-string matches.
-          // A function replacer inserts `$&`, `$$`, etc. in the value literally.
-          stringOrObject = stringOrObject.replace(match, () => value);
-        } else if (typeof value === "object") {
-          // If value is an object, replace match with object
-          stringOrObject = value;
-        }
-      }
-    });
-  }
-  return stringOrObject;
 }
 
 // ===========================================================================
@@ -4290,22 +4052,6 @@ async function inContainer() {
 }
 
 /**
- * Calculates the fractional difference between two strings using Levenshtein distance.
- * @param {string} text1 - First string to compare
- * @param {string} text2 - Second string to compare
- * @returns {number} Fractional difference between 0 and 1, where 0 means identical
- *                   and 1 means completely different. Compare against maxVariation
- *                   thresholds directly (e.g., 0.1 for 10% tolerance).
- */
-function calculateFractionalDifference(text1: string, text2: string) {
-  const distance = llevenshteinDistance(text1, text2);
-  const maxLength = Math.max(text1.length, text2.length);
-  if (maxLength === 0) return 0; // Both strings are empty
-  const fractionalDiff = distance / maxLength;
-  return fractionalDiff;
-}
-
-/**
  * Serialize the value returned by a browser script into a string for assertion
  * and snapshotting. Strings pass through unchanged; other primitives and `null`
  * go through `String(value)` (preserving `NaN`/`Infinity`/`BigInt`, which JSON
@@ -4355,31 +4101,4 @@ function matchesExpectedOutput(serialized: string, expected: string): boolean {
     }
   }
   return serialized.includes(expected);
-}
-
-function llevenshteinDistance(s: string, t: string) {
-  if (!s.length) return t.length;
-  if (!t.length) return s.length;
-
-  const arr: number[][] = [];
-
-  for (let i = 0; i <= t.length; i++) {
-    arr[i] = [i];
-  }
-
-  for (let j = 0; j <= s.length; j++) {
-    arr[0][j] = j;
-  }
-
-  for (let i = 1; i <= t.length; i++) {
-    for (let j = 1; j <= s.length; j++) {
-      arr[i][j] = Math.min(
-        arr[i - 1][j] + 1, // deletion
-        arr[i][j - 1] + 1, // insertion
-        arr[i - 1][j - 1] + (s[j - 1] === t[i - 1] ? 0 : 1) // substitution
-      );
-    }
-  }
-
-  return arr[t.length][s.length];
 }

@@ -31,6 +31,24 @@
       "description": "Absolute path to the run's artifact folder (`<outputDir>/.doc-detective/runs/<runId>/`), where the `runFolder` reporter archives results and automatic screenshots and recordings are saved (nested under `specs/<specId>/tests/<testId>/contexts/<contextId>/`). Each step's `autoScreenshotPath` in the report is relative to this folder. System-populated.",
       "readOnly": true
     },
+    "files": {
+      "type": "object",
+      "description": "Absolute paths of the files the CLI wrote for this run, so a script or CI job can find them without parsing log lines. Each key is present only when its file was written: a reporter that's off, or a write that failed, leaves its key out. Only the `--output` file and `--json` output carry it: the `runFolder` reporter's `testResults.json` and the `json` reporter's file are written before it's known. System-populated.",
+      "readOnly": true,
+      "additionalProperties": false,
+      "properties": {
+        "runDir": { "type": "string", "description": "The run folder the `runFolder` reporter wrote to." },
+        "runResults": { "type": "string", "description": "The results JSON in the run folder, `testResults.json`." },
+        "runReport": { "type": "string", "description": "The HTML report in the run folder, `testResults.html`." },
+        "runSummary": { "type": "string", "description": "The Markdown summary in the run folder, `testResults.md`." },
+        "output": { "type": "string", "description": "The results file `--output` or the `output` config key named." },
+        "json": { "type": "string", "description": "The file the `json` reporter wrote." },
+        "html": { "type": "string", "description": "The file the `html` reporter wrote." },
+        "junit": { "type": "string", "description": "The file the `junit` reporter wrote." },
+        "markdown": { "type": "string", "description": "The file the `markdown` reporter wrote." },
+        "cucumber": { "type": "string", "description": "The file the `cucumber` reporter wrote." }
+      }
+    },
     "durationMs": {
       "type": "integer",
       "minimum": 0,
@@ -97,6 +115,66 @@
             "$ref": "spec_v3.schema.json#"
           }
         ]
+      }
+    },
+    "affected": {
+      "type": "object",
+      "description": "Which specs `changed` or `related` selected. Absent when neither was set. System-populated.",
+      "readOnly": true,
+      "additionalProperties": false,
+      "required": ["base", "mergeBase", "changedFiles", "relatedFiles", "all", "specs", "runSpecs"],
+      "properties": {
+        "base": {
+          "type": ["string", "null"],
+          "description": "The git base as resolved, like `origin/main`. `null` when only a `related` list was set, or when the base couldn't be read and every spec ran."
+        },
+        "mergeBase": {
+          "type": ["string", "null"],
+          "description": "The commit the diff ran from. `null` when `base` is."
+        },
+        "changedFiles": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Files changed since the base, relative to the git root, with `/` separators, sorted."
+        },
+        "relatedFiles": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "The `related` files, relative to the working directory, with `/` separators, sorted."
+        },
+        "all": {
+          "enum": [null, "config", "setup", "no-base", "no-citations"],
+          "description": "Why every spec ran, or `null` when the selection narrowed the run. `config`: the config file changed. `setup`: a `beforeAll` or `afterAll` spec was affected. `no-base`: the base couldn't be read. `no-citations`: manni couldn't load or read the citations."
+        },
+        "specs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Main-phase specs selected. `beforeAll` and `afterAll` specs aren't counted."
+        },
+        "runSpecs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Main-phase specs in the filtered run before selection. `beforeAll` and `afterAll` specs aren't counted."
+        },
+        "uncited": {
+          "type": "array",
+          "description": "Main-phase specs that run commands or reach your app, from pages that carry no citation, so they run on every change. A URL counts when it's relative, on localhost, on the config's `origin`, or built from a variable.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["specId", "page", "reaches", "changed"],
+            "properties": {
+              "specId": { "type": "string", "description": "The spec's ID." },
+              "page": { "type": "string", "description": "The page or spec file to add a citation to, relative to the working directory, with `/` separators." },
+              "reaches": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "The step types that reach outside the repository's files, such as `goTo` or `runShell`."
+              },
+              "changed": { "type": "boolean", "description": "Whether this change touched the spec or a file it reads. A CI check can require citations on these." }
+            }
+          }
+        }
       }
     },
     "shard": {
