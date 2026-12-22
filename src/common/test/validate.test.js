@@ -557,6 +557,78 @@ import { schemas } from "../dist/index.js";
         }
       });
 
+      it("should validate a runShell step whose stdio is a semanticMatch object (ADR 01312)", function () {
+        const stdio = { semanticMatch: "Explains that a vector database stores embeddings." };
+        const result = validate({
+          schemaKey: "step_v3",
+          object: { runShell: { command: "acme-ai ask", stdio } },
+        });
+        expect(result.valid, result.errors).to.be.true;
+        expect(result.object.runShell.stdio).to.deep.equal(stdio);
+      });
+
+      it("should keep a string runShell stdio as a string (ADR 01312)", function () {
+        for (const stdio of ["hello", "/^hel+o$/"]) {
+          const result = validate({
+            schemaKey: "step_v3",
+            object: { runShell: { command: "echo hello", stdio } },
+          });
+          expect(result.valid, result.errors).to.be.true;
+          expect(result.object.runShell.stdio).to.equal(stdio);
+        }
+      });
+
+      it("should reject a malformed semanticMatch stdio (ADR 01312)", function () {
+        for (const stdio of [
+          {},
+          { semanticMatch: "" },
+          { semanticMatch: ["Says hello."] },
+          { semanticMatch: "Says hello.", threshold: 0.5 },
+        ]) {
+          const result = validate({
+            schemaKey: "step_v3",
+            object: { runShell: { command: "echo hello", stdio } },
+          });
+          expect(result.valid, `expected invalid: ${JSON.stringify(stdio)}`).to.be.false;
+        }
+      });
+
+      it("should validate integrations.inference entries (ADR 01312)", function () {
+        for (const inference of [
+          [{ name: "local", provider: "decision" }],
+          [{ name: "local", provider: "decision", models: { decision: "./models/nemotron.gguf" } }],
+          [
+            {
+              name: "gpu-box",
+              provider: "decision",
+              baseUrl: "http://gpu-box:8080",
+              models: { decision: "nemotron-3.5-decision-8b" },
+            },
+          ],
+        ]) {
+          const result = validate({ schemaKey: "config_v3", object: { integrations: { inference } } });
+          expect(result.valid, `${JSON.stringify(inference)} — ${result.errors}`).to.be.true;
+          expect(result.object.integrations.inference).to.deep.equal(inference);
+        }
+      });
+
+      it("should reject malformed integrations.inference entries (ADR 01312)", function () {
+        for (const inference of [
+          {},
+          [{ provider: "decision" }],
+          [{ name: "", provider: "decision" }],
+          [{ name: "k", provider: "jev" }],
+          [{ name: "k" }],
+          [{ name: "k", provider: "decision", baseUrl: "" }],
+          [{ name: "k", provider: "decision", models: { decision: "" } }],
+          [{ name: "k", provider: "decision", models: { judge: "x" } }],
+          [{ name: "k", provider: "decision", apiKeyEnv: "KEY" }],
+        ]) {
+          const result = validate({ schemaKey: "config_v3", object: { integrations: { inference } } });
+          expect(result.valid, `expected invalid: ${JSON.stringify(inference)}`).to.be.false;
+        }
+      });
+
       it("should reject a runShell step whose shell is not a supported shell", function () {
         for (const bad of ["zsh", "sh", "", 5]) {
           const result = validate({
@@ -5725,6 +5797,12 @@ import { schemas } from "../dist/index.js";
           expect(result.valid).to.be.false;
         });
       }
+
+      it("validates a check marked unavailable, and only as true (ADR 01312)", function () {
+        const record = { statement: "$$outputs.stdioMatches == true", source: "implicit", result: "SKIPPED" };
+        expect(validate({ schemaKey: "assertion_v3", object: { ...record, unavailable: true } }).valid).to.be.true;
+        expect(validate({ schemaKey: "assertion_v3", object: { ...record, unavailable: false } }).valid).to.be.false;
+      });
 
       it("rejects an assertion record missing required result", function () {
         const result = validate({

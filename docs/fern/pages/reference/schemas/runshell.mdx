@@ -108,6 +108,17 @@ runShell | one of:<br/>- string<br/>- object([Run shell command (detailed)](/ref
 ```json
 {
   "runShell": {
+    "command": "acme-ai ask \"What is a vector database?\"",
+    "stdio": {
+      "semanticMatch": "Explains that a vector database stores embeddings and finds similar items."
+    }
+  }
+}
+```
+
+```json
+{
+  "runShell": {
     "command": "docker run hello-world",
     "workingDirectory": ".",
     "exitCodes": [

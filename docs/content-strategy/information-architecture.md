@@ -189,6 +189,7 @@ One track for the whole doc-testing job, subdivided by the interface the documen
 | Page | CUJ | ★ | Notes |
 |---|---|---|---|
 | Run shell & code steps | D1 | ★ | `runShell` / `runCode` / `runBrowserScript`, outputs. |
+| Check output that changes on every run | D1 | | Authored: `/docs/test-docs/check-output-meaning` (`test-code/check-output-meaning.mdx`), in the CLI, code & APIs sub-section. `runShell.stdio.semanticMatch` judged by a decision model (ADR 01312). Covers the statement, the first-run download, the four verdicts and their messages, and `outputs.semanticMatch`. Then a decision server through `integrations.inference`, and the skip causes. Examples are illustration-only, because a real check needs model weights or a server. |
 | HTTP & API testing | D2 | ★ | `httpRequest`, `checkLink`. |
 | Authenticate API requests | D2, P1 | | Authored: `/docs/test-docs/api-authentication` (`test-code/api-authentication.mdx`), in the CLI, code & APIs sub-section. Bearer and basic `Authorization` headers on `httpRequest` and `checkLink`, and a token from a sign-in request saved with step `variables` in a `beforeAll` spec and reused as `$NAME`. |
 | Run a mock backend for API tests | D2 | | Authored: `/docs/test-docs/mock-backend`. Recipe: start a mock server (Prism, json-server) as a `startSurface` `process` surface with `waitUntil`, point `httpRequest` at it, stop it with `closeSurface`. Inline test uses a dependency-free Node stand-in (`mock-api-server.cjs`). |

@@ -267,6 +267,9 @@ navigation:
               - page: Run shell & code
                 path: pages/docs/test-code/run-shell-and-code.mdx
                 slug: run-shell-and-code
+              - page: Check what output means
+                path: pages/docs/test-code/check-output-meaning.mdx
+                slug: check-output-meaning
               - page: HTTP & APIs
                 path: pages/docs/test-code/http-and-api.mdx
                 slug: http-and-api

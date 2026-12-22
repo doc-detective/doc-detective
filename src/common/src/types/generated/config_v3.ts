@@ -1605,9 +1605,9 @@ export interface RunShellCommandDetailed {
    */
   exitCodes?: number[];
   /**
-   * Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. Supports strings and regular expressions. To use a regular expression, the string must start and end with a forward slash, like in `/^hello-world.* /`.
+   * Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. A string matches as a substring, or as a regular expression when it starts and ends with a forward slash, like in `/^hello-world.* /`. An object with `semanticMatch` checks that stdout or stderr means what the statement says, judged by a decision model.
    */
-  stdio?: string;
+  stdio?: string | SemanticMatch;
   /**
    * File path to save the command's output, relative to `directory`.
    */
@@ -1679,6 +1679,12 @@ export interface RunShellCommandDetailed {
    */
   surface?: SurfaceByName | ProcessSurface;
 }
+export interface SemanticMatch {
+  /**
+   * A statement stdout or stderr must entail. A decision model judges it: the check passes when the output says this, fails when the output says the opposite or doesn't say it, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
+}
 export interface ProcessSurface {
   /**
    * Name of a background process started by a runShell/runCode `background` step.
@@ -1690,6 +1696,10 @@ export interface ProcessSurface {
  */
 export interface IntegrationsOptions {
   openApi?: (OpenApi & OpenAPIDescriptionTest)[];
+  /**
+   * Inference connections. `runShell.stdio.semanticMatch` uses the first entry whose `provider` is `decision`. With none, it runs `nemotron-3.5-decision-8b` in process.
+   */
+  inference?: InferenceConnection[];
   docDetectiveApi?: DocDetectiveOrchestrationAPI;
   heretto?: HerettoCMSIntegrations;
 }
@@ -1704,6 +1714,29 @@ export interface RequestHeadersObject {
 }
 export interface OpenAPIDescriptionTest {
   [k: string]: unknown;
+}
+export interface InferenceConnection {
+  /**
+   * Names the entry in logs, and in results as `outputs.semanticMatch.integration`.
+   */
+  name: string;
+  /**
+   * The `@hawkeyexl/inference` provider. `decision` runs a decision model in process, or calls `baseUrl`.
+   */
+  provider: "decision";
+  /**
+   * A System One decision server to call. Without it, the model runs in process.
+   */
+  baseUrl?: string;
+  /**
+   * The models this entry provides, by role.
+   */
+  models?: {
+    /**
+     * The decision model: a catalog alias, an `hf:` URI, or a `.gguf` path (resolved against the config file's folder) in process, or a server's model name with `baseUrl`. Defaults to `nemotron-3.5-decision-8b` in process. With `baseUrl`, it defaults to `nemotron-3.5-decision:8b-gguf-nvfp4`: llama-server answers with the model it loaded, and Ollama, vLLM, and SGLang need the name to match a model they serve.
+     */
+    decision?: string;
+  };
 }
 /**
  * Configuration for Doc Detective Orchestration API integration.

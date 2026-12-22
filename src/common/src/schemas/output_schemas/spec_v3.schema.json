@@ -5006,6 +5006,11 @@
                                         "WARNING",
                                         "SKIPPED"
                                       ]
+                                    },
+                                    "unavailable": {
+                                      "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                      "type": "boolean",
+                                      "const": true
                                     }
                                   },
                                   "examples": [
@@ -5697,6 +5702,11 @@
                                     "WARNING",
                                     "SKIPPED"
                                   ]
+                                },
+                                "unavailable": {
+                                  "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                  "type": "boolean",
+                                  "const": true
                                 }
                               },
                               "examples": [
@@ -6609,6 +6619,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -7531,6 +7546,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -8557,6 +8577,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -10375,6 +10400,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -21556,6 +21586,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -23766,6 +23801,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -25788,6 +25828,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -26469,8 +26514,27 @@
                                       ]
                                     },
                                     "stdio": {
-                                      "type": "string",
-                                      "description": "Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. Supports strings and regular expressions. To use a regular expression, the string must start and end with a forward slash, like in `/^hello-world.*/`."
+                                      "description": "Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. A string matches as a substring, or as a regular expression when it starts and ends with a forward slash, like in `/^hello-world.*/`. An object with `semanticMatch` checks that stdout or stderr means what the statement says, judged by a decision model.",
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "object",
+                                          "additionalProperties": false,
+                                          "required": [
+                                            "semanticMatch"
+                                          ],
+                                          "properties": {
+                                            "semanticMatch": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "description": "A statement stdout or stderr must entail. A decision model judges it: the check passes when the output says this, fails when the output says the opposite or doesn't say it, and returns a warning when the model can't tell. Configure the model with `integrations.inference`."
+                                            }
+                                          },
+                                          "title": "Semantic match"
+                                        }
+                                      ]
                                     },
                                     "path": {
                                       "type": "string",
@@ -26697,8 +26761,27 @@
                                         ]
                                       },
                                       "stdio": {
-                                        "type": "string",
-                                        "description": "Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. Supports strings and regular expressions. To use a regular expression, the string must start and end with a forward slash, like in `/^hello-world.*/`."
+                                        "description": "Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. A string matches as a substring, or as a regular expression when it starts and ends with a forward slash, like in `/^hello-world.*/`. An object with `semanticMatch` checks that stdout or stderr means what the statement says, judged by a decision model.",
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "required": [
+                                              "semanticMatch"
+                                            ],
+                                            "properties": {
+                                              "semanticMatch": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "description": "A statement stdout or stderr must entail. A decision model judges it: the check passes when the output says this, fails when the output says the opposite or doesn't say it, and returns a warning when the model can't tell. Configure the model with `integrations.inference`."
+                                              }
+                                            },
+                                            "title": "Semantic match"
+                                          }
+                                        ]
                                       },
                                       "path": {
                                         "type": "string",
@@ -26911,6 +26994,12 @@
                                     0
                                   ],
                                   "stdio": "/.*?/"
+                                },
+                                {
+                                  "command": "acme-ai ask \"What is a vector database?\"",
+                                  "stdio": {
+                                    "semanticMatch": "Explains that a vector database stores embeddings and finds similar items."
+                                  }
                                 },
                                 {
                                   "command": "docker run hello-world",
@@ -27142,6 +27231,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -28485,6 +28579,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -29748,6 +29847,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -35079,6 +35183,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -48620,6 +48729,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -49651,6 +49765,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -51870,6 +51989,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -52709,6 +52833,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -54780,6 +54909,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -57337,6 +57471,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -58134,6 +58273,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -60055,6 +60199,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -61069,6 +61218,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -62125,6 +62279,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -64275,6 +64434,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -65105,6 +65269,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -72445,6 +72614,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -73620,6 +73794,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -74535,6 +74714,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -75465,6 +75649,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -77429,6 +77618,11 @@
                                               "WARNING",
                                               "SKIPPED"
                                             ]
+                                          },
+                                          "unavailable": {
+                                            "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                            "type": "boolean",
+                                            "const": true
                                           }
                                         },
                                         "examples": [
@@ -78120,6 +78314,11 @@
                                           "WARNING",
                                           "SKIPPED"
                                         ]
+                                      },
+                                      "unavailable": {
+                                        "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                        "type": "boolean",
+                                        "const": true
                                       }
                                     },
                                     "examples": [
@@ -79032,6 +79231,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -79954,6 +80158,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -80980,6 +81189,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -82798,6 +83012,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -93979,6 +94198,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -96189,6 +96413,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -98211,6 +98440,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -98892,8 +99126,27 @@
                                             ]
                                           },
                                           "stdio": {
-                                            "type": "string",
-                                            "description": "Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. Supports strings and regular expressions. To use a regular expression, the string must start and end with a forward slash, like in `/^hello-world.*/`."
+                                            "description": "Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. A string matches as a substring, or as a regular expression when it starts and ends with a forward slash, like in `/^hello-world.*/`. An object with `semanticMatch` checks that stdout or stderr means what the statement says, judged by a decision model.",
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "object",
+                                                "additionalProperties": false,
+                                                "required": [
+                                                  "semanticMatch"
+                                                ],
+                                                "properties": {
+                                                  "semanticMatch": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "description": "A statement stdout or stderr must entail. A decision model judges it: the check passes when the output says this, fails when the output says the opposite or doesn't say it, and returns a warning when the model can't tell. Configure the model with `integrations.inference`."
+                                                  }
+                                                },
+                                                "title": "Semantic match"
+                                              }
+                                            ]
                                           },
                                           "path": {
                                             "type": "string",
@@ -99120,8 +99373,27 @@
                                               ]
                                             },
                                             "stdio": {
-                                              "type": "string",
-                                              "description": "Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. Supports strings and regular expressions. To use a regular expression, the string must start and end with a forward slash, like in `/^hello-world.*/`."
+                                              "description": "Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. A string matches as a substring, or as a regular expression when it starts and ends with a forward slash, like in `/^hello-world.*/`. An object with `semanticMatch` checks that stdout or stderr means what the statement says, judged by a decision model.",
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "additionalProperties": false,
+                                                  "required": [
+                                                    "semanticMatch"
+                                                  ],
+                                                  "properties": {
+                                                    "semanticMatch": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "description": "A statement stdout or stderr must entail. A decision model judges it: the check passes when the output says this, fails when the output says the opposite or doesn't say it, and returns a warning when the model can't tell. Configure the model with `integrations.inference`."
+                                                    }
+                                                  },
+                                                  "title": "Semantic match"
+                                                }
+                                              ]
                                             },
                                             "path": {
                                               "type": "string",
@@ -99334,6 +99606,12 @@
                                           0
                                         ],
                                         "stdio": "/.*?/"
+                                      },
+                                      {
+                                        "command": "acme-ai ask \"What is a vector database?\"",
+                                        "stdio": {
+                                          "semanticMatch": "Explains that a vector database stores embeddings and finds similar items."
+                                        }
                                       },
                                       {
                                         "command": "docker run hello-world",
@@ -99565,6 +99843,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -100908,6 +101191,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -102171,6 +102459,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -107502,6 +107795,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -121043,6 +121341,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -122074,6 +122377,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -124293,6 +124601,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -125132,6 +125445,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -127203,6 +127521,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -129760,6 +130083,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -130557,6 +130885,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -132478,6 +132811,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -133492,6 +133830,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -134548,6 +134891,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -136698,6 +137046,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -137528,6 +137881,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -144868,6 +145226,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -146043,6 +146406,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -146958,6 +147326,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [
@@ -147888,6 +148261,11 @@
                                                 "WARNING",
                                                 "SKIPPED"
                                               ]
+                                            },
+                                            "unavailable": {
+                                              "description": "`true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.",
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "examples": [

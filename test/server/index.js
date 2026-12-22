@@ -187,6 +187,44 @@ function createServer(options = {}) {
     res.type("text/csv").send(`id,name\n1,${req.params.name}\n`);
   });
 
+  // A System One decision endpoint (ADR 01312), so semantic-match fixtures run
+  // the whole path without model weights. It answers every question from the
+  // text alone, with this rule. Normalize means lowercase, punctuation
+  // stripped, whitespace collapsed:
+  //   - the state contains `UNSURE`: a middling split, no option at 0.8;
+  //   - the state contains `NOT:` followed by the statement: contradiction 0.94;
+  //   - the normalized state contains the normalized statement: entailment 0.96;
+  //   - otherwise: neutral 0.91.
+  // The model `no-such-model` answers 404, as a server that doesn't serve it.
+  app.post("/v1/systemone", (req, res) => {
+    const { state, questions, model } = req.body || {};
+    if (model === "no-such-model") {
+      return res.status(404).json({ error: `model "${model}" not found` });
+    }
+    if (!questions || typeof questions !== "object") {
+      return res.status(400).json({ error: "questions is required" });
+    }
+    const normalize = (text) =>
+      String(text).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+    const text = typeof state === "string" ? state : JSON.stringify(state);
+    const answers = {};
+    for (const [id, question] of Object.entries(questions)) {
+      const statement = normalize(question.instructions);
+      let probabilities;
+      if (text.includes("UNSURE")) {
+        probabilities = { entailment: 0.5, neutral: 0.3, contradiction: 0.2 };
+      } else if (normalize(text.replace(/NOT:/g, " notmarker ")).includes(`notmarker ${statement}`)) {
+        probabilities = { entailment: 0.02, neutral: 0.04, contradiction: 0.94 };
+      } else if (normalize(text).includes(statement)) {
+        probabilities = { entailment: 0.96, neutral: 0.03, contradiction: 0.01 };
+      } else {
+        probabilities = { entailment: 0.05, neutral: 0.91, contradiction: 0.04 };
+      }
+      answers[id] = { type: "choice", probabilities };
+    }
+    res.json({ answers });
+  });
+
   // Endpoint for testing DOC_DETECTIVE_API - returns resolved tests
   // IMPORTANT: Must be registered before the catch-all /api/:path route
   app.get("/api/resolved-tests", (req, res) => {

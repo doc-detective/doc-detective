@@ -27,7 +27,7 @@ const BUNDLES = [
     name: "general",
     dirs: ["navigation", "capture", "interactions", "routing", "http", "guards",
       "reporters", "cli", "process", "sessions", "detection", "emulation", "gherkin", "matrix", "audit",
-      "cleanup", "include-steps", "widget"],
+      "cleanup", "include-steps", "widget", "semantic"],
     // Unsplit macOS legs run 41 min or more (ADR 01249).
     timeout: 45,
     // Under `--split` (pull requests and releases), two shards (ADR 01277).

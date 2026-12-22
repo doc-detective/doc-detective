@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Check what command output means</title></head>
+<body>
+<!-- test {"testId":"http-shell-stdio-semanticmatch","detectSteps":true} -->
+<h1>Check what command output means</h1>
+<p>Run this command. It says hello:</p>
+<pre><code class="language-shell">node -e "console.log('It says hello.')"</code></pre>
+<!-- step {"runShell":{"command":"node -e \"console.log('It says hello.')\"","stdio":{"semanticMatch":"Says hello."}}} -->
+<!-- test end -->
+</body>
+</html>

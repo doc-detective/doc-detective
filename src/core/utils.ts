@@ -3284,7 +3284,19 @@ function resolveVerifiedId(results: any, id: string): string | null {
     : results.specs.flatMap((spec: any) => (spec?.tests || []).filter((test: any) => test?.testId === id));
   if (matches.length === 0) return null;
   const failed = matches.find((unit: any) => unit.result !== "PASS");
-  return failed ? (failed.result ?? null) : "PASS";
+  if (failed) return failed.result ?? null;
+  // A check that couldn't run on this machine (ADR 01312) isn't evidence: the
+  // unit keeps its existing date.
+  return matches.some(hasUnavailableCheck) ? "SKIPPED" : "PASS";
+}
+
+function hasUnavailableCheck(unit: any): boolean {
+  const tests = Array.isArray(unit?.tests) ? unit.tests : [unit];
+  return tests.some((test: any) =>
+    (test?.contexts ?? []).some((context: any) =>
+      (context?.steps ?? []).some((step: any) => (step?.assertions ?? []).some((a: any) => a?.unavailable === true))
+    )
+  );
 }
 
 // Post-run write-back: for every candidate source file, fill Doc Detective's
@@ -3443,10 +3455,12 @@ function applyBadgeAnchoredTests({ config, results, init = false }: { config: an
       const file = test.location.file ?? test.contentPath;
       const byLine = byFile.get(file) || new Map<number, LineWork>();
       const work: LineWork = byLine.get(test.location.line) || { checks: new Map() };
-      if (test.badge === true) work.badge = merge(work.badge, test.result);
+      // A check that couldn't run (ADR 01312) isn't evidence, as in resolveVerifiedId.
+      const outcome = test.result === "PASS" && hasUnavailableCheck(test) ? "SKIPPED" : test.result;
+      if (test.badge === true) work.badge = merge(work.badge, outcome);
       if (init && typeof test.testId === "string") {
         const { startIndex: start = 0, endIndex: end = 0 } = test.location;
-        const result = merge(work.checks.get(test.testId)?.result, test.result);
+        const result = merge(work.checks.get(test.testId)?.result, outcome);
         work.checks.set(test.testId, { result, start, end });
       }
       byLine.set(test.location.line, work);

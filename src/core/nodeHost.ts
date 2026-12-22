@@ -45,6 +45,8 @@ async function loadEnvs(envsFile: string, { override = true }: { override?: bool
 
 // openapi.ts imports utils.ts, so it loads on first use.
 const openApiModule = () => import("./openapi.js");
+// So does semanticMatch.ts, which loads the inference library only when a step asks.
+const semanticMatchModule = () => import("./semanticMatch.js");
 
 export const nodeHost: Host = {
   name: "node",
@@ -63,6 +65,7 @@ export const nodeHost: Host = {
     loadDescription: async (...args) => (await openApiModule()).loadDescription(...args),
     getOperation: async (...args) => (await openApiModule()).getOperation(...args),
   },
+  semanticMatch: async (input) => (await semanticMatchModule()).semanticMatch(input),
   compileExpression: (names, source) => new Function(...names, `return ${source};`) as (...values: any[]) => any,
   loadEnvFile: (file) => loadEnvs(file),
 };

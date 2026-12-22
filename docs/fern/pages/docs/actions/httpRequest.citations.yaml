@@ -80,6 +80,6 @@ docs/fern/pages/docs/actions/httpRequest.mdx:
     - id: echo-route
       source:
         file: test/server/index.js
-        lines: 242-274
+        lines: 280-312
         integrity: sha256-34e52514b554bae66cff998c5bb293c0a13e54f91cc5174d2b5b26f779fb93e6
-        commit-sha: 404d521cc9c5e521ee118337a8c37385a897caf2
+        commit-sha: 5246f395b42b9aed5ccb7e3ecbbd407009700289

@@ -499,6 +499,12 @@ These examples load `users.openapi.json` from the [OpenAPI example](#call-operat
 
 <Markdown src="examples/http-shell-stdio-regex/_variants.mdx" />
 
+### `stdio` as `semanticMatch`
+
+**Varies:** `runShell.stdio` · **Value:** `{"semanticMatch":"Says hello."}` · **Effect:** passes when a decision model judges that the output says the statement. The example's config points `integrations.inference` at the docs test server's decision endpoint, so it runs without model weights. See [Check output that changes on every run](/docs/test-docs/check-output-meaning).
+
+<Markdown src="examples/http-shell-stdio-semanticmatch/_variants.mdx" />
+
 ### `workingDirectory`
 
 **Varies:** `runShell.workingDirectory` · **Value:** `"."` · **Effect:** runs the command in the folder that holds the test file.

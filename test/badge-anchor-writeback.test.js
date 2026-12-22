@@ -169,6 +169,21 @@ describe("Badge-anchored test verification — write-back", function () {
       expect(read(f)).to.equal(before);
     });
 
+    // A check that couldn't run on this machine (ADR 01312) isn't evidence,
+    // though the test rolls up to PASS: no badge, no frozen id, no statement.
+    it("a PASS with a check that couldn't run writes nothing", function () {
+      const f = write("a.md", "# Doc\n\n<!-- test {\"badge\": true} -->\n<!-- step {\"runShell\": \"echo\"} -->\n<!-- test end -->\n");
+      const before = read(f);
+      const r = report(f, { line: 3, testId: "a.md~1a2b3c4d" });
+      const line = "<!-- test {\"badge\": true} -->";
+      r.specs[0].tests[0].location = { line: 3, startIndex: 7, endIndex: 7 + line.length };
+      r.specs[0].tests[0].contexts = [
+        { result: "PASS", steps: [{ result: "PASS", assertions: [{ statement: "$$outputs.stdioMatches == true", result: "SKIPPED", unavailable: true }] }] },
+      ];
+      applyBadgeAnchoredTests({ config: silent, results: r, init: true });
+      expect(read(f)).to.equal(before);
+    });
+
     it("a badge:true test with no location (e.g. a JSON/YAML spec test) warns and is skipped, not crashed", function () {
       const f = write("a.md", "# Doc\n");
       const logs = [];

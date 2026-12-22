@@ -17,6 +17,7 @@ Options for connecting to external services.
 Field | Type | Description | Default
 :-- | :-- | :-- | :--
 openApi | array of unknown | Optional. No description provided. | —
+inference | array of object([Inference connection](/reference/schemas/inference-connection)) | Optional. Inference connections. `runShell.stdio.semanticMatch` uses the first entry whose `provider` is `decision`. With none, it runs `nemotron-3.5-decision-8b` in process. | —
 docDetectiveApi | object([Doc Detective Orchestration API](/reference/schemas/doc-detective-orchestration-api)) | Optional. Configuration for Doc Detective Orchestration API integration. | —
 heretto | array of object([Heretto CMS integration](/reference/schemas/heretto-cms-integration)) | Optional. Configuration for Heretto CMS integrations. Each entry specifies a Heretto instance and a scenario to build and test. | —
 
@@ -25,6 +26,7 @@ heretto | array of object([Heretto CMS integration](/reference/schemas/heretto-c
 ```json
 {
   "openApi": [],
+  "inference": [],
   "docDetectiveApi": {
     "apiKeyFile": "example",
     "apiKey": "example"

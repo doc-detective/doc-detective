@@ -7466,7 +7466,24 @@
                 ]
               },
               "stdio": {
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "semanticMatch"
+                    ],
+                    "properties": {
+                      "semanticMatch": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                ]
               },
               "path": {
                 "type": "string"
@@ -8327,6 +8344,10 @@
             "WARNING",
             "SKIPPED"
           ]
+        },
+        "unavailable": {
+          "type": "boolean",
+          "const": true
         }
       },
       "$id": "assertion_v3.schema.json"
@@ -9343,6 +9364,43 @@
           "properties": {
             "openApi": {
               "$ref": "test_v3.schema.json#/properties/openApi"
+            },
+            "inference": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "provider"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "decision"
+                    ]
+                  },
+                  "baseUrl": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "models": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "decision": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              }
             },
             "docDetectiveApi": {
               "type": "object",
@@ -17414,7 +17472,24 @@
                 }
               },
               "stdio": {
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "semanticMatch"
+                    ],
+                    "properties": {
+                      "semanticMatch": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                ]
               },
               "path": {
                 "type": "string"
@@ -18251,6 +18326,10 @@
             "WARNING",
             "SKIPPED"
           ]
+        },
+        "unavailable": {
+          "type": "boolean",
+          "const": true
         }
       },
       "$id": "assertion_v3.nodefaults.schema.json"
@@ -19237,6 +19316,43 @@
           "properties": {
             "openApi": {
               "$ref": "test_v3.nodefaults.schema.json#/properties/openApi"
+            },
+            "inference": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "provider"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "decision"
+                    ]
+                  },
+                  "baseUrl": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "models": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "decision": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                }
+              }
             },
             "docDetectiveApi": {
               "type": "object",

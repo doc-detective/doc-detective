@@ -30,6 +30,25 @@ describe("routing: evaluateImplicitAssertions (generalized)", function () {
     assert.equal(assertions[0].source, "custom");
   });
 
+  it("a skip spec records SKIPPED without evaluating, and doesn't short-circuit (ADR 01312)", async function () {
+    const specs = [
+      { statement: "$$outputs.exitCode == 0", severity: "fail" },
+      { statement: "$$outputs.stdioMatches == false", skip: true },
+      { statement: "$$outputs.stdioMatches == true", severity: "fail" },
+    ];
+    const { assertions, status } = await evaluateImplicitAssertions(specs, ctx);
+    assert.deepEqual(
+      assertions.map((a) => a.result),
+      ["PASS", "SKIPPED", "PASS"]
+    );
+    assert.equal(status, "PASS");
+    // Marked, so a verification write-back can tell it from a short-circuit.
+    assert.deepEqual(
+      assertions.map((a) => a.unavailable),
+      [undefined, true, undefined]
+    );
+  });
+
   it("startFailed=true forces every spec to SKIPPED (no evaluation)", async function () {
     const specs = [
       { statement: "$$outputs.exitCode == 0", severity: "fail" },
