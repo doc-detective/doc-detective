@@ -69,13 +69,28 @@ RUN Set-ExecutionPolicy Bypass -Scope Process -Force; \
     } else { \
       npm install -g doc-detective@$env:PACKAGE_VERSION \
     }; \
-    if ($LASTEXITCODE -ne 0) { throw "npm install -g doc-detective failed with exit code $LASTEXITCODE" }; \
+    if ($LASTEXITCODE -ne 0) { throw ('npm install -g doc-detective failed with exit code ' + $LASTEXITCODE) }; \
     $help = (doc-detective --help 2>&1 | Out-String); \
     if ($help -match '(?m)^\s*(doc-detective(\.js)?\s+)?install\s') { \
       doc-detective install all --yes; \
-      if ($LASTEXITCODE -ne 0) { throw "doc-detective install all failed with exit code $LASTEXITCODE" } \
+      if ($LASTEXITCODE -ne 0) { throw ('doc-detective install all failed with exit code ' + $LASTEXITCODE) } \
     } else { \
       Write-Host '[postinstall] doc-detective install all unavailable in installed version. Skipping cache pre-warm.'; \
+      $global:LASTEXITCODE = 0 \
+    }
+
+# Every built-in language's pinned toolchain, so `runCode` runs with no
+# download (ADR 01260). Ruby has no Windows pin and comes through mise. A
+# version without `install languages` skips it.
+#
+# Docker passes this command to PowerShell as one argument, and Windows
+# strips the double quotes inside it, so messages use single quotes.
+RUN $help = (doc-detective install --help 2>&1 | Out-String); \
+    if ($help -match '(?m)^\s*languages(\s|$)') { \
+      doc-detective install languages --yes; \
+      if ($LASTEXITCODE -ne 0) { throw ('doc-detective install languages failed with exit code ' + $LASTEXITCODE) } \
+    } else { \
+      Write-Host '[build] doc-detective install languages unavailable in installed version. Skipping.'; \
       $global:LASTEXITCODE = 0 \
     }
 

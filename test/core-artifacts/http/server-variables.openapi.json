@@ -1,0 +1,43 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "A server with variables (ADR 01304 fixture)",
+    "version": "0.0.1"
+  },
+  "servers": [
+    {
+      "url": "http://{host}:{port}/api/{version}",
+      "variables": {
+        "host": {
+          "default": "localhost"
+        },
+        "port": {
+          "default": "8093"
+        },
+        "version": {
+          "default": "v1"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/users/{id}": {
+      "get": {
+        "operationId": "getUser",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "example": "7"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Echoed by the test server. `x-echo-path` is the path it got."
+          }
+        }
+      }
+    }
+  }
+}

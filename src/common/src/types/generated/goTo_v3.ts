@@ -6,11 +6,11 @@
 
 export type GoTo = GoToURLSimple | GoToURLDetailed;
 /**
- * Navigate to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable. A path is joined to `origin` from the config.
+ * Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.
  */
 export type GoToURLSimple = string;
 /**
- * Navigate to an HTTP or HTTPS URL.
+ * Navigate to an HTTP, HTTPS, or file URL.
  */
 export type GoToURLDetailed = {
   /**
@@ -45,7 +45,7 @@ export type GoToURLDetailed = {
          */
         tab?: string;
       };
-  url: TargetURL;
+  url: PageURL;
   /**
    * Protocol and domain to join to a `url` that starts with `/`. Overrides `origin` in the config.
    */
@@ -143,9 +143,9 @@ export type ByIndex1 = number;
  */
 export type ByName1 = string;
 /**
- * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`. A path is joined to `origin`.
+ * An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.
  */
-export type TargetURL = string;
+export type PageURL = string;
 /**
  * A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.
  */

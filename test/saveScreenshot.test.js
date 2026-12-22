@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import http from "node:http";
 import { createRequire } from "node:module";
 import dnsPromises from "node:dns/promises";
 import sinon from "sinon";
@@ -269,14 +270,15 @@ describeIfSharp("saveScreenshot unified assertions", function () {
 
   it("counts a one-level color change on every pixel (ADR 01142)", async function () {
     // pixelmatch 8 at the old threshold (0.0005) ignores this nudge; v7 counted
-    // it. Existing baselines must keep the v7 variation.
+    // it. `threshold: 0` keeps the v7 count; the 0.1 default (ADR 01220)
+    // deliberately ignores a nudge this small.
     const target = path.join(tmpDir, "shot.png");
     fs.writeFileSync(target, await makePngBuffer(100, 80, { r: 0, g: 128, b: 0 }));
     const result = await saveScreenshot({
       config,
       step: {
         stepId: "s3b",
-        screenshot: { path: target, maxVariation: 0.05, overwrite: "aboveVariation" },
+        screenshot: { path: target, maxVariation: 0.05, overwrite: "aboveVariation", threshold: 0 },
       },
       driver: fakeDriver(await makePngBuffer(100, 80, { r: 1, g: 128, b: 0 })),
     });
@@ -410,6 +412,33 @@ describeIfSharp("saveScreenshot unified assertions", function () {
     assert.equal(result.outputs.screenshotPath, target);
   });
 
+  it("config overwriteScreenshots:false beats a step's overwrite:true -> SKIPPED, reference unchanged", async function () {
+    const target = path.join(tmpDir, "shot.png");
+    const refBuf = await makePngBuffer(100, 80, { r: 255, g: 0, b: 0 });
+    fs.writeFileSync(target, refBuf);
+    const result = await saveScreenshot({
+      config: { overwriteScreenshots: "false" },
+      step: { stepId: "s7", screenshot: { path: target, overwrite: "true" } },
+      driver: fakeDriver(await makePngBuffer(100, 80, { r: 0, g: 255, b: 0 })),
+    });
+    assert.equal(result.status, "SKIPPED");
+    assert.ok(fs.readFileSync(target).equals(refBuf));
+  });
+
+  it("config overwriteScreenshots:true beats a step's overwrite:aboveVariation -> reference replaced", async function () {
+    const target = path.join(tmpDir, "shot.png");
+    const newBuf = await makePngBuffer(100, 80, { r: 0, g: 255, b: 0 });
+    fs.writeFileSync(target, await makePngBuffer(100, 80, { r: 255, g: 0, b: 0 }));
+    const result = await saveScreenshot({
+      config: { overwriteScreenshots: "true" },
+      step: { stepId: "s8", screenshot: { path: target, maxVariation: 0.05, overwrite: "aboveVariation" } },
+      driver: fakeDriver(newBuf),
+    });
+    assert.equal(result.status, "PASS");
+    assert.deepEqual(result.assertions, []);
+    assert.ok(fs.readFileSync(target).equals(newBuf));
+  });
+
   it("PNG decode error on a non-PNG reference -> EXECUTION FAIL, no assertions", async function () {
     const target = path.join(tmpDir, "shot.png");
     // Existing reference is NOT a valid PNG.
@@ -424,9 +453,66 @@ describeIfSharp("saveScreenshot unified assertions", function () {
       driver: fakeDriver(buf),
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Couldn't decode PNG/);
+    assert.match(result.description, /^Couldn't decode PNG for comparison: \S.*\.$/);
+    assert.doesNotMatch(result.description, /Error:/);
     // Execution error -> no assertion records.
     assert.equal(result.assertions, undefined);
+  });
+});
+
+// Every run shares `<os.tmpdir()>/doc-detective/`, and each run's `cleanTemp()`
+// sweeps it when it finishes. A concurrent run finishing between the reference
+// download and the comparison deleted the downloaded file, so the compare
+// failed with ENOENT (macOS fixture leg, run 46339029590). The comparison uses
+// the downloaded bytes, not the temp file.
+describeIfSharp("saveScreenshot URL reference vs a concurrent temp sweep", function () {
+  const BLOCK = "DOC_DETECTIVE_BLOCK_LOCAL_URLS";
+  const ALLOW = "DOC_DETECTIVE_ALLOW_LOCAL_URLS";
+  let server;
+  let url;
+  let outputDir;
+  let savedEnv;
+  before(async function () {
+    savedEnv = { [BLOCK]: process.env[BLOCK], [ALLOW]: process.env[ALLOW] };
+    delete process.env[BLOCK];
+    process.env[ALLOW] = "1";
+    outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-ref-sweep-"));
+    const png = await makePngBuffer(100, 80);
+    server = http.createServer((req, res) => {
+      res.writeHead(200, { "Content-Type": "image/png" });
+      res.end(png);
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    url = `http://127.0.0.1:${server.address().port}/ref-sweep-race.png`;
+  });
+  after(async function () {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(outputDir, { recursive: true, force: true });
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  it("compares against the fetched bytes after the temp file is swept", async function () {
+    const png = await makePngBuffer(100, 80);
+    const tempDir = path.join(os.tmpdir(), "doc-detective");
+    const driver = {
+      async takeScreenshot() {
+        // A concurrent run's cleanTemp() lands between fetch and compare.
+        for (const entry of fs.readdirSync(tempDir)) {
+          if (entry.endsWith("_ref-sweep-race.png")) fs.rmSync(path.join(tempDir, entry));
+        }
+        return png.toString("base64");
+      },
+    };
+    const result = await saveScreenshot({
+      config: { outputDir },
+      step: { stepId: "race1", screenshot: { path: url, maxVariation: 0.05 } },
+      driver,
+    });
+    assert.equal(result.status, "PASS", result.description);
   });
 });
 

@@ -384,3 +384,19 @@ describe("startSurfaceStep: parallel array form", function () {
     assert.equal(result.outputs.surfaces[0].name, "solo");
   });
 });
+
+describe("startSurfaceStep: toolchain env (ADR 01260)", function () {
+  it("passes the test's toolchain env to a process descriptor", async function () {
+    const { deps, calls } = stubDeps();
+    const result = await startSurfaceStep({
+      config,
+      step: { startSurface: { process: "go run .", name: "srv" } },
+      platform: process.platform === "win32" ? "windows" : "linux",
+      serverDeps: {},
+      deps,
+      env: { PATH: "/tc/go/bin", GOTOOLCHAIN: "local" },
+    });
+    assert.equal(result.status, "PASS", result.description);
+    assert.deepEqual(calls[0].descriptor.env, { PATH: "/tc/go/bin", GOTOOLCHAIN: "local" });
+  });
+});

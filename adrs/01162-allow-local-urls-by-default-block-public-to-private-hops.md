@@ -70,7 +70,8 @@ from a public address to a private one:
   * From then on, every private, loopback or link-local HTTP read and every local file read is
     refused, in default and strict mode. The message names the most recent public document. File
     reads include `file://` refs, and relative refs in a public root, which resolve against the
-    working directory.
+    working directory. (Since [ADR 01296](01296-resolve-openapi-refs-from-the-description.md), they
+    resolve against the root's URL, so they're HTTP reads.)
   * A local description can `$ref` local files and private addresses until it reads a public
     document.
 

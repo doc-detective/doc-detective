@@ -90,6 +90,17 @@ describe("goTo originParams / params", function () {
     assert.equal(qs.get("not_mine"), null, "config params must not leak onto absolute URLs");
   });
 
+  it("opens a file:// URL as absolute: no origin, no originParams, step params appended (ADR 01286)", async function () {
+    const { driver, calls } = stubDriver();
+    const step = { goTo: { url: "file:///C:/docs/page.html", params: { lang: "en" } } };
+    await goTo({
+      config: { origin: "https://my-app.com", originParams: { not_mine: "n" } },
+      step,
+      driver,
+    });
+    assert.equal(calls.url, "file:///C:/docs/page.html?lang=en");
+  });
+
   it("substitutes $VAR in originParams via replaceEnvs", async function () {
     process.env.TEST_DD_GOTO_TOKEN = "goto-env-xyz";
     try {

@@ -4,7 +4,7 @@ description: Start capturing a video of test execution.
 ---
 
 
-The `record` action starts recording test execution as a video file (MP4, WebM, or GIF). This is useful for debugging failed tests or creating multimedia documentation. Recordings are video only, with no audio track. Recording continues until your test reaches a `stopRecord` step.
+The `record` action starts recording test execution as a video file (MP4, WebM, or GIF). This is useful for debugging failed tests or creating multimedia documentation. Recordings are video only, unless the step sets `voiceover`. See [Captions and voiceover](#captions-and-voiceover). Recording continues until your test reaches a `stopRecord` step.
 
 <Note>
 Recording works with concurrent test runners (`concurrentRunners` > 1). The `browser` engine records each context's own window, so it always runs concurrently. The `ffmpeg` engine captures the whole shared display, so Doc Detective serializes `ffmpeg` recordings with other browser-based tests automatically. You don't need to set `concurrentRunners` to `1`. See [Recording engines](#recording-engines) for details.
@@ -20,6 +20,8 @@ You can specify the recording action in several ways:
   - `overwrite`: (Optional) What to do when a file already exists at the target path. Defaults to `"false"`, which skips the recording. Set to the string `"true"` to overwrite the file. Set to `"aboveVariation"` to replace it only when checkpoints show the flow meaningfully changed. See [Refreshing stale recordings automatically](#refreshing-stale-recordings-automatically) for `"aboveVariation"`.
   - `name`: (Optional) An identifier for this recording. A later `stopRecord` step can target it by name to stop a specific recording when several overlap. See [Multiple overlapping recordings](#multiple-overlapping-recordings) below.
   - `engine`: (Optional) The recording engine to use. See [Recording engines](#recording-engines) below.
+  - `captions`: (Optional) Write captions from each step's line: a `.vtt` or `.srt` file beside the video, and a caption track in `.mp4` and `.webm` files. See [Captions and voiceover](#captions-and-voiceover).
+  - `voiceover`: (Optional) Speak each step's line, and hold the video until it ends. Implies `captions`. See [Captions and voiceover](#captions-and-voiceover).
   - `surface`: (Optional) The surface to record. For browsers, a session, window, or tab reference, for example `{ "browser": "chrome", "tab": "demo" }`; omit to record the active tab. The recorder's own internal tab is never addressable by window/tab selectors. See [Test across multiple tabs, windows, and browsers](/docs/test-docs/multiple-tabs-and-windows). For native apps, the object form `{ "app": "<surface name>" }` records that app, cropped to its window by default. See [Recording app surfaces](#recording-app-surfaces).
 
 **Stopping the Recording:** Include a `stopRecord` step to end a recording at a specific point in your test. Doc Detective automatically finalizes any remaining recordings at the end of the test run.
@@ -34,7 +36,7 @@ Doc Detective doesn't blur page text during a recording. A page that displays th
 
 Recording uses one of two engines, selected by the optional `engine` field in the object format:
 
-- **`browser`:** Records the Chrome viewport using the browser's screen-capture API. It captures only the current browser tab, and keeps recording when that tab navigates. It works in headed and headless Chrome, and needs no display. It's safe to run with concurrency (when `concurrentRunners` is greater than 1), because each context records its own tab. The video matches the viewport's width. While Chrome records a tab, it shows a sharing bar that makes the page a little shorter. So the video can be a little shorter than the viewport.
+- **`browser`:** Records the Chrome viewport using the browser's screen-capture API. It captures only the current browser tab, and keeps recording when that tab navigates. It works in headed and headless Chrome, and needs no display. It's safe to run with concurrency (when `concurrentRunners` is greater than 1), because each context records its own tab. The video matches the viewport's size. While Chrome records a tab, it shows a sharing bar above the page. So Doc Detective makes the window taller by the bar's height until the recording stops. The page keeps its viewport size, and `verify.resolution` can assert it. In headed Chrome, a display too small for the taller window leaves the video about 58 pixels short, and Doc Detective warns. To assert an exact size there, run headless or pick a smaller viewport. Otherwise use `verify.resolution: true`, which skips the size check for the `browser` engine.
 - **`ffmpeg`:** Records the screen with FFmpeg, so it works for any application, not just Chrome. Doc Detective installs FFmpeg automatically, so you don't need to install it yourself. It needs a headed context, because a headless browser draws nothing on the screen.
 
 If you don't set `engine`, Doc Detective chooses one for you. It uses the `browser` engine for any Chrome context, headed or headless, and `ffmpeg` otherwise. A context that names no browser runs Chrome, headless, so it records with the `browser` engine.
@@ -59,7 +61,15 @@ Skipped: there's no display to capture. To record, install Xvfb or set DISPLAY, 
 
 For every check, see [Before you record](/docs/test-docs/automatic-recording#before-you-record).
 
-Headless Firefox and Safari can't be recorded, so their `record` steps are SKIPPED. To record them, set `headless: false`. Firefox has one exception. While [`autoRecord`](/docs/test-docs/automatic-recording) is on, which is the default, Doc Detective runs headless Firefox headed when the host can record the screen. Its `record` steps then record too. On a Linux host with no display, Doc Detective runs a headed context on Xvfb, so install Xvfb to record there.
+A recording can still fail to start after the checks pass, for example when Chrome doesn't answer the capture request in time. Doc Detective then warns and starts the recording again, once. If the second attempt fails too, the `record` step fails with the recorder's error. Steps before it keep their results. As after any failed step, Doc Detective skips the steps after it unless the step's [`onFail` routing](/reference/schemas/step-routing) says otherwise:
+
+```text
+Couldn't start the recording. The recorder returned an error on both attempts: script timeout: the script did not finish within 30000ms.
+```
+
+When `autoRecord` is unset, Doc Detective skips the automatic recording instead, so it never fails a test.
+
+Headless Firefox and Safari can't be recorded, so their `record` steps are SKIPPED. To record them, set `headless: false`. Firefox has one exception. While [`autoRecord`](/docs/test-docs/automatic-recording) is on, which is the default outside CI, Doc Detective runs headless Firefox headed when the host can record the screen. Its `record` steps then record too. On a Linux host with no display, Doc Detective runs a headed context on Xvfb, so install Xvfb to record there.
 
 ## Recording app surfaces
 
@@ -118,9 +128,13 @@ Names must be unique among recordings that are active at the same time. Suppose 
 
 The `browser` engine can own only one recorder per context. So when two recordings overlap and both would use it, the second falls back to the `ffmpeg` engine with a `viewport` target and emits a warning. See [Recording engines](#recording-engines) for details on engine selection.
 
+<Note>
+macOS can give frames to only one screen capture at a time. If a second `ffmpeg` recording in the same context gets none within 10 seconds, Doc Detective skips it and its `stopRecord`, and says why. The first recording keeps running. Stop the first one before you start another, or use the `browser` engine for one of them.
+</Note>
+
 ## Automatic recordings
 
-By default, Doc Detective records every context that drives a browser, a native app, or a device, from start to finish, with no `record` steps. That's useful for:
+Outside CI, Doc Detective records every context that drives a browser, a native app, or a device by default. It records each one from start to finish, with no `record` steps. That's useful for:
 
 - Building a video archive of every run
 - Replaying exactly what happened when a test fails
@@ -148,11 +162,21 @@ Automatic recordings wrap the whole context. Recording starts before the first s
                             └── <contextId>.mp4
 ```
 
-An automatic recording coexists with any explicit `record` and `stopRecord` steps in the same context. An untargeted `stopRecord` never stops the automatic recording, so a stray `stopRecord: true` can't cut the full-context video short. Doc Detective finalizes it during end-of-context cleanup.
+An automatic recording coexists with any explicit `record` and `stopRecord` steps in the same context, with two exceptions. In headless Chrome, and on macOS when a `record` step uses the `ffmpeg` engine, your `record` step replaces it. An untargeted `stopRecord` never stops the automatic recording, so a stray `stopRecord: true` can't cut the full-context video short. Doc Detective finalizes it during end-of-context cleanup.
 
 <Note>
-On Linux, each runner records its own virtual display with Xvfb, so automatic recordings stay isolated even when runs are concurrent. On Windows and macOS, concurrent automatic recordings share the same physical display and overlap. Doc Detective warns when a run records concurrently on those platforms.
+On Linux, each runner records its own virtual display with Xvfb, so automatic recordings stay isolated even when runs are concurrent. On Windows, concurrent automatic recordings with `autoRecord` set to `true` share the same physical display and overlap, and Doc Detective warns when that happens. On macOS, contexts that record the screen take turns, because macOS can give frames to only one screen capture at a time.
 </Note>
+
+## Captions and voiceover
+
+`captions` captions each step inside the recording, and `voiceover` reads each caption aloud. A step's line is its `caption` field, or, for a step detected from your docs, the sentence that holds it. With `voiceover`, the video holds after each step until its line ends. Words the voice can't read from its dictionary come from a pronunciation file. For the full walkthrough, see [Captions and voiceover](/docs/test-docs/captions-and-voiceover).
+
+```json title="record step"
+{ "record": { "path": "create-project.mp4", "overwrite": "aboveVariation", "voiceover": true } }
+```
+
+`stopRecord` writes `<video>.vtt` (or `.srt`) and `<video>.cues.json` beside the video. `cues.json` holds every line's times and text, the words the voice guessed, and a hash of the lines. Under `overwrite: "aboveVariation"`, a changed line replaces the recording. The voice speaks English only; in a non-English `locale` and on `.gif` recordings, the step returns WARNING and writes captions only.
 
 ## Recording checkpoints
 
@@ -234,16 +258,16 @@ The measured values land in the [`stopRecord` outputs](stoprecord) (`$$duration`
 
 ### Detecting staleness without re-recording
 
-Doc Detective skips the capture in two situations. The first is a headless run that the engine can't record, such as headless Firefox. The second is a target file that already exists under the default `overwrite: "false"`. In both, a step with `checkpoints` (or `aboveVariation`, which implies them) still compares its checkpoints against the committed baselines and reports whether the recording has gone stale. The `stopRecord` step returns WARNING with `stale: true` in its outputs, and a post-run hint points you at the fix.
+Doc Detective skips the capture in two situations. The first is a headless run that the engine can't record, such as headless Firefox while [`autoRecord`](#automatic-recordings) is off, which is the default in CI. With `autoRecord` on, Doc Detective runs headless Firefox headed when the host can record the screen, so it records. Headless Chrome records with the default `browser` engine, so it skips only when the `record` step sets the [`ffmpeg` engine](#recording-engines). The second is a target file that already exists under the default `overwrite: "false"`. In both, a step with `checkpoints` (or `aboveVariation`, which implies them) still compares its checkpoints against the committed baselines and reports whether the recording has gone stale. The `stopRecord` step returns WARNING with `stale: true` in its outputs, and a post-run hint points you at the fix.
 
 The fix depends on which skip you hit, and the `stopRecord` step's description names it:
 
-- **Headless run:** re-run the test on a headed context to refresh the recording.
+- **Headless run:** for headless Chrome, remove the `ffmpeg` engine setting from the `record` step, so the `browser` engine records it. For other browsers, re-run the test on a headed context to refresh the recording.
 - **Target already exists:** set `overwrite` to `"true"` or `"aboveVariation"`, or remove the file. With `aboveVariation`, the recording refreshes itself the moment it drifts, so this never comes up.
 
 Either way, detection is cheap and continuous. Your headless CI watches recording freshness on every run, and you only re-record when something actually changed. Skipped spans never write. There's no video, no baseline seeding, and no baseline updates.
 
-A headless browser renders fonts, scrollbars, and viewport dimensions slightly differently from a headed one. A checkpoint can then read as drift even when the recorded flow hasn't changed, so a clean recording flags as stale. If that happens in your headless runs, raise `checkpoints.maxVariation` just above the `maxCheckpointVariation` the `stopRecord` step reports. For example, if it reports `0.07`, try `0.1`. That absorbs the rendering noise while still surfacing genuine drift. A recording with no committed baselines yet always reports as stale, because there's nothing to compare against until you capture it headed once. Staleness surfaces as a WARNING, not a failure, so it won't fail your build on its own. To gate CI on a stale recording, parse `$$stale` or the results file's warning count, as described in [Fail CI when tests fail](/docs/ci/reporters-and-artifacts#step-6-fail-ci-when-tests-fail).
+A headless browser renders fonts, scrollbars, and viewport dimensions slightly differently from a headed one. A checkpoint can then read as drift even when the recorded flow hasn't changed, so a clean recording flags as stale. If that happens in your headless runs, raise `checkpoints.maxVariation` just above the `maxCheckpointVariation` the `stopRecord` step reports. For example, if it reports `0.07`, try `0.1`. That absorbs the rendering noise while still surfacing genuine drift. A recording with no committed baselines always reports as stale, because there's nothing to compare against. A skipped capture never seeds them, so the warning repeats on every run. To fix it, set `overwrite` to `"aboveVariation"` or remove the file, so the next run records the span. Then commit the baseline folder with the video. Staleness surfaces as a WARNING, not a failure, so it won't fail your build on its own. To gate CI on a stale recording, parse `$$stale` or the results file's warning count, as described in [Fail CI when tests fail](/docs/ci/reporters-and-artifacts#step-6-fail-ci-when-tests-fail).
 
 > For comprehensive options, see the [`record`](/reference/schemas/record) and [`stopRecord`](/reference/schemas/stoprecord) references.
 

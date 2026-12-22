@@ -674,19 +674,29 @@ describe("ffmpegRecorder", function () {
       expect(r.forcedSerial).to.equal(false);
     });
 
-    it("allows overlapping captures (parallel anyway) when opted in on win/mac", function () {
-      for (const platform of ["win32", "darwin"]) {
-        const r = computeEffectiveConcurrency({
-          requestedLimit: 4,
-          jobs: [ffmpegJob, plainJob],
-          platform,
-          xvfbAvailable: false,
-          allowOverlappingCaptures: true,
-        });
-        expect(r.limit, platform).to.equal(4);
-        expect(r.forcedSerial, platform).to.equal(false);
-        expect(r.overlappingCaptures, platform).to.equal(true);
-      }
+    it("allows overlapping captures (parallel anyway) when opted in on Windows", function () {
+      const r = computeEffectiveConcurrency({
+        requestedLimit: 4,
+        jobs: [ffmpegJob, plainJob],
+        platform: "win32",
+        xvfbAvailable: false,
+        allowOverlappingCaptures: true,
+      });
+      expect(r.limit).to.equal(4);
+      expect(r.forcedSerial).to.equal(false);
+      expect(r.overlappingCaptures).to.equal(true);
+    });
+
+    it("never overlaps captures on macOS, which gives frames to only one (ADR 01253)", function () {
+      const r = computeEffectiveConcurrency({
+        requestedLimit: 4,
+        jobs: [ffmpegJob, plainJob],
+        platform: "darwin",
+        xvfbAvailable: false,
+        allowOverlappingCaptures: true,
+      });
+      expect(r.forcedSerial).to.equal(true);
+      expect(r.overlappingCaptures).to.equal(undefined);
     });
 
     it("still forces serial for ffmpeg without the overlap opt-in (no regression)", function () {
@@ -839,6 +849,10 @@ describe("ffmpegRecorder", function () {
       expect(jobExclusiveResources(plainJob, { platform: "win32", xvfbAvailable: false })).to.deep.equal([]);
       // autoRecord overlap opt-in.
       expect(jobExclusiveResources(ffmpegJob, { platform: "win32", xvfbAvailable: false, allowOverlappingCaptures: true })).to.deep.equal([]);
+    });
+
+    it("tags ffmpeg recordings on macOS even under the autoRecord overlap opt-in (ADR 01253)", function () {
+      expect(jobExclusiveResources(ffmpegJob, { platform: "darwin", xvfbAvailable: false, allowOverlappingCaptures: true })).to.deep.equal(["display"]);
     });
 
     it("tags ffmpeg recordings on every platform, incl. Linux+Xvfb", function () {

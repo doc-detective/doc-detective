@@ -1,0 +1,16 @@
+{
+  "specId": "include-steps-shared-fails",
+  "description": "A step that fails if it runs. The `if: false` and `unsafe` tests include it, so a run that doesn't skip their included steps FAILs. It uses `$$with`, so it never runs on its own (ADR 01267).",
+  "tests": [
+    {
+      "testId": "fails-if-run",
+      "steps": [
+        {
+          "runShell": {
+            "command": "$$with.command"
+          }
+        }
+      ]
+    }
+  ]
+}

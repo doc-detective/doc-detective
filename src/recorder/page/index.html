@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Doc Detective Recorder</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* ADR 01283's look: dark is the canvas's palette, light the same accent and ratings on white. */
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff; --row: #f6f7f9; --line: #e3e6eb; --control: #d5d9e0; --fg: #1d2433; --muted: #5b6475;
+    --accent: #4f8cff; --on-accent: #0b1020; --rec: #ff5a52; --good: #3fb871; --ok: #e3a33b; --bad: #f06a6a;
+    --shadow: rgba(16, 24, 40, .18);
+    --mono: ui-monospace, "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --row: #161a21; --line: #232833; --control: #2f3644; --fg: #e8eaed; --muted: #9aa3b2; --shadow: rgba(0, 0, 0, .5); }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; position: relative; overflow: hidden; background: var(--bg); color: var(--fg); font: 14px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  button, input { font: inherit; color: inherit; }
+  code { font: 12px var(--mono); }
+  button { cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, input:focus-visible, .loc:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--control); border-radius: 8px; background: var(--row); }
+  .btn.primary { border: 0; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.quiet { background: none; color: var(--muted); min-height: 32px; padding: 0 10px; }
+  .btn[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .muted { color: var(--muted); }
+  .label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--rec); box-shadow: 0 0 0 4px color-mix(in srgb, var(--rec) 18%, transparent); }
+  .dot.paused { background: var(--muted); box-shadow: none; }
+  .title { display: flex; flex-direction: column; margin-right: auto; min-width: 0; }
+  .title h1 { margin: 0; font-size: 14px; font-weight: 600; }
+  .title span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  main { flex: 1; overflow: auto; padding: 16px; }
+  body.panel-open main { opacity: .35; }
+  /* The steps column fills the window, up to a readable width (ADR 01270). */
+  dd-test-editor, #chooser { display: block; max-width: 72rem; }
+  dd-step-form[hidden] { display: none; }
+  dd-test-editor, dd-action-picker, dd-step-form {
+    --dd-editor-fg: var(--fg); --dd-editor-bg: var(--row); --dd-editor-border: var(--line); --dd-editor-control-border: var(--control);
+    --dd-editor-muted: var(--muted); --dd-editor-accent: var(--accent); --dd-editor-error: var(--bad);
+  }
+  /* `--input` with several tests (ADR 01284): "Which test?", and the Test menu. */
+  #chooser h2 { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
+  #choices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  #choices button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 44px; padding: 10px 12px; text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--row); }
+  #choices button:hover { border-color: var(--accent); }
+  #choices b { font-weight: 600; }
+  #choices .muted { font-size: 12px; }
+  #testPick { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  #testMenu { min-height: 32px; padding: 0 8px; border: 1px solid var(--control); border-radius: 8px; background: var(--row); color: var(--fg); font-size: 13px; }
+
+  footer { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); min-height: 40px; }
+  footer code { color: var(--fg); }
+  #status { margin-left: auto; text-align: right; }
+  #status.error { color: var(--bad); }
+
+  /* The element panel slides up over the steps. */
+  #panel { position: absolute; left: 0; right: 0; bottom: 0; max-height: calc(100% - 64px); overflow: auto; display: flex; flex-direction: column; gap: 16px; padding: 18px 16px 16px; background: var(--row); border-top: 1px solid var(--control); border-radius: 16px 16px 0 0; box-shadow: 0 -12px 40px var(--shadow); animation: up .18s ease-out; z-index: 1; }
+  @keyframes up { from { transform: translateY(24px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #panel { animation: none; } }
+  .picked { display: flex; align-items: flex-start; gap: 10px; }
+  .picked > div { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .picked h2 { margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+  .picked h2 code { color: var(--muted); padding: 2px 6px; border: 1px solid var(--control); border-radius: 6px; font-weight: 500; }
+  #closePanel { width: 32px; padding: 0; font-size: 16px; }
+  fieldset { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  legend { margin-bottom: 6px; padding: 0; }
+  .loc { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; min-height: 44px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); cursor: pointer; }
+  .loc:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg)); }
+  .loc input { margin: 0; accent-color: var(--accent); }
+  .loc .way { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+  .loc .way b { font-weight: 500; white-space: nowrap; }
+  .loc .way code { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+  .rating { display: flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; }
+  .rating::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--dot); }
+  .rating.Recommended, .rating.Good { --dot: var(--good); }
+  .rating.Readable { --dot: var(--ok); }
+  .rating.Fragile { --dot: var(--bad); }
+  /* On a dark background the rating's word takes its color too; on white, amber text would be too faint. */
+  @media (prefers-color-scheme: dark) { .rating { color: var(--dot); } }
+  .loc .note { grid-column: 2 / 4; font-size: 12px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { min-height: 34px; padding: 0 12px; border: 1px solid var(--control); border-radius: 17px; background: none; }
+  .chip[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  #moreActions { border-style: dashed; color: var(--muted); }
+  #find { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--control); border-radius: 8px; background: var(--bg); }
+  .foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .foot .step { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .foot .step span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  #json { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The buttons stay in view below a long step form. */
+  .foot .buttons { display: flex; gap: 8px; position: sticky; bottom: -16px; padding: 10px 0 16px; background: var(--row); }
+  .foot .buttons .btn { min-height: 44px; border-radius: 10px; }
+  #try { flex: 1; background: none; }
+  #add { flex: 2; }
+
+  /* An app surface (ADR 01271): its screenshot and element tree. */
+  #surfaceBox { display: flex; flex-direction: column; gap: 8px; }
+  #surfaces { display: flex; flex-wrap: wrap; gap: 6px; }
+  .split { display: flex; flex-wrap: wrap; gap: 8px; }
+  #shot { max-width: 100%; flex: 1 1 260px; align-self: start; border: 1px solid var(--line); border-radius: 8px; cursor: crosshair; }
+  .treeBox { flex: 1 1 200px; min-width: 0; }
+  #tree { list-style: none; margin: 4px 0 0; padding: 0; max-height: 260px; overflow: auto; }
+  .node { display: block; width: 100%; min-height: 32px; text-align: left; background: none; border: 0; border-radius: 6px; padding: 2px 4px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .node:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="recDot" aria-hidden="true"></span>
+  <div class="title">
+    <h1 id="mode">Recording</h1>
+    <span id="where"></span>
+  </div>
+  <label id="testPick" hidden>Test <select id="testMenu"></select></label>
+  <button class="btn" id="pick" aria-pressed="false">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"></circle><path d="M12 2v4M12 18v4M2 12h4M18 12h4"></path></svg>
+    Pick element
+  </button>
+  <button class="btn primary" id="save">Save test</button>
+</header>
+<main>
+  <section id="chooser" aria-labelledby="chooserTitle" hidden>
+    <h2 id="chooserTitle">Which test?</h2>
+    <ul id="choices"></ul>
+  </section>
+  <dd-test-editor pick></dd-test-editor>
+</main>
+<section id="panel" aria-label="Picked element" hidden>
+  <div id="surfaceBox" hidden>
+    <div id="surfaces" aria-label="Surfaces"></div>
+    <div class="split">
+      <img id="shot" alt="The surface. Click an element to pick it.">
+      <div class="treeBox">
+        <input id="find" type="search" placeholder="Find by text, name, role, or id" aria-label="Find an element">
+        <ul id="tree"></ul>
+      </div>
+    </div>
+    <button class="btn quiet" id="refresh">Refresh</button>
+  </div>
+  <div class="picked">
+    <div><span class="muted" id="pickedLabel">Picked</span><h2 id="element"></h2></div>
+    <button class="btn quiet" id="pickAgain">Pick again</button>
+    <button class="btn quiet" id="closePanel" aria-label="Close">✕</button>
+  </div>
+  <fieldset id="ways"></fieldset>
+  <div id="then">
+    <span class="label">Then</span>
+    <div class="chips" id="chips"></div>
+  </div>
+  <div class="foot" id="foot" hidden>
+    <div class="step"><span id="adds"></span><code id="json"></code></div>
+    <dd-step-form id="stepForm" aria-label="Step options"></dd-step-form>
+    <div class="buttons">
+      <button class="btn" id="try">Try it</button>
+      <button class="btn primary" id="add">Run and add</button>
+    </div>
+  </div>
+</section>
+<dd-action-picker></dd-action-picker>
+<footer>
+  <span id="count">0 steps</span>
+  <span id="vars"></span>
+  <span id="status" role="status"></span>
+</footer>
+<script src="/recorder.js"></script>
+<script type="module" src="/host.js"></script>
+</body>
+</html>

@@ -145,9 +145,12 @@ Two additional decisions came out of live fixture verification:
   dead caps mapping, and adds a `workingDirectory` entry to the Windows
   `unsupportedFields`. The guidance says to launch through runShell if the cwd
   matters. The schema description says the field is reserved until a driver
-  honors it. It's reported upstream as
+  honors it. It wasn't reported upstream at the time:
   [appium-novawindows-driver#85](https://github.com/AutomateThePlanet/appium-novawindows-driver/issues/85)
-  alongside the HiDPI click miss. If a future driver gains real
+  covers only the HiDPI click miss. The `appWorkingDir` hang was later
+  reported as
+  [appium-novawindows-driver#103](https://github.com/AutomateThePlanet/appium-novawindows-driver/issues/103),
+  which the maintainers closed as fixed in NovaWindows v1.5.0. If a future driver gains real
   working-directory support, the field can be re-honored on that pinned
   version.
 

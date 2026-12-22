@@ -1,0 +1,74 @@
+{
+  "specId": "runCode-rust",
+  "description": "Runs `rust` code: output and `args`, a non-zero exit code, the short name `rs`, and a compiled background process (ADR 01259). Runs on every OS. CI installs the toolchain.",
+  "tests": [
+    {
+      "testId": "runCode-rust-output",
+      "steps": [
+        {
+          "runCode": {
+            "language": "rust",
+            "code": "fn main() {\n    println!(\"hello {}\", std::env::args().nth(1).unwrap());\n}\n",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-rust-exit-code",
+      "steps": [
+        {
+          "runCode": {
+            "language": "rust",
+            "code": "fn main() {\n    std::process::exit(3);\n}\n",
+            "exitCodes": [
+              3
+            ],
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-rust-short-name",
+      "steps": [
+        {
+          "runCode": {
+            "language": "rs",
+            "code": "fn main() {\n    println!(\"hello {}\", std::env::args().nth(1).unwrap());\n}\n",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-rust-background",
+      "steps": [
+        {
+          "runCode": {
+            "language": "rust",
+            "code": "fn main() {\n    println!(\"ready\");\n    std::thread::sleep(std::time::Duration::from_secs(60));\n}\n",
+            "timeout": 180000,
+            "background": {
+              "name": "runcode-rust-bg",
+              "waitUntil": {
+                "stdio": "ready"
+              }
+            }
+          }
+        },
+        {
+          "closeSurface": "runcode-rust-bg"
+        }
+      ]
+    }
+  ]
+}

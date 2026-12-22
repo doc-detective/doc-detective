@@ -23,6 +23,8 @@ overwrite | string | Optional. If `true`, overwrites the existing recording at `
 name | string | Optional. Identifier for this recording. A later `stopRecord` step can target it by name (`stopRecord: "<name>"`), which is how you stop a specific recording when several overlap. Names must be unique among recordings that are active at the same time. If omitted, the recording is anonymous and is stopped LIFO by an untargeted `stopRecord`.<br/><br/>Pattern: `\S` | —
 engine | one of:<br/>- string<br/>- object([Recording engine (detailed)](/reference/schemas/recording-engine-detailed)) | Optional. Recording engine to use. Either a string shorthand selecting the engine with defaults, or an object for full control. If unset, defaults to the `browser` engine for a Chrome context, headed or headless, and to `ffmpeg` otherwise. | —
 verify | object([Recording verify guards](/reference/schemas/recording-verify-guards)) | Optional. Structural assertions on the produced video file, evaluated when the recording stops. Unlike checkpoint drift (a WARNING), a violated guard FAILs the stopRecord step — these are properties you explicitly demand of the artifact. | —
+captions | one of:<br/>- boolean<br/>- object([Captions (detailed)](/reference/schemas/captions-detailed)) | Optional. Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voiceover` implies captions. | —
+voiceover | one of:<br/>- boolean<br/>- string<br/>- object([voiceover](/reference/schemas/voiceover)) | Optional. Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voiceover` settings, or the defaults. A voice name, such as `"michael"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only. | —
 checkpoints | one of:<br/>- boolean<br/>- object([Recording checkpoints (detailed)](/reference/schemas/recording-checkpoints-detailed)) | Optional. Capture a checkpoint screenshot after every step while this recording is active and compare each against a persistent baseline stored beside the recording (`<path>.checkpoints/` by default). Baselines seed on the first run; on later runs, per-checkpoint variation is reported in the `stopRecord` step's outputs, and variation beyond `maxVariation` surfaces as a WARNING. If `false` or unset, no checkpoints are captured. | —
 
 ## Examples
@@ -35,6 +37,8 @@ checkpoints | one of:<br/>- boolean<br/>- object([Recording checkpoints (detaile
   "overwrite": "false",
   "name": "example",
   "engine": "browser",
+  "captions": true,
+  "voiceover": true,
   "checkpoints": true
 }
 ```
