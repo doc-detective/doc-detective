@@ -2050,7 +2050,7 @@
         "schemas": {
           "string": {
             "type": "string",
-            "pattern": "^\\$[A-Za-z0-9_]+$",
+            "pattern": "^(\\$[A-Za-z0-9_]+|\\{\\{[^{}]+\\}\\})$",
             "transform": [
               "trim"
             ]
@@ -3399,14 +3399,14 @@
         "schemas": {
           "url": {
             "type": "string",
-            "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+            "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+|\\{\\{[^{}]+\\}\\})",
             "transform": [
               "trim"
             ]
           },
           "pageUrl": {
             "type": "string",
-            "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+            "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+|\\{\\{[^{}]+\\}\\})",
             "transform": [
               "trim"
             ]
@@ -6786,7 +6786,7 @@
         "schemas": {
           "path": {
             "type": "string",
-            "pattern": "^(?:https?:\\/\\/.+\\.(?:png|PNG)(?:\\?.*)?|.*\\.(?:png|PNG)|\\$[A-Za-z0-9_]+)$",
+            "pattern": "^(?:https?:\\/\\/.+\\.(?:png|PNG)(?:\\?.*)?|.*\\.(?:png|PNG)|\\$[A-Za-z0-9_]+|\\{\\{[^{}]+\\}\\})$",
             "transform": [
               "trim"
             ]
@@ -12087,7 +12087,7 @@
         "schemas": {
           "string": {
             "type": "string",
-            "pattern": "^\\$[A-Za-z0-9_]+$",
+            "pattern": "^(\\$[A-Za-z0-9_]+|\\{\\{[^{}]+\\}\\})$",
             "transform": [
               "trim"
             ]
@@ -13412,14 +13412,14 @@
         "schemas": {
           "url": {
             "type": "string",
-            "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+            "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+|\\{\\{[^{}]+\\}\\})",
             "transform": [
               "trim"
             ]
           },
           "pageUrl": {
             "type": "string",
-            "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+            "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+|\\{\\{[^{}]+\\}\\})",
             "transform": [
               "trim"
             ]
@@ -16755,7 +16755,7 @@
         "schemas": {
           "path": {
             "type": "string",
-            "pattern": "^(?:https?:\\/\\/.+\\.(?:png|PNG)(?:\\?.*)?|.*\\.(?:png|PNG)|\\$[A-Za-z0-9_]+)$",
+            "pattern": "^(?:https?:\\/\\/.+\\.(?:png|PNG)(?:\\?.*)?|.*\\.(?:png|PNG)|\\$[A-Za-z0-9_]+|\\{\\{[^{}]+\\}\\})$",
             "transform": [
               "trim"
             ]

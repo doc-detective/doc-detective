@@ -360,7 +360,7 @@ describe("OpenAPI servers and variables, in the CLI and runSpec (ADR 01304)", fu
       const saved = process.env.DD_EMPTY;
       process.env.DD_EMPTY = "";
       try {
-        assert.match(JSON.stringify(prepareStep({ find: "$DD_EMPTY" })), /\$DD_EMPTY/);
+        assert.match(JSON.stringify(await prepareStep({ find: "$DD_EMPTY" })), /\$DD_EMPTY/);
         assert.equal(replaceEnvs("$DD_EMPTY"), "$DD_EMPTY");
       } finally {
         if (saved === undefined) delete process.env.DD_EMPTY;

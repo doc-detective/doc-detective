@@ -1,9 +1,9 @@
 ---
 title: Expressions
-description: Reference runtime values and compare them with operators in variables, conditions, and assertions.
+description: Reference runtime values, compare them, and compute new ones in step fields, variables, conditions, and assertions.
 ---
 
-Expressions let you reference values produced during a test run and compare them with operators. Use an expression when you capture a value into a step variable, guard a step or test with a condition, or write a custom assertion.
+Expressions let you reference values produced during a test run, compare them, and compute new ones. Use an expression to fill in a step's field from an earlier step or to capture a value into a step variable. You can also use one to guard a step or test with a condition, or to write a custom assertion.
 
 ## Meta-value references
 
@@ -27,35 +27,94 @@ The references you can use depend on the action that produced them. For example,
 
 ### JSON pointer
 
-To drill into a resolved value, append a JSON pointer with `#/`. For example, in a step's `if` condition, after a step with the `stepId` `fetch-user` captures a response:
+To drill into a resolved value, append a JSON pointer with `#/`. For example, after a step with the `stepId` `fetch-user` gets a response:
 
 ```text
-$$steps.fetch-user.outputs.body#/data/0/email
+$$steps.fetch-user.outputs.response.body#/data/0/email
 ```
 
 ## Interpolation
 
-To embed an expression inside a larger string, wrap it in double curly braces. Doc Detective replaces each `{{...}}` with the resolved value and leaves the surrounding text intact. Interpolation works in the values of a step's `variables` object, where the expression reads that step's own outputs:
+To use an expression in a step's field, wrap it in double curly braces. Doc Detective replaces each `{{...}}` with its result and leaves the surrounding text intact. An expression can put in a value, compare values, or compute a new one:
 
 ```json
 {
-  "httpRequest": {
-    "url": "https://example.com/api/users",
-    "method": "post"
-  },
-  "variables": {
-    "USER_PATH": "/users/{{$$response.body.id}}"
-  }
+  "steps": [
+    {
+      "stepId": "create-user",
+      "httpRequest": {
+        "url": "https://example.com/api/users",
+        "method": "post"
+      }
+    },
+    {
+      "goTo": "https://example.com/users/{{$$steps.create-user.outputs.response.body.id}}"
+    },
+    {
+      "httpRequest": {
+        "url": "https://example.com/api/pages",
+        "method": "post",
+        "request": {
+          "body": {
+            "page": "{{$$steps.create-user.outputs.response.body.page + 1}}"
+          }
+        }
+      }
+    }
+  ]
 }
 ```
 
-Doc Detective doesn't interpolate `{{...}}` in other step fields, such as a `goTo` or `httpRequest` URL. There, the text stays as you wrote it. To use a captured value in a later step, reference the variable as `$NAME`, such as `"goTo": "https://example.com$USER_PATH"`. References to other steps' outputs, `$$steps.<stepId>.outputs`, work only in step `if` conditions and routing handlers. See [Reference values in conditions](/docs/get-started/how-testing-works#reference-values-in-conditions) and [Routing handlers](/docs/get-started/how-testing-works#routing-handlers).
+To put in a variable's value, you don't need an expression. Write `$NAME` on its own, such as `"goTo": "$BASE_URL/users"`. To compare it or compute with it, use an expression, such as `{{$COUNT * 2}}`.
 
-Doc Detective sometimes can't resolve an embedded expression, such as one containing a malformed `jq` query. It then leaves the original `{{...}}` text in place instead of substituting a partial or internal value, and logs a warning. Any other `{{...}}` expressions in the same string still resolve normally.
+### Where expressions work
+
+| Field | When Doc Detective resolves it | What it can read |
+| --- | --- | --- |
+| Any step field that takes text, such as a URL, a selector, a command, or a value in a request body | Before the step's action runs, and again on each retry | Earlier steps, as `$$steps.<stepId>.outputs`. Also `$$platform` and `$NAME`. |
+| `variables` | After the action runs | The same, and the step's own outputs, such as `$$response.body.id` |
+| `if` and `assertions` | See [When a condition is false](#when-a-condition-is-false) | Conditions are already expressions, so they don't need the braces. |
+
+A field that takes only a number or a boolean, such as `timeout`, doesn't take an expression. `wait` does. A step's `stepId` stays as written.
+
+When a field is one expression and nothing else, the result keeps its type. In the example, `page` is sent as a number. Inside longer text, an object becomes JSON.
+
+Doc Detective joins a relative file path to the spec's folder before the run, so an expression in one must give a relative path.
+
+### Text that stays as written
+
+Many tools use double curly braces for their own templates. In a field, Doc Detective reads `{{...}}` as an expression in these cases:
+
+- It has a `$$` reference, such as `{{$$steps.cart.outputs.exitCode}}`, or a [function](#function-operators).
+- It puts in a `$NAME` variable that's set, such as `{{$COUNT}}`.
+- It compares or computes with a `$NAME`, set or not, such as `{{$COUNT + 1}}`.
+
+Anything else stays as you wrote it, such as `docker inspect -f '{{.State.Status}}'`, `{{ name | upper }}`, and `{{ 1 + 1 }}`. So does `{{$NAME}}` when the variable isn't set.
+
+### When an expression can't be resolved
+
+When Doc Detective can't resolve an expression, it falls back to text, logs a warning with the reason, and runs the step. In a field, the original `{{...}}` stays in place, and other expressions in the same field still resolve. Common reasons are:
+
+- A step it names hasn't run, or has no such output.
+- A variable it compares or computes with isn't set.
+- The result is `null`, such as when `extract()` finds nothing. A request or response body can hold a `null`, so there it's kept.
+- A `jq()` query or a `totp()` secret isn't valid.
+
+A condition with an expression that can't be resolved [is false](#when-a-condition-is-false).
+
+### Braces in `variables`
+
+In `variables`, `{{...}}` with no operator or function is text with references in it. Doc Detective fills in the references and removes the braces. Put a space on each side of an operator there: `{{$$count * 2}}` computes, and `{{$YEAR-$MONTH}}` joins two values with a dash.
+
+A reference with no value stays as its name there, so `{{$$response.body.nope}}` saves `$$response.body.nope`. When a `jq()` query or a `totp()` secret isn't valid, the variable gets the original `{{...}}` text.
+
+### Values in commands
+
+Doc Detective puts a value into a `runShell` command or `runCode` code as text, whether it comes from an expression or from `$NAME`. The shell then reads it as part of the command, so a value with quotes, `;`, or `$(...)` in it can run as code. Don't put a value you don't control, such as text from a public API, into a command. Compare it in an `if` or `assertions` instead, where it's always data.
 
 ## Operators
 
-Use operators wherever Doc Detective evaluates a condition, such as a step or test `if` guard or a custom assertion. In a plain variable assignment, Doc Detective resolves meta-value references but doesn't evaluate comparison or word operators. Operator-like text in a captured value therefore stays untouched. The [function operators](#function-operators) are the exception, and they run everywhere.
+Use operators in a condition, such as a step or test `if` guard or a custom assertion, and inside `{{...}}`. A `variables` value without braces resolves references but not operators, so operator-like text such as `$$first > $$second` stays text. The [function operators](#function-operators) are the exception, and they run there too.
 
 ### Comparison operators
 
@@ -112,13 +171,37 @@ Compare every value. A condition with no comparison, word, or function operator 
 
 Keep parentheses and `!` off the operands of `contains`, `matches`, and `oneOf`: `!($$stdio.stderr contains "fatal")` gives the same answer whatever `stderr` holds. Put `oneOf` last, because its list runs to the end of the expression. For conditions that must all be true, you can also give `if` or `assertions` an array.
 
+### Arithmetic operators
+
+Compute with `+`, `-`, `*`, `/`, and `%` (remainder), and group with parentheses. Choose between two values with `condition ? yes : no`. Put a space on each side of each operator, since `-` can be part of a `stepId`:
+
+```text
+{{$$steps.cart.outputs.response.body.total * 100}}
+{{($COUNT + 1) % 10}}
+{{$$platform == windows ? "dir" : "ls"}}
+```
+
+Inside `{{...}}`, these symbols compute only when both sides are numbers. Otherwise they're text, with the values around them filled in:
+
+| Expression | Values | Result |
+| --- | --- | --- |
+| `{{$COUNT - 1}}` | `4` | `3` |
+| `{{$FIRST - $LAST}}` | `Ada` and `Lovelace` | `Ada - Lovelace` |
+| `{{$TITLE - My Site}}` | `Home` | `Home - My Site` |
+
+- When symbols follow each other, as in `{{$YEAR - $MONTH - $NAME}}`, one side that isn't a number makes them all text.
+- Text that reads as a number, such as a command's output or a variable, counts as a number. A value with a leading zero, such as `007`, doesn't.
+- To join two values, write them side by side: `{{$FIRST}}{{$LAST}}`. To keep a symbol between two numbers, put it outside the braces: `{{$YEAR}}-{{$MONTH}}`.
+
+A condition without braces always computes. There, `+` joins text, and any other symbol beside text doesn't give a number.
+
 ### Function operators
 
 These function operators are always available, including in a plain variable assignment:
 
 - **`jq(value, query)`**: Apply a [jq](https://jqlang.github.io/jq/) query to a value. `jq(value, ".count") == 1` compares the query's result to `1`. If a query in a step's `variables` fails, the step fails instead of storing the query's text in the variable.
 - **`extract(value, pattern)`**: Return the first capture group of a regular expression match against a string, or the full match when the pattern has no capture group. Returns `null` if the pattern doesn't match. Unlike `matches`, write `pattern` as a bare or quoted string (`"[0-9a-f]+"`), not a `/pattern/` literal. `extract` passes `pattern` straight to `new RegExp()`. Wrapping it in slashes makes the slashes part of the literal text to match, which won't find what you expect.
-- **`totp(secret)`**: Return the current 6-digit time-based one-time password (TOTP) for a base32 `secret`, the code an authenticator app shows. It uses RFC 6238 with SHA-1 and a 30-second window, the settings most sites use. The secret can contain spaces, lowercase letters, and `=` padding. If fewer than 3 seconds remain in the current window, `totp()` waits for the next one. That way the code doesn't expire before a step submits it. A secret that isn't base32 leaves the `{{...}}` text in place. Doc Detective then logs ``Couldn't generate a TOTP code: the secret isn't valid base32.`` A bare `totp()` in a step's `variables` fails the step instead. In a step's `variables`, Doc Detective substitutes `$NAME` environment variables before it evaluates the expression. So `totp("$TOTP_SECRET")` reads the secret from the environment. For a sign-in example, see [Sign in with a one-time code](/docs/ci/secrets#sign-in-with-a-one-time-code).
+- **`totp(secret)`**: Return the current 6-digit time-based one-time password (TOTP) for a base32 `secret`, the code an authenticator app shows. It uses RFC 6238 with SHA-1 and a 30-second window, the settings most sites use. The secret can contain spaces, lowercase letters, and `=` padding. If fewer than 3 seconds remain in the current window, `totp()` waits for the next one. That way the code doesn't expire before a step submits it. A secret that isn't base32 leaves the `{{...}}` text in place, and Doc Detective logs why. A bare `totp()` in a step's `variables` fails the step instead. `totp("$TOTP_SECRET")` reads the secret from the environment, so you can type the code directly, such as `"type": "{{totp(\"$TOTP_SECRET\")}}"`. Doc Detective masks the code in its output. For a sign-in example, see [Sign in with a one-time code](/docs/ci/secrets#sign-in-with-a-one-time-code).
 
 Expressions aren't general JavaScript. Only the syntax on this page works everywhere a spec runs, including the [widget](/docs/test-docs/embed-api-widget). The exception is `jq()`, which the widget doesn't run.
 
@@ -156,6 +239,8 @@ Doc Detective preserves backslash escapes inside the pattern, so character class
 
 - `$$outputs.code matches /\d/` matches a string that contains a digit.
 - `$$outputs.path matches /a\.c/` matches the literal text `a.c`, not `axc`.
+
+Inside `{{...}}`, a `$NAME` or `$$` reference in the pattern matches its value as text: `{{$$steps.page.outputs.url matches /^$BASE_URL/}}`.
 
 ## String literals
 

@@ -262,15 +262,15 @@ async function log(config: any, level: string, message?: any) {
   }
 }
 
-// Where a step's request body had a whole-string `$VAR`, by step. Once
+// Where a step's request body had a whole-string `$VAR` or `{{...}}`, by step. Once
 // substituted, its text looks like any the author wrote, and only a variable's
 // may take the type an OpenAPI schema asks for (httpRequest.ts).
 const bodyVariables = new WeakMap<object, string[][]>();
 export const bodyVariablesOf = (step: any): string[][] => bodyVariables.get(step) ?? [];
-export function noteBodyVariables(step: any): void {
+export function noteBodyVariables(step: any, isExpression: (value: any) => boolean = () => false): void {
   const paths: string[][] = [];
   const walk = (value: any, at: string[]) => {
-    if (at.length && isWholeVariable(value)) paths.push(at);
+    if (at.length && (isWholeVariable(value) || isExpression(value))) paths.push(at);
     else if (value && typeof value === "object") for (const [key, item] of Object.entries(value)) walk(item, [...at, key]);
   };
   walk(step?.httpRequest?.request?.body, []);

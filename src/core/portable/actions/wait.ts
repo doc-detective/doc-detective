@@ -24,10 +24,12 @@ async function wait({ step, driver, signal }: { config?: any; step: any; driver?
     result.description = "Skipped: `wait` is `false`.";
     return result;
   }
-  // Only a valid string reaches here: a $VAR that substitution left in place.
+  // Only a valid string reaches here: a $VAR or an expression left in place.
   if (typeof duration !== "number") {
     result.status = "FAIL";
-    result.description = `Couldn't wait: the variable '${duration}' in \`wait\` isn't set. Set it to a number of milliseconds.`;
+    result.description = duration.startsWith("{{")
+      ? `Couldn't wait: the expression \`${duration}\` in \`wait\` has no value.`
+      : `Couldn't wait: the variable '${duration}' in \`wait\` isn't set. Set it to a number of milliseconds.`;
     return result;
   }
 

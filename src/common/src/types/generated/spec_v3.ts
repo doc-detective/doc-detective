@@ -894,7 +894,7 @@ export type CheckLink1 = CheckLinkSimple | CheckLinkDetailed;
  */
 export type CheckLinkSimple = string;
 /**
- * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.
+ * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, an expression, such as `{{$$steps.create.outputs.response.body.url}}`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.
  */
 export type TargetURL = string;
 /**
@@ -2193,7 +2193,7 @@ export type ByIndex10 = number;
  */
 export type ByName10 = string;
 /**
- * An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.
+ * An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, an expression, such as `{{$$steps.create.outputs.response.body.url}}`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.
  */
 export type PageURL = string;
 /**
@@ -2436,7 +2436,7 @@ export type HTTPRequestDetailed = (
   overwrite?: "true" | "false" | "aboveVariation";
 };
 /**
- * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.
+ * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, an expression, such as `{{$$steps.create.outputs.response.body.url}}`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.
  */
 export type TargetURL1 = string;
 /**
@@ -6954,9 +6954,9 @@ export type Condition137 = string | [string, ...string[]];
 /**
  * Pause before the next action, in milliseconds. `true` pauses for 5000 milliseconds, and `false` skips the step.
  */
-export type Wait1 = WaitSimple | WaitEnvironmentVariable;
+export type Wait1 = WaitSimple | WaitEnvironmentVariableOrExpression;
 export type WaitSimple = number | boolean;
-export type WaitEnvironmentVariable = string;
+export type WaitEnvironmentVariableOrExpression = string;
 /**
  * A condition expression, or an array of expressions combined with logical AND.
  */
@@ -9304,7 +9304,7 @@ export type CheckLink3 = CheckLinkSimple1 | CheckLinkDetailed1;
  */
 export type CheckLinkSimple1 = string;
 /**
- * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.
+ * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, an expression, such as `{{$$steps.create.outputs.response.body.url}}`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.
  */
 export type TargetURL2 = string;
 /**
@@ -10603,7 +10603,7 @@ export type ByIndex49 = number;
  */
 export type ByName49 = string;
 /**
- * An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.
+ * An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, an expression, such as `{{$$steps.create.outputs.response.body.url}}`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.
  */
 export type PageURL1 = string;
 /**
@@ -10846,7 +10846,7 @@ export type HTTPRequestDetailed1 = (
   overwrite?: "true" | "false" | "aboveVariation";
 };
 /**
- * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.
+ * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, an expression, such as `{{$$steps.create.outputs.response.body.url}}`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.
  */
 export type TargetURL3 = string;
 /**
@@ -15364,9 +15364,9 @@ export type Condition299 = string | [string, ...string[]];
 /**
  * Pause before the next action, in milliseconds. `true` pauses for 5000 milliseconds, and `false` skips the step.
  */
-export type Wait3 = WaitSimple1 | WaitEnvironmentVariable1;
+export type Wait3 = WaitSimple1 | WaitEnvironmentVariableOrExpression1;
 export type WaitSimple1 = number | boolean;
-export type WaitEnvironmentVariable1 = string;
+export type WaitEnvironmentVariableOrExpression1 = string;
 /**
  * A condition expression, or an array of expressions combined with logical AND.
  */

@@ -208,19 +208,20 @@ interface CustomAssertionActionResult {
  *   - Custom records are appended to `actionResult.assertions` and, when
  *     evaluated, `actionResult.status` is re-rolled across ALL records.
  *
- * Cross-step `$$steps.*` in custom assertions is DEFERRED: `steps` is passed as
- * `{}` here (resolution would fail closed to FAIL today).
+ * `$$steps.*` reads the completed steps in `steps` (ADR 01328). With none, it
+ * fails closed to FAIL.
  *
- * @param args - `{ step, actionResult, platform }`. `platform` is the mapped
- *   `context.platform` value (or undefined).
+ * @param args - `{ step, actionResult, platform, steps }`. `platform` is the
+ *   mapped `context.platform` value (or undefined).
  * @returns The same (mutated) `actionResult`, for convenience.
  */
 async function evaluateCustomAssertions(args: {
   step?: CustomAssertionStep;
   actionResult?: CustomAssertionActionResult;
   platform?: string;
+  steps?: Record<string, StepContextEntry>;
 }): Promise<CustomAssertionActionResult | undefined> {
-  const { step, actionResult, platform } = args;
+  const { step, actionResult, platform, steps } = args;
   if (!step || !actionResult) return actionResult;
 
   // Normalize the author condition form. Only string | string[] is user input;
@@ -277,7 +278,7 @@ async function evaluateCustomAssertions(args: {
   const ctx = buildConditionContext({
     platform,
     outputs: actionResult.outputs,
-    steps: {},
+    steps,
   });
   const { assertions: customRecords } = await evaluateImplicitAssertions(
     specs,
@@ -478,13 +479,10 @@ function guardReferencesEnv(
  * Authoring-time detector: does a step's custom `assertions` reference
  * `$$steps.*`?
  *
- * Parity sibling of `guardReferencesSteps`. `evaluateCustomAssertions`
- * evaluates custom assertions with `steps: {}` (cross-step `$$steps.*` is
- * deferred), so any `$$steps.*` reference resolves against an empty map and
- * fails closed — turning a passing step into a FAIL with no explanation.
- * Callers use this to emit an authoring warning instead of letting the misuse
- * silently fail the step. Only the author string form (`string | string[]`) is
- * inspected; the report shape (array of objects) is ignored.
+ * Parity sibling of `guardReferencesSteps`, for a step that runs with no other
+ * steps, where a `$$steps.*` assertion always fails. Only the author string form
+ * (`string | string[]`) is inspected; the report shape (array of objects) is
+ * ignored.
  *
  * @param step - The step whose `assertions` field is inspected.
  * @returns `true` if any string assertion references `$$steps.`.

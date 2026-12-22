@@ -7,6 +7,6 @@
 /**
  * Pause before the next action, in milliseconds. `true` pauses for 5000 milliseconds, and `false` skips the step.
  */
-export type Wait = WaitSimple | WaitEnvironmentVariable;
+export type Wait = WaitSimple | WaitEnvironmentVariableOrExpression;
 export type WaitSimple = number | boolean;
-export type WaitEnvironmentVariable = string;
+export type WaitEnvironmentVariableOrExpression = string;

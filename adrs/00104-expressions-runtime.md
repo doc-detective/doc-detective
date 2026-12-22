@@ -6,6 +6,9 @@ decision-makers: doc-detective maintainers
 
 # Expressions runtime ({{…}} over meta values)
 
+Use inside a step's fields shipped later, in
+[ADR 01328](01328-resolve-expressions-in-every-step-field.md). Until then, only `variables` resolved `{{…}}`.
+
 ## Context and Problem Statement
 
 The v3 schema introduced `outputs`/`variables` so a step could capture values for later steps, such as response data, element text, and shell output. But the runner had no general way to *reference and transform* those values inside a step's fields. Earlier capture was limited to whole-value env substitution and a single jq filter (`envsFromResponseData`, `00030`). Steps needed to interpolate captured values, drill into nested response/element data, and transform them. What runtime should evaluate references to captured/meta values inside step fields?

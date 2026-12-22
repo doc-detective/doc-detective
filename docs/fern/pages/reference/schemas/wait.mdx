@@ -33,6 +33,12 @@ wait | one of:<br/>- number<br/>- boolean<br/>- string | Required. Pause before 
 
 ```json
 {
+  "wait": "{{$$steps.create.outputs.response.body.retryAfter * 1000}}"
+}
+```
+
+```json
+{
   "wait": true
 }
 ```
