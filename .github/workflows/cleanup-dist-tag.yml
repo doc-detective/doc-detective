@@ -1,3 +1,5 @@
+# Feature branches no longer publish (ADR 01325). This stays to remove the
+# dist-tags they published before that, when those branches are deleted.
 name: Cleanup dist-tag
 
 on:

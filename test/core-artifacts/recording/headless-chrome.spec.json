@@ -246,7 +246,7 @@
     },
     {
       "testId": "headless-chrome-cursor-restore-out-of-viewport",
-      "description": "A navigation during a recording puts the synthetic cursor back at its saved position. `find` with `moveTo` saves the position of an element 3000 px below the fold, which is outside the viewport. The restore after the goTo has to stay inside the viewport instead of crashing the context with `move target out of bounds`.",
+      "description": "A navigation during a recording puts the synthetic cursor back at its saved position. `find` with `moveTo` scrolls an element 3000 px below the fold into view and saves its position. The goTo then resets the scroll, and the restore has to work instead of crashing the context with `move target out of bounds`. test/browser-actions-coverage.test.js covers the out-of-viewport clamp itself.",
       "runOn": [
         {
           "platforms": [

@@ -1,0 +1,54 @@
+{
+  "specId": "cli-written-files",
+  "description": "ADR 01307: the results name each file the run wrote in `files`, as absolute paths, through the real CLI. Each test runs one case of written-files.cjs. Node only, so it PASSes on every platform.",
+  "tests": [
+    {
+      "testId": "run-folder",
+      "description": "The default reporters with --output name the run folder, its JSON, HTML, and Markdown, and the --output file.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/written-files.cjs run-folder",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "standalone",
+      "description": "The html, junit, markdown, and cucumber reporters each name their file, and --output names its own.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/written-files.cjs standalone",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "json-stdout",
+      "description": "--json -l silent prints `files` on stdout, naming the json reporter's file.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/written-files.cjs json-stdout",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "output-only",
+      "description": "With the run folder off, `files` names only the --output file.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/written-files.cjs output-only",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    }
+  ]
+}

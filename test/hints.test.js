@@ -26,6 +26,9 @@ import { resolveAnnotationRects } from "../dist/core/annotations/geometry.js";
 import { maybeShowHint, pickByPriority, priorityWeight } from "../dist/hints/index.js";
 import { HINTS } from "../dist/hints/hints.js";
 import { maskString, registerEnvValues, resetMasking } from "../dist/core/masking.js";
+import { resolveLanguage } from "../dist/core/tests/runCodeLanguages.js";
+import { httpRequest } from "../dist/core/tests/httpRequest.js";
+import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -468,6 +471,29 @@ describe("hints/context", function () {
       expect(android.ranIosContexts).to.equal(false);
 
       expect(walkResults({ specs: [] }).ranIosContexts).to.equal(false);
+    });
+
+    it("detects native mobile contexts from the context platform when the authored device has none", function () {
+      // The runner reports the authored device as written: a name string, or
+      // a descriptor whose platform the context implies.
+      const walk = (context) =>
+        walkResults({ specs: [{ tests: [{ contexts: [{ steps: [], ...context }] }] }] });
+      const iosString = walk({ platform: "ios", device: "iPhone 16" });
+      expect(iosString.ranIosContexts).to.equal(true);
+      expect(iosString.ranMobileContexts).to.equal(true);
+      const iosDescriptor = walk({ platform: "ios", device: { name: "iPhone 16" } });
+      expect(iosDescriptor.ranIosContexts).to.equal(true);
+      expect(iosDescriptor.ranMobileContexts).to.equal(true);
+      const android = walk({ platform: "android", device: "pixel7" });
+      expect(android.ranIosContexts).to.equal(false);
+      expect(android.ranMobileContexts).to.equal(true);
+      const desktop = walk({ platform: "windows", browser: { name: "chrome" } });
+      expect(desktop.ranMobileContexts).to.equal(false);
+      // A skipped mobile context never reached a device, so it carries
+      // `platform` but no `device` and mustn't count as having run.
+      const skippedIos = walk({ platform: "ios", result: "SKIPPED" });
+      expect(skippedIos.ranIosContexts).to.equal(false);
+      expect(skippedIos.ranMobileContexts).to.equal(false);
     });
 
     it("sets hasStaleRecordings when a step report carries outputs.stale (phantom span)", function () {
@@ -1768,6 +1794,7 @@ function fakeCtx(partial = {}) {
     viewportFloored: false,
     ranMobileContexts: false,
     newFailureWithGeneratedTestId: false,
+    guessedNarrationWords: new Set(),
     ...partial,
   };
 }
@@ -2079,6 +2106,38 @@ describe("hints/index pickByPriority + priorityWeight", function () {
     expect(["a", "b"]).to.include(
       pickByPriority([noPriority, fallback], () => 0.99).id
     );
+  });
+});
+
+// The ```json block a hint prints for users to copy.
+function jsonSampleOf(id) {
+  const m = markdownOf(findHint(id)).match(/```json\n([\s\S]*?)\n```/);
+  if (!m) throw new Error(`no json sample in hint: ${id}`);
+  return JSON.parse(m[1]);
+}
+
+describe("hints/hints (copyable samples run as printed)", function () {
+  this.timeout(30000);
+
+  it("useRunCodeStep names a built-in runCode language", function () {
+    const { runCode } = jsonSampleOf("useRunCodeStep");
+    expect(resolveLanguage(runCode.language), runCode.language).to.not.equal(null);
+  });
+
+  it("useHttpRequestStep's body assertion passes against a matching response", async function () {
+    const server = http.createServer((req, res) => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ status: "ok" }));
+    });
+    await new Promise((resolve) => server.listen(0, resolve));
+    try {
+      const sample = jsonSampleOf("useHttpRequestStep");
+      sample.httpRequest.url = `http://localhost:${server.address().port}/health`;
+      const result = await httpRequest({ config: { logLevel: "silent" }, step: sample });
+      expect(result.status, result.description).to.equal("PASS");
+    } finally {
+      server.close();
+    }
   });
 });
 
@@ -3053,5 +3112,49 @@ describe("listPublicVariables hint", function () {
     } finally {
       rmTmpDir(root);
     }
+  });
+});
+
+// ADR 01311: words a recording's voice had to guess, from stopRecord outputs.
+describe("addPronunciations hint", function () {
+  it("is registered at priority 30", function () {
+    expect(findHint("addPronunciations").priority).to.equal(30);
+  });
+
+  it("fires only when a voice guessed a word", function () {
+    const hint = findHint("addPronunciations");
+    expect(hint.when(fakeCtx({ guessedNarrationWords: new Set(["kubectl"]) }))).to.equal(true);
+    expect(hint.when(fakeCtx({ guessedNarrationWords: new Set() }))).to.equal(false);
+  });
+
+  it("names the words and shows the entries to add", function () {
+    const md = findHint("addPronunciations").markdown(fakeCtx({ guessedNarrationWords: new Set(["kubectl", "Grafana"]) }));
+    expect(md).to.include("`kubectl` and `Grafana`");
+    expect(md).to.include("voiceover.pronunciations");
+    expect(md).to.include('"kubectl": "');
+  });
+
+  it("collects guessed words from stopRecord outputs across the run", function () {
+    const data = walkResults({
+      specs: [
+        {
+          tests: [
+            {
+              contexts: [
+                {
+                  steps: [
+                    { stopRecord: true, outputs: { guessedWords: ["kubectl", "Grafana"] } },
+                    { stopRecord: true, outputs: { guessedWords: ["kubectl"] } },
+                    { stopRecord: true, outputs: {} },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect([...data.guessedNarrationWords]).to.deep.equal(["kubectl", "Grafana"]);
+    expect(walkResults({ specs: [] }).guessedNarrationWords.size).to.equal(0);
   });
 });

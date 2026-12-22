@@ -122,8 +122,9 @@ never count. Items covered only by `goTo` or `checkLink` are counted separately 
   runner derives other step IDs at run time, so only authored ones can match. A `procedure` class
   counts the block as a procedure step.
 - **Links.** A link is testable when it's absolute, or relative with `origin` set. It has a step
-  when any `goTo` or `checkLink` targets the same URL, compared through `new URL(url, origin)` without
-  the fragment or a trailing slash.
+  when any `goTo` or `checkLink` targets the same URL, compared without the fragment or a trailing
+  slash. A relative URL joins onto `origin` exactly as the runner joins it, so `/x` stays under an
+  origin's path. A `/` is added only when neither side has one.
 - **Images.** An image has a step when a `screenshot` step is detected on it, or when a `screenshot`
   path resolves to the same file.
 

@@ -115,6 +115,43 @@ export interface ValidateResult {
    * shared AJV instance's error array can't mutate them out from under a caller.
    */
   errorObjects?: ErrorObject[];
+  /**
+   * The v2 schema key the object was upgraded from, such as `spec_v2` or
+   * `goTo_v2`. Absent for v3 input and for input no v2 schema matches. ADR 01320.
+   */
+  upgradedFrom?: string;
+}
+
+// The v3 action each v2 step action becomes, where the name changes.
+const v3ActionNames: Record<string, string> = {
+  typeKeys: "type",
+  saveScreenshot: "screenshot",
+  startRecording: "record",
+  stopRecording: "stopRecord",
+  setVariables: "loadVariables",
+};
+
+const v2Warnings: Record<string, string> = {
+  config_v2:
+    "The v2 config format is deprecated. Use the v3 format: top-level `input` instead of `runTests.input`, and `loadVariables` instead of `envVariables`.",
+  spec_v2:
+    'The v2 spec format is deprecated. Use the v3 format: `specId` and `testId` instead of `id`, and the action name as each step\'s key, such as `{"goTo": …}`.',
+  test_v2:
+    'The v2 test format is deprecated. Use the v3 format: `testId` instead of `id`, and the action name as each step\'s key, such as `{"goTo": …}`.',
+  context_v2: "The v2 context format is deprecated. Use the v3 format: `browsers` instead of `app`.",
+  openApi_v2: "The v2 `openApi` format is deprecated. Use the v3 format: `headers` instead of `requestHeaders`.",
+};
+
+/**
+ * The deprecation warning for a v2 shape, naming the v3 form to use, without
+ * the `Warning: ` prefix. `upgradedFrom` is a `ValidateResult.upgradedFrom`.
+ * Common only builds the message: the runner decides where and how often it
+ * prints. ADR 01320.
+ */
+export function v2DeprecationWarning(upgradedFrom: string): string {
+  if (v2Warnings[upgradedFrom]) return v2Warnings[upgradedFrom];
+  const action = upgradedFrom.replace(/_v2$/, "");
+  return `The v2 step form \`{"action": "${action}"}\` is deprecated. Use the v3 form, with the action name as the key: \`{"${v3ActionNames[action] ?? action}": …}\`.`;
 }
 
 /**
@@ -278,6 +315,7 @@ function validateObject(
       if (result.valid) {
         validationObject = transformedObject;
         object = transformedObject;
+        result.upgradedFrom = matchedSchemaKey;
         /* c8 ignore start - Defensive: transformToSchemaKey validates internally, so this is unreachable */
       } else if (check.errors) {
         const errors = check.errors.map(

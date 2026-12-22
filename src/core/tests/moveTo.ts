@@ -1,3 +1,6 @@
+import { isVisualMatch, visualRect } from "./visualMatch.js";
+import { isDeviceWebContext } from "../utils.js";
+
 export { moveTo, instantiateCursor };
 
 // The nearest coordinate to `value` on a viewport axis `size` px long.
@@ -59,7 +62,9 @@ async function instantiateCursor(driver: any, options: any = { position: "curren
       styleElement.textContent = `
       dd-mouse-pointer {
         pointer-events: none;
-        position: absolute;
+        /* fixed: mousemove places it from viewport coordinates (clientX/Y),
+           and moveTo scrolls the page before it moves (ADR 01321). */
+        position: fixed;
         top: 0;
         z-index: 10000;
         left: 0;
@@ -143,15 +148,39 @@ async function moveTo({config, step, driver, element}: {config: any; step: any; 
     return result;
   }
 
-  // Calculate target coordinates based on selector, alignments, and offsets
-  const size = await element.getSize();
-  const location = await element.getLocation();
-  const dimensions = {
-    width: size.width,
-    height: size.height,
-    x: location.x,
-    y: location.y,
-  };
+  // Pointer moves are relative to the viewport. A visual match's rect already
+  // is; a DOM element's getLocation is relative to the document, so scroll an
+  // element that isn't fully in view to the center, then read where it sits.
+  let dimensions: { x: number; y: number; width: number; height: number };
+  try {
+    dimensions = isVisualMatch(element)
+    ? visualRect(element)
+    : await driver.execute((el: any) => {
+        const within = (r: DOMRect, c: { top: number; left: number; bottom: number; right: number }) =>
+          r.top >= c.top && r.left >= c.left && r.bottom <= c.bottom && r.right <= c.right;
+        // In the window, and not clipped by a scrolling ancestor.
+        const inView = (r: DOMRect) => {
+          if (!within(r, { top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth })) return false;
+          for (let p = el.parentElement; p; p = p.parentElement) {
+            const s = getComputedStyle(p);
+            if (/auto|scroll|hidden|clip/.test(`${s.overflow} ${s.overflowX} ${s.overflowY}`) && !within(r, p.getBoundingClientRect()))
+              return false;
+          }
+          return true;
+        };
+        // `instant`, so a page's `scroll-behavior: smooth` can't leave the
+        // rect below reading where the element was before the scroll.
+        if (!inView(el.getBoundingClientRect()))
+          el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+        const r = el.getBoundingClientRect();
+        return { x: r.left, y: r.top, width: r.width, height: r.height };
+      }, element);
+  } catch {
+    // A stale element or a page that navigated away rejects the script.
+    result.status = "FAIL";
+    result.description = "Couldn't move the pointer to the element: couldn't scroll it into view.";
+    return result;
+  }
 
   const coordinates: any = {};
   switch (step.alignment) {
@@ -188,6 +217,13 @@ async function moveTo({config, step, driver, element}: {config: any; step: any; 
   driver.state.x = Math.round(coordinates.x + offsetX);
   driver.state.y = Math.round(coordinates.y + offsetY);
 
+  // Mobile browsers reject W3C pointer actions and have no pointer to move,
+  // so there the scroll above is the whole move.
+  if (isDeviceWebContext(driver)) {
+    result.description = "Scrolled the element into view. A mobile browser has no pointer to move.";
+    return result;
+  }
+
   try {
     // Move mouse
     await driver
@@ -202,7 +238,7 @@ async function moveTo({config, step, driver, element}: {config: any; step: any; 
   } catch {
     // FAIL
     result.status = "FAIL";
-    result.description = `Couldn't move mouse.`;
+    result.description = "Couldn't move the pointer to the element: the driver refused the move.";
     return result;
   }
 
