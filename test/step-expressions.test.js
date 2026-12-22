@@ -37,7 +37,7 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
     beforeEach(function () {
       previous = getHost();
       logs = [];
-      env = { COUNT: "4", NAME: "Ada", SECRET: "hunter2-value", QUOTED: `it's "x" \\ y`, EVIL: '"+(globalThis.PWNED = 1)+"', EMPTY: "", SAME: "x", CONFIG: '{"port":8080}', TOTP_SECRET: "JBSWY3DPEHPK3PXP", FIELD: "items", N: "n", PART: "body", URL: "https://a.test", PREFIX: "https://", CALL: '{{jq("1", (globalThis.PWNED = 1) && ".")}}', BARE_CALL: 'extract("a", (globalThis.PWNED = 1) && "a")' };
+      env = { COUNT: "4", PRICE: "1.50", NAME: "Ada", SECRET: "hunter2-value", QUOTED: `it's "x" \\ y`, EVIL: '"+(globalThis.PWNED = 1)+"', EMPTY: "", SAME: "x", CONFIG: '{"port":8080}', TOTP_SECRET: "JBSWY3DPEHPK3PXP", FIELD: "items", N: "n", PART: "body", URL: "https://a.test", PREFIX: "https://", CALL: '{{jq("1", (globalThis.PWNED = 1) && ".")}}', BARE_CALL: 'extract("a", (globalThis.PWNED = 1) && "a")' };
       setHost({ name: "test", env, http: async () => assert.fail("no request expected"), log: (_level, message) => logs.push(message), ...extra });
       delete globalThis.PWNED;
     });
@@ -80,9 +80,36 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
         ["{{$$steps.a.outputs.numeric + 1}}", 42],
         ["{{$COUNT * 2 - 1}}", 7],
         ["{{($$steps.a.outputs.n + 1) * 10 / 4 % 7}}", 3],
-        ["{{$$steps.a.outputs.long + \"-x\"}}", "12345678901234567890-x"],
-        ["{{$$steps.a.outputs.padded + \"-x\"}}", "007-x"],
-        ['{{"id-" + $$steps.a.outputs.user.id}}', "id-7"],
+        ['{{extract($$steps.a.outputs.stdio.stdout, "v([0-9]+)") + 1}}', 25],
+        ["{{-$COUNT}}", -4],
+        ["{{$COUNT-1}}", 3],
+        // A math symbol is one only between numbers. Otherwise it's text, with the values around it.
+        ["{{$$steps.a.outputs.text - $NAME}}", "Ada - Ada"],
+        ["{{$$steps.a.outputs.text + $NAME}}", "Ada + Ada"],
+        ["{{$$steps.a.outputs.text * 2}}", "Ada * 2"],
+        ["{{$$platform/$NAME}}", "linux/Ada"],
+        ["{{$$platform % 5}}", "linux % 5"],
+        ["{{$$steps.a.outputs.text - 1 on 1}}", "Ada - 1 on 1"],
+        ["{{$$steps.a.outputs.text - My Site}}", "Ada - My Site"],
+        ["{{$$steps.a.outputs.n - alpha}}", "3 - alpha"],
+        ['{{"id-" + $$steps.a.outputs.user.id}}', "id- + 7"],
+        // Any part that isn't a number makes the whole run of symbols text, so none of it is computed.
+        ["{{$$steps.a.outputs.n - 1 - $NAME}}", "3 - 1 - Ada"],
+        ["{{$NAME - $$steps.a.outputs.n - 1}}", "Ada - 3 - 1"],
+        ["{{($$steps.a.outputs.n - 1) * $NAME}}", "(3 - 1) * Ada"],
+        ["{{-$NAME}}", "-Ada"],
+        // A leading zero, too many digits, a boolean, and an object aren't numbers.
+        ["{{$$steps.a.outputs.padded + 1}}", "007 + 1"],
+        ["{{$$steps.a.outputs.long + 1}}", "12345678901234567890 + 1"],
+        ["{{$$steps.a.outputs.flag + 1}}", "true + 1"],
+        ["{{$$steps.a.outputs.n - 01 - 1}}", "3 - 01 - 1"],
+        ["{{$NAME - $PRICE}}", "Ada - 1.50"],
+        ["{{$PRICE * 2}}", 3],
+        ["{{$$steps.a.outputs.list + 1}}", "[1,2] + 1"],
+        // Beside other operators, the text is one side of them.
+        ['{{$$steps.a.outputs.text - $NAME == "Ada - Ada"}}', true],
+        ['{{$COUNT > 3 ? $$platform - $NAME : "x"}}', "linux - Ada"],
+        ["{{$COUNT - 1 > 2}}", true],
         // Comparison.
         ["{{$$steps.a.outputs.n > 2}}", true],
         ["{{$$steps.a.outputs.exitCode == 0 && $$platform != windows}}", true],
@@ -165,6 +192,7 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
         "{{$route.params.id}}",
         "{{$UNSET := 5}}",
         "{{ $t('a') + 1 }}",
+        "{{- $x -}} {{$y}}",
       ]) {
         it(`leaves ${text} as it is, with no warning`, async function () {
           assert.equal(await field(text), text);
@@ -178,64 +206,47 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
         assert.deepEqual(logs, []);
       });
 
-      // The step fails before its action runs, so the action never gets the wrong text.
-      const fails = (step, message) => assert.rejects(prepareStep(step, context), (error) => {
-        if (message instanceof RegExp) assert.match(error.message, message);
-        else assert.equal(error.message, message);
-        return true;
-      });
-      const body = (value) => ({ httpRequest: { url: "https://a.test", method: "post", request: { body: { value } } } });
-
       for (const [text, reason] of [
         ["{{$$steps.b.outputs.x}}", "`$$steps.b.outputs.x` has no value."],
         ["{{$$steps.a.outputs.nope + 1}}", "`$$steps.a.outputs.nope` has no value."],
+        ["{{$NAME - $$steps.a.outputs.nope}}", "`$$steps.a.outputs.nope` has no value."],
         ["{{$$response.body.id}}", "`$$response.body.id` has no value. Before a step runs, its fields can read only `$$steps.<stepId>.outputs` and `$$platform`."],
         ["{{$CONFIG.nope}}", "the result is empty."],
-        ["{{$NAME * 2}}", "the result isn't a number."],
         ["{{$COUNT / 0}}", "the result isn't a number."],
         ["{{$COUNT + $UNSET}}", "`$UNSET` isn't set."],
-        // It computes, so it's an expression, though nothing it names is set.
         ["{{$UNSET + 1}}", "`$UNSET` isn't set."],
-        ["{{$UNSET+1}}", "`$UNSET` isn't set."],
         ["{{$UNSET == true}}", "`$UNSET` isn't set."],
-        ["{{$UNSET contains x}}", "`$UNSET` isn't set."],
-        ['{{!$UNSET}}', "`$UNSET` isn't set."],
+        ["{{$$steps.a.outputs.none + 1}}", "a value in it is missing, or isn't the type it needs."],
         // Empty text would make a URL, or an expected output, that anything passes.
         ["{{$$steps.a.outputs.none}}", "the result is empty (`null`)."],
         ['{{extract($$steps.a.outputs.text, "nope")}}', "the result is empty (`null`)."],
       ]) {
-        it(`fails the step for ${text}, and says why`, async function () {
-          await fails(body(`x${text}y`), `Couldn't resolve \`${text}\`: ${reason}`);
-          assert.deepEqual(logs, []);
+        it(`keeps ${text}, and warns`, async function () {
+          assert.equal(await field(`x${text}y`), `x${text}y`);
+          assert.deepEqual(logs, [`Warning: Couldn't resolve \`${text}\`, so it stays as written: ${reason}`]);
         });
       }
 
-      it("fails the step for a whole null where a field takes text, so a check can't disappear", async function () {
+      it("keeps a whole null as written where a field takes text, so a check can't disappear", async function () {
         const stdio = '{{extract($$steps.a.outputs.text, "nope")}}';
-        await fails({ runShell: { command: "echo hi", stdio } }, `Couldn't resolve \`${stdio}\`: the result is empty (\`null\`).`);
+        assert.equal((await prepareStep({ runShell: { command: "echo hi", stdio } }, context)).runShell.stdio, stdio);
+        assert.equal(logs.length, 1);
       });
 
       it("says why a function failed, without the value", async function () {
-        await fails(body('{{totp("$NAME")}}'), (/^Couldn't resolve `\{\{totp\("\$NAME"\)\}\}`: (?!.*Ada).*isn't valid base32/));
-        await fails(body('{{jq($$steps.a.outputs.user, ".id | explode")}}'), (/^Couldn't resolve .*: `jq\(\)` failed\.$/));
+        assert.equal(await field('{{totp("$NAME")}}'), '{{totp("$NAME")}}');
+        assert.equal(logs.length, 1);
+        assert.match(logs[0], /isn't valid base32/);
+        assert.doesNotMatch(logs[0], /Ada/);
+        const query = '{{jq($$steps.a.outputs.user, ".id | explode")}}';
+        assert.equal(await field(query), query);
+        assert.match(logs[1], (/`jq\(\)` failed\.$/));
       });
 
-      it("fails the step for one that isn't valid", async function () {
-        await fails(body("{{$$steps.a.outputs.n +}} {{$$steps.a.outputs.n}}"), (/^Couldn't resolve `\{\{\$\$steps\.a\.outputs\.n \+\}\}`: .*ends early\.$/));
-      });
-
-      it("names each one it can't resolve once, and leaves the step to report as written", async function () {
-        const step = {
-          description: "{{$$steps.b.outputs.x}}",
-          httpRequest: { url: "https://a.test/{{$$steps.a.outputs.n}}", method: "post", request: { body: { a: "{{$$steps.b.outputs.x}}", b: "{{$COUNT + $UNSET}} $NAME" } } },
-          variables: { X: "{{$$response.body.id}}" },
-          if: "{{$$steps.a.outputs.n}} == 3",
-        };
-        await fails(step, "Couldn't resolve `{{$$steps.b.outputs.x}}`: `$$steps.b.outputs.x` has no value. Couldn't resolve `{{$COUNT + $UNSET}}`: `$UNSET` isn't set.");
-        assert.equal(step.httpRequest.url, "https://a.test/3");
-        assert.deepEqual(step.httpRequest.request.body, { a: "{{$$steps.b.outputs.x}}", b: "{{$COUNT + $UNSET}} Ada" });
-        assert.deepEqual(step.variables, { X: "{{$$response.body.id}}" });
-        assert.equal(step.if, "{{$$steps.a.outputs.n}} == 3");
+      it("keeps one that isn't valid, warns, and resolves the others", async function () {
+        assert.equal(await field("{{$$steps.a.outputs.n +}} {{$$steps.a.outputs.n}}"), "{{$$steps.a.outputs.n +}} 3");
+        assert.equal(logs.length, 1);
+        assert.match(logs[0], /^Warning: Couldn't resolve `\{\{\$\$steps\.a\.outputs\.n \+\}\}`, so it stays as written: .*ends early\.$/);
       });
 
       it("takes text that reads as an expression from a variable", async function () {
@@ -248,9 +259,13 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
         assert.equal(await field("{{$$steps.a.outputs.hostile}}"), hostile);
         assert.equal(await field("{{$$steps.a.outputs.hostile == 1}}"), false);
         assert.equal(await field("{{$$steps.a.outputs.$N == 3}}"), true);
-        await fails(body("{{$$steps.a.outputs.$EVIL == 1}}"), (/^Couldn't resolve /));
-        assert.equal(await field('{{"$EVIL" + "x"}}'), `${env.EVIL}x`);
-        assert.equal(await field('{{"<$QUOTED>" + $QUOTED}}'), `<${env.QUOTED}>${env.QUOTED}`);
+        assert.equal(await field("{{$$steps.a.outputs.$EVIL == 1}}"), "{{$$steps.a.outputs.$EVIL == 1}}");
+        assert.equal(logs.splice(0).length, 1);
+        assert.equal(await field("{{$EVIL - $NAME}}"), `${env.EVIL} - Ada`);
+        assert.equal(await field("{{$$steps.a.outputs.braces - 1}}"), `${braces} - 1`);
+        assert.equal(await field("{{$$steps.a.outputs.braces - My Site}}"), `${braces} - My Site`);
+        assert.equal(await field('{{"$EVIL" + "x"}}'), `${env.EVIL} + x`);
+        assert.equal(await field('{{"<$QUOTED>" + $QUOTED}}'), `<${env.QUOTED}> + ${env.QUOTED}`);
         assert.equal(await field("{{$$steps.a.outputs.braces}}"), braces);
         assert.equal(await field("a {{$$steps.a.outputs.braces}}"), `a ${braces}`);
         env.TEMPLATE = "{{$$steps.a.outputs.n}}";
@@ -259,8 +274,9 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
       });
 
       it("can't reach JavaScript", async function () {
-        for (const text of ["{{$$steps.a.outputs.user.constructor}}", '{{$$steps.a.outputs.user["constructor"] == 1}}', '{{process.exit($$steps.a.outputs.n)}}', "{{$$steps.a.outputs.n + globalThis}}"]) {
-          await fails(body(text), (/^Couldn't resolve /));
+        for (const text of ["{{$$steps.a.outputs.user.constructor}}", '{{$$steps.a.outputs.user["constructor"] == 1}}', '{{process.exit($$steps.a.outputs.n)}}', "{{$$steps.a.outputs.n == 3 && globalThis}}"]) {
+          assert.equal(await field(text), text);
+          assert.equal(logs.splice(0).length, 1, text);
         }
       });
 
@@ -275,12 +291,12 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
         assert.equal(maskString(`code ${code}`), "code ***TOTP_SECRET***");
         assert.equal(await field('{{$NAME == Ada ? "https://prod.test" : "x"}}'), "https://prod.test");
         assert.equal(maskString("https://prod.test"), "https://prod.test");
-        assert.equal(maskString(await field('{{$SECRET + "!"}}')), "***SECRET***!");
+        assert.equal(maskString(await field('{{$SECRET + "!"}}')), "***SECRET*** + !");
       });
 
       it("works with no context, where there are no other steps to read", async function () {
         assert.equal((await prepareStep({ runShell: "echo {{$COUNT + 1}}" })).runShell.command, "echo 5");
-        await assert.rejects(prepareStep({ runShell: "echo {{$$steps.a.outputs.n}}" }), (/`\$\$steps\.a\.outputs\.n` has no value\.$/));
+        assert.equal((await prepareStep({ runShell: "echo {{$$steps.a.outputs.n}}" })).runShell.command, "echo {{$$steps.a.outputs.n}}");
       });
     });
 
@@ -294,10 +310,26 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
         ["{{$$response.$PART.$FIELD[1] + 1}}", "3"],
         ["x > out.txt", "x > out.txt"],
         ["{{foo}}", "foo"],
-        // With no braces, a reference with no value stays as text (ADR 01151).
         ["$$missing", "$$missing"],
+        ["{{$$missing}}", "$$missing"],
         ["{{$UNSET}}", "$UNSET"],
-        ["{{user - name}}", "{{user - name}}"],
+        ["{{user - name}}", "user - name"],
+        // A math symbol that isn't between two numbers is text.
+        ["{{$$first - $$last}}", "Ada - Lovelace"],
+        ["{{$$first + $$last}}", "Ada + Lovelace"],
+        ["{{$$first - $$n}}", "Ada - 3"],
+        ["{{$$n - 1 - $$first}}", "3 - 1 - Ada"],
+        ["{{$$first - My Site}}", "Ada - My Site"],
+        ["{{$$version - $$n}} of {{$$n - 1}}", "v24.1.0 - 3 of 2"],
+        // So is one beside a value that's missing.
+        ["{{$$missing + 1}}", "$$missing + 1"],
+        ["{{$$n + $UNSET}}", "3 + $UNSET"],
+        ["{{$$n / 0}}", "3 / 0"],
+        ["{{$$missing > 2}}", "$$missing > 2"],
+        // A function that fails keeps the text as written, and one given nothing gives nothing (ADR 01014).
+        ['{{totp("not-base32!")}}', '{{totp("not-base32!")}}'],
+        ['r={{jq($$response, "@@@bad")}}', 'r={{jq($$response, "@@@bad")}}'],
+        ['{{extract($$missing, "x")}}', "null"],
         ["{{$$first $$last}}", "Ada Lovelace"],
         ["{{$$first/$$last}}", "Ada/Lovelace"],
         ["{{$NAME}}-{{$$id}}-$COUNT", "Ada-42-4"],
@@ -321,29 +353,15 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
         });
       }
 
-      for (const [text, reason] of [
-        ["{{$$missing}}", "`$$missing` has no value."],
-        ["a {{$$id/$$missing}}", "`$$missing` has no value."],
-        ["{{$$missing + 1}}", "`$$missing` has no value."],
-        ["{{$$n + $UNSET}}", "`$UNSET` isn't set."],
-        ["{{$$n > 1 ? $CONFIG.nope : 1}}", "the result is empty."],
-        ["{{$$first - $$last}}", "the result isn't a number."],
-        ['{{extract($$missing, "x")}}', "`$$missing` has no value."],
-        ['{{totp("not-base32!")}}', "Couldn't generate a TOTP code: the secret isn't valid base32."],
-      ]) {
-        it(`fails the step for ${text}, and doesn't set the variable`, async function () {
-          const part = (/\{\{.*\}\}/).exec(text)[0];
-          const result = await setVariable(text, outputs);
-          assert.equal(result.status, "FAIL");
-          assert.equal(result.description, `Couldn't set variable OUT from \`${part}\`: ${reason}`);
-          assert.equal("OUT" in env, false);
-        });
-      }
+      it("warns when one can't be resolved, and not when a symbol is text", async function () {
+        await variable("{{$$first - $$last}} {{$$missing}}", outputs);
+        assert.deepEqual(logs, []);
+        await variable("{{$$missing + 1}}", outputs);
+        assert.deepEqual(logs, ["Warning: Couldn't resolve `{{$$missing + 1}}`, so it's text: `$$missing` has no value."]);
+      });
 
-      it("keeps a failed step's own description, and a skipped step skipped", async function () {
-        assert.deepEqual(await setVariable("{{$$missing}}", {}, "FAIL"), { status: "FAIL", description: "", outputs: {} });
-        assert.deepEqual(await setVariable("{{$$missing}}", {}, "SKIPPED"), { status: "SKIPPED", description: "", outputs: {} });
-        assert.equal("OUT" in env, false);
+      it("keeps the step's result", async function () {
+        for (const status of ["PASS", "FAIL", "SKIPPED"]) assert.equal((await setVariable("{{$$missing + 1}}", {}, status)).status, status);
       });
 
       it("never runs a value", async function () {
@@ -389,6 +407,18 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
         ['$$outputs.s != "{{$SAME}}"', false],
         ['{{$$outputs.off}}', false],
         ['$$outputs.hostileText == "{{$$outputs.hostileText}}"', true],
+        // The same rule for math symbols, inside braces.
+        ['{{$$outputs.s - $$outputs.n}} == "x - 1"', true],
+        ['{{$$outputs.s - My Site}} == "x - My Site"', true],
+        ['"{{$$outputs.s - $$outputs.n}}" == "x - 1"', true],
+        ["{{$$outputs.n - 1}} == 0", true],
+        // One that can't be resolved is false, not text that's always true.
+        ["{{$$outputs.nope}}", false],
+        ["{{$$outputs.nope - 1}}", false],
+        ["{{$$outputs.nope - 1}} != 5", false],
+        // With no braces, a condition computes as it did.
+        ["$$outputs.n + 1 == 2", true],
+        ['"id-" + $$outputs.n == "id-1"', true],
       ]) {
         it(`${text} is ${expected}`, async function () {
           assert.equal(await evaluateAssertion(text, { platform: "linux", outputs, steps }), expected);
@@ -463,19 +493,14 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
       assert.deepEqual(requests[1].data, { note: api.note, own: "tok-SECRET-123" });
     });
 
-    it("fails a step whose expression can't be resolved, before it sends anything, then routes as for any failure", async function () {
+    it("runs a step with an expression that can't be resolved, with its text", async function () {
       const { requests, steps: done, result } = await run([
         { stepId: "first", httpRequest: "https://a.test/start" },
-        { stepId: "bad", httpRequest: { url: "https://a.test/{{$$steps.first.outputs.response.body.nope}}" }, onFail: [{ goToStep: "last" }] },
-        { stepId: "between", httpRequest: "https://a.test/between" },
-        { stepId: "last", httpRequest: "https://a.test/last" },
+        { httpRequest: { url: "https://a.test/x", method: "post", request: { body: { id: "{{$$steps.first.outputs.response.body.nope}}", on: "{{$$steps.first.outputs.response.body.id - My Site}}" } } } },
       ]);
-      assert.equal(result, "FAIL");
-      assert.deepEqual(requests.map(({ url }) => url), ["https://a.test/start", "https://a.test/last"]);
-      const bad = done.find(({ stepId }) => stepId === "bad");
-      assert.equal(bad.result, "FAIL");
-      assert.equal(bad.resultDescription, "Couldn't resolve `{{$$steps.first.outputs.response.body.nope}}`: `$$steps.first.outputs.response.body.nope` has no value.");
-      assert.equal(bad.httpRequest.url, "https://a.test/{{$$steps.first.outputs.response.body.nope}}");
+      assert.equal(result, "PASS", done[1].resultDescription);
+      assert.equal(requests[1].data.id, "{{$$steps.first.outputs.response.body.nope}}");
+      assert.equal(requests[1].data.on, "7 - My Site");
     });
 
     it("doesn't resolve the fields of a step its `if` skips", async function () {

@@ -1,6 +1,6 @@
 {
   "specId": "totp",
-  "description": "The totp() expression (ADR 01216) with no live authenticator: it returns a 6-digit code, two calls in the same window return the same code, $VAR substitution reaches the secret inside {{...}}, and a bad secret makes a condition false. In `variables` or a field, a bad secret fails the step (ADR 01328), so test/step-expressions.test.js covers it. Shell-only, so it runs on every OS.",
+  "description": "The totp() expression (ADR 01216) with no live authenticator: it returns a 6-digit code, two calls in the same window return the same code, $VAR substitution reaches the secret inside {{...}}, and a bad secret keeps the {{...}} text verbatim. Shell-only, so it runs on every OS.",
   "tests": [
     {
       "testId": "totp-shape-and-same-window",
@@ -28,15 +28,17 @@
       ]
     },
     {
-      "testId": "totp-bad-secret-in-a-condition",
-      "description": "A secret that isn't base32 makes the condition false, so the step is skipped. It would fail if it ran.",
+      "testId": "totp-bad-secret-kept-verbatim",
+      "description": "A secret that isn't base32 leaves the {{...}} text in place and logs a warning.",
       "steps": [
         {
-          "runShell": "echo good"
+          "runShell": "echo bad",
+          "variables": {
+            "TOTP_FIXTURE_BAD": "{{totp(\"not-base32!\")}}"
+          }
         },
         {
-          "if": "{{totp(\"not-base32!\")}} matches /^[0-9]{6}$/",
-          "runShell": "node -e \"process.exit(1)\""
+          "runShell": "node -e \"const v = process.env.TOTP_FIXTURE_BAD; if (!v.startsWith('{{totp(') || !v.endsWith(')}}')) { console.error('not verbatim:', v); process.exit(1) }\""
         }
       ]
     }

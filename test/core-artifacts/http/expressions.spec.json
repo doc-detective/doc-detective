@@ -89,6 +89,7 @@
             "HTTP_EXPR_NEXT": "{{$$response.body.count + 1}}",
             "HTTP_EXPR_MANY": "{{$$response.body.count > 2}}",
             "HTTP_EXPR_NAME": "{{$$response.body.first}} {{$$response.body.last}}",
+            "HTTP_EXPR_DASH": "{{$$response.body.first - $$response.body.last}}",
             "HTTP_EXPR_TEXT": "$$response.body.count > 2"
           }
         },
@@ -102,6 +103,8 @@
                 "double": "{{$HTTP_EXPR_NEXT * 2}}",
                 "many": "$HTTP_EXPR_MANY",
                 "name": "$HTTP_EXPR_NAME",
+                "dash": "$HTTP_EXPR_DASH",
+                "title": "{{$HTTP_EXPR_NAME - $HTTP_EXPR_NEXT}}",
                 "text": "$HTTP_EXPR_TEXT"
               }
             },
@@ -111,6 +114,8 @@
                 "double": 8,
                 "many": "true",
                 "name": "Ada Lovelace",
+                "dash": "Ada - Lovelace",
+                "title": "Ada Lovelace - 4",
                 "text": "3 > 2"
               }
             }
@@ -221,7 +226,7 @@
                 "go": "{{.State.Status}}",
                 "vue": "{{ 1 + 1 }}",
                 "jinja": "{{ user.name | upper }}",
-                "unset": "{{$HTTP_EXPR_NEVER_SET}}",
+                "missing": "{{$$steps.nothing.outputs.id}}",
                 "data": "{{$$steps.source.outputs.response.body.template}}",
                 "hostile": "{{$$steps.source.outputs.response.body.hostile == 1}}"
               }
@@ -231,12 +236,12 @@
                 "go": "{{.State.Status}}",
                 "vue": "{{ 1 + 1 }}",
                 "jinja": "{{ user.name | upper }}",
-                "unset": "{{$HTTP_EXPR_NEVER_SET}}",
                 "hostile": false
               }
             }
           },
           "assertions": [
+            "$$outputs.response.body.missing contains \"nothing.outputs.id}}\"",
             "$$outputs.response.body.data == $$steps.source.outputs.response.body.template"
           ]
         }

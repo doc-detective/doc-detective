@@ -1,6 +1,6 @@
 import { log, replaceEnvs } from "./portable/helpers.js";
 import { getHost } from "./portable/host.js";
-import { interpretExpression, UnsupportedExpression } from "./portable/interpretExpression.js";
+import { AUTHORED, interpretExpression, type Operands, UnsupportedExpression } from "./portable/interpretExpression.js";
 // const { JSONPath } = require("jsonpath-plus");
 // const xpath = require("xpath");
 // const { DOMParser } = require("xmldom");
@@ -579,7 +579,7 @@ const FUNCTION_CALL = /\b(?:jq|extract|totp)\(/;
 
 interface BoundExpression {
   source: string;
-  /** Each bound name's value, as an operand. */
+  /** Each bound name's value, as an operand, and under the name and AUTHORED, its text. */
   values: Record<string, any>;
   /** The value, as it is, when the expression is one reference and nothing else. */
   lone?: { value: any };
@@ -680,6 +680,7 @@ function bindExpression(authored: string, context: any, count: number = 0): Boun
       /\b(?:extract|totp)\(\s*$/.test(expression.slice(Math.max(0, offset - 100), offset)) || /^\s+extract\s/.test(expression.slice(offset + match.length));
     const id = `__DDREF${count++}__`;
     bound.values[id] = takesText && typeof value !== "object" ? String(value) : asOperand(value);
+    if (value !== null) bound.values[id + AUTHORED] = asText(value);
     return id;
   });
   return bound;
@@ -703,31 +704,68 @@ async function evaluateBound(bound: BoundExpression, context: any, compile?: Com
   return result;
 }
 
-/** A `{{...}}` that's an expression and has no result to use. It fails the step (ADR 01328). */
-class UnresolvedExpression extends Error {
-  constructor(readonly text: string, readonly reason: string) {
-    super(`Couldn't resolve \`${text}\`: ${reason}`);
+const OPERANDS: Operands = {
+  number(value) {
+    const operand = asOperand(value);
+    return typeof operand === "number" ? operand : undefined;
+  },
+  text: asText,
+};
+// Inside `{{...}}`, a math symbol computes only between numbers (ADR 01328). In a
+// field, the interpreter runs in every host, so it takes the documented syntax alone.
+const compileField: Compile = (names, source) => interpretExpression(names, source, OPERANDS);
+// In `variables` and conditions, a host that compiles expressions, the CLI, also
+// runs what the interpreter doesn't have, as it always did.
+const compileEmbedded: Compile = (names, source) => {
+  let run: ReturnType<Compile> | undefined;
+  return (...values) => {
+    try {
+      return (run ??= compileField(names, source))(...values);
+    } catch (error: any) {
+      const compile = getHost().compileExpression;
+      if (!compile || !(error instanceof UnsupportedExpression)) throw error;
+      try {
+        return compile(names, source)(...values);
+      } catch (failure: any) {
+        throw failure instanceof SyntaxError || failure instanceof ReferenceError ? error : failure;
+      }
+    }
+  };
+};
+
+// A body such as `$$title - My Site`, which isn't valid syntax, but whose only
+// operators are math symbols. One side isn't a number, so it's text with the
+// values filled in. Undefined for anything else.
+function mathText(body: string, bound: BoundExpression): string | undefined {
+  if (bound.missing.length || FUNCTION_CALL.test(body)) return undefined;
+  const shape = bound.source.replace(new RegExp(`${STRING_LITERAL}|${PATTERN}`, "g"), "_");
+  const question = shape.indexOf("?");
+  if (/[=!]=|[<>]|&&|\|\||^!|\s(?:contains|oneOf|matches)\s/.test(shape) || (question !== -1 && shape.includes(":", question))) return undefined;
+  if (/[-+*/%]$/.test(shape) || !/[^\s([]\s*[-+*/%]\s*[^\s)\]]/.test(shape)) return undefined;
+  // With only `$NAME`s, it could be another tool's template. So one has to be beside the symbol.
+  if (!/\$\$\w/.test(body) && (shape.includes("|") || !/__DDREF\d+__\s*[-+*/%]\s*\S|\S\s*[-+*/%]\s*__DDREF\d+__/.test(shape))) return undefined;
+  return bound.source.replace(/__DDREF\d+__/g, (id) => bound.values[id + AUTHORED] ?? "null");
+}
+
+/** The result of a `{{...}}` body: a value, or text when a math symbol in it isn't between numbers. */
+async function evaluateEmbedded(body: string, bound: BoundExpression, context: any, compile: Compile = compileEmbedded): Promise<any> {
+  try {
+    return await evaluateBound(bound, context, compile);
+  } catch (error: any) {
+    const text = error instanceof UnsupportedExpression ? mathText(body, bound) : undefined;
+    if (text === undefined) throw error;
+    return text;
   }
 }
 
-// Why an expression has no result, without quoting a value.
-function unresolvedReason(error: any): string {
-  if (error instanceof NoValue) return error.message;
-  // jq's own message quotes the data, except about the query itself.
-  if (error?.jq) return `\`jq()\` failed${/compile error/.test(error.message) ? `: ${error.message}` : "."}`;
-  // The rest, such as `totp()`'s, are Doc Detective's own.
-  return error?.rethrow ? error.message : failureKind(error);
-}
-
-// Whether a `{{...}}` body that can't be resolved is an expression, or another
-// tool's template. A `$$` reference or a function is Doc Detective's own. One
-// with only `$NAME`s has to be valid, and to compute or compare. `{{$NAME}}`
-// alone puts a value in, so when it isn't set it stays, as `$NAME` does.
+// Whether a `{{...}}` body that can't be resolved is an expression, which warns,
+// or another tool's template. A `$$` reference or a function is Doc Detective's
+// own. One with only `$NAME`s has to be valid, and to compute or compare.
 function isExpression(body: string, bound: BoundExpression): boolean {
   if (/\$\$\w/.test(body) || FUNCTION_CALL.test(body)) return true;
   if (!bound.variables.length && !bound.missing.length) return false;
   const shape = bound.source.replace(new RegExp(REFERENCE, "g"), "__DDREF__").trim();
-  // A path from a name or a call to it, as in Vue's `$route.params.id` and `$t('hello')`.
+  // A path from an unset name or a call to it, as in Vue's `$route.params.id` and `$t('hello')`.
   if (/^__DDREF__(?:\.\w+|\[[^\]]*\])*$/.test(shape) || /__DDREF__\s*\(/.test(shape)) return false;
   try {
     interpretExpression([], preprocessExpression(shape));
@@ -737,31 +775,43 @@ function isExpression(body: string, bound: BoundExpression): boolean {
   }
 }
 
+function warnUnresolved(text: string, error: any, fallback: string = "it stays as written"): void {
+  const reason = error instanceof NoValue
+    ? error.message
+    : // jq's own message quotes the data, except about the query itself.
+      error?.jq
+      ? `\`jq()\` failed${/compile error/.test(error.message) ? `: ${error.message}` : "."}`
+      : // The rest, such as `totp()`'s, are Doc Detective's own.
+        error?.rethrow
+        ? error.message
+        : failureKind(error);
+  log(`Couldn't resolve \`${text}\`, so ${fallback}: ${reason}`, "warning");
+}
+
 /**
  * The value of one `{{...}}` body in a step field. Returns undefined when it's
- * plain text, such as a Go or Jinja template. Throws an UnresolvedExpression
- * when it's an expression with no result. So does null, such as `extract()`
- * finding nothing, unless `allowNull`: as empty text it would make a URL or an
- * expected output that anything passes.
+ * plain text, such as a Go or Jinja template. An expression that can't be
+ * resolved warns, and gives `text`, the `{{...}}` as written. So does null, such
+ * as `extract()` finding nothing, unless `allowNull`: as empty text it would make a
+ * URL or an expected output that anything passes.
  */
 async function resolveFieldExpression(text: string, body: string, context: any, allowNull: boolean = false): Promise<{ value: any } | undefined> {
   const bound = bindExpression(body, context);
   const intended = /\$\$\w/.test(body) || FUNCTION_CALL.test(body);
   if (!intended && !bound.variables.length && !bound.missing.length) return undefined;
   try {
-    // The interpreter in every host: a field takes the documented syntax alone.
-    const value = await evaluateBound(bound, context, interpretExpression);
+    const value = await evaluateEmbedded(body, bound, context, compileField);
     if (value === null && !allowNull) throw new NoValue("the result is empty (`null`).");
     // A function can make a new secret from one, such as a `totp()` code.
     if (FUNCTION_CALL.test(body)) for (const name of bound.variables) registerEnvValue(name, asText(value));
     return { value };
   } catch (error: any) {
     if (!isExpression(body, bound) || (!intended && error instanceof UnsupportedExpression)) return undefined;
-    const elsewhere = bound.missing[0]?.startsWith("$$") && !/^\$\$(?:steps|platform)\b/.test(bound.missing[0]);
-    throw new UnresolvedExpression(
-      text,
-      unresolvedReason(error) + (elsewhere ? " Before a step runs, its fields can read only `$$steps.<stepId>.outputs` and `$$platform`." : "")
-    );
+    if (bound.missing[0]?.startsWith("$$") && !/^\$\$(?:steps|platform)\b/.test(bound.missing[0])) {
+      error.message += " Before a step runs, its fields can read only `$$steps.<stepId>.outputs` and `$$platform`.";
+    }
+    warnUnresolved(text, error);
+    return { value: text };
   }
 }
 
@@ -783,21 +833,36 @@ async function resolveVariableCall(expression: string, context: any): Promise<an
   return typeof result === "object" ? JSON.stringify(result) : result;
 }
 
-/** The text of one `{{...}}` body in a step's `variables`. Throws an UnresolvedExpression, as a field does. */
+/**
+ * The text of one `{{...}}` body in a step's `variables`. One that isn't an
+ * expression, or can't be resolved, is its text with the references filled in,
+ * and one with no value keeps its name, as `variables` always did.
+ */
 async function resolveVariableExpression(text: string, body: string, context: any): Promise<string> {
   const bound = bindExpression(body, context);
-  if (!COMPUTES.test(bound.source.replace(new RegExp(STRING_LITERAL, "g"), "_"))) {
-    return fillPaths(body).replace(new RegExp(REFERENCE, "g"), (match, path?: string, name?: string) => {
+  const asWritten = () =>
+    fillPaths(body).replace(new RegExp(REFERENCE, "g"), (match, path?: string, name?: string) => {
       const value = referenceValue(path, name, context);
-      if (value === undefined && path !== undefined) throw new UnresolvedExpression(text, `\`${match}\` has no value.`);
       return value === undefined ? match : asVariable(value);
     });
-  }
+  if (!COMPUTES.test(bound.source.replace(new RegExp(STRING_LITERAL, "g"), "_"))) return asWritten();
   try {
-    return asVariable(await evaluateBound(bound, context));
+    if (FUNCTION_CALL.test(body)) return asVariable(await evaluateExpression(bound.source, { ...context, ...bound.values }, { compile: compileEmbedded, strict: true }));
+    return asVariable(await evaluateEmbedded(body, bound, context));
   } catch (error: any) {
-    if (!isExpression(body, bound)) return text;
-    throw new UnresolvedExpression(text, unresolvedReason(error));
+    if (!isExpression(body, bound)) return asWritten();
+    if (!FUNCTION_CALL.test(body)) {
+      warnUnresolved(text, error, "it's text");
+      return asWritten();
+    }
+    // A bad `jq()` query or `totp()` secret keeps the braces too, and a function
+    // given nothing gives nothing (ADR 01014).
+    if (error?.rethrow) {
+      warnUnresolved(text, error);
+      return text;
+    }
+    log(`Couldn't evaluate \`${text}\`, so it's empty: ${bound.missing.length ? `\`${bound.missing[0]}\` has no value.` : failureKind(error)}`, "error");
+    return "";
   }
 }
 
@@ -824,7 +889,7 @@ async function evaluateWrappedCondition(condition: string, context: any): Promis
   }
   const evaluate = (body: string) =>
     // A bare word is text, as it is beside an operator.
-    /^[A-Za-z][\w.-]*$/.test(body) && !["true", "false", "null"].includes(body) ? body : evaluateBound(bindExpression(body, context), context);
+    /^[A-Za-z][\w.-]*$/.test(body) && !["true", "false", "null"].includes(body) ? body : evaluateEmbedded(body, bindExpression(body, context), context);
   const values: Record<string, any> = {};
   const hold = (value: any): string => {
     const id = `__DDREF${Object.keys(values).length}__`;
@@ -849,7 +914,7 @@ async function evaluateWrappedCondition(condition: string, context: any): Promis
       for (const inner of literal.matchAll(EMBEDDED)) {
         const bound = bindExpression(inner[1].trim(), context);
         if (!/\$\$\w/.test(inner[1]) && !bound.variables.length && !FUNCTION_CALL.test(inner[1])) continue;
-        joined += plain(inner.index) + asText(await evaluateBound(bound, context));
+        joined += plain(inner.index) + asText(await evaluateEmbedded(inner[1].trim(), bound, context));
         from = inner.index + inner[0].length;
       }
       expression += hold(joined + plain(literal.length - 1));
@@ -1184,4 +1249,4 @@ async function evaluateAssertion(assertion: any, context: any): Promise<boolean>
   }
 }
 
-export { UnresolvedExpression, resolveExpression, resolveExpressionOrThrow, resolveFieldExpression, resolveVariableCall, resolveVariableTemplate, asText, FUNCTION_CALL, EMBEDDED, evaluateAssertion, getMetaValue, replaceMetaValues };
+export { resolveExpression, resolveExpressionOrThrow, resolveFieldExpression, resolveVariableCall, resolveVariableTemplate, asText, FUNCTION_CALL, EMBEDDED, evaluateAssertion, getMetaValue, replaceMetaValues };

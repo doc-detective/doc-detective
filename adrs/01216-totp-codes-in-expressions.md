@@ -6,8 +6,7 @@ decision-makers: hawkeyexl
 
 # TOTP codes in expressions
 
-[ADR 01328](01328-resolve-expressions-in-every-step-field.md) amends two parts: `{{totp(...)}}` works in every step field,
-and a bad secret in one fails the step.
+[ADR 01328](01328-resolve-expressions-in-every-step-field.md) amends one part: `{{totp(...)}}` works in every step field.
 
 ## Context and Problem Statement
 

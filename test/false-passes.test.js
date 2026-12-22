@@ -128,19 +128,11 @@ describe("false passes through the CLI", function () {
     assert.match(firstStep(r).resultDescription, /MY_VAR/);
   });
 
-  it("fails a step whose expression can't be resolved, and never runs its action (ADR 01328)", function () {
-    write("a.spec.json", specWith({ runShell: `node -e "require('fs').writeFileSync('ran','')" "{{$$steps.nope.outputs.id}}"` }));
-    const r = run(["-i", "a.spec.json", "--json"]);
-    assert.equal(r.status, 1, r.stderr);
-    assert.equal(firstStep(r).resultDescription, "Couldn't resolve `{{$$steps.nope.outputs.id}}`: `$$steps.nope.outputs.id` has no value.");
-    assert.equal(fs.existsSync(path.join(cwd, "ran")), false);
-  });
-
-  it("fails a step whose variable has an expression that can't be resolved (ADR 01328)", function () {
-    write("a.spec.json", specWith({ ...echo, variables: { MY_VAR: 'keep-{{jq($$stdio, "@@@bad")}}' } }));
-    const r = run(["-i", "a.spec.json", "--json"]);
-    assert.equal(r.status, 1, r.stderr);
-    assert.match(firstStep(r).resultDescription, /^Couldn't set variable MY_VAR from `\{\{jq\(/);
+  it("runs a step with an expression that can't be resolved, as text, and warns (ADR 01328)", function () {
+    write("a.spec.json", specWith({ runShell: { command: "echo", args: ["{{$$steps.nope.outputs.id}}"], stdio: "/steps.nope.outputs.id/" } }));
+    const r = run(["-i", "a.spec.json"]);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout + r.stderr, /Couldn't resolve `\{\{\$\$steps\.nope\.outputs\.id\}\}`, so it stays as written: /);
   });
 
   it("runs a step with another tool's template in it", function () {

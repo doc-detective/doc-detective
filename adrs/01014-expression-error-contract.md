@@ -8,7 +8,6 @@ decision-makers: doc-detective maintainers
 
 The condition path and `step.variables` are amended by [ADR 01151](01151-fix-false-passes.md).
 Step fields, and operators in `{{…}}`, are covered by [ADR 01328](01328-resolve-expressions-in-every-step-field.md).
-It also makes a failed `{{…}}` in `variables` fail the step, where this record keeps the text.
 
 ## Context and Problem Statement
 

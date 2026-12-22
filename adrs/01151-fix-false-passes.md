@@ -9,9 +9,6 @@ decision-makers: doc-detective maintainers
 Amends [ADR 01014](01014-expression-error-contract.md) for conditions and `step.variables`. Supersedes
 [ADR 00083](00083-duplicate-test-id-disambiguation.md), whose ID rewrite no longer exists.
 
-The part on `{{...}}` in `variables` is amended by [ADR 01328](01328-resolve-expressions-in-every-step-field.md): one that
-can't be resolved fails the step.
-
 ## Context and Problem Statement
 
 [ADR 01146](01146-cli-v5-contract.md) makes the exit code the contract, so a green run has to mean the checks

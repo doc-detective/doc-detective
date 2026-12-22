@@ -20,7 +20,8 @@ Two more gaps sit beside it:
   `1 > 3`, and text that isn't empty counts as true. So did `$$outputs.text contains "{{name}}"`.
 
 The maintainer's decision: this is a bug. Expressions work everywhere. They're for comparing and
-computing. `$NAME` is for putting a value in. An expression that can't be resolved fails the step.
+computing. `$NAME` is for putting a value in. An expression that can't be resolved falls back to text. A dash
+or other math symbol is arithmetic only when both sides are numbers, and text otherwise.
 
 ## Decision Drivers
 
@@ -39,13 +40,18 @@ computing. `$NAME` is for putting a value in. An expression that can't be resolv
 
 For an expression that can't be resolved:
 
-- **D1. Leave it as written, log a warning, and run the step.**
-- **D2. Fail the step** (chosen).
+- **D1. Fall back to text, log a warning, and run the step** (chosen).
+- **D2. Fail the step.**
 - **D3. Put in empty text.**
+
+For a math symbol with a side that isn't a number:
+
+- **E1. Read the symbol as text, with the values around it** (chosen).
+- **E2. Do what JavaScript does:** `+` joins text, and the others give `NaN`.
 
 ## Decision Outcome
 
-Chosen: **A and D2**. `prepareStep` resolves expressions in the same pass that puts in `$NAME`. Both
+Chosen: **A, D1, and E1**. `prepareStep` resolves expressions in the same pass that puts in `$NAME`. Both
 hosts and `getRunner()` already run every step through it.
 
 ### Interface
@@ -86,17 +92,36 @@ After, a field can also compute:
   `/users/{{…}}` into `/users/`, or an expected `stdio` into no check at all. It's kept only as a whole value in a
   request's or response's `body`. A variable gets the text `null`, as today.
 - **Patterns:** a reference in `matches /…/` matches its value as text.
-- **Numbers:** in a computation, text that reads as a number is one, as in conditions. A leading zero
-  or more digits than JavaScript keeps exactly leaves it text.
+- **Math symbols:** see [the next section](#math-symbols).
 - **Schemas:** `goTo`, `checkLink`, and `httpRequest` URLs, `wait`, and `screenshot` paths accept a value that starts
   with (for `wait` and `screenshot`, is) `{{…}}`. They already accepted `$NAME` there.
 
 No flag, config key, step field, or exit code is added or changed.
 
+#### Math symbols
+
+Inside `{{…}}`, `+`, `-`, `*`, `/`, and `%` compute only when both sides are numbers. Otherwise they're text. The
+result is the text around them, with the values filled in and no braces:
+
+| Expression | Values | Result |
+|---|---|---|
+| `{{$COUNT - 1}}` | `4` | `3` |
+| `{{$FIRST - $LAST}}` | `Ada`, `Lovelace` | `Ada - Lovelace` |
+| `{{$TITLE - My Site}}` | `Home` | `Home - My Site` |
+| `{{$YEAR - $MONTH - $NAME}}` | `2026`, `12`, `Ada` | `2026 - 12 - Ada` |
+| `{{$FIRST - $LAST == "Ada - Lovelace"}}` | `Ada`, `Lovelace` | `true` |
+
+- **A run of symbols is read as a whole.** One side that isn't a number makes them all text, so nothing is half computed.
+- **Text that reads as a number is one,** such as `"4"`, `-2`, or `1.50`. A variable and a command's output are always text.
+- **These aren't numbers:** `007` and other leading zeros, more digits than JavaScript keeps exactly, `true`, `false`,
+  an object, and a list. As text, a value looks as it did, so `1.50` stays `1.50`.
+- **`+` doesn't join text.** Write `{{$FIRST}}{{$LAST}}`.
+- **A side with no value** means the expression can't be resolved. So does dividing by zero.
+- **A condition with no braces** computes as it did, in JavaScript's way. This record changes only `{{…}}`.
+
 #### What counts as an expression
 
-An expression that can't be resolved fails the step, and text doesn't. So this line decides what fails. In a
-field, `{{…}}` is read in this order:
+In a field, `{{…}}` is read in this order:
 
 | It has | Read as | Examples |
 |---|---|---|
@@ -107,36 +132,35 @@ field, `{{…}}` is read in this order:
 | None of these | Text | `{{.State.Status}}`, `{{ name \| upper }}`, `{{ 1 + 1 }}`, `{{dashboardUrl}}` |
 
 Go, Jinja, Handlebars, and GitHub Actions templates fall on the text side. A Vue or AngularJS one that computes
-with a `$` name, such as `{{$index + 1}}`, doesn't, because it reads the same as `{{$COUNT + 1}}` with `COUNT`
-missing. To put such text in a field, or text such as `{{$$response.body.id}}`, set a variable to it before the run.
-A `.env` file works. Then write `$NAME`. A value is never read as an expression.
+with a `$` name, such as `{{$index + 1}}`, reads the same as `{{$COUNT + 1}}` with `COUNT` missing. It stays as written
+too, with a warning.
 
 `{{…}}` in `variables` keeps its wider reading: text with no operator has its references filled in and
-loses its braces, as today. There, an operator counts only with a space on each side, so `{{$$org/$$repo}}` still joins
-two values. A `$$` reference with no value fails the step there too, inside braces. With no braces it stays as text,
-which docs rely on ([ADR 01151](01151-fix-false-passes.md)).
+loses its braces, as today. There, an operator counts only with a space on each side, so `{{$YEAR-$MONTH}}` joins two
+numbers.
 
 #### When one can't be resolved
 
-In a field, the step fails before its action runs. Nothing is sent, clicked, or started. In `variables`, the step
-fails after its action, and the variable isn't set. The report shows the text as written, and says why. It names each
-expression that failed:
+The step runs with text, and the log says why:
+
+| Where | The text |
+|---|---|
+| A step field | The `{{…}}` as written. Other expressions in the field still resolve. |
+| `variables` | What it saved before: the references filled in, no braces, and the name of one with no value. `{{$$missing + 1}}` saves `$$missing + 1`. |
+| `variables`, when a `jq()` query or a `totp()` secret is bad | The `{{…}}` as written ([ADR 01014](01014-expression-error-contract.md)) |
+| A condition | None. It's false ([ADR 01151](01151-fix-false-passes.md)), because text that isn't empty would be true. |
 
 ```text
-Couldn't resolve `{{$$steps.cart.outputs.total}}`: `$$steps.cart.outputs.total` has no value.
-Couldn't resolve `{{$$response.body.id}}`: `$$response.body.id` has no value. Before a step runs, its fields can read only `$$steps.<stepId>.outputs` and `$$platform`.
-Couldn't resolve `{{$NAME * 2}}`: the result isn't a number.
-Couldn't set variable TOTAL from `{{$$response.body.total * 2}}`: `$$response.body.total` has no value.
+Warning: Couldn't resolve `{{$$steps.cart.outputs.total}}`, so it stays as written: `$$steps.cart.outputs.total` has no value.
+Warning: Couldn't resolve `{{$$response.body.id}}`, so it stays as written: `$$response.body.id` has no value. Before a step runs, its fields can read only `$$steps.<stepId>.outputs` and `$$platform`.
+Warning: Couldn't resolve `{{$$missing + 1}}`, so it's text: `$$missing` has no value.
 ```
 
-Other reasons are `` `$NAME` isn't set. ``, ``the result is empty (`null`).``, `` `jq()` failed. `` (with jq's own
-message when the query doesn't compile), and those from ADR 01303. The reason never quotes a value.
+Other reasons are `` `$NAME` isn't set. ``, ``the result is empty (`null`).``, `the result isn't a number.` (a division by
+zero), `` `jq()` failed. `` (with jq's own message when the query doesn't compile), and those from ADR 01303. The reason never
+quotes a value. A math symbol read as text isn't a failure, so it logs nothing.
 
-- It's a failure like any other: `onFail` routing and `retry` apply, and each attempt resolves the fields again.
-- A step that its `if` skips doesn't resolve its fields. One whose action is skipped stays skipped.
-- A condition doesn't change. One that can't be resolved is false, as in ADR 01151.
-
-This replaces the parts of ADR 01014, 01151, and 01216 that keep a failed `{{…}}` in `variables` as text.
+An unresolved `wait` fails the step, since it needs a number: ``Couldn't wait: the expression `{{…}}` in `wait` has no value.``
 
 ### Values are data
 
@@ -160,32 +184,32 @@ This replaces the parts of ADR 01014, 01151, and 01216 that keep a failed `{{…
 
 1. A field with `{{…}}` that names an earlier step's output, `$$platform`, or a set `$NAME` now gets the
    result. `{{$NAME}}` used to keep its braces around the value.
-2. A field with an expression that can't be resolved fails the step. It used to be used as text.
-3. `{{…}}` in `variables` runs a comparison or arithmetic it used to save as text. `{{$$first - $$last}}`
-   with two names can't be computed, so it fails the step. Put the dash outside: `{{$$first}} - {{$$last}}`.
-4. `{{…}}` in `variables` fails the step when a `$$` reference in it has no value, or a function in it fails, such as a bad
-   `jq()` query or `totp()` secret. It used to save the text.
-5. A condition with `{{…}}` is evaluated, so one that was always true can be false. In a condition, `{{…}}` outside
+2. `{{…}}` in `variables` runs a comparison, or arithmetic between numbers, that it used to save as text. `{{$$count - 1}}`
+   saved `3 - 1`, and now saves `2`. `{{$$first - $$last}}` with two names still saves `Ada - Lovelace`.
+3. A function's result beside a math symbol follows the same rule. `{{extract($$v, "(\d+)") + 1}}` saved `241`, and now saves `25`.
+4. A condition with `{{…}}` is evaluated, so one that was always true can be false. In a condition, `{{…}}` outside
    quotes is always an expression.
-6. `$$steps` and `$$platform` resolve in `variables`, and `$$steps` in `assertions`. They were text, or
+5. `$$steps` and `$$platform` resolve in `variables`, and `$$steps` in `assertions`. They were text, or
    made the assertion fail.
-7. A `variables` value that's a `$NAME` holding an expression, such as `EXPR='{{$$response.body.id}}'` from a `.env` file, is
+6. A `variables` value that's a `$NAME` holding an expression, such as `EXPR='{{$$response.body.id}}'` from a `.env` file, is
    saved as that text. Write the expression in the spec.
 
 ### Consequences
 
 - Good, because ADR 00104's promise holds, with one pipeline for both hosts.
 - Good, because a condition can't pass just because it has braces.
-- Good, because an action never runs with an expression's text. A `POST` body with `{{…}}` in it would pass.
+- Good, because a dash in a title or a date range stays a dash.
+- Neutral, because `+` means one thing inside `{{…}}` and another in a condition with no braces.
 - Neutral, because a field whose schema takes only a number or a boolean, such as `timeout`, still takes no
   expression. It takes no `$NAME` either.
 - Neutral, because `$$matrix` and `$$with` are filled in before the run, as text. `{{$$matrix.count + 1}}`
   then refers to nothing, so it stays text.
 - Neutral, because a relative file path joins the spec's folder before the run, so an expression in one must give a
   relative path. `$NAME` has the same limit.
-- Bad, because a test that holds text such as `{{$$response.body.id}}` on purpose fails until that text moves to a
-  variable.
-- Bad, because a step's `description` is a field too, so an expression that can't be resolved there fails the step.
+- Bad, because an expression that can't be resolved only warns. An action that takes any text, such as a `POST` body, can
+  pass with `{{…}}` in it. An unset `$NAME` does the same today.
+- Bad, because the data decides whether a symbol computes. `{{$YEAR - $MONTH}}` is a subtraction in December and text in a
+  month written `07`. Put the symbol outside the braces to keep it: `{{$YEAR}} - {{$MONTH}}`.
 
 ### Confirmation
 
@@ -193,7 +217,7 @@ This replaces the parts of ADR 01014, 01151, and 01216 that keep a failed `{{…
   and `runSpec`, with the CLI's compiler and without it.
 - `test/core-artifacts/http/expressions.spec.json` and `test/core-artifacts/process/expressions.spec.json`:
   each kind of field, through the runner.
-- `test/false-passes.test.js`: a field and a variable that can't be resolved, and another tool's template, through the CLI.
+- `test/false-passes.test.js`: a field that can't be resolved, and another tool's template, through the CLI.
 
 ## Pros and Cons of the Options
 
@@ -210,9 +234,9 @@ This replaces the parts of ADR 01014, 01151, and 01216 that keep a failed `{{…
 
 - Bad, because a step then needs a variable for every value it computes, and `$NAME` can't compute.
 
-### D1. Leave it, and warn
+### D1. Fall back to text
 
-- Good, because no test that passes today fails.
+- Good, because no test that passes today fails, such as one that holds `{{$$…}}` as text.
 - Bad, because an action that takes any text passes with `{{…}}` in it, and a warning is easy to miss.
 
 ### D2. Fail the step
@@ -223,3 +247,12 @@ This replaces the parts of ADR 01014, 01151, and 01216 that keep a failed `{{…
 ### D3. Empty text
 
 - Bad, because `/users/` is a valid URL, so the mistake can pass.
+
+### E1. Symbols as text
+
+- Good, because `{{$$first - $$last}}` gives what its author sees, and what it gave before.
+- Bad, because it isn't what JavaScript does, so the interpreter needs a rule of its own.
+
+### E2. JavaScript's rules
+
+- Bad, because `Ada - Lovelace` is `NaN`, which helps nobody.
