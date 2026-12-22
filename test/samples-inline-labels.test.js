@@ -50,12 +50,17 @@ describe("samples config: inline statements in link reference definitions", func
           "",
           "[the end]: # (test end)",
           "",
+          // A step after the end statement lands in another test only if `[the end]` was recognized.
+          '[after]: # (step {"find":"After the end"})',
+          "",
         ].join("\n")
       );
       const specs = await detect(file);
       assert.equal(specs.length, 1);
-      assert.equal(specs[0].tests[0].testId, "any-label");
-      assert.deepEqual(actions(specs[0].tests[0]), ["goTo", "find"]);
+      const [labeled, ...rest] = specs[0].tests;
+      assert.equal(labeled.testId, "any-label");
+      assert.deepEqual(actions(labeled), ["goTo", "find"]);
+      assert.deepEqual(rest.flatMap(actions), ["find"]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
