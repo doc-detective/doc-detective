@@ -12,6 +12,7 @@ import {
   reportOutputDir,
   summarizeSchemaErrors,
   timestamp,
+  warnIfV2,
 } from "./core/utils.js";
 import { checkEnvAliases, envFlag, isDebugRequested, setEnvWarningSink, warnOnce } from "./envFlag.js";
 import { REPORTER_NAMES, splitList } from "./cliOptions.js";
@@ -190,6 +191,7 @@ async function getConfigFromEnv() {
         cause: envValidation.errors,
       });
     }
+    warnIfV2(envValidation);
 
     // Log the validated shape, with beforeAny renamed.
     log(`CLI:ENV_CONFIG:\n${JSON.stringify(renamed, null, 2)}`, "debug", renamed);
@@ -350,10 +352,16 @@ function assertValidConfig(config: any, source: string): any {
   if (!validation.valid) {
     throw new Error(configErrorMessage(source, validation.errorObjects, renamed), { cause: validation.errors });
   }
+  warnIfV2(validation);
   // With addDefaults: false, validate() returns the object it was given, the
   // renamed copy, unless it migrated a v2 config to v3. So a v3 source returns
   // the caller's own object, and a v2 one its v3 form.
-  return validation.object === renamed ? config : validation.object;
+  if (validation.object === renamed) return config;
+  // The copy dropped a deprecated `debug`, so the v3 form lacks it. Put it back,
+  // so setConfig's rename still warns about it (ADR 01308).
+  const migrated = validation.object;
+  if ("debug" in config && !("debug" in renamed)) migrated.debug = config.debug;
+  return migrated;
 }
 
 // Secrets can come from a file rather than the config or environment, where they
@@ -457,10 +465,10 @@ async function setConfig({
   const envConfig = await getConfigFromEnv();
   // Rename each source before the merge, so a later source wins whichever name
   // it uses (ADR 01169). Each was validated as a renamed copy, so both names in
-  // one source already failed. The callback only captures the warning, which
-  // prints once the log level is final, below.
-  let deprecation: string | undefined;
-  renameDeprecatedConfigKeys([userConfig, config, legacyConfig, envConfig], (message) => (deprecation = message));
+  // one source already failed. The callback only captures the warnings, which
+  // print once the log level is final, below.
+  const deprecations: string[] = [];
+  renameDeprecatedConfigKeys([userConfig, config, legacyConfig, envConfig], (message) => deprecations.push(message));
   config = deepMerge(userConfig ?? {}, config);
   if (legacyConfig) config = deepMerge(config, legacyConfig);
   if (envConfig) config = deepMerge(config, await anchorPaths(envConfig, process.cwd()));
@@ -541,7 +549,7 @@ async function setConfig({
   // The runner's setConfig sets the sink again on purpose, so JS API callers,
   // who never reach this one, get the same warnings.
   setEnvWarningSink((message) => log(message, "warning", logged));
-  if (deprecation) log(deprecation, "warning", config);
+  for (const message of deprecations) log(message, "warning", config);
   if (args.telemetry === false || process.env.DO_NOT_TRACK) {
     config.telemetry = { ...(config.telemetry || {}), send: false };
   }

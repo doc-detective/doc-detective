@@ -212,8 +212,9 @@ export interface HintContext {
    */
   failedAnnotationTargetWithoutTimeout: boolean;
   /**
-   * True if any context in this run resolved to an iOS device
-   * (`context.device.platform === "ios"`). Powers `prebuildWebDriverAgent`.
+   * True if any iOS context in this run passed its mobile preflight: it has a `device`,
+   * and its `platform` (or else `device.platform`) is `ios`. Powers
+   * `prebuildWebDriverAgent`.
    * Sourced from the `walkResults` context pass.
    */
   ranIosContexts: boolean;
@@ -258,8 +259,9 @@ export interface HintContext {
    */
   newFailureWithGeneratedTestId: boolean;
   /**
-   * True if any context in this run resolved to a mobile device
-   * (`context.device.platform` of `android` or `ios`) — i.e. the user already
+   * True if any mobile context in this run passed its mobile preflight: it
+   * has a `device`, and its `platform` (or else `device.platform`) is `android` or
+   * `ios` — i.e. the user already
    * tests on a real mobile screen. Gates `useMobilePlatforms` off. Sourced from
    * the `walkResults` context pass.
    */

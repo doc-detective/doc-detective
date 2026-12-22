@@ -62,6 +62,11 @@ export interface DetectTestsInput {
    * they apply to. Without it, the drop only logs a warning.
    */
   onInvalid?: InvalidHandler;
+  /**
+   * Called with the v2 schema key, such as `test_v2` or `goTo_v2`, each time an
+   * inline test or step written in a v2 shape is upgraded to v3. ADR 01320.
+   */
+  onUpgrade?: (upgradedFrom: string) => void;
 }
 
 /**
@@ -96,6 +101,7 @@ export async function detectTests(input: DetectTestsInput): Promise<DetectedTest
     fileType: input.fileType,
     testIdBase: input.testIdBase,
     onInvalid: input.onInvalid,
+    onUpgrade: input.onUpgrade,
   });
 }
 
@@ -331,6 +337,7 @@ export async function parseContent({
   fileType,
   testIdBase,
   onInvalid,
+  onUpgrade,
 }: {
   config?: DetectTestsConfig;
   content: string;
@@ -338,6 +345,7 @@ export async function parseContent({
   fileType?: FileType;
   testIdBase?: string;
   onInvalid?: InvalidHandler;
+  onUpgrade?: (upgradedFrom: string) => void;
 }): Promise<DetectedTest[]> {
   function findTest({ tests, testId }: { tests: DetectedTest[]; testId: string }): DetectedTest {
     let test = tests.find((t) => t.testId === testId);
@@ -448,6 +456,7 @@ export async function parseContent({
             targetSchema: "test_v3" as SchemaKey,
           });
           test = transformed as DetectedTest;
+          onUpgrade?.("test_v2");
           if (stepsCleanup && test) {
             test.steps = [];
           }
@@ -656,6 +665,7 @@ export async function parseContent({
           onInvalid?.(validation.errors, { schemaKey: "step_v3", object: step, errorObjects: validation.errorObjects });
           return;
         }
+        if (validation.upgradedFrom) onUpgrade?.(validation.upgradedFrom);
         step = validation.object;
         maybeAttachHeretto(step);
 
