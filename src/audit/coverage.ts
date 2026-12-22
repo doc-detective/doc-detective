@@ -26,6 +26,8 @@ export interface Item {
   line: number;
   state: State;
   source?: Source;
+  /** A procedure step's index in its file's `procedures`. A `procedure` code block outside a list has none. */
+  procedure?: number;
   navigationOnly?: true;
   text?: string;
   language?: string;
@@ -43,9 +45,27 @@ export interface CoverageIndex {
   screenshotFiles: Map<string, any[]>;
 }
 
+/** A procedure's state, rolled up from its items' states (ADR 01290). */
+export type ProcedureState = "hasStep" | "inTest" | "partial" | "untested" | "ignored";
+
+/** One list `audit` found, with its items counted by state. */
+export interface Procedure {
+  source: Source;
+  line: number;
+  state: ProcedureState;
+  total: number;
+  hasStep: number;
+  ignored: number;
+  inTest: number;
+  skipped: number;
+  untested: number;
+  navigationOnly: number;
+}
+
 export interface FileCoverage {
   measured: boolean;
   items: Item[];
+  procedures: Procedure[];
   lists: { explicit: number; tagged: number; possible: number };
   notRunnable: number;
   linksTotal: number;
@@ -188,13 +208,16 @@ export function computeCoverage({ content, fileType, filePath, steps, tests = []
   const items: Item[] = [];
   const lists = findProcedures(content, format, { mdx: /\.mdx$/i.test(filePath), markers });
   const tally = { explicit: 0, tagged: 0, possible: 0 };
+  const procedures: Procedure[] = [];
   for (const list of lists ?? []) {
     // The list's `tagger` source is counted under the report's `tagged` key.
     tally[list.source === "tagger" ? "tagged" : list.source]++;
-    for (const item of list.items) {
+    const own: Item[] = list.items.map((item) => {
       const { state, navigationOnly } = stateOf(stepsIn(item.startIndex, item.endIndex), item.startIndex, item.endIndex, false, true);
-      items.push({ kind: "procedureStep", source: list.source, line: lineOf(item.startIndex), text: item.text, state, ...(navigationOnly && { navigationOnly }) });
-    }
+      return { kind: "procedureStep", source: list.source, line: lineOf(item.startIndex), text: item.text, state, procedure: procedures.length, ...(navigationOnly && { navigationOnly }) };
+    });
+    for (const item of own) items.push(item);
+    procedures.push(rollUp(list.source, lineOf(list.startIndex), own));
   }
   const inList = (start: number) => (lists ?? []).some((list) => start >= list.startIndex && start < list.endIndex);
 
@@ -247,7 +270,27 @@ export function computeCoverage({ content, fileType, filePath, steps, tests = []
   }
 
   items.sort((a, b) => a.line - b.line);
-  return { measured: lists !== null, items, lists: tally, notRunnable, linksTotal, hasAuthoredStep: authored.length > 0 };
+  return { measured: lists !== null, items, procedures, lists: tally, notRunnable, linksTotal, hasAuthoredStep: authored.length > 0 };
+}
+
+/**
+ * A list's record: its items counted by state, and its state (ADR 01290).
+ * Ignored items don't count toward the state, and unsafe-skipped ones count
+ * as not covered.
+ */
+function rollUp(source: Source, line: number, items: Item[]): Procedure {
+  const record: Procedure = { source, line, state: "untested", total: items.length, hasStep: 0, ignored: 0, inTest: 0, skipped: 0, untested: 0, navigationOnly: 0 };
+  for (const item of items) {
+    record[item.state]++;
+    if (item.navigationOnly) record.navigationOnly++;
+  }
+  const counted = record.total - record.ignored;
+  const covered = record.hasStep + record.inTest;
+  if (record.total && !counted) record.state = "ignored";
+  else if (counted && record.hasStep === counted) record.state = "hasStep";
+  else if (counted && covered === counted) record.state = "inTest";
+  else if (covered) record.state = "partial";
+  return record;
 }
 
 /** An image path with `%20` and the like decoded, or as written when an escape is malformed. */

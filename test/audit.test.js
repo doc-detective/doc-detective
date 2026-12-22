@@ -150,6 +150,64 @@ describe("audit command", function () {
     assert.deepEqual(report.files[0].items.filter((i) => i.kind === "procedureStep").map((i) => i.state), ["inTest", "hasStep"]);
   });
 
+  // ADR 01290: coverage per procedure.
+  describe("procedures", function () {
+    const navigation = "<!-- procedure -->\n1. Go to [a](https://example.com).\n2. Go to [b](https://example.org).\n";
+    const pages = () => {
+      fs.writeFileSync(path.join(dir, "a-install.md"), page);
+      fs.writeFileSync(path.join(dir, "b-wrapped.md"), wrapped);
+      fs.writeFileSync(path.join(dir, "c-navigation.md"), navigation);
+      fs.writeFileSync(path.join(dir, "d-notes.md"), "1. Release notes\n2. Bug fixes\n");
+    };
+
+    it("counts procedures by state in the JSON summary, with possible lists apart", async function () {
+      pages();
+      const report = JSON.parse(await run({ input: dir, json: true }));
+      assert.deepEqual(report.summary.procedures, { total: 3, hasStep: 1, inTest: 1, partial: 0, untested: 1, ignored: 0, navigationOnly: 1 });
+      assert.deepEqual(report.summary.possibleProcedures, { total: 1, hasStep: 0, inTest: 0, partial: 0, untested: 1, ignored: 0, navigationOnly: 0 });
+      const { lists, procedures, possibleProcedures } = report.summary;
+      assert.equal(procedures.total, lists.explicit + lists.tagged);
+      assert.equal(possibleProcedures.total, lists.possible);
+    });
+
+    it("gives each file its procedure records, and each item in a list its procedure", async function () {
+      pages();
+      const report = JSON.parse(await run({ input: dir, json: true }));
+      assert.deepEqual(report.files.map((f) => f.procedures.map((p) => [p.source, p.line, p.state, p.total])), [
+        [["tagger", 3, "untested", 3]],
+        [["tagger", 2, "inTest", 3]],
+        [["explicit", 2, "hasStep", 2]],
+        [["possible", 1, "untested", 2]],
+      ]);
+      for (const file of report.files) {
+        for (const item of file.items.filter((i) => i.kind === "procedureStep")) assert.equal(item.procedure, 0);
+      }
+    });
+
+    it("prints two procedure lines after the procedure-step lines", async function () {
+      pages();
+      const lines = (await run({ input: dir })).split("\n");
+      const at = lines.findIndex((line) => line.startsWith("Procedures "));
+      assert.deepEqual(lines.slice(at - 1, at + 3), [
+        "                     2 untested, 0 ignored, 1 skipped as unsafe",
+        "Procedures           1 of 3 have a step on every item, 1 more is inside a test (1 only by navigation or a link check)",
+        "                     0 partly covered, 1 untested, 0 ignored",
+        "Possible procedures  2 items in 1 list, 0 have a step",
+      ]);
+    });
+
+    it("leaves out the clauses that are 0", async function () {
+      fs.writeFileSync(path.join(dir, "install.md"), page);
+      const text = await run({ input: dir });
+      assert.match(text, /\nProcedures {11}0 of 1 have a step on every item\n {21}0 partly covered, 1 untested, 0 ignored\n/);
+    });
+
+    it("leaves --quiet at the procedure-step line", async function () {
+      pages();
+      assert.equal(await run({ input: dir, quiet: true }), "Procedure steps      3 of 8 have a step, 2 more are inside a test (2 only by navigation or a link check)\n");
+    });
+  });
+
   it("keeps the inside-a-test clause with --quiet", async function () {
     fs.writeFileSync(path.join(dir, "wrapped.md"), wrapped.replace("3. Log out.\n", ""));
     assert.equal(await run({ input: dir, quiet: true }), "Procedure steps      1 of 2 have a step, 1 more is inside a test\n");
@@ -196,7 +254,7 @@ describe("audit command", function () {
       const possible = { kind: "procedureStep", source: "possible", line: 1, text: "Release notes", state: "untested" };
       const report = summarize([{
         path: "/a.md", fileType: "hugo", syntax: "hugo", customSyntax: true, measured: true, items: [possible],
-        lists: { explicit: 0, tagged: 0, possible: 1 }, notRunnable: 0, linksTotal: 0, hasAuthoredStep: false,
+        lists: { explicit: 0, tagged: 0, possible: 1 }, procedures: [], notRunnable: 0, linksTotal: 0, hasAuthoredStep: false,
       }]);
       const block = renderText(report).split("\n").slice(-5);
       assert.deepEqual(block, [
@@ -212,7 +270,7 @@ describe("audit command", function () {
       const untested = { kind: "procedureStep", source: "explicit", line: 1, text: "Open it.", state: "untested" };
       const file = (name, syntax, customSyntax) => ({
         path: `/${name}`, syntax, customSyntax, measured: true, items: [untested],
-        lists: { explicit: 1, tagged: 0, possible: 0 }, notRunnable: 0, linksTotal: 0, hasAuthoredStep: false,
+        lists: { explicit: 1, tagged: 0, possible: 0 }, procedures: [], notRunnable: 0, linksTotal: 0, hasAuthoredStep: false,
       });
       const text = renderText(summarize([file("a.md", "markdown", false), file("b.md", "hugo-shortcodes", true)]));
       const rows = text.split("\n").filter((line) => /^ {2}(Markdown|hugo-shortcodes)/.test(line));

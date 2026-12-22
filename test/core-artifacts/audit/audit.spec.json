@@ -438,6 +438,141 @@
       ]
     },
     {
+      "testId": "audit-procedure-states",
+      "description": "Each list gets one procedure state: hasStep, inTest, partial, untested, or ignored, and each item names its list.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/audit/audit-check.cjs procedure-states",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "testId": "audit-procedure-record",
+      "description": "A procedure record holds its tier, start line, state, and item counts, with ignored items left out of the state and skipped ones not covered.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/audit/audit-check.cjs procedure-record",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "testId": "audit-procedure-skipped",
+      "description": "A procedure whose only steps are unsafe is untested.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/audit/audit-check.cjs procedure-skipped",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "testId": "audit-procedure-navigation-only",
+      "description": "A procedure covered only by navigation counts as navigation-only.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/audit/audit-check.cjs procedure-navigation-only",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "testId": "audit-procedure-possible",
+      "description": "A possible list is counted under possibleProcedures, out of the headline.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/audit/audit-check.cjs procedure-possible",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "testId": "audit-procedure-code-block",
+      "description": "A procedure code block outside a list is a procedure step but not a procedure.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/audit/audit-check.cjs procedure-code-block",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "testId": "audit-procedure-unmeasured",
+      "description": "A file that is not measured has no procedures.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/audit/audit-check.cjs procedure-unmeasured",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "testId": "audit-procedure-text",
+      "description": "The text report prints the procedure lines, leaving out clauses that are 0.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/audit/audit-check.cjs procedure-text",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "testId": "audit-procedure-text-clauses",
+      "description": "The procedure line shows procedures inside a test and navigation-only procedures apart.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/audit/audit-check.cjs procedure-text-clauses",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
       "testId": "audit-guidance-json",
       "description": "The JSON report names each file syntax and gives templates per syntax, with a bare form for a custom file type.",
       "steps": [

@@ -1,6 +1,6 @@
 ---
 title: Audit test coverage
-description: Find the procedure steps, code blocks, links, and images in your docs that no test step covers, without running anything.
+description: Find the procedures, procedure steps, code blocks, links, and images in your docs that no test step covers, without running anything.
 sidebar-title: Audit test coverage
 ---
 
@@ -13,6 +13,8 @@ npx doc-detective audit docs/
 ```text
 Procedure steps      8 of 42 have a step, 6 more are inside a test (3 only by navigation or a link check)
                      21 untested, 5 ignored, 2 skipped as unsafe
+Procedures           2 of 9 have a step on every item, 1 more is inside a test (1 only by navigation or a link check)
+                     3 partly covered, 2 untested, 1 ignored
 Possible procedures  31 items in 10 lists, 4 have a step
 Code blocks          bash 61 (12 have a step), python 22 (0 have a step); 455 not runnable
 Links                32 of 750 testable, 32 have a step
@@ -34,7 +36,7 @@ If audit missed a procedure, put a procedure statement before the list:
 More: https://docs.doc-detective.com/docs/test-docs/audit-test-coverage
 ```
 
-The report leads with procedure steps, because those are what readers follow. There's no single percentage: each kind of content gets its own count.
+The report leads with procedure steps, because those are what readers follow. The next lines count whole procedures. There's no single percentage: each kind of content gets its own count.
 
 ## Before you begin
 
@@ -113,6 +115,40 @@ Steps that check nothing, such as `wait` and `loadVariables`, don't count for an
 - **Pages.** A page counts when it has at least one step statement you wrote.
 
 With `detectSteps: false`, `audit` still counts every code block, link, and image. Only steps you wrote give credit.
+
+## Count whole procedures
+
+The **Procedures** lines count lists, not items. They show how many procedures your tests cover on every item, in part, or not at all. Each procedure gets the state below that matches its items. Ignored items don't count toward the other states.
+
+| State | Meaning |
+|---|---|
+| Has a step on every item | Every item has a step. The report counts separately the procedures covered only by `goTo` or `checkLink` steps. |
+| Inside a test | Every item has a step or sits inside a test, and at least one sits inside a test. An item that only sits inside a test has no step of its own, so this coverage is weaker. |
+| Partly covered | Some items have a step or sit inside a test, and some don't. |
+| Untested | No item has a step or sits inside a test. With `allowUnsafeSteps` off, an item whose only steps are unsafe isn't covered unless it sits inside a test. |
+| Ignored | Every item is ignored. |
+
+Lists in **Possible procedures** stay out of these counts, because `audit` can't tell whether they're procedures. To count one, [mark it as a procedure](#mark-a-list-as-a-procedure). A code block tagged `procedure` outside a list belongs to no procedure, but the **Procedure steps** line still counts it.
+
+### Procedures in JSON
+
+With `--json`, the report holds each procedure, so a script can group steps by list:
+
+- `summary.procedures` has `total`, a count for each state (`hasStep`, `inTest`, `partial`, `untested`, `ignored`), and `navigationOnly`: the `hasStep` procedures whose items have only `goTo` or `checkLink` steps. `summary.possibleProcedures` counts possible lists the same way.
+- Each file's `procedures` holds one record per list, in document order. A record has the list's `source` (`explicit`, `tagger`, or `possible`), its first `line`, its `state`, its item count in `total`, and how many items are in each item state. Its `navigationOnly` counts the items with only `goTo` or `checkLink` steps.
+- Each procedure step in a list has `procedure`, the index of its list in the file's `procedures`.
+
+```json
+{
+  "procedures": [
+    { "source": "tagger", "line": 4, "state": "partial", "total": 5, "hasStep": 1, "ignored": 0, "inTest": 1, "skipped": 0, "untested": 3, "navigationOnly": 0 }
+  ],
+  "items": [
+    { "kind": "procedureStep", "source": "tagger", "line": 4, "text": "Open the settings.", "state": "hasStep", "procedure": 0 },
+    { "kind": "procedureStep", "source": "tagger", "line": 6, "text": "Select the members tab.", "state": "inTest", "procedure": 0 }
+  ]
+}
+```
 
 ## Tag a code block
 

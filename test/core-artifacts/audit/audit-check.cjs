@@ -184,6 +184,83 @@ const cases = {
     expect: ["hasStep", "inTest", "ignored"],
   },
 
+  // Procedures (ADR 01290).
+  "procedure-states": {
+    config: { detectSteps: false },
+    files: {
+      "doc.md": [
+        '1. Open the app.\n   <!-- step {"click": "Open"} -->\n2. Close it.\n   <!-- step {"click": "Close"} -->\n',
+        '<!-- test {"testId": "t"} -->\n\n1. Open the app.\n   <!-- step {"click": "Open"} -->\n2. Close it.\n\n<!-- test end -->\n',
+        '1. Open the app.\n   <!-- step {"click": "Open"} -->\n2. Close it.\n',
+        "1. Open the app.\n2. Close it.\n",
+        "<!-- test ignore start -->\n\n1. Open the app.\n2. Close it.\n\n<!-- test ignore end -->\n",
+      ].join("\nNext.\n\n"),
+    },
+    check: (r) => ({
+      states: r.files[0].procedures.map((p) => p.state),
+      indexes: r.files[0].items.filter((i) => i.kind === "procedureStep").map((i) => i.procedure),
+      summary: r.summary.procedures,
+    }),
+    expect: {
+      states: ["hasStep", "inTest", "partial", "untested", "ignored"],
+      indexes: [0, 0, 1, 1, 2, 2, 3, 3, 4, 4],
+      summary: { total: 5, hasStep: 1, inTest: 1, partial: 1, untested: 1, ignored: 1, navigationOnly: 0 },
+    },
+  },
+  "procedure-record": {
+    config: { detectSteps: false },
+    files: { "doc.md": '# Install\n\n1. Open a terminal.\n   <!-- step {"runShell": "echo hi", "unsafe": true} -->\n2. Run the tests.\n   <!-- step {"click": "Run"} -->\n3. Close it.\n   <!-- test ignore start -->\n   <!-- test ignore end -->\n' },
+    check: (r) => r.files[0].procedures,
+    expect: [{ source: "tagger", line: 3, state: "partial", total: 3, hasStep: 1, ignored: 1, inTest: 0, skipped: 1, untested: 0, navigationOnly: 0 }],
+  },
+  "procedure-skipped": {
+    files: { "doc.md": "1. Run the tests:\n\n   " + fence("bash", "   npm test") + "\n" },
+    check: (r) => r.files[0].procedures.map((p) => [p.state, p.skipped]),
+    expect: [["untested", 1]],
+  },
+  "procedure-navigation-only": {
+    files: { "doc.md": "<!-- procedure -->\n1. Go to [a](https://example.com).\n2. Go to [b](https://example.org).\n" },
+    check: (r) => r.summary.procedures,
+    expect: { total: 1, hasStep: 1, inTest: 0, partial: 0, untested: 0, ignored: 0, navigationOnly: 1 },
+  },
+  "procedure-possible": {
+    files: { "doc.md": "1. Open a terminal.\n2. Run the tests.\n\n<!-- -->\n\n1. Release notes\n2. Bug fixes\n" },
+    check: (r) => ({ procedures: r.summary.procedures.total, possible: r.summary.possibleProcedures, sources: r.files[0].procedures.map((p) => p.source) }),
+    expect: {
+      procedures: 1,
+      possible: { total: 1, hasStep: 0, inTest: 0, partial: 0, untested: 1, ignored: 0, navigationOnly: 0 },
+      sources: ["tagger", "possible"],
+    },
+  },
+  "procedure-code-block": {
+    config: { detectSteps: false },
+    files: { "doc.md": "Run this:\n\n" + fence("bash {.procedure}", "npm test") + "\n" },
+    check: (r) => ({ records: r.files[0].procedures, total: r.summary.procedures.total, steps: r.summary.procedureSteps.total, indexed: r.files[0].items.some((i) => "procedure" in i) }),
+    expect: { records: [], total: 0, steps: 1, indexed: false },
+  },
+  "procedure-unmeasured": {
+    config: { fileTypes: ["markdown", { name: "wiki", extensions: ["wiki"] }] },
+    files: { "doc.wiki": "1. Open a terminal.\n" },
+    check: (r) => ({ records: r.files[0].procedures, summary: r.summary.procedures.total }),
+    expect: { records: [], summary: 0 },
+  },
+  "procedure-text": {
+    text: true,
+    config: { detectSteps: false },
+    files: { "doc.md": '1. Open the app.\n   <!-- step {"click": "Open"} -->\n2. Close it.\n\nNext.\n\n1. Open a terminal.\n2. Run the tests.\n' },
+    check: (stdout) => stdout.split("\n").filter((line) => /^Procedures |^ {21}\d+ partly covered/.test(line)),
+    expect: ["Procedures           0 of 2 have a step on every item", "                     1 partly covered, 1 untested, 0 ignored"],
+  },
+  "procedure-text-clauses": {
+    text: true,
+    files: {
+      "a.md": '<!-- test {"testId": "t"} -->\n\n1. Open the app.\n   <!-- step {"click": "Open"} -->\n2. Close it.\n\n<!-- test end -->\n',
+      "b.md": "<!-- procedure -->\n1. Go to [a](https://example.com).\n",
+    },
+    check: (stdout) => stdout.split("\n").find((line) => line.startsWith("Procedures ")),
+    expect: "Procedures           1 of 2 have a step on every item, 1 more is inside a test (1 only by navigation or a link check)",
+  },
+
   // Guidance.
   "guidance-json": {
     config: {

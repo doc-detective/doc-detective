@@ -304,6 +304,77 @@ describe("audit coverage", function () {
     });
   });
 
+  // ADR 01290: each list rolls its items' states up into one procedure state.
+  describe("procedure roll-up", function () {
+    const save = '<!-- step {"click": "Save"} -->';
+    const unsafe = '<!-- step {"runShell": "echo hi", "unsafe": true} -->';
+    const roll = async (content, config = { detectSteps: false }) => (await audit(content, { config })).procedures;
+    const stateOf = async (content, config) => (await roll(content, config)).map((p) => p.state);
+
+    it("gives each list a record with its tier, start line, state, and item counts", async function () {
+      const result = await audit(`# Title\n\n1. Open the app.\n   ${save}\n2. Close it.\n`, { config: { detectSteps: false } });
+      assert.deepEqual(result.procedures, [
+        { source: "tagger", line: 3, state: "partial", total: 2, hasStep: 1, ignored: 0, inTest: 0, skipped: 0, untested: 1, navigationOnly: 0 },
+      ]);
+    });
+
+    it("names each item's list by its index in the file's procedures, in document order", async function () {
+      const result = await audit("1. Open the app.\n2. Close it.\n\nText.\n\n1. Release notes\n2. Bug fixes\n", { config: { detectSteps: false } });
+      assert.deepEqual(result.procedures.map((p) => [p.source, p.line]), [["tagger", 1], ["possible", 6]]);
+      assert.deepEqual(procedureSteps(result).map((item) => item.procedure), [0, 0, 1, 1]);
+    });
+
+    it("is hasStep when every item has a step", async function () {
+      assert.deepEqual(await stateOf(`1. Open the app.\n   ${save}\n2. Close it.\n   ${save}\n`), ["hasStep"]);
+    });
+
+    it("is inTest when every item has a step or is inside a test, and one is inside a test", async function () {
+      assert.deepEqual(await stateOf(`<!-- test start -->\n1. Open the app.\n   ${save}\n2. Close it.\n<!-- test end -->\n`), ["inTest"]);
+    });
+
+    it("is partial when some items have a step or are inside a test", async function () {
+      assert.deepEqual(await stateOf(`1. Open the app.\n   ${save}\n2. Close it.\n`), ["partial"]);
+      // The test ends after the first item, so the second is untested.
+      const half = `<!-- procedure -->\n1. Open the app.\n   <!-- test {"steps": [{"click": "Save"}]} -->\n   <!-- test end -->\n2. Close it.\n`;
+      assert.deepEqual(await stateOf(half), ["partial"]);
+    });
+
+    it("is untested when no item has a step or is inside a test", async function () {
+      assert.deepEqual(await stateOf("1. Open the app.\n2. Close it.\n"), ["untested"]);
+    });
+
+    it("leaves ignored items out, and is ignored only when every item is", async function () {
+      const some = `1. Open the app.\n   ${save}\n2. Close it.\n   <!-- test ignore start -->\n   <!-- test ignore end -->\n`;
+      assert.deepEqual(await stateOf(some), ["hasStep"]);
+      assert.deepEqual(await stateOf("<!-- test ignore start -->\n\n1. Open the app.\n2. Close it.\n\n<!-- test ignore end -->\n"), ["ignored"]);
+    });
+
+    it("counts unsafe-skipped items as not covered", async function () {
+      assert.deepEqual(await stateOf(`1. Open the app.\n   ${unsafe}\n2. Close it.\n   ${unsafe}\n`), ["untested"]);
+      const mixed = await roll(`1. Open the app.\n   ${save}\n2. Close it.\n   ${unsafe}\n`);
+      assert.deepEqual([mixed[0].state, mixed[0].skipped], ["partial", 1]);
+      assert.deepEqual(await stateOf(`1. Open the app.\n   ${unsafe}\n`, { detectSteps: false, allowUnsafeSteps: true }), ["hasStep"]);
+    });
+
+    it("counts navigation-only items in the record", async function () {
+      const both = await roll("<!-- procedure -->\n1. Go to [a](https://example.com).\n2. Go to [b](https://example.org).\n", { detectSteps: true });
+      assert.deepEqual([both[0].state, both[0].navigationOnly], ["hasStep", 2]);
+      const one = await roll(`<!-- procedure -->\n1. Go to [a](https://example.com).\n2. Save it.\n   ${save}\n`, { detectSteps: true });
+      assert.deepEqual([one[0].state, one[0].navigationOnly], ["hasStep", 1]);
+    });
+
+    it("gives a procedure code block outside a list no procedure", async function () {
+      const result = await audit("Run this:\n\n```bash {.procedure}\nnpm test\n```\n", { config: { detectSteps: false } });
+      assert.deepEqual(result.procedures, []);
+      assert.equal("procedure" in procedureSteps(result)[0], false);
+    });
+
+    it("is untested for a list with no items", async function () {
+      const result = await audit("<Steps>\n</Steps>\n", { file: "page.mdx", config: { detectSteps: false } });
+      assert.deepEqual(result.procedures.map((p) => [p.source, p.state, p.total]), [["explicit", "untested", 0]]);
+    });
+  });
+
   describe("code blocks", function () {
     it("credits a block an authored step directly follows", async function () {
       const content = '```bash\nnpm test\n```\n   <!-- step {"runShell":"npm test"} -->\n';
@@ -483,6 +554,7 @@ describe("audit coverage", function () {
       const result = await audit("1. Open the app.\n", { file: "notes.txt", fileType });
       assert.equal(result.measured, false);
       assert.equal(procedureSteps(result).length, 0);
+      assert.deepEqual(result.procedures, []);
     });
   });
 
