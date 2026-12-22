@@ -3,7 +3,7 @@
 #
 # Callers:
 #   - npm-test.yaml (PR gate on `pull_request` + manual `workflow_dispatch`)
-#   - release.yml   (push to main/next/feat/** as the gate before
+#   - release.yml   (push to main as the gate before
 #                    semantic-release publishes)
 #
 # HERETTO_* secrets are only valuable on trusted contexts. The trust

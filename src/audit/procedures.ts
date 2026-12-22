@@ -223,7 +223,7 @@ const ADOC_DELIMITER = /^(?:-{4,}|\.{4,}|\/{4,}|\+{4,}|={4,}|\*{4,}|_{4,}|[|,:!]
  */
 function asciidocLists(content: string): RawList[] {
   const lists: RawList[] = [];
-  let list: (RawList & { marker: string; lastEnd: number; blank: boolean; attached: boolean }) | null = null;
+  let list: (RawList & { marker: string; nested: Set<string>; lastEnd: number; blank: boolean; attached: boolean }) | null = null;
   const close = () => {
     if (list) lists.push({ explicit: false, startIndex: list.startIndex, endIndex: list.lastEnd, items: list.items });
     list = null;
@@ -269,11 +269,17 @@ function asciidocLists(content: string): RawList[] {
     const item = ADOC_ITEM.exec(text);
     if (item) {
       const marker = /^\d/.test(item[1]) ? "1." : item[1];
-      // Only more dots nest. Another marker style starts a new list.
-      const nested = list && marker.startsWith(".") && list.marker.startsWith(".") && marker.length > list.marker.length;
+      // As in Asciidoctor, another marker nests under the item above. After a
+      // blank line, only a dotted marker deeper than the list's (`1.` counts
+      // as one dot), or a marker already nested here, does: any other starts
+      // a new list.
+      const depth = (m: string) => (m === "1." ? 1 : m.length);
+      const deeper = !!list && marker.startsWith(".") && (list.marker === "1." || list.marker.startsWith(".")) && marker.length > depth(list.marker);
+      const nested = list && marker !== list.marker && (!list.blank || list.nested.has(marker) || deeper);
       if (list && marker !== list.marker && !nested) close();
-      if (!list) list = { explicit: false, startIndex: lineStart, endIndex: end, items: [], marker, lastEnd: end, blank: false, attached: false };
+      if (!list) list = { explicit: false, startIndex: lineStart, endIndex: end, items: [], marker, nested: new Set(), lastEnd: end, blank: false, attached: false };
       if (marker === list.marker) list.items.push({ startIndex: lineStart, text: item[2].trim() });
+      else list.nested.add(marker);
       list.lastEnd = end;
       list.blank = false;
       list.attached = false;

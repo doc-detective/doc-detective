@@ -298,6 +298,40 @@ describe("all-checks", function () {
     });
   });
 
+  describe("time spent waiting for a runner (ADR 01324)", function () {
+    const { waitingSince, workflowsActive, fixtureWaitExpired, FIXTURE_WAIT_MS } = require("../scripts/all-checks.cjs");
+    const wfRun = (file, status) => ({ path: `.github/workflows/${file}`, status });
+
+    it("counts a workflow that's queued or running, but not itself or a finished one", function () {
+      for (const s of ["queued", "in_progress", "waiting", "pending", "requested"])
+        assert.equal(workflowsActive([wfRun("npm-test.yaml", s)]), true, s);
+      assert.equal(workflowsActive([wfRun("npm-test.yaml", "completed"), wfRun("all-checks.yml", "in_progress")]), false);
+      assert.equal(workflowsActive([]), false);
+    });
+
+    it("runs the clock only while nothing on the head is queued or running", function () {
+      assert.equal(waitingSince(null, { unconfirmed: true, active: false, now: 5 }), 5);
+      assert.equal(waitingSince(5, { unconfirmed: true, active: false, now: 9 }), 5);
+      assert.equal(waitingSince(5, { unconfirmed: true, active: true, now: 9 }), null);
+      assert.equal(waitingSince(5, { unconfirmed: false, active: false, now: 9 }), null);
+    });
+
+    it("outlasts an hour in the runner queue, then still gives up on fixtures that never start", function () {
+      let since = null;
+      let now = 0;
+      for (; now <= 60 * 60_000; now += 30_000) {
+        since = waitingSince(since, { unconfirmed: true, active: true, now });
+        assert.equal(fixtureWaitExpired(since, now), false);
+      }
+      const idle = now;
+      while (!fixtureWaitExpired(since, now)) {
+        now += 30_000;
+        since = waitingSince(since, { unconfirmed: true, active: false, now });
+      }
+      assert.ok(now - idle >= FIXTURE_WAIT_MS);
+    });
+  });
+
   describe("workflow", function () {
     let wf;
     before(function () {

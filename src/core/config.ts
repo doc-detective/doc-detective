@@ -2,7 +2,7 @@ import os from "node:os";
 import fs from "node:fs";
 import { validate } from "../common/src/validate.js";
 import { defaultFileTypes } from "../common/src/fileTypes.js";
-import { log, spawnCommand, loadEnvs, replaceEnvs, configErrorMessage, allSchemas, locationForOutput } from "./utils.js";
+import { log, spawnCommand, loadEnvs, replaceEnvs, configErrorMessage, allSchemas, locationForOutput, warnIfV2 } from "./utils.js";
 import { clearPendingEnvWarnings, isCI, setEnvWarningSink } from "../envFlag.js";
 import { spawn as spawnChild } from "node:child_process";
 import { loadHeavyDep, resolveHeavyDepPath } from "../runtime/loader.js";
@@ -180,6 +180,8 @@ async function setConfig({ config, detectApps = true }: any) {
   // Environment warnings print at this config's level, for JS API callers too.
   const logged = config;
   setEnvWarningSink((message) => log(logged, "warning", message));
+  // After the sink, so a repeat JS API run warns at its own level.
+  warnIfV2(validityCheck);
 
   // Replace fileType strings with objects. The schema limits the strings to the
   // built-in names. Copy the default: the normalizing below mutates entries in

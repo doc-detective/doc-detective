@@ -37,7 +37,20 @@ import {
 } from "./recordingCheckpoints.js";
 import type { CheckpointsConfig } from "./recordingCheckpoints.js";
 
-export { stopRecording, saveBrowserRecording, defaultedStopSkip };
+// The browser engine's output frame rate (ADR 01317). Chrome's MediaRecorder
+// writes a variable-frame-rate WebM on a 1 ms timebase with no declared rate;
+// a burst of frames (a checkpoint screenshot per step) leaves ffmpeg nothing
+// to infer from but that timebase, and the mp4 would be 1000 fps.
+const BROWSER_RECORDING_FPS = 30;
+
+export {
+  stopRecording,
+  saveBrowserRecording,
+  defaultedStopSkip,
+  transcode,
+  transcodeArgs,
+  BROWSER_RECORDING_FPS,
+};
 
 // The skip for a recording autoRecord added while unset that couldn't be saved,
 // from the failure's own description (ADR 01177).
@@ -389,6 +402,7 @@ async function endRecording({
           cacheDir: config?.cacheDir,
           filePath: recording.downloadPath,
         }),
+        fps: BROWSER_RECORDING_FPS,
       });
       dropHandle();
     } else if (recording.type === "ffmpeg") {
@@ -910,29 +924,31 @@ async function endRecording({
   return result;
 }
 
-// Transcode a recording into the requested target format/location with
-// ffmpeg, applying an optional size, crop, and the gif scale filter. Deletes
-// the source on success when requested (and when it isn't the target itself).
-async function transcode({
-  config,
-  sourcePath,
-  targetPath,
-  deleteSource,
-  crop,
-  size,
-}: {
-  config: any;
+type TranscodeOptions = {
   sourcePath: string;
   targetPath: string;
-  deleteSource: boolean;
   crop?: { x: number; y: number; w: number; h: number } | null;
   size?: { width: number; height: number } | null;
-}): Promise<void> {
+  fps?: number;
+};
+
+// The ffmpeg arguments for a transcode: an optional output rate, size, crop,
+// and the gif scale filter, as one -vf chain.
+function transcodeArgs({
+  sourcePath,
+  targetPath,
+  crop,
+  size,
+  fps,
+}: TranscodeOptions): string[] {
   // Drop audio (-an): doc recordings are visual, and the browser engine's
   // captured opus track fails to mux into mp4 ("Too many packets buffered for
   // output stream"). Silent video is the intended, reliable output.
   const ffmpegArgs = ["-y", "-i", `${sourcePath}`, "-an", "-pix_fmt", "yuv420p"];
   const filters: string[] = [];
+  // Only the browser engine passes `fps`. The fps filter, not -fps_mode
+  // (the bundled ffmpeg predates it) or -vsync (deprecated in newer ffmpeg).
+  if (fps) filters.push(`fps=${fps}`);
   // Only the browser engine passes `size` and only the ffmpeg engine passes
   // `crop`; a crop after this scale would be in the scaled frame's pixels.
   if (size) filters.push(`scale=${size.width}:${size.height}`);
@@ -954,37 +970,71 @@ async function transcode({
     ffmpegArgs.push("-vf", filters.join(","));
   }
   ffmpegArgs.push(`${targetPath}`);
+  return ffmpegArgs;
+}
+
+// Transcode a recording into the requested target format/location with
+// ffmpeg (see transcodeArgs). Deletes the source on success when requested
+// (and when it isn't the target itself).
+async function transcode({
+  config,
+  deleteSource,
+  ...options
+}: TranscodeOptions & { config: any; deleteSource: boolean }): Promise<void> {
+  const { sourcePath, targetPath } = options;
   const ffmpegPath = await getFfmpegPath({ cacheDir: config?.cacheDir });
-  await new Promise<void>((resolve, reject) => {
-    // spawn (not execFile): a long/noisy ffmpeg transcode can emit megabytes
-    // of progress on stderr, which would overflow execFile's internal buffer
-    // (ERR_CHILD_PROCESS_STDIO_MAXBUFFER). We stream stderr into a bounded tail.
-    const child = spawn(ffmpegPath, ffmpegArgs);
-    let stderr = "";
-    child.stderr?.on("data", (d) => {
-      // Masked before each cut, so no fragment of a secret is left (ADR 01178).
-      stderr = maskString(stderr + d.toString()).slice(-2000);
+  const runFfmpeg = (args: string[]) =>
+    new Promise<{ code: number | null; stderr: string; frames?: number }>((resolve, reject) => {
+      // spawn (not execFile): a long/noisy ffmpeg transcode can emit megabytes
+      // of progress on stderr, which would overflow execFile's internal buffer
+      // (ERR_CHILD_PROCESS_STDIO_MAXBUFFER). We stream stderr into a bounded tail.
+      const child = spawn(ffmpegPath, args);
+      let stderr = "";
+      // The frame count comes from the raw text, since a mask could hide
+      // `frame=`. The raw tail is only parsed here, never logged or returned.
+      let raw = "";
+      let frames: number | undefined;
+      child.stderr?.on("data", (d) => {
+        // Search before trimming: ffmpeg's closing lines can run past 200
+        // characters after the last `frame=` and arrive in the same chunk.
+        const buf = raw + d.toString();
+        const last = [...buf.matchAll(/frame=\s*(\d+)/g)].at(-1);
+        if (last) frames = Number(last[1]);
+        raw = buf.slice(-200);
+        // Masked before each cut, so no fragment of a secret is left (ADR 01178).
+        stderr = maskString(stderr + d.toString()).slice(-2000);
+      });
+      child.on("close", (code) => resolve({ code, stderr, frames })).on("error", reject);
     });
-    child
-      .on("close", (code) => {
-        if (code === 0) {
-          if (deleteSource && sourcePath !== targetPath) {
-            try {
-              fs.unlinkSync(sourcePath);
-            } catch {
-              /* ignore */
-            }
-          }
-          log(config, "debug", `Finished processing file: ${targetPath}`);
-          resolve();
-        } else {
-          reject(
-            new Error(`ffmpeg exited with code ${code}: ${stderr.slice(-600)}`)
-          );
-        }
-      })
-      .on("error", reject);
-  });
+  let { code, stderr, frames } = await runFfmpeg(transcodeArgs(options));
+  // The fps filter drops the only frame of a one-frame capture: mp4 then
+  // exits 0 with no frames, and gif crashes. Encode it again without the
+  // filter, which keeps that frame.
+  if (options.fps && wroteNoFrames(code, frames, targetPath)) {
+    ({ code, stderr } = await runFfmpeg(transcodeArgs({ ...options, fps: undefined })));
+  }
+  if (code !== 0) {
+    throw new Error(`ffmpeg exited with code ${code}: ${stderr.slice(-600)}`);
+  }
+  if (deleteSource && sourcePath !== targetPath) {
+    try {
+      fs.unlinkSync(sourcePath);
+    } catch {
+      /* ignore */
+    }
+  }
+  log(config, "debug", `Finished processing file: ${targetPath}`);
+}
+
+// ffmpeg's last progress line counts the frames it wrote. A crash can leave
+// no progress line, so an empty output file counts as no frames too.
+function wroteNoFrames(code: number | null, frames: number | undefined, targetPath: string): boolean {
+  if (code === 0 && frames !== undefined) return frames === 0;
+  try {
+    return fs.statSync(targetPath).size === 0;
+  } catch {
+    return true;
+  }
 }
 
 // How long the recorder tab gets to finish the recording after it's stopped.
