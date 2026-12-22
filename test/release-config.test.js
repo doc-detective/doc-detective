@@ -53,14 +53,16 @@ describe(".releaserc.json branches", function () {
     }
   });
 
-  it("publishes 4.x maintenance releases on release-4.x", function () {
-    expect(rc().branches).to.deep.include({ name: "4.x", range: "4.x", channel: "release-4.x" });
+  it("publishes only from main (ADR 01325)", async function () {
+    const { parse } = await import("yaml");
+    expect(rc().branches).to.deep.equal(["main"]);
+    const wf = parse(fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/release.yml"), "utf8"));
+    expect(wf.on.push.branches).to.deep.equal(["main"]);
   });
 
-  it("release.yml runs on 4.x and passes ALLOW_MAJOR_RELEASE from a repository variable", async function () {
+  it("release.yml passes ALLOW_MAJOR_RELEASE from a repository variable", async function () {
     const { parse } = await import("yaml");
     const wf = parse(fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/release.yml"), "utf8"));
-    expect(wf.on.push.branches).to.include("4.x");
     const steps = Object.values(wf.jobs).flatMap((job) => job.steps ?? []);
     const release = steps.find((step) => step.id === "sr");
     expect(release.env.ALLOW_MAJOR_RELEASE).to.equal("${{ vars.ALLOW_MAJOR_RELEASE }}");
@@ -206,6 +208,16 @@ describe("promote.yml smoke-test npm wait", function () {
     expect(waitSeconds).to.be.at.least(600);
     // The smoke tests themselves take about a minute; leave them room.
     expect(job["timeout-minutes"] * 60 - waitSeconds).to.be.at.least(300);
+  });
+});
+
+describe("release.yml test gate", function () {
+  it("doesn't forward live third-party credentials", async function () {
+    // An expired HERETTO_TOKEN failed every release after 5.8.0 while PRs stayed
+    // green (ADR 01248). A release gates on the repo, not on someone's account.
+    const { parse } = await import("yaml");
+    const wf = parse(fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/release.yml"), "utf8"));
+    expect(wf.jobs.test).to.not.have.property("secrets");
   });
 });
 

@@ -205,6 +205,71 @@ describe("Advanced ordering under concurrentRunners", function () {
     }
   });
 
+  // ADR 01261: inline `after` steps keep the file form's guarantees.
+  it("inline cleanup steps run after a failed step", async () => {
+    const dir = mkTempDir();
+    try {
+      const core = writeSpec(dir, "inline1.json", {
+        tests: [
+          {
+            steps: [{ runShell: "exit 1" }, { runShell: "echo middle" }],
+            after: [{ runShell: "echo inline-cleanup-ran" }],
+          },
+        ],
+      });
+      const result = await runTests({ input: [core], logLevel: "error" });
+      const steps = result.specs[0].tests[0].contexts[0].steps;
+      assert.deepEqual(
+        steps.map((s) => s.result),
+        ["FAIL", "SKIPPED", "PASS"]
+      );
+      assert.equal(steps[2].runShell.command, "echo inline-cleanup-ran");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("a failing inline cleanup step does not skip the next one", async () => {
+    const dir = mkTempDir();
+    try {
+      const core = writeSpec(dir, "inline2.json", {
+        tests: [
+          {
+            steps: [{ runShell: "echo ok" }],
+            after: [{ runShell: "exit 1" }, { runShell: "echo inline2-done" }],
+          },
+        ],
+      });
+      const result = await runTests({ input: [core], logLevel: "error" });
+      const steps = result.specs[0].tests[0].contexts[0].steps;
+      assert.deepEqual(
+        steps.map((s) => s.result),
+        ["PASS", "FAIL", "PASS"]
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("the inline-cleanup fixture runs every cleanup step it should", async () => {
+    const fixture = path.resolve("test/core-artifacts/cleanup/inline-cleanup.spec.json");
+    const result = await runTests({ input: [fixture], logLevel: "error" });
+    const steps = {};
+    for (const spec of result.specs) {
+      for (const test of spec.tests) {
+        for (const step of test.contexts[0]?.steps ?? []) steps[step.stepId] = step.result;
+      }
+    }
+    assert.equal(steps["pass-cleanup"], "PASS");
+    assert.equal(steps["stop-cleanup"], "PASS");
+    assert.equal(steps["guarded-runs"], "PASS");
+    assert.equal(steps["guarded-skips"], "SKIPPED");
+    assert.equal(steps["setup"], "PASS");
+    assert.equal(steps["file-cleanup"], "PASS");
+    const skipped = result.specs[0].tests.find((t) => t.testId === "inline-after-test-skipped");
+    assert.equal(skipped.result, "SKIPPED");
+  });
+
   // ADR 01169: a plan resolved before the rename tags setup specs "beforeAny".
   it("runs a pre-resolved spec tagged with the old beforeAny phase first", async () => {
     const dir = mkTempDir();
@@ -394,6 +459,54 @@ describe("Advanced ordering under concurrentRunners", function () {
       assert.equal(main.result, "FAIL"); // main failed
       assert.equal(after.result, "PASS"); // afterAll still ran
     } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("a test's `if` sees variables a beforeAll spec set (checked when the test starts)", async () => {
+    const dir = mkTempDir();
+    try {
+      const b = writeSpec(dir, "b.json", {
+        tests: [
+          {
+            steps: [
+              { runShell: "echo gate", variables: { DD_TEST_IF_GATE: "on" } },
+            ],
+          },
+        ],
+      });
+      const m = writeSpec(dir, "m.json", {
+        tests: [
+          {
+            testId: "runs",
+            if: "$DD_TEST_IF_GATE == 'on'",
+            steps: [{ runShell: "echo runs" }],
+          },
+          {
+            testId: "skips",
+            if: "$DD_TEST_IF_GATE == 'off'",
+            steps: [{ runShell: "echo skips" }],
+          },
+        ],
+      });
+      const result = await runTests({
+        beforeAll: [b],
+        input: [m],
+        concurrentRunners: 2,
+        logLevel: "error",
+      });
+      const main = result.specs.find(
+        (s) => path.basename(s.contentPath) === "m.json"
+      );
+      const byId = Object.fromEntries(main.tests.map((t) => [t.testId, t]));
+      assert.equal(byId.runs.result, "PASS");
+      assert.equal(byId.skips.result, "SKIPPED");
+      assert.match(
+        byId.skips.contexts[0].resultDescription,
+        /test guard `if` condition not met/
+      );
+    } finally {
+      delete process.env.DD_TEST_IF_GATE;
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

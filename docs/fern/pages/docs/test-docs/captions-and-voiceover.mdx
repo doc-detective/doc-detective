@@ -1,0 +1,147 @@
+---
+title: Captions and voiceover
+description: Turn a recorded procedure into a captioned, narrated video, written from your docs' own sentences and rebuilt when they change.
+---
+
+A recording can caption each step and read it aloud. The words come from your docs: each step speaks the sentence that holds it. With a voice, the video waits for each line to finish, so it moves at speaking pace without any `wait` steps. When the docs change, the video can rebuild itself.
+
+## Before you begin
+
+- A procedure that records with [`record`](/docs/actions/record) and [`stopRecord`](/docs/actions/stopRecord). See [Record video](/docs/test-docs/record-video-guide).
+- For a voice, about 400 MB of free disk. The first narrated run downloads the speech model into Doc Detective's cache. It downloads even when the run skips the recording, as in a headless run. Later runs reuse it and work offline.
+
+## Caption a recording
+
+Set `captions` on the `record` step:
+
+```json title="create-project.spec.json"
+{
+  "tests": [
+    {
+      "steps": [
+        { "goTo": "http://localhost:8092/type-echo.html" },
+        { "record": { "path": "create-project.mp4", "captions": true } },
+        { "click": "Type here:", "caption": "Click the label to put the cursor in the text box." },
+        { "type": "Spring launch", "caption": "Type the project's name." },
+        { "stopRecord": true }
+      ]
+    }
+  ]
+}
+```
+
+Doc Detective writes `create-project.vtt` beside the video, and a caption track inside it. Docs sites play the `.vtt` file with the HTML `<track>` element:
+
+```html
+<video controls src="create-project.mp4">
+  <track kind="captions" srclang="en" label="English" src="create-project.vtt" default>
+</video>
+```
+
+`captions` also takes an object:
+
+- `format`: `vtt` (default) or `srt`. The HTML `<track>` element plays only `.vtt`, so use `srt` for players and editors that ask for it.
+- `embed`: whether to put a caption track inside `.mp4` and `.webm` files (default `true`).
+- `burn`: whether to draw the captions into the frames, for players that ignore caption tracks (default `false`). Burning re-encodes the video, so `stopRecord` takes longer.
+
+A `.gif` gets the sidecar file only.
+
+## Where each line comes from
+
+Each step inside the recording contributes one line:
+
+1. The step's `caption` field, when set.
+2. Otherwise, for a step detected from your docs, the sentence it came from, with links, emphasis, and code marks removed. A step written as an inline comment takes the sentence just before the comment.
+3. Otherwise, no line. The step runs at full speed, silently.
+
+`record` and `stopRecord` steps contribute no line. `wait` and `annotate` steps never take a sentence from your docs. They speak only their `caption`.
+
+Doc Detective reads the sentence from the source line the step sits on. A sentence hard-wrapped across several lines speaks only the part on the step's line. Keep a narrated sentence on one line, or give the step a `caption`.
+
+So a procedure like this needs nothing added for the video:
+
+```markdown
+1. Go to [the dashboard](https://example.com/dashboard).
+2. Click **New project**.
+3. Type "Spring launch" in the name field, then click **Save**.
+```
+
+It captions three lines:
+
+- Go to the dashboard.
+- Click New project.
+- Type "Spring launch" in the name field, then click Save.
+
+Steps from the same sentence share its line, so it plays once. Steps in a spec file speak only their `caption`, and Doc Detective never speaks a `description`.
+
+## Narrate with a voice
+
+Set `voiceover` on the `record` step. It turns captions on too:
+
+```json title="record step"
+{ "record": { "path": "create-project.mp4", "voiceover": true } }
+```
+
+The voice speaks each line as its step runs, and the video holds on the result until the line ends. There are two voices, both American English: `heart` (the default) and `michael`. To choose one, give its name as `voiceover`:
+
+```json title="record step"
+{ "record": { "path": "create-project.mp4", "voiceover": "michael" } }
+```
+
+For more control, pass an object:
+
+- `voice`: `heart` or `michael`.
+- `speed`: `1` is normal, from `0.5` to `2`.
+- `quality`: `full` (default), or `int8`, a model a third the size to download. On a CPU, `int8` synthesizes about three times slower, though still faster than real time, and sounds slightly rougher.
+- `pronunciations`: see [Pronunciations](#pronunciations).
+
+To set these once for every recording, put a name or the same object at the top of your config file as `voiceover`. A `record` step's `voiceover: true` then uses it, and a name or object on the step overrides it field by field. The config setting narrates nothing on its own. Doc Detective narrates only a `record` step that sets `captions` or `voiceover`.
+
+```json title=".doc-detective.json"
+{
+  "voiceover": { "voice": "michael", "pronunciations": ".doc-detective/pronunciations.json" }
+}
+```
+
+The voice speaks English only. In a context whose `locale` isn't English, and on `.gif` recordings, the `record` step returns WARNING and writes captions without a voice. If Doc Detective can't install or download the voice, the step does the same and says why.
+
+## Pronunciations
+
+The voice reads most words from a dictionary. It guesses at the rest, such as product and command names. After a run, Doc Detective names the words it guessed, and each recording's `.cues.json` file lists them.
+
+A pronunciation file fixes them. Keys are words or phrases as written. A value is ordinary words that sound right, either as a string or as `{ "say": ... }`, or exact phonemes as `{ "phonemes": ... }`:
+
+```json title=".doc-detective/pronunciations.json"
+{
+  "kubectl": "cube control",
+  "Doc Detective": "doc detective",
+  "SQL": { "say": "sequel" },
+  "Grafana": { "phonemes": "ɡɹəfˈɑnə" }
+}
+```
+
+- A key with a capital letter matches that case only. An all-lowercase key matches any case.
+- Keys match whole words. When phrases overlap, the longest wins.
+- Phonemes use IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, sky, go, now, and toy, and `ˈ` before the stressed syllable. Prefer a respelling, which is easier to review.
+
+Set the file in `voiceover.pronunciations`, in the config or on a `record` step's `voiceover`. A relative path resolves against the config file's folder in the config, and against the spec file's folder on a `record` step. Entries can also go inline there. Config entries, then the step's, merge over a built-in list of common terms, such as JSON, SQL, `stdout`, and `kubectl`. Later entries win. Captions always keep the words as written.
+
+A file that isn't valid JSON, or has an entry the schema rejects, fails the `record` step and names the file.
+
+## Rebuild when the docs change
+
+With [`overwrite: "aboveVariation"`](/docs/actions/record#refreshing-stale-recordings-automatically), Doc Detective replaces a recording only when it changed. A changed line counts as a change, since it moves every later cue. So does a changed `captions` or `voiceover` setting, pronunciations included. When nothing changed, the video, captions, and `.cues.json` stay byte-identical.
+
+Doc Detective keeps the existing recording, rather than judge it, when the voice couldn't load or a step failed during the recording. Either way, this run's lines don't show what the docs would sound like.
+
+A recording skipped in a headless run still compares its lines with the ones recorded. If they differ, `stopRecord` returns WARNING and reports the recording as stale. If they match, it returns SKIPPED and reports the recording as current.
+
+## Verify it works
+
+`stopRecord` reports the files it wrote in `$$captionsPath` and `$$cuesPath`, and the words the voice guessed in `$$guessedWords`. Open the video: each line should play over its step, and the next step should wait for it.
+
+## What's next
+
+- [`record`](/docs/actions/record) and [`stopRecord`](/docs/actions/stopRecord) for every field and output.
+- [Narrate recordings](/docs/test-docs/narrate-recordings) to draw annotations on the screen during a recording.
+- [Automatic recording](/docs/test-docs/automatic-recording) to record every context.

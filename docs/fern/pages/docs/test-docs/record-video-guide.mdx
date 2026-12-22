@@ -108,11 +108,17 @@ Videos land in the run's output directory and the per-run artifact tree. To see 
 
 **Solution:** record in Chrome, which records headless with the `browser` engine. Otherwise run headed, and on a Linux host with no display install Xvfb (see [Docker and headless](/docs/ci/docker-and-headless)). Even when the capture is skipped, a span with checkpoints still reports staleness against its committed baselines (see [Detect visual regressions with checkpoints](/docs/test-docs/video-visual-regression)).
 
-### Two concurrent recordings overlap on Windows or macOS
+### Two concurrent recordings overlap on Windows
 
 **Cause:** the recordings share one physical display, so their captures overlap.
 
 **Solution:** use the `browser` engine, which records each context's own window, or let Doc Detective serialize the `ffmpeg` recordings on the shared display.
+
+### A screen recording produces no video on macOS
+
+**Cause:** another screen capture was already running, and macOS can give frames to only one at a time. Two Doc Detective runs at once on the same Mac can do this, and so can two overlapping `ffmpeg` recordings in one context. The result says the recording got no frames, or that `the screen capture produced no video`.
+
+**Solution:** run one recording at a time. Stop the first recording before you start the next, and don't record in two runs at once on the same Mac. The `browser` engine doesn't capture the screen, so it isn't affected.
 
 ## What's next
 

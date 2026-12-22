@@ -1,0 +1,111 @@
+{
+  "specId": "inline-cleanup",
+  "description": "Inline `before` and `after` steps on a test (ADR 01261). Each test is one permutation. test/core-ordering.test.js runs this spec and checks each cleanup step's status, plus the permutations that FAIL by design: cleanup after a failed step, and a failing cleanup step.",
+  "tests": [
+    {
+      "testId": "inline-after-after-pass",
+      "description": "Inline cleanup runs after a passing test.",
+      "steps": [
+        {
+          "runShell": "echo main"
+        }
+      ],
+      "after": [
+        {
+          "stepId": "pass-cleanup",
+          "runShell": "echo cleanup"
+        }
+      ]
+    },
+    {
+      "testId": "inline-after-after-stop",
+      "description": "Inline cleanup runs after a routing `stop` ends the test early.",
+      "steps": [
+        {
+          "runShell": "echo stop here",
+          "onPass": [
+            {
+              "stop": "test"
+            }
+          ]
+        },
+        {
+          "description": "Never reached: the test stopped.",
+          "runShell": "node -e \"process.exit(1)\""
+        }
+      ],
+      "after": [
+        {
+          "stepId": "stop-cleanup",
+          "runShell": "echo cleanup"
+        }
+      ]
+    },
+    {
+      "testId": "inline-after-guarded",
+      "description": "Cleanup steps honor their own `if` and read the main steps' outputs, so they undo only what the test did.",
+      "steps": [
+        {
+          "stepId": "create",
+          "runShell": "echo created"
+        }
+      ],
+      "after": [
+        {
+          "stepId": "guarded-runs",
+          "if": "$$steps.create.outputs.exitCode == 0",
+          "runShell": "echo delete"
+        },
+        {
+          "stepId": "guarded-skips",
+          "if": "$$steps.create.outputs.exitCode == 1",
+          "runShell": "node -e \"process.exit(1)\""
+        }
+      ]
+    },
+    {
+      "testId": "inline-after-test-skipped",
+      "description": "A test whose own `if` is false is skipped whole, cleanup included.",
+      "if": "false",
+      "steps": [
+        {
+          "runShell": "node -e \"process.exit(1)\""
+        }
+      ],
+      "after": [
+        {
+          "runShell": "node -e \"process.exit(1)\""
+        }
+      ]
+    },
+    {
+      "testId": "inline-before-runs-first",
+      "description": "Inline setup runs before the test's steps.",
+      "before": [
+        {
+          "stepId": "setup",
+          "runShell": "echo setup",
+          "variables": {
+            "DD_INLINE_SETUP": "ran"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "description": "Fails unless the setup step ran first.",
+          "runShell": "node -e \"process.exit(process.env.DD_INLINE_SETUP === 'ran' ? 0 : 1)\""
+        }
+      ]
+    },
+    {
+      "testId": "after-file-form",
+      "description": "The path form still works beside the inline one.",
+      "steps": [
+        {
+          "runShell": "echo main"
+        }
+      ],
+      "after": "./_cleanup-file.spec.json"
+    }
+  ]
+}

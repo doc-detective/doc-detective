@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Iframe fixture</title>
+  </head>
+  <body>
+    <h1>Top page</h1>
+    <button id="pay">Pay from the top</button>
+    <p id="top-echo">Top page not paid</p>
+    <iframe id="checkout" title="Checkout" src="iframe-child.html" width="600" height="400"></iframe>
+    <!-- The other test server, one port up, is another origin. -->
+    <iframe id="other-origin" title="Other origin" width="600" height="400"></iframe>
+    <script>
+      document.getElementById("pay").onclick = () => {
+        document.getElementById("top-echo").textContent = "Top page paid";
+      };
+      document.getElementById("other-origin").src =
+        `${location.protocol}//${location.hostname}:${Number(location.port) + 1}/iframe-child.html`;
+    </script>
+  </body>
+</html>

@@ -103,7 +103,6 @@ describe("unknown keys", function () {
       ["step `breakpoint`", "step_v3", { ...goTo }, (o) => (o.breakpoint = true)],
       ["`$schema` in `saveCookie`", "step_v3", { saveCookie: { name: "c", path: "c.txt" } }, (o) => (o.saveCookie.$schema = "x")],
       ["`$schema` in `loadCookie`", "step_v3", { loadCookie: { name: "c", path: "c.txt" } }, (o) => (o.loadCookie.$schema = "x")],
-      ["`workingDirectory` on a `startSurface` app", "step_v3", { startSurface: { app: "com.apple.TextEdit" } }, (o) => (o.startSurface.workingDirectory = "/tmp")],
     ]) {
       it(`rejects ${name}, and accepts the same object without it`, function () {
         const object = structuredClone(clean);
@@ -113,6 +112,13 @@ describe("unknown keys", function () {
         expect(without.valid, without.errors).to.equal(true);
       });
     }
+
+    // ADR 01309 brings it back for apps: the Windows driver honors it.
+    it("accepts `workingDirectory` on a `startSurface` app", function () {
+      const object = { startSurface: { app: "C:\\Windows\\System32\\notepad.exe", workingDirectory: "." } };
+      const result = validate({ schemaKey: "step_v3", object, addDefaults: false });
+      expect(result.valid, result.errors).to.equal(true);
+    });
 
     it("still accepts `workingDirectory` on a `startSurface` process", function () {
       const object = { startSurface: { process: "node -i", name: "repl", workingDirectory: "." } };
@@ -232,6 +238,36 @@ describe("unknown keys", function () {
       expect(reasons).to.deep.equal(["duplicate test ID 'same'."]);
       expect(tests).to.have.lengthOf(1);
       expect(await detect(content)).to.have.lengthOf(1);
+    });
+
+    it("reports a test statement it can't parse", async function () {
+      const reasons = [];
+      await detect(
+        '<!-- test testId: two description: Two keys -->\n<!-- step {"goTo":"https://example.com"} -->\n<!-- test end -->',
+        (reason) => reasons.push(reason)
+      );
+      expect(reasons).to.have.lengthOf(1);
+      expect(reasons[0]).to.include("Couldn't parse the inline `test` statement on line 1.");
+      // The statement's text can hold a secret, so it stays out of the message.
+      expect(reasons[0]).not.to.include("Two keys");
+    });
+
+    it("reports a step statement it can't parse", async function () {
+      const reasons = [];
+      await detect('text\n\n<!-- step find: selector: "#a" click: true -->', (reason) => reasons.push(reason));
+      expect(reasons).to.have.lengthOf(1);
+      expect(reasons[0]).to.include("Couldn't parse the inline `step` statement on line 3.");
+      expect(reasons[0]).not.to.include("#a");
+    });
+
+    it("parses a YAML flow mapping and doesn't report it", async function () {
+      const reasons = [];
+      const tests = await detect(
+        '<!-- test {testId: two, description: Two keys} -->\n<!-- step {goTo: "https://example.com"} -->\n<!-- test end -->',
+        (reason) => reasons.push(reason)
+      );
+      expect(reasons).to.deep.equal([]);
+      expect(tests[0]).to.include({ testId: "two", description: "Two keys" });
     });
 
     it("works without an onInvalid callback", async function () {

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>doc-detective-run demo</title>
+    <!-- Dev demo. Served by the test server at /widget/ (8092); the specs call
+         the API server on 8093, so every request is cross-origin. -->
+    <script type="module" src="./doc-detective-widget.js"></script>
+    <style>
+      body { max-width: 48rem; margin: 2rem auto; padding: 0 1rem; font-family: system-ui, sans-serif; }
+      .themed { --dd-accent: #8250df; --dd-radius: 2px; }
+    </style>
+  </head>
+  <body>
+    <h1>doc-detective-run demo</h1>
+
+    <h2>Read a resource</h2>
+    <doc-detective-run id="read" title="Get a user">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "steps": [
+                {
+                  "description": "Echo a GET with a query and an auth header.",
+                  "httpRequest": {
+                    "url": "$BASE_URL/api/users",
+                    "request": { "parameters": { "page": 2 }, "headers": { "Authorization": "Bearer $API_TOKEN" } }
+                  }
+                },
+                { "description": "This step needs a browser, so the widget skips it.", "goTo": "$BASE_URL" }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2>Create, then read back</h2>
+    <doc-detective-run id="write" class="themed" title="Create an order">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "steps": [
+                {
+                  "description": "Create an order. The widget asks before it sends a write.",
+                  "httpRequest": {
+                    "url": "http://localhost:8093/api/orders",
+                    "method": "post",
+                    "request": { "body": { "item": "$ITEM", "quantity": 2 } }
+                  },
+                  "variables": { "ORDER_ITEM": "$$response.body.item" }
+                },
+                {
+                  "description": "Read it back with the value the first step saved.",
+                  "httpRequest": { "url": "http://localhost:8093/api/orders", "request": { "parameters": { "item": "$ORDER_ITEM" } } }
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+  </body>
+</html>

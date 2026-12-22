@@ -5,16 +5,12 @@ Shared components for Doc Detective projects.
 ## 📦 Installation
 
 ```bash
-# Install stable version
 npm install doc-detective-common
-
-# Install the prerelease from the `next` branch
-npm install doc-detective-common@next
 ```
 
 ## 🚀 Releases
 
-This package publishes in lockstep with `doc-detective`, at the same version and dist-tags. `main` publishes `latest`, `next` publishes `next`, and each `feat/**` branch publishes its own tag.
+This package publishes in lockstep with `doc-detective`, at the same version and dist-tags. Only `main` publishes, to `latest`.
 
 ## 📚 API
 

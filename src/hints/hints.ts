@@ -90,6 +90,34 @@ export const HINTS: Hint[] = [
   },
 
   // ------------------------------------------------------------------
+  // addPronunciations (current-run problems)
+  // ------------------------------------------------------------------
+  {
+    id: "addPronunciations",
+    priority: 30,
+    markdown: (ctx) => {
+      const words = [...ctx.guessedNarrationWords];
+      const quoted = words.map((w) => `\`${w}\``);
+      const list =
+        quoted.length <= 2 ? quoted.join(" and ") : `${quoted.slice(0, -1).join(", ")}, and ${quoted[quoted.length - 1]}`;
+      return [
+        `A recording's voice guessed how to say ${list} from the spelling. To fix how ${words.length === 1 ? "it's" : "they're"} spoken, add entries to a pronunciation file and set it in \`voiceover.pronunciations\` in your config. A value is ordinary words that sound right, or exact phonemes:`,
+        "",
+        "```json",
+        "{",
+        words.map((w) => `  ${JSON.stringify(w)}: "<words that sound right>"`).join(",\n"),
+        "}",
+        "```",
+        "",
+        "The captions keep the words as written. Each recording's `.cues.json` lists the phonemes the voice guessed.",
+        "",
+        "More: [Captions and voiceover](https://docs.doc-detective.com/docs/test-docs/captions-and-voiceover#pronunciations)",
+      ].join("\n");
+    },
+    when: (ctx) => ctx.guessedNarrationWords.size > 0,
+  },
+
+  // ------------------------------------------------------------------
   // enableDebugLog (current-run problem) — shipped in v1
   // ------------------------------------------------------------------
   {
@@ -379,10 +407,10 @@ export const HINTS: Hint[] = [
     id: "setInputScope",
     priority: 20,
     markdown: [
-      "You're scanning 100+ specs. Scoping `input` to a directory or two is usually faster than recursing the whole repo:",
+      "You're scanning 100+ specs. Scoping `input` with a pattern, and leaving folders out with `ignore`, is usually faster than recursing the whole repo:",
       "",
       "```json",
-      "{ \"input\": [\"docs\", \"reference\"] }",
+      "{ \"input\": [\"docs/**/*.md\"], \"ignore\": [\"docs/drafts/**\"] }",
       "```",
     ].join("\n"),
     when: (ctx) => ctx.config?.recursive !== false && ctx.totalSpecs > 100,
@@ -451,6 +479,26 @@ export const HINTS: Hint[] = [
       // of cmd/powershell means the failed command already ran in the shell
       // this hint would suggest.
       (ctx.config?.shell ?? "bash") === "bash",
+  },
+
+  // ------------------------------------------------------------------
+  // setStableTestIds (current-run problems)
+  // ------------------------------------------------------------------
+  {
+    id: "setStableTestIds",
+    priority: 20,
+    markdown: [
+      "A failure in this run reads as new, but its test has no `testId`. Doc Detective generates that test's ID from its content, so editing the test changes the ID, and the comparison with the earlier run can't match its history.",
+      "",
+      "Set `testId` to keep the test's history across edits, in a spec file or in an inline test comment:",
+      "",
+      "```json",
+      '{ "testId": "install-the-cli", "steps": [{ "runShell": "npm i -g doc-detective" }] }',
+      "```",
+      "",
+      "More: [Compare with an earlier run](https://docs.doc-detective.com/docs/ci/reporters-and-artifacts#compare-with-an-earlier-run)",
+    ].join("\n"),
+    when: (ctx) => ctx.newFailureWithGeneratedTestId,
   },
 
   // ------------------------------------------------------------------
@@ -652,16 +700,17 @@ export const HINTS: Hint[] = [
     id: "useLoadCookieSaveCookie",
     priority: 20,
     markdown: [
-      "Tests that log in over and over slow your suite down. Capture the session once with `saveCookie` and reuse it with `loadCookie`:",
+      "Tests that log in over and over slow your suite down. Save the signed-in state once with `saveState`, then load it with `loadState` after a `goTo` to the same site:",
       "",
       "```json",
-      "{ \"saveCookie\": { \"path\": \"./cookies.json\" } }",
-      "{ \"loadCookie\": { \"path\": \"./cookies.json\" } }",
+      "{ \"saveState\": \"auth.json\" }",
+      "{ \"loadState\": \"auth.json\" }",
       "```",
     ].join("\n"),
     when: (ctx) =>
       ctx.usedBrowserContexts.size > 0 &&
       !ctx.usedStepTypes.has("loadCookie") &&
+      !ctx.usedStepTypes.has("loadState") &&
       ctx.usedStepTypes.has("loadVariables") &&
       ctx.usedStepTypes.has("type") &&
       ctx.usedStepTypes.has("click"),
