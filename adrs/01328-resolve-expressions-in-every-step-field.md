@@ -108,8 +108,8 @@ field, `{{…}}` is read in this order:
 
 Go, Jinja, Handlebars, and GitHub Actions templates fall on the text side. A Vue or AngularJS one that computes
 with a `$` name, such as `{{$index + 1}}`, doesn't, because it reads the same as `{{$COUNT + 1}}` with `COUNT`
-missing. To put such text in a field, or text such as `{{$$response.body.id}}`, set a variable to it before the
-run, such as in a `.env` file, and write `$NAME`. A value is never read as an expression.
+missing. To put such text in a field, or text such as `{{$$response.body.id}}`, set a variable to it before the run.
+A `.env` file works. Then write `$NAME`. A value is never read as an expression.
 
 `{{…}}` in `variables` keeps its wider reading: text with no operator has its references filled in and
 loses its braces, as today. There, an operator counts only with a space on each side, so `{{$$org/$$repo}}` still joins

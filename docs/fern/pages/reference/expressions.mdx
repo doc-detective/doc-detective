@@ -103,7 +103,7 @@ When Doc Detective can't resolve an expression in a field, the step fails before
 - The result isn't a number, such as `"abc" * 2`.
 - A `jq()` query or a `totp()` secret isn't valid.
 
-In `variables`, an expression in `{{...}}` that can't be resolved fails the step after its action runs, and Doc Detective doesn't set the variable. There, a `null` result is saved as the text `null`. In a condition, it makes the [condition false](#when-a-condition-is-false).
+In `variables`, an expression in `{{...}}` that can't be resolved fails the step after its action runs, and Doc Detective doesn't set the variable. There, a `null` result is saved as the text `null`. A condition with an expression that can't be resolved [is false](#when-a-condition-is-false).
 
 ### Braces in `variables`
 
