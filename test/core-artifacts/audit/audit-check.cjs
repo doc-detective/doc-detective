@@ -73,6 +73,12 @@ const cases = {
     check: (r) => r.files[0].items.filter((i) => i.kind === "procedureStep").map((i) => [i.source, i.line]),
     expect: [["tagger", 3], ["tagger", 5]],
   },
+  "format-asciidoc-numbered": {
+    config: { detectSteps: false },
+    files: { "doc.adoc": '= Guide\n\n1. Open a terminal.\n.. Find the folder.\n.. Open it.\n// (step {"find":"Folder"})\n2. Run the tests.\n' },
+    check: (r) => ({ steps: r.files[0].items.filter((i) => i.kind === "procedureStep").map((i) => [i.line, i.state]), lists: r.summary.lists }),
+    expect: { steps: [[3, "hasStep"], [7, "untested"]], lists: { explicit: 0, tagged: 1, possible: 0 } },
+  },
   "format-dita-marker": {
     files: { "topic.dita": '<topic id="t"><title>T</title><body><?doc-detective procedure?>\n<ol><li>Release notes</li></ol></body></topic>\n' },
     check: sources,
@@ -101,6 +107,23 @@ const cases = {
     check: (r) => ({ states: states(r, "codeBlock"), pages: r.summary.pages.total }),
     expect: { states: ["hasStep"], pages: 1 },
   },
+  // A spec's offsets are in the spec file, never on the page its contentPath names.
+  "spec-content-path": (() => {
+    // Pad the step so its offset in the spec lands on "Save it." in the page,
+    // whatever the text: a placement on the page would then credit item 1.
+    const page = "# Saving\n\nThis page explains how to save a thing and then find it again.\n\n1. Save it.\n2. Find it.\n";
+    const head = '{"contentPath":"docs/doc.md","tests":[{"steps":[';
+    const pad = " ".repeat(page.indexOf("Save it") - head.length);
+    return {
+    config: { detectSteps: false },
+    files: {
+      "doc.md": page,
+      "save.spec.json": head + pad + '{"runShell":"echo one"}]}]}',
+    },
+    check: states,
+    expect: ["untested", "untested"],
+    };
+  })(),
   "code-procedure-tag": {
     config: { detectSteps: false },
     files: { "doc.md": "Run this:\n\n" + fence("bash {.procedure}", "npm test") + "\n" },
@@ -237,6 +260,15 @@ const cases = {
     files: { "doc.md": "See [the site](https://example.com).\n" },
     check: (r) => ({ links: r.summary.links, states: states(r, "link") }),
     expect: { links: { total: 1, testable: 1, hasStep: 0 }, states: ["untested"] },
+  },
+  "link-origin-path": {
+    config: { detectSteps: false, origin: "https://example.com/docs" },
+    files: {
+      "doc.md": "See [Install](https://example.com/docs/install).\n",
+      "install.spec.json": JSON.stringify({ tests: [{ steps: [{ goTo: "/install" }] }] }),
+    },
+    check: (r) => states(r, "link"),
+    expect: ["hasStep"],
   },
   "unmeasured-file-type": {
     config: { fileTypes: ["markdown", { name: "wiki", extensions: ["wiki"] }] },

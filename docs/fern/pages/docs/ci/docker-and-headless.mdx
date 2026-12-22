@@ -20,6 +20,8 @@ docker run -v .:/app docdetective/docdetective:linux --input /app/api.spec.json
 
 The `-v .:/app` flag mounts your current directory to `/app` inside the container. Because the working directory is `/app`, point `--input` and `--output` at paths under `/app` so results and artifacts land back in your project.
 
+The container always runs the Doc Detective version the image tag names. It does so even when your mounted project has its own `doc-detective` in `node_modules`, so pick the version with the image tag, not your lockfile. Your project's `node_modules/.bin` isn't on `PATH` either, so a `runShell` step that calls a project-local tool should run it through `npx`, as in `npx markdownlint`.
+
 <Note>
 Inside the official image, unsafe steps run automatically without `--allow-unsafe`. Those include `runCode` snippets detected from Markdown code fences. The image sets `"allowUnsafeSteps": true` in a user config at `/etc/doc-detective-xdg/doc-detective/config.json`, and points `XDG_CONFIG_HOME` at it. A user config is the lowest config layer, so your project config, `DOC_DETECTIVE_CONFIG`, or `--no-allow-unsafe` overrides it. To opt out, set `allowUnsafeSteps` to `false` in your config. See [Configuration precedence](/reference/reference/cli#configuration-precedence).
 </Note>
@@ -54,7 +56,7 @@ export DOC_DETECTIVE_CACHE_DIR="$PWD/.doc-detective-cache"
 doc-detective install all --yes
 ```
 
-Doc Detective checks cached browsers and drivers once a day and replaces outdated ones, so a persisted cache stays current. To pin the cached builds, set `DOC_DETECTIVE_SKIP_BROWSER_UPDATE=1`, as the official image does.
+Doc Detective checks cached browsers and drivers once a day and replaces outdated ones, so a persisted cache stays current. To pin the cached builds, set `DOC_DETECTIVE_SKIP_BROWSER_UPDATE=1`, as the official image does. A run then makes no network call to check them.
 
 On a fresh `npm install`, Doc Detective also pre-warms these assets automatically. To skip that step, set `DOC_DETECTIVE_AUTOINSTALL=0`. That's useful when you want to control exactly when assets download in CI. The official container ships with assets already warmed, so you don't need this step inside it.
 
