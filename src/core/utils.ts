@@ -125,6 +125,8 @@ export {
   stepsCheckDownloads,
   replaceEnvs,
   spawnCommand,
+  spawnProgram,
+  quoteBatchArg,
   spawnBackgroundCommand,
   spawnPtyBackgroundCommand,
   resolveShellName,
@@ -3890,15 +3892,17 @@ function shellSpawnEnv(
  * @param {object} options - The options for the command execution.
  * @param {boolean} options.workingDirectory - Directory in which to execute the command.
  * @param {boolean} options.debug - Whether to enable debug mode.
+ * @param {string|false} options.shell - The shell to run the command in, or `false` for none. Defaults to the platform's shell.
  * @returns {Promise<object>} A promise that resolves to an object containing the stdout, stderr, and exit code of the command.
  */
 async function spawnCommand(cmd: string, args: string[] = [], options: any = {}) {
   // Set spawnOptions based on OS. `options.shell` (a resolved shell
   // executable from resolveShellExecutable) overrides the platform default so
   // runShell's `shell` field reaches the spawn; internal probes that don't
-  // pass it keep the historical `shell: true` behavior.
+  // pass it keep the historical `shell: true` behavior. Only an explicit
+  // `false` turns the shell off, for spawnProgram().
   const spawnOptions: any = {
-    shell: options.shell || true,
+    shell: options.shell === false ? false : options.shell || true,
   };
   if (process.platform === "win32") {
     spawnOptions.windowsHide = true;
@@ -3918,12 +3922,13 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
   // `shell: true` is intentional and by design (see spawnBackgroundCommand for
   // the full rationale). `spawnCommand` runs the exact shell command an author
   // writes in a test spec (`runShell`, `runCode`'s shell backend) or a fixed
-  // internal probe (`dita --version`, the Safari version probe) — pipes, `&&`,
+  // internal probe (a tool's `--version`, the Safari version probe) — pipes, `&&`,
   // globbing, and redirection are the FEATURE, not an injection sink. The
   // command string is author-controlled test content, never untrusted external
   // input, so switching to an arg-array / execFile form would break the
   // contract. CodeQL "unsafe shell command" here is acknowledged and dismissed
-  // as won't-fix / by design.
+  // as won't-fix / by design. A command that takes a file path goes through
+  // spawnProgram() instead, since a file's name isn't author-written shell.
   const runCommand = spawn(cmd, args, spawnOptions);
   // A process that never started still closes, with a negative errno as its code.
   let spawnError: Error | undefined;
@@ -4003,6 +4008,29 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
   const exitCode = await exitCodePromise;
 
   return { stdout, stderr, exitCode, spawnError, timedOut };
+}
+
+// Runs an installed program with `args` as data, so a file path among them can
+// hold spaces and shell characters (ADR 01329). `program` must be a fixed name.
+// Windows needs cmd.exe to find and start a `.bat` or `.cmd`, so `args` are
+// quoted for it there. `program` isn't: a batch file started by a quoted name
+// from PATH resolves `%~dp0` to the current directory, not its own.
+function spawnProgram(program: string, args: string[], options: any = {}) {
+  return process.platform === "win32"
+    ? spawnCommand([program, ...args.map(quoteBatchArg)].join(" "), [], { ...options, shell: true })
+    : spawnCommand(program, args, { ...options, shell: false });
+}
+
+// Quotes one argument for a batch file that cmd.exe starts. Inside double
+// quotes, cmd.exe still expands `%NAME%`, and has no escape for `%` here. The
+// empty expansion `%cd:~,%` after each `%` keeps it from pairing with the next.
+// Plain words stay bare, because batch files compare their options as text.
+function quoteBatchArg(arg: string): string {
+  if (/^[\w-]+$/.test(arg)) return arg;
+  const escaped = arg
+    .replace(/(\\*)("|$)/g, (_, slashes: string, quote: string) => slashes + slashes + (quote && '""'))
+    .replace(/%/g, "%%cd:~,%");
+  return `"${escaped}"`;
 }
 
 // Process groups of POSIX commands that spawnCommand is running with a timeout.
