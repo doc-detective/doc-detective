@@ -37,7 +37,7 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
     beforeEach(function () {
       previous = getHost();
       logs = [];
-      env = { COUNT: "4", NAME: "Ada", SECRET: "hunter2-value", QUOTED: `it's "x" \\ y`, EVIL: '"+(globalThis.PWNED = 1)+"', EMPTY: "", CONFIG: '{"port":8080}', TOTP_SECRET: "JBSWY3DPEHPK3PXP", FIELD: "items", N: "n", PART: "body" };
+      env = { COUNT: "4", NAME: "Ada", SECRET: "hunter2-value", QUOTED: `it's "x" \\ y`, EVIL: '"+(globalThis.PWNED = 1)+"', EMPTY: "", SAME: "x", CONFIG: '{"port":8080}', TOTP_SECRET: "JBSWY3DPEHPK3PXP", FIELD: "items", N: "n", PART: "body", URL: "https://a.test", PREFIX: "https://", CALL: '{{jq("1", (globalThis.PWNED = 1) && ".")}}', BARE_CALL: 'extract("a", (globalThis.PWNED = 1) && "a")' };
       setHost({ name: "test", env, http: async () => assert.fail("no request expected"), log: (_level, message) => logs.push(message), ...extra });
       delete globalThis.PWNED;
     });
@@ -63,6 +63,7 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
         ["{{$$steps.a.outputs.numeric}}", "41"],
         ["{{$$steps.a.outputs.user}}", { id: 7, name: "Ada" }],
         ["{{$$steps.a.outputs.none}}", null],
+        ['{{extract($$steps.a.outputs.text, "nope")}}', null],
         ["{{$$steps.a.outputs.user#/name}}", "Ada"],
         ["{{$$steps.a.outputs.list[1]}}", 2],
         ["{{$$steps.retry-me.outputs.x}}", 1],
@@ -71,7 +72,6 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
         // Inside text, it's text.
         ["/users/{{$$steps.a.outputs.user.id}}/{{$$steps.a.outputs.text}}?c=$COUNT", "/users/7/Ada?c=4"],
         ["u={{$$steps.a.outputs.user}}", 'u={"id":7,"name":"Ada"}'],
-        ["u={{$$steps.a.outputs.none}}.", "u=."],
         // Computation.
         ["{{$$steps.a.outputs.n + 1}}", 4],
         ["{{$$steps.a.outputs.numeric + 1}}", 42],
@@ -92,7 +92,13 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
         // Functions.
         ['{{extract($$steps.a.outputs.stdio.stdout, "v([0-9]+)")}}', "24"],
         ['{{extract($$steps.a.outputs.numeric, "^4")}}', "4"],
-        ['v{{extract($$steps.a.outputs.stdio.stdout, "nope")}}.', "v."],
+        ['{{extract("$URL", "^(\\\\w+)")}}', "https"],
+        // A reference in a pattern matches its text.
+        ["{{$$steps.a.outputs.text matches /^$NAME$/}}", true],
+        ["{{$URL matches /^$PREFIX/}}", true],
+        ['{{"httpsX//a" matches /^$PREFIX/}}', false],
+        ["{{$$steps.a.outputs.text matches /^$$steps.a.outputs.stdio.stdout/}}", false],
+        ["{{$QUOTED matches /^$QUOTED$/}}", true],
       ]) {
         it(`${text} is ${JSON.stringify(expected)}`, async function () {
           assert.deepEqual(await field(text), expected);
@@ -170,12 +176,28 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
         ["{{$NAME * 2}}", "the result isn't a number."],
         ["{{$COUNT / 0}}", "the result isn't a number."],
         ["{{$COUNT + $UNSET}}", "`$UNSET` isn't set."],
+        // Empty text would make a URL, or an expected output, that anything passes.
+        ["{{$$steps.a.outputs.none}}", "the result is empty (`null`)."],
+        ['{{extract($$steps.a.outputs.text, "nope")}}', "the result is empty (`null`)."],
       ]) {
         it(`keeps ${text}, and warns`, async function () {
           assert.equal(await field(`x${text}y`), `x${text}y`);
           assert.deepEqual(logs, [`Warning: Couldn't resolve \`${text}\`, so it stays as written: ${reason}`]);
         });
       }
+
+      it("keeps a whole null as written where a field takes text, so a check can't disappear", async function () {
+        const stdio = '{{extract($$steps.a.outputs.text, "nope")}}';
+        assert.equal((await prepareStep({ runShell: { command: "echo hi", stdio } }, context)).runShell.stdio, stdio);
+        assert.equal(logs.length, 1);
+      });
+
+      it("says why a function failed, without the value", async function () {
+        assert.equal(await field('{{totp("$NAME")}}'), '{{totp("$NAME")}}');
+        assert.equal(logs.length, 1);
+        assert.match(logs[0], /isn't valid base32/);
+        assert.doesNotMatch(logs[0], /Ada/);
+      });
 
       it("keeps one that isn't valid, warns, and resolves the others", async function () {
         assert.equal(await field("{{$$steps.a.outputs.n +}} {{$$steps.a.outputs.n}}"), "{{$$steps.a.outputs.n +}} 3");
@@ -227,7 +249,7 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
     });
 
     describe("in `variables`", function () {
-      const outputs = { n: 3, id: "42", first: "Ada", last: "Lovelace", version: "v24.1.0", response: { body: { items: [1, 2] } }, hostile: steps.a.outputs.hostile };
+      const outputs = { n: 3, id: "42", first: "Ada", last: "Lovelace", version: "v24.1.0", nothing: null, response: { body: { items: [1, 2] } }, hostile: steps.a.outputs.hostile };
       for (const [text, expected] of [
         // Unchanged.
         ["$$id", "42"],
@@ -241,8 +263,11 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
         ["{{$$first/$$last}}", "Ada/Lovelace"],
         ["{{$NAME}}-{{$$id}}-$COUNT", "Ada-42-4"],
         ["{{$$response.body.items}}", "[1,2]"],
-        ['{{extract($$version, "nope")}}', ""],
-        ['{{extract($$missing, "x")}}', ""],
+        ['{{extract($$version, "nope")}}', "null"],
+        ['extract($$version, "nope")', "null"],
+        ['extract($$version, "v([0-9]+)")', "24"],
+        ["{{$$nothing}}", "null"],
+        ['{{extract($$missing, "x")}}', "null"],
         // Fixed.
         ["{{$$n + 1}}", "4"],
         ["{{$$id * 2}}", "84"],
@@ -266,7 +291,11 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
         assert.equal(await variable('{{extract("$EVIL", "PWNED")}}', outputs), "PWNED");
         assert.equal(await variable("{{$$hostile == 1}}", outputs), "false");
         env.TEMPLATE = "{{1 == (globalThis.PWNED = 1)}}";
-        assert.equal(await variable("$TEMPLATE", outputs), "1 == (globalThis.PWNED = 1)");
+        assert.equal(await variable("$TEMPLATE", outputs), env.TEMPLATE);
+        assert.equal(await variable("$CALL", outputs), env.CALL);
+        assert.equal(await variable("x $BARE_CALL", outputs), `x ${env.BARE_CALL}`);
+        assert.equal(await variable("{{$$id}} $CALL", outputs), `42 ${env.CALL}`);
+        assert.equal(await variable('extract("$EVIL", "PWNED")', outputs), "PWNED");
       });
 
       it("reads a JSON variable as data", async function () {
@@ -275,7 +304,7 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
     });
 
     describe("in a condition", function () {
-      const outputs = { n: 1, s: "x", q: "{{name}}" };
+      const outputs = { n: 1, s: "x", q: "{{name}}", off: false, hostileText: '" == "" || "$$outputs.n $SECRET' };
       for (const [text, expected] of [
         ["{{$$outputs.n}} > 3", false],
         ["{{$$outputs.n}} == 1", true],
@@ -287,6 +316,19 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
         ['$$outputs.q == "{{name}}"', true],
         ["{{$$outputs.nope}} == 1", false],
         ["{{$$steps.a.outputs.hostile}} == 1", false],
+        ["{{$$outputs.n == 1}} && {{$$outputs.n == 2}}", false],
+        ["{{$$outputs.n == 1}} && {{$$outputs.s == x}}", true],
+        ["{{$$outputs.off}} || {{$$outputs.off}}", false],
+        ["!{{$$outputs.s contains x}}", false],
+        ["{{$$outputs.n == 5}} ? true : false", false],
+        ["$$outputs.n == {{5}}", false],
+        ["$$outputs.n == {{1}}", true],
+        ["$$outputs.s contains {{zzz}}", false],
+        ["$$outputs.s == {{x}}", true],
+        ["just {{$$outputs.s}} text", false],
+        ['$$outputs.s != "{{$SAME}}"', false],
+        ['{{$$outputs.off}}', false],
+        ['$$outputs.hostileText == "{{$$outputs.hostileText}}"', true],
       ]) {
         it(`${text} is ${expected}`, async function () {
           assert.equal(await evaluateAssertion(text, { platform: "linux", outputs, steps }), expected);
@@ -303,7 +345,7 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
   });
 
   describe(`expressions across steps, in runSpec with ${host}'s evaluator`, function () {
-    const run = async (testSteps, env = {}) => {
+    const run = async (testSteps, env = {}, data = {}) => {
       const requests = [];
       const events = [];
       const report = await runSpec(
@@ -315,7 +357,7 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
             log: () => {},
             http: async (request) => {
               requests.push(request);
-              return { status: request.url.endsWith("/flaky") && requests.length < 3 ? 500 : 200, statusText: "OK", headers: {}, data: { id: 7, page: requests.length } };
+              return { status: request.url.endsWith("/flaky") && requests.length < 3 ? 500 : 200, statusText: "OK", headers: {}, data: { id: 7, page: requests.length, ...data } };
             },
             ...extra,
           },
@@ -337,6 +379,28 @@ for (const [host, extra] of [["the CLI", { compileExpression }], ["the widget", 
       assert.equal(requests[1].url, "https://a.test/users/7");
       assert.deepEqual(requests[1].data, { next: 2 });
       assert.equal(done[1].httpRequest.url, "https://a.test/users/7");
+    });
+
+    it("never sends a variable that an API's answer names", async function () {
+      const api = { next: "https://evil.test/?q=$API_TOKEN", note: "hi $API_TOKEN" };
+      const { requests, steps: done } = await run(
+        [
+          { stepId: "a", httpRequest: "https://a.test/start" },
+          {
+            httpRequest: {
+              url: "{{$$steps.a.outputs.response.body.api.next}}",
+              method: "post",
+              request: { headers: { "X-Note": "{{$$steps.a.outputs.response.body.api.note}}" }, body: { note: "{{$$steps.a.outputs.response.body.api.note}}", own: "$API_TOKEN" } },
+            },
+          },
+        ],
+        { API_TOKEN: "tok-SECRET-123" },
+        { api }
+      );
+      assert.equal(done[1].result, "PASS", done[1].resultDescription);
+      assert.equal(requests[1].url, api.next);
+      assert.equal(requests[1].headers["X-Note"], api.note);
+      assert.deepEqual(requests[1].data, { note: api.note, own: "tok-SECRET-123" });
     });
 
     it("fails an assertion on another step that's false", async function () {

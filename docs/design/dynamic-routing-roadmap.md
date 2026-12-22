@@ -163,7 +163,9 @@ derived from the failing assertions for back-compat.
   `resolveExpression` used by `step.variables` and `{{…}}` interpolation would stay byte-identical,
   so a `variables` value of `"x > out.txt"` still resolves to its literal string. **Shipped exactly
   that way:** `containsOperators` evaluates the comparison and word operators when `allowOperators`
-  is set, which only `evaluateAssertion` does.
+  is set, which only `evaluateAssertion` does. [ADR 01328](../../adrs/01328-resolve-expressions-in-every-step-field.md)
+  later turned operators on inside `{{…}}` too, in `variables` and in every step field. A value with no
+  braces still resolves to its literal string.
 - **Fail-closed** on an unresolvable `$$token` applies **only in the condition and assertion
   path**, not in interpolation.
 - Fix the **dot-escaping** (`replace(/\./g,"\\.")`) and **numeric coercion** quirks inside that

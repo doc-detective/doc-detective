@@ -24,12 +24,12 @@ computing. `$NAME` is for putting a value in.
 
 ## Decision Drivers
 
-- One expression gives the same result in every field, and in the CLI and the widget.
+- One expression gives the same result in every field, in the CLI and the widget.
 - Text that holds `{{…}}` for another tool, such as a Go, Jinja, or Vue template, stays as it is.
 - A value from an API, a command, or the environment is data. It never runs as an expression or as
   JavaScript (ADR 01264), and it's never scanned for `$NAME`.
 - Values stay masked in output (ADR 01178).
-- `variables` values without `{{…}}` don't change.
+- `variables` values without `{{…}}` keep their results.
 
 ## Considered Options
 
@@ -81,7 +81,11 @@ After, a field can also compute:
   01303 lists. Each goes between spaces.
 - **Types:** a field that's one expression and nothing else keeps the result's type, so a request
   body gets the number `4`, not `"4"`. Where the field takes text, the number becomes text. Inside
-  longer text, an object becomes JSON, and `null` becomes empty text.
+  longer text, an object becomes JSON.
+- **Null:** `null`, such as `extract()` finding nothing, counts as no value. As empty text it would turn
+  `/users/{{…}}` into `/users/`, or an expected `stdio` into no check at all. It's kept only as a whole value in a
+  request's or response's `body`. A variable gets the text `null`, as today.
+- **Patterns:** a reference in `matches /…/` matches its value as text.
 - **Numbers:** in a computation, text that reads as a number is one, as in conditions. A leading zero
   or more digits than JavaScript keeps exactly leaves it text.
 - **Schemas:** `goTo`, `checkLink`, and `httpRequest` URLs, `wait`, and `screenshot` paths accept a value that starts
@@ -101,7 +105,8 @@ and it's valid syntax. Anything else is plain text, and `$NAME` in it works as i
 | `{{ 1 + 1 }}`, `{{dashboardUrl}}` | Text, since it refers to nothing |
 
 `{{…}}` in `variables` keeps its wider reading: text with no operator has its references filled in and
-loses its braces, as today.
+loses its braces, as today. There, an operator counts only with a space on each side, so `{{$$org/$$repo}}` still joins
+two values.
 
 #### Messages
 
@@ -113,16 +118,23 @@ Warning: Couldn't resolve `{{$$response.body.id}}`, so it stays as written: `$$r
 Warning: Couldn't resolve `{{$NAME * 2}}`, so it stays as written: the result isn't a number.
 ```
 
-The reason never quotes a value.
+Other reasons are `` `$NAME` isn't set. ``, ``the result is empty (`null`).``, `` `jq()` failed. `` (with jq's own
+message when the query doesn't compile), and those from ADR 01303. The reason never quotes a value.
+
+An unresolved `wait` fails the step: ``Couldn't wait: the expression `{{…}}` in `wait` has no value.``
 
 ### Values are data
 
 - The evaluator gets a name for each reference and the value beside it. The value is never part of the
-  source, so quotes or code in it do nothing. That covers `$NAME` in `variables` expressions too, which was put
-  into the source as text.
+  source, so quotes or code in it do nothing.
+- In `variables`, the authored text decides what's an expression. Before, `$NAME` went into the source as text, and a
+  `$NAME` value that held `{{…}}` or a function call was run.
 - In fields, expressions run in the interpreter from ADR 01303 in every host. It has no way to reach
   JavaScript's own objects. So a field takes the documented syntax, and the CLI and the widget agree.
-- The authored text is read once. A `{{…}}` or `$NAME` inside a value stays text.
+- The authored text is read once. A `{{…}}` or `$NAME` inside a value stays text. `httpRequest` used to fill in
+  `$NAME` again before it sent a request, to cover what an OpenAPI config adds. It now does that where it adds
+  them. Otherwise an API could answer with `$API_TOKEN` in a URL, and be sent the token. One exception does no harm: in a
+  request, the name of a variable that's set to nothing becomes nothing.
 - `runShell.command` and `runCode.code` get the value as text, exactly as they get a `$NAME` value. The shell
   then reads it as part of the command. Quoting it here would be wrong inside the author's own quotes, and differs
   by shell. The docs say to pass a value you don't control another way.
@@ -135,9 +147,12 @@ The reason never quotes a value.
    result. `{{$NAME}}` used to keep its braces around the value.
 2. `{{…}}` in `variables` runs a comparison or arithmetic it used to save as text. `{{$$first - $$last}}`
    with two names can't be computed, so it stays as written. Put the dash outside: `{{$$first}} - {{$$last}}`.
-3. A condition with `{{…}}` is evaluated, so one that was always true can be false.
+3. A condition with `{{…}}` is evaluated, so one that was always true can be false. In a condition, `{{…}}` outside
+   quotes is always an expression.
 4. `$$steps` and `$$platform` resolve in `variables`, and `$$steps` in `assertions`. They were text, or
    made the assertion fail.
+5. A `variables` value that's a `$NAME` holding an expression, such as `EXPR='{{$$response.body.id}}'` from a `.env` file, is
+   saved as that text. Write the expression in the spec.
 
 ### Consequences
 
@@ -147,6 +162,8 @@ The reason never quotes a value.
   expression. It takes no `$NAME` either.
 - Neutral, because `$$matrix` and `$$with` are filled in before the run, as text. `{{$$matrix.count + 1}}`
   then refers to nothing, so it stays text.
+- Neutral, because a relative file path joins the spec's folder before the run, so an expression in one must give a
+  relative path. `$NAME` has the same limit.
 - Bad, because an expression that can't be resolved only warns. An action that accepts any text, such as a
   `POST` body, can pass with `{{…}}` in it. An unset `$NAME` does the same today. Failing the step (D2) would
   turn tests red that hold such text on purpose, so it's left for a decision of its own.

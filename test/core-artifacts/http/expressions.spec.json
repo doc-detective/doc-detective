@@ -193,7 +193,7 @@
     },
     {
       "testId": "text-that-stays",
-      "description": "Other tools' templates, an expression with no value, and a value that looks like an expression stay as written.",
+      "description": "Other tools' templates, an expression with no value, and values that look like an expression or a variable stay as written.",
       "steps": [
         {
           "stepId": "source",
@@ -202,10 +202,14 @@
             "method": "post",
             "request": {
               "body": {
-                "template": "{{$$platform}} $HTTP_EXPR_HOSTILE",
+                "template": "$HTTP_EXPR_SET {{.x}}",
                 "hostile": "\"+(process.exit(3))+\""
               }
             }
+          },
+          "description": "The response names `$HTTP_EXPR_SET`, which this step then sets, so a second pass over the response would expand it.",
+          "variables": {
+            "HTTP_EXPR_SET": "expanded"
           }
         },
         {

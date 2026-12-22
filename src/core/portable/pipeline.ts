@@ -5,7 +5,7 @@ import { validate } from "../../common/src/validate.js";
 import { normalize } from "../../common/src/normalize/index.js";
 import { getHost, type Host } from "./host.js";
 import { log, noteBodyVariables, replaceEnvs } from "./helpers.js";
-import { asText, EMBEDDED, resolveExpressionOrThrow, resolveFieldExpression, resolveVariableTemplate } from "../expressions.js";
+import { asText, EMBEDDED, FUNCTION_CALL, replaceMetaValues, resolveExpressionOrThrow, resolveFieldExpression, resolveVariableCall, resolveVariableTemplate } from "../expressions.js";
 import { evaluateCustomAssertions, customAssertionsReferenceSteps } from "../routing.js";
 import { registerExport } from "../masking.js";
 import { httpRequest } from "./actions/httpRequest.js";
@@ -65,9 +65,13 @@ export type StepContext = {
   steps?: Record<string, { outputs?: any }>;
 };
 
-// Each step's `variables` keys whose authored value has `{{...}}`. Only those are
-// read as templates after the action, so a value never is (ADR 01328).
-const variableTemplates = new WeakMap<object, Set<string>>();
+// How to read each of a step's `variables` after the action: as a template with
+// `{{...}}`, as a function call, or as text with references. The authored text
+// decides, so a `$NAME` value that looks like code is only text (ADR 01328).
+type VariableKind = "template" | "call" | "text";
+const variableKinds = new WeakMap<object, Map<string, VariableKind>>();
+const variableKind = (authored: string): VariableKind =>
+  authored.search(EMBEDDED) !== -1 ? "template" : FUNCTION_CALL.test(authored) ? "call" : "text";
 
 // Step keys with their own time to resolve, and the ID routing looks up.
 const NOT_FIELDS = new Set(["stepId", "if", "assertions", "variables"]);
@@ -82,27 +86,29 @@ async function holdExpressions(step: any, context: StepContext) {
     const match = typeof value === "string" ? /^\uE000(\d+)\uE001$/.exec(value) : null;
     return match && Number(match[1]) < values.length ? Number(match[1]) : undefined;
   };
-  const hold = async (text: string): Promise<string> => {
+  const hold = async (text: string, inData: boolean): Promise<string> => {
     let out = "";
     let last = 0;
     for (const match of text.matchAll(EMBEDDED)) {
-      const resolved = await resolveFieldExpression(match[0], match[1].trim(), context);
+      const isWhole = match[0].length === text.length;
+      const resolved = await resolveFieldExpression(match[0], match[1].trim(), context, isWhole && inData);
       if (!resolved) continue;
       out += `${text.slice(last, match.index)}\uE000${values.push(resolved.value) - 1}\uE001`;
       last = match.index + match[0].length;
     }
     return out + text.slice(last);
   };
-  const walk = async (value: any, skip?: Set<string>): Promise<void> => {
+  // `inData`: inside a request's or response's body, where null is a value.
+  const walk = async (value: any, inData: boolean, skip?: Set<string>): Promise<void> => {
     for (const key of Object.keys(value)) {
       if (skip?.has(key) || key === "__proto__" || key === "constructor" || key === "prototype") continue;
       const child = value[key];
       if (typeof child === "string") {
-        if (child.includes("{{")) value[key] = await hold(child);
-      } else if (child && typeof child === "object") await walk(child);
+        if (child.includes("{{")) value[key] = await hold(child, inData || key === "body");
+      } else if (child && typeof child === "object") await walk(child, inData || key === "body");
     }
   };
-  await walk(step, NOT_FIELDS);
+  await walk(step, false, NOT_FIELDS);
   const restore = (value: any): void => {
     if (!values.length || !value || typeof value !== "object") return;
     for (const key of Object.keys(value)) {
@@ -138,12 +144,12 @@ async function prepareStep(step: any, context: StepContext = {}): Promise<any> {
   for (const key of ["onPass", "onFail", "onWarning", "onSkip"]) {
     if (Array.isArray(step?.[key])) step[key].forEach((entry: any) => holdCondition(entry, "if"));
   }
-  // `variables` resolve after the action, so its templates wait whole.
-  const templates = Object.entries(step?.variables ?? {}).filter(
-    (entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].search(EMBEDDED) !== -1
-  );
-  for (const [key] of templates) step.variables[key] = "";
-  if (step) variableTemplates.set(step, new Set(templates.map(([key]) => key)));
+  // `variables` resolve after the action, so its expressions wait as authored.
+  const variables = Object.entries(step?.variables ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === "string");
+  const kinds = new Map(variables.map(([key, authored]) => [key, variableKind(authored)]));
+  const heldVariables = variables.filter(([key]) => kinds.get(key) !== "text");
+  for (const [key] of heldVariables) step.variables[key] = "";
+  if (step) variableKinds.set(step, kinds);
   let expressions: Awaited<ReturnType<typeof holdExpressions>> | undefined;
   // A live shell expands its own variables (ADR 01265). replaceEnvs still
   // walks these fields, which registers what it substitutes for masking, and
@@ -164,7 +170,7 @@ async function prepareStep(step: any, context: StepContext = {}): Promise<any> {
   } finally {
     for (const [owner, key, authored] of liveShellFields) owner[key] = authored;
     expressions?.restore(step);
-    for (const [key, template] of templates) step.variables[key] = template;
+    for (const [key, authored] of heldVariables) step.variables[key] = authored;
     for (const [owner, key, condition] of conditions) owner[key] = condition;
   }
   // Not a redundant re-validation. validate() leaves a whole-variable value such
@@ -221,19 +227,21 @@ async function finishStep({
   // If variables are defined, resolve and set them
   if (step.variables) {
     const context = { ...metaValues, platform, steps: steps ?? {}, ...actionResult.outputs };
-    const templates = variableTemplates.get(step);
+    const kinds = variableKinds.get(step);
+    const resolve = (key: string, value: any) => {
+      const kind = typeof value === "string" ? kinds?.get(key) : undefined;
+      if (kind === "template") return resolveVariableTemplate(value, context);
+      if (kind === "call") return resolveVariableCall(value, context);
+      if (kind === "text") return replaceMetaValues(value, context);
+      return resolveExpressionOrThrow({ expression: value, context });
+    };
     await Promise.all(
       Object.keys(step.variables).map(async (key: string) => {
-        const expression = step.variables[key];
         // Missing values stay literal, but a failed evaluation fails the step,
         // so later steps don't run with expression text as a value.
         try {
           // String(), as process.env stores every value.
-          host.env[key] = String(
-            templates?.has(key)
-              ? await resolveVariableTemplate(expression, context)
-              : await resolveExpressionOrThrow({ expression, context })
-          );
+          host.env[key] = String(await resolve(key, step.variables[key]));
           // Masked from here on when the run references it (ADR 01178).
           registerExport(key, host.env[key]);
         } catch (error: any) {

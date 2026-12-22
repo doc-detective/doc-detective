@@ -77,15 +77,17 @@ To put in a variable's value, you don't need an expression. Write `$NAME` on its
 
 A field that takes only a number or a boolean, such as `timeout`, doesn't take an expression. `wait` does. A step's `stepId` stays as written.
 
-When a field is one expression and nothing else, the result keeps its type. In the example, `page` is sent as a number. Inside longer text, an object becomes JSON, and `null` becomes empty text.
+When a field is one expression and nothing else, the result keeps its type. In the example, `page` is sent as a number. Inside longer text, an object becomes JSON.
+
+Doc Detective joins a relative file path to the spec's folder before the run, so an expression in one must give a relative path.
 
 ### Text that stays as written
 
 Many tools use double curly braces for their own templates. In a field, Doc Detective reads `{{...}}` as an expression only when it's valid and has a `$$` reference, a `$NAME` variable that's set, or a [function](#function-operators). So `docker inspect -f '{{.State.Status}}'` and `{{ 1 + 1 }}` stay as you wrote them.
 
-When Doc Detective can't resolve an expression, it leaves the original `{{...}}` text in place, logs a warning with the reason, and runs the step. That happens when a step it names hasn't run, or a `jq` query is malformed. Other expressions in the same field still resolve.
+When Doc Detective can't resolve an expression, it leaves the original `{{...}}` text in place, logs a warning with the reason, and runs the step. That happens when a step it names hasn't run, a `jq` query is malformed, or the result is `null`, such as when `extract()` finds nothing. A request or response body can hold a `null`, so there it's kept. Other expressions in the same field still resolve.
 
-In `variables`, `{{...}}` with no operator or function is text with references in it. Doc Detective fills in the references and removes the braces.
+In `variables`, `{{...}}` with no operator or function is text with references in it. Doc Detective fills in the references and removes the braces. Put a space on each side of an operator there: `{{$$count * 2}}` computes, and `{{$$org/$$repo}}` joins two values with a slash.
 
 ### Values in commands
 
@@ -168,7 +170,7 @@ These function operators are always available, including in a plain variable ass
 
 - **`jq(value, query)`**: Apply a [jq](https://jqlang.github.io/jq/) query to a value. `jq(value, ".count") == 1` compares the query's result to `1`. If a query in a step's `variables` fails, the step fails instead of storing the query's text in the variable.
 - **`extract(value, pattern)`**: Return the first capture group of a regular expression match against a string, or the full match when the pattern has no capture group. Returns `null` if the pattern doesn't match. Unlike `matches`, write `pattern` as a bare or quoted string (`"[0-9a-f]+"`), not a `/pattern/` literal. `extract` passes `pattern` straight to `new RegExp()`. Wrapping it in slashes makes the slashes part of the literal text to match, which won't find what you expect.
-- **`totp(secret)`**: Return the current 6-digit time-based one-time password (TOTP) for a base32 `secret`, the code an authenticator app shows. It uses RFC 6238 with SHA-1 and a 30-second window, the settings most sites use. The secret can contain spaces, lowercase letters, and `=` padding. If fewer than 3 seconds remain in the current window, `totp()` waits for the next one. That way the code doesn't expire before a step submits it. A secret that isn't base32 leaves the `{{...}}` text in place. Doc Detective then logs ``Couldn't generate a TOTP code: the secret isn't valid base32.`` A bare `totp()` in a step's `variables` fails the step instead. `totp("$TOTP_SECRET")` reads the secret from the environment, so you can type the code directly, such as `"type": "{{totp(\"$TOTP_SECRET\")}}"`. Doc Detective masks the code in its output. For a sign-in example, see [Sign in with a one-time code](/docs/ci/secrets#sign-in-with-a-one-time-code).
+- **`totp(secret)`**: Return the current 6-digit time-based one-time password (TOTP) for a base32 `secret`, the code an authenticator app shows. It uses RFC 6238 with SHA-1 and a 30-second window, the settings most sites use. The secret can contain spaces, lowercase letters, and `=` padding. If fewer than 3 seconds remain in the current window, `totp()` waits for the next one. That way the code doesn't expire before a step submits it. A secret that isn't base32 leaves the `{{...}}` text in place, and Doc Detective logs why. A bare `totp()` in a step's `variables` fails the step instead. `totp("$TOTP_SECRET")` reads the secret from the environment, so you can type the code directly, such as `"type": "{{totp(\"$TOTP_SECRET\")}}"`. Doc Detective masks the code in its output. For a sign-in example, see [Sign in with a one-time code](/docs/ci/secrets#sign-in-with-a-one-time-code).
 
 Expressions aren't general JavaScript. Only the syntax on this page works everywhere a spec runs, including the [widget](/docs/test-docs/embed-api-widget). The exception is `jq()`, which the widget doesn't run.
 
@@ -206,6 +208,8 @@ Doc Detective preserves backslash escapes inside the pattern, so character class
 
 - `$$outputs.code matches /\d/` matches a string that contains a digit.
 - `$$outputs.path matches /a\.c/` matches the literal text `a.c`, not `axc`.
+
+Inside `{{...}}`, a `$NAME` or `$$` reference in the pattern matches its value as text: `{{$$steps.page.outputs.url matches /^$BASE_URL/}}`.
 
 ## String literals
 
