@@ -152,3 +152,108 @@ describe("detectTests qualifyFiles: unreadable directory entries", function () {
     await expectOnlyTheGoodSpec();
   });
 });
+
+// Every run shares `<os.tmpdir()>/doc-detective/`, and each run's cleanTemp()
+// sweeps it when it finishes. A remote input fetched there could vanish before
+// parseTests read it, and its spec silently didn't run.
+describe("detectTests remote input vs a concurrent temp sweep", function () {
+  let server;
+  let base;
+  const spec = {
+    specId: "remote-sweep-race",
+    tests: [{ testId: "t", steps: [{ wait: 1 }] }],
+  };
+  before(async function () {
+    const http = await import("node:http");
+    server = http.createServer((req, res) => {
+      if (req.url === "/b.spec.json") {
+        // A concurrent run's cleanTemp() lands after the first input's fetch.
+        const tempDir = path.join(os.tmpdir(), "doc-detective");
+        for (const entry of fs.readdirSync(tempDir)) {
+          if (entry.endsWith("_a-sweep-race.md")) fs.rmSync(path.join(tempDir, entry));
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(spec));
+        return;
+      }
+      if (req.url === "/unnamed.spec.json") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ tests: [{ testId: "unnamed", steps: [{ wait: 1 }] }] }));
+        return;
+      }
+      // Markdown is read in parseTests, after every input is fetched.
+      res.writeHead(200, { "Content-Type": "text/markdown" });
+      res.end('<!-- test {"testId":"from-markdown"} -->\n<!-- step {"wait": 1} -->\n<!-- test end -->\n');
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    base = `http://127.0.0.1:${server.address().port}`;
+  });
+  after(async function () {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  it("still parses a remote input after the shared temp dir is swept", async function () {
+    this.timeout(20000);
+    const { setConfig } = await import("../dist/core/config.js");
+    const config = await setConfig({
+      config: { ...baseConfig(), input: [`${base}/a-sweep-race.md`, `${base}/b.spec.json`] },
+    });
+    const specs = await detectTests({ config });
+    const testIds = specs.flatMap((s) => s.tests.map((t) => t.testId));
+    assert.ok(testIds.includes("from-markdown"), `got tests ${JSON.stringify(testIds)}`);
+    assert.ok(testIds.includes("t"), `got tests ${JSON.stringify(testIds)}`);
+  });
+
+  // The run-owned copy has a random folder; generated IDs must not.
+  it("generates the same specId for a remote input on every detection", async function () {
+    this.timeout(20000);
+    const { setConfig } = await import("../dist/core/config.js");
+    const detect = async () =>
+      (await detectTests({ config: await setConfig({ config: { ...baseConfig(), input: [`${base}/stable.md`] } }) }))
+        .map((s) => s.specId);
+    const first = await detect();
+    assert.equal(first.length, 1);
+    assert.deepEqual(await detect(), first);
+  });
+
+  // Shard jobs on different machines have different temp roots. A generated ID
+  // comes from the URL, so it's the same on all of them (ADR 01275).
+  it("generates the same specId for a remote input under different temp roots", async function () {
+    this.timeout(20000);
+    const { setConfig } = await import("../dist/core/config.js");
+    const roots = fs.mkdtempSync(path.join(os.tmpdir(), "dd-roots-"));
+    const saved = { TMP: process.env.TMP, TEMP: process.env.TEMP, TMPDIR: process.env.TMPDIR };
+    const detect = async (root) => {
+      fs.mkdirSync(root, { recursive: true });
+      Object.assign(process.env, { TMP: root, TEMP: root, TMPDIR: root });
+      const config = await setConfig({ config: { ...baseConfig(), input: [`${base}/stable.md`, `${base}/unnamed.spec.json`] } });
+      return (await detectTests({ config })).map((s) => s.specId).sort();
+    };
+    let one;
+    let two;
+    try {
+      one = await detect(path.join(roots, "one"));
+      two = await detect(path.join(roots, "two"));
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      fs.rmSync(roots, { recursive: true, force: true });
+    }
+    assert.equal(one.length, 2);
+    assert.deepEqual(two, one);
+    for (const id of one) assert.ok(!id.includes("dd-roots-"), `specId ${id} holds the temp root`);
+    assert.deepEqual(one, ["http_//127.0.0.1_PORT/stable.md", "http_//127.0.0.1_PORT/unnamed.spec.json"].map((id) => id.replace("PORT", base.split(":").pop())));
+  });
+
+  it("detects a remote input listed twice once", async function () {
+    this.timeout(20000);
+    const { setConfig } = await import("../dist/core/config.js");
+    const config = await setConfig({
+      config: { ...baseConfig(), input: [`${base}/twice.md`, `${base}/twice.md`] },
+    });
+    assert.equal((await detectTests({ config })).length, 1);
+  });
+});

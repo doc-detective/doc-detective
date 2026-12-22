@@ -2,6 +2,7 @@ import axios from "axios";
 import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import path from "node:path";
 import type { Logger, SpawnFn } from "./loader.js";
+import { isDebugRequested, REEXEC_MARKER, updateCheckAllowed } from "../envFlag.js";
 
 export type InstallMode = "global" | "local" | "npx" | "unknown";
 
@@ -21,11 +22,11 @@ export interface SelfUpdateDeps {
 // logLevel; this in-module fallback is only for direct test or
 // programmatic use that calls `checkForUpdate` / `selfUpdate` without
 // passing `deps.logger`.
-const RUNTIME_DEBUG = process.env.DOC_DETECTIVE_RUNTIME_DEBUG === "1";
+// Read when a debug line is logged, not at import, so importing has no side effects.
 const defaultLogger: Logger = (msg, level = "info") => {
-  if (level === "debug" && !RUNTIME_DEBUG) return;
-  if (level === "error") console.error(msg);
-  else console.log(msg);
+  if (level === "debug" && !isDebugRequested()) return;
+  // Every level goes to stderr: stdout carries command results only (ADR 01146).
+  console.error(msg);
 };
 
 const REGISTRY_URL = "https://registry.npmjs.org/doc-detective";
@@ -42,6 +43,8 @@ const REGISTRY_TIMEOUT_MS = 3_000;
  *
  * We avoid pulling in the full `semver` dep for this single use site.
  */
+export { REEXEC_MARKER, updateCheckAllowed };
+
 export function compareVersions(a: string, b: string): number {
   const [coreA, preA = ""] = a.split("-");
   const [coreB, preB = ""] = b.split("-");
@@ -96,31 +99,66 @@ function comparePrereleaseId(a: string, b: string): number {
   return 0;
 }
 
+// -1 when there's no major to read, which checkForUpdate treats as "skip".
+function majorOf(version: string): number {
+  const major = /^v?(\d+)\./.exec(version.trim())?.[1];
+  return major === undefined ? -1 : Number(major);
+}
+
 export interface CheckResult {
   latest: string | null;
   newer: boolean;
 }
 
 /**
- * Hit the npm registry for the dist-tag.latest of `doc-detective`. Bounded
- * by a 3 s timeout. Any failure — network, parse, semver, anything —
+ * Hit the npm registry for the dist-tag.latest of `doc-detective`, never
+ * crossing a major version (ADR 01147). Bounded by a 3 s timeout. Any failure — network, parse, semver, anything —
  * yields { newer: false } and a debug-level log; we never let a registry
  * hiccup block the run.
  */
 export async function checkForUpdate(
-  currentVersion: string,
+  currentVersion: string | undefined,
   deps: SelfUpdateDeps = {}
 ): Promise<CheckResult> {
   const logger = deps.logger ?? defaultLogger;
+  if (!currentVersion) {
+    logger("own version unknown; skipping self-update", "debug");
+    return { latest: null, newer: false };
+  }
   const http = deps.http ?? {
     get: (url, opts) => axios.get(url, opts),
   };
   try {
     const res = await http.get(REGISTRY_URL, { timeout: REGISTRY_TIMEOUT_MS });
-    const latest: string | undefined = res?.data?.["dist-tags"]?.latest;
+    const tags = res?.data?.["dist-tags"];
+    const latest: string | undefined = tags?.latest;
     if (typeof latest !== "string" || latest.length === 0) {
       logger("registry response missing dist-tags.latest; skipping self-update", "debug");
       return { latest: null, newer: false };
+    }
+    const currentMajor = majorOf(currentVersion);
+    const latestMajor = majorOf(latest);
+    // Fail closed: without both majors, an update could cross one.
+    if (currentMajor < 0 || latestMajor < 0) {
+      logger(`can't read a major version from '${currentVersion}' or '${latest}'; skipping self-update`, "debug");
+      return { latest: null, newer: false };
+    }
+    if (latestMajor > currentMajor) {
+      // A new major has breaking changes, so moving to it is the user's call. Stay
+      // current within this major through its maintenance tag, if it has one.
+      logger(
+        `Doc Detective ${latestMajor} is available. Upgrade when you're ready: npm i doc-detective@${latestMajor}`,
+        "warning"
+      );
+      const maintenance: unknown = tags[`release-${currentMajor}.x`];
+      if (
+        typeof maintenance === "string" &&
+        majorOf(maintenance) === currentMajor &&
+        compareVersions(maintenance, currentVersion) > 0
+      ) {
+        return { latest: maintenance, newer: true };
+      }
+      return { latest, newer: false };
     }
     return { latest, newer: compareVersions(latest, currentVersion) > 0 };
   } catch (err) {
@@ -167,8 +205,9 @@ export interface SelfUpdateResult {
  *   - unknown: like local — never mutate state we don't understand.
  *
  * In the re-exec paths, the child inherits the parent's stdio and is
- * spawned with DOC_DETECTIVE_SKIP_AUTO_UPDATE=1 to prevent infinite update
- * loops if the new version's check fires again.
+ * spawned with DOC_DETECTIVE_SKIP_AUTO_UPDATE=1 and REEXEC_MARKER set. The
+ * child gets the original argv, so `--auto-update` would beat the variable;
+ * the marker is what keeps it from checking again.
  */
 export async function selfUpdate(
   latestVersion: string,
@@ -180,7 +219,7 @@ export async function selfUpdate(
 
   if (mode === "local" || mode === "unknown") {
     logger(
-      `Update available: doc-detective@${latestVersion}. Run \`npm i doc-detective@latest\` in this project to upgrade.`,
+      `Update available: doc-detective@${latestVersion}. Run \`npm i doc-detective@${latestVersion}\` in this project to upgrade.`,
       "info"
     );
     return { updated: false, reexec: false };
@@ -203,12 +242,12 @@ export async function selfUpdate(
     return { updated: false, reexec: false };
   }
 
-  const childEnv = { ...process.env, DOC_DETECTIVE_SKIP_AUTO_UPDATE: "1" };
+  const childEnv = { ...process.env, DOC_DETECTIVE_SKIP_AUTO_UPDATE: "1", [REEXEC_MARKER]: "1" };
   const npmExe = process.platform === "win32" ? "npm.cmd" : "npm";
   const npxExe = process.platform === "win32" ? "npx.cmd" : "npx";
 
   if (mode === "global") {
-    logger(`Self-updating doc-detective to ${latestVersion} (global)`, "info");
+    logger(`Updating doc-detective to ${latestVersion}. Turn this off with --no-auto-update.`, "info");
     const installExit = await runChild(
       spawner,
       npmExe,

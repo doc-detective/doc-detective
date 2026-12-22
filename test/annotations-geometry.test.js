@@ -138,13 +138,14 @@ describe("annotations/geometry", function () {
   describe("appCriteriaError", function () {
     it("names the unsupported criteria on app surfaces", function () {
       // Must stay aligned with buildAppLocator in appSurface.ts, which is the
-      // real gate: it rejects elementClass AND elementAttribute, plus a
-      // CSS-shaped selector. Drifting from that list doesn't change what
+      // real gate: it rejects elementClass, elementAttribute, and elementImage,
+      // plus a CSS-shaped selector. Drifting from that list doesn't change what
       // resolves — it just downgrades a precise error into a vague one.
       assert.deepEqual(APP_UNSUPPORTED_CRITERIA, [
         "selector",
         "elementClass",
         "elementAttribute",
+        "elementImage",
       ]);
     });
 
@@ -275,6 +276,28 @@ describe("annotations/geometry", function () {
         elapsed < 2500,
         `expected the 300ms timeout to be honored, took ${elapsed}ms`
       );
+    });
+
+    it("doesn't collect near matches it never reports (ADR 01194)", async function () {
+      let executed = 0;
+      const driver = {
+        async $$() {
+          return [];
+        },
+        async execute() {
+          executed++;
+          return [{ text: "Save changes", tag: "button" }];
+        },
+      };
+      const { errors } = await resolveAnnotationRects({
+        config: {},
+        annotations: [{ type: "blur", target: { elementText: "Save", timeout: 0 } }],
+        driver,
+        canvas: { width: 800, height: 600 },
+        scale: 1,
+      });
+      assert.equal(errors.length, 1);
+      assert.equal(executed, 0);
     });
   });
 });

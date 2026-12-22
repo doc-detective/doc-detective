@@ -49,7 +49,8 @@
             },
             "inputDelay": {
               "type": "number",
-              "description": "Delay in milliseconds between each key press during a recording, and between each keystroke sent to a process surface. Not applied on app surfaces in this phase — the native driver types the value atomically.",
+              "minimum": 0,
+              "description": "Delay in milliseconds between each key press during a recording, and between each keystroke sent to a process surface. Not applied on app surfaces, where the native driver types the value at once.",
               "default": 100
             },
             "surface": {
@@ -65,7 +66,7 @@
                   "transform": [
                     "trim"
                   ],
-                  "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit|edge) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
+                  "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
                 },
                 {
                   "title": "Process surface",
@@ -100,10 +101,9 @@
                         "chrome",
                         "firefox",
                         "safari",
-                        "webkit",
-                        "edge"
+                        "webkit"
                       ],
-                      "description": "Browser engine. Selects the browser surface with that engine (or the one named by `name`). A goTo step opens the browser if it isn't open yet — you can also open one explicitly with `startSurface`; other steps require it to already be open."
+                      "description": "Browser engine. Selects the browser surface with that engine (or the one named by `name`). A goTo step opens the browser if it isn't already open — you can also open one explicitly with `startSurface`; other steps require it to already be open."
                     },
                     "name": {
                       "type": "string",
@@ -297,7 +297,7 @@
                     "transform": [
                       "trim"
                     ],
-                    "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit|edge) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
+                    "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
                   },
                   "byEngineName": {
                     "title": "Surface (by browser engine)",
@@ -306,8 +306,7 @@
                       "chrome",
                       "firefox",
                       "safari",
-                      "webkit",
-                      "edge"
+                      "webkit"
                     ],
                     "transform": [
                       "trim"
@@ -347,10 +346,9 @@
                           "chrome",
                           "firefox",
                           "safari",
-                          "webkit",
-                          "edge"
+                          "webkit"
                         ],
-                        "description": "Browser engine. Selects the browser surface with that engine (or the one named by `name`). A goTo step opens the browser if it isn't open yet — you can also open one explicitly with `startSurface`; other steps require it to already be open."
+                        "description": "Browser engine. Selects the browser surface with that engine (or the one named by `name`). A goTo step opens the browser if it isn't already open — you can also open one explicitly with `startSurface`; other steps require it to already be open."
                       },
                       "name": {
                         "type": "string",
@@ -690,7 +688,7 @@
                     "delayMs": {
                       "type": "integer",
                       "minimum": 0,
-                      "description": "Fixed delay (ms)."
+                      "description": "Wait at least this many milliseconds."
                     }
                   }
                 },
@@ -750,6 +748,11 @@
                           "required": [
                             "elementAria"
                           ]
+                        },
+                        {
+                          "required": [
+                            "elementImage"
+                          ]
                         }
                       ],
                       "properties": {
@@ -787,18 +790,132 @@
                           "type": "object",
                           "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                           "additionalProperties": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "boolean"
-                              }
+                            "type": [
+                              "boolean",
+                              "number",
+                              "string"
                             ]
                           }
+                        },
+                        "elementImage": {
+                          "$schema": "http://json-schema.org/draft-07/schema#",
+                          "title": "elementImage",
+                          "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                          "anyOf": [
+                            {
+                              "title": "Image path",
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                            },
+                            {
+                              "title": "Image (detailed)",
+                              "type": "object",
+                              "additionalProperties": false,
+                              "oneOf": [
+                                {
+                                  "required": [
+                                    "path"
+                                  ]
+                                },
+                                {
+                                  "required": [
+                                    "base64"
+                                  ]
+                                }
+                              ],
+                              "properties": {
+                                "path": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                },
+                                "base64": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                },
+                                "threshold": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 1,
+                                  "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                },
+                                "color": {
+                                  "type": "string",
+                                  "pattern": "^#[0-9a-fA-F]{6}$",
+                                  "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                }
+                              }
+                            }
+                          ],
+                          "components": {
+                            "schemas": {
+                              "path": {
+                                "title": "Image path",
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                              },
+                              "object": {
+                                "title": "Image (detailed)",
+                                "type": "object",
+                                "additionalProperties": false,
+                                "oneOf": [
+                                  {
+                                    "required": [
+                                      "path"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "base64"
+                                    ]
+                                  }
+                                ],
+                                "properties": {
+                                  "path": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                  },
+                                  "base64": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                  },
+                                  "threshold": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 1,
+                                    "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                  },
+                                  "color": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-fA-F]{6}$",
+                                    "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "examples": [
+                            "icons/save.svg",
+                            {
+                              "path": "icons/save.svg"
+                            },
+                            {
+                              "path": "chart.png",
+                              "threshold": 0.99
+                            },
+                            {
+                              "path": "icons/save.svg",
+                              "color": "#1a5fb4"
+                            },
+                            {
+                              "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                            }
+                          ]
                         },
                         "elementAria": {
                           "type": "string",
@@ -817,7 +934,7 @@
                     "delayMs": {
                       "type": "integer",
                       "minimum": 0,
-                      "description": "Fixed delay (ms)."
+                      "description": "Wait at least this many milliseconds."
                     },
                     "find": {
                       "description": "Wait for a specific element to exist on the app surface. Fields with no accessibility mapping on the target platform fail at runtime with the supported alternative named.",
@@ -859,6 +976,11 @@
                           "required": [
                             "elementAria"
                           ]
+                        },
+                        {
+                          "required": [
+                            "elementImage"
+                          ]
                         }
                       ],
                       "properties": {
@@ -896,18 +1018,132 @@
                           "type": "object",
                           "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                           "additionalProperties": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "boolean"
-                              }
+                            "type": [
+                              "boolean",
+                              "number",
+                              "string"
                             ]
                           }
+                        },
+                        "elementImage": {
+                          "$schema": "http://json-schema.org/draft-07/schema#",
+                          "title": "elementImage",
+                          "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                          "anyOf": [
+                            {
+                              "title": "Image path",
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                            },
+                            {
+                              "title": "Image (detailed)",
+                              "type": "object",
+                              "additionalProperties": false,
+                              "oneOf": [
+                                {
+                                  "required": [
+                                    "path"
+                                  ]
+                                },
+                                {
+                                  "required": [
+                                    "base64"
+                                  ]
+                                }
+                              ],
+                              "properties": {
+                                "path": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                },
+                                "base64": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                },
+                                "threshold": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 1,
+                                  "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                },
+                                "color": {
+                                  "type": "string",
+                                  "pattern": "^#[0-9a-fA-F]{6}$",
+                                  "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                }
+                              }
+                            }
+                          ],
+                          "components": {
+                            "schemas": {
+                              "path": {
+                                "title": "Image path",
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                              },
+                              "object": {
+                                "title": "Image (detailed)",
+                                "type": "object",
+                                "additionalProperties": false,
+                                "oneOf": [
+                                  {
+                                    "required": [
+                                      "path"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "base64"
+                                    ]
+                                  }
+                                ],
+                                "properties": {
+                                  "path": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                  },
+                                  "base64": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                  },
+                                  "threshold": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 1,
+                                    "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                  },
+                                  "color": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-fA-F]{6}$",
+                                    "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "examples": [
+                            "icons/save.svg",
+                            {
+                              "path": "icons/save.svg"
+                            },
+                            {
+                              "path": "chart.png",
+                              "threshold": 0.99
+                            },
+                            {
+                              "path": "icons/save.svg",
+                              "color": "#1a5fb4"
+                            },
+                            {
+                              "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                            }
+                          ]
                         },
                         "elementAria": {
                           "type": "string",
@@ -923,7 +1159,7 @@
               "type": "integer",
               "minimum": 0,
               "default": 5000,
-              "description": "Maximum time in milliseconds to wait for `waitUntil` after sending the keys."
+              "description": "Maximum time in milliseconds to find the target element in a browser, and to wait for `waitUntil` after sending the keys. `0` checks once."
             },
             "selector": {
               "type": "string",
@@ -959,18 +1195,162 @@
               "type": "object",
               "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
               "additionalProperties": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "boolean"
-                  }
+                "type": [
+                  "boolean",
+                  "number",
+                  "string"
                 ]
               }
+            },
+            "elementImage": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "title": "elementImage",
+              "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+              "anyOf": [
+                {
+                  "title": "Image path",
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                },
+                {
+                  "title": "Image (detailed)",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "oneOf": [
+                    {
+                      "required": [
+                        "path"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "base64"
+                      ]
+                    }
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                    },
+                    "base64": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                    },
+                    "threshold": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 1,
+                      "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                    },
+                    "color": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-fA-F]{6}$",
+                      "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                    }
+                  }
+                }
+              ],
+              "components": {
+                "schemas": {
+                  "path": {
+                    "title": "Image path",
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                  },
+                  "object": {
+                    "title": "Image (detailed)",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "oneOf": [
+                      {
+                        "required": [
+                          "path"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "base64"
+                        ]
+                      }
+                    ],
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                      },
+                      "base64": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                      },
+                      "threshold": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1,
+                        "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                      },
+                      "color": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}$",
+                        "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                      }
+                    }
+                  }
+                }
+              },
+              "examples": [
+                "icons/save.svg",
+                {
+                  "path": "icons/save.svg"
+                },
+                {
+                  "path": "chart.png",
+                  "threshold": 0.99
+                },
+                {
+                  "path": "icons/save.svg",
+                  "color": "#1a5fb4"
+                },
+                {
+                  "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                }
+              ]
+            },
+            "frame": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "title": "frame",
+              "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+              "anyOf": [
+                {
+                  "title": "One frame",
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                },
+                {
+                  "title": "Nested frames",
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S"
+                  }
+                }
+              ],
+              "examples": [
+                "#checkout",
+                [
+                  "#outer",
+                  "iframe[name=inner]"
+                ]
+              ]
             },
             "elementAria": {
               "type": "string",
@@ -1047,6 +1427,11 @@
                   "required": [
                     "elementAria"
                   ]
+                },
+                {
+                  "required": [
+                    "elementImage"
+                  ]
                 }
               ]
             }
@@ -1084,7 +1469,7 @@
                   "delayMs": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "Fixed delay (ms)."
+                    "description": "Wait at least this many milliseconds."
                   }
                 }
               }
@@ -1165,6 +1550,11 @@
                         "required": [
                           "elementAria"
                         ]
+                      },
+                      {
+                        "required": [
+                          "elementImage"
+                        ]
                       }
                     ],
                     "properties": {
@@ -1202,18 +1592,132 @@
                         "type": "object",
                         "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                         "additionalProperties": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "boolean"
-                            }
+                          "type": [
+                            "boolean",
+                            "number",
+                            "string"
                           ]
                         }
+                      },
+                      "elementImage": {
+                        "$schema": "http://json-schema.org/draft-07/schema#",
+                        "title": "elementImage",
+                        "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                        "anyOf": [
+                          {
+                            "title": "Image path",
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                          },
+                          {
+                            "title": "Image (detailed)",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "oneOf": [
+                              {
+                                "required": [
+                                  "path"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "base64"
+                                ]
+                              }
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                              },
+                              "base64": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                              },
+                              "threshold": {
+                                "type": "number",
+                                "exclusiveMinimum": 0,
+                                "maximum": 1,
+                                "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                              },
+                              "color": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-fA-F]{6}$",
+                                "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                              }
+                            }
+                          }
+                        ],
+                        "components": {
+                          "schemas": {
+                            "path": {
+                              "title": "Image path",
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                            },
+                            "object": {
+                              "title": "Image (detailed)",
+                              "type": "object",
+                              "additionalProperties": false,
+                              "oneOf": [
+                                {
+                                  "required": [
+                                    "path"
+                                  ]
+                                },
+                                {
+                                  "required": [
+                                    "base64"
+                                  ]
+                                }
+                              ],
+                              "properties": {
+                                "path": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                },
+                                "base64": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                },
+                                "threshold": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 1,
+                                  "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                },
+                                "color": {
+                                  "type": "string",
+                                  "pattern": "^#[0-9a-fA-F]{6}$",
+                                  "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "examples": [
+                          "icons/save.svg",
+                          {
+                            "path": "icons/save.svg"
+                          },
+                          {
+                            "path": "chart.png",
+                            "threshold": 0.99
+                          },
+                          {
+                            "path": "icons/save.svg",
+                            "color": "#1a5fb4"
+                          },
+                          {
+                            "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                          }
+                        ]
                       },
                       "elementAria": {
                         "type": "string",
@@ -1253,7 +1757,7 @@
                   "delayMs": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "Fixed delay (ms)."
+                    "description": "Wait at least this many milliseconds."
                   },
                   "find": {
                     "description": "Wait for a specific element to exist on the app surface. Fields with no accessibility mapping on the target platform fail at runtime with the supported alternative named.",
@@ -1295,6 +1799,11 @@
                         "required": [
                           "elementAria"
                         ]
+                      },
+                      {
+                        "required": [
+                          "elementImage"
+                        ]
                       }
                     ],
                     "properties": {
@@ -1332,18 +1841,132 @@
                         "type": "object",
                         "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                         "additionalProperties": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "boolean"
-                            }
+                          "type": [
+                            "boolean",
+                            "number",
+                            "string"
                           ]
                         }
+                      },
+                      "elementImage": {
+                        "$schema": "http://json-schema.org/draft-07/schema#",
+                        "title": "elementImage",
+                        "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                        "anyOf": [
+                          {
+                            "title": "Image path",
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                          },
+                          {
+                            "title": "Image (detailed)",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "oneOf": [
+                              {
+                                "required": [
+                                  "path"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "base64"
+                                ]
+                              }
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                              },
+                              "base64": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                              },
+                              "threshold": {
+                                "type": "number",
+                                "exclusiveMinimum": 0,
+                                "maximum": 1,
+                                "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                              },
+                              "color": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-fA-F]{6}$",
+                                "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                              }
+                            }
+                          }
+                        ],
+                        "components": {
+                          "schemas": {
+                            "path": {
+                              "title": "Image path",
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                            },
+                            "object": {
+                              "title": "Image (detailed)",
+                              "type": "object",
+                              "additionalProperties": false,
+                              "oneOf": [
+                                {
+                                  "required": [
+                                    "path"
+                                  ]
+                                },
+                                {
+                                  "required": [
+                                    "base64"
+                                  ]
+                                }
+                              ],
+                              "properties": {
+                                "path": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                },
+                                "base64": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                },
+                                "threshold": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 1,
+                                  "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                },
+                                "color": {
+                                  "type": "string",
+                                  "pattern": "^#[0-9a-fA-F]{6}$",
+                                  "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "examples": [
+                          "icons/save.svg",
+                          {
+                            "path": "icons/save.svg"
+                          },
+                          {
+                            "path": "chart.png",
+                            "threshold": 0.99
+                          },
+                          {
+                            "path": "icons/save.svg",
+                            "color": "#1a5fb4"
+                          },
+                          {
+                            "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                          }
+                        ]
                       },
                       "elementAria": {
                         "type": "string",
@@ -1370,8 +1993,7 @@
                   "chrome",
                   "firefox",
                   "safari",
-                  "webkit",
-                  "edge"
+                  "webkit"
                 ]
               }
             }
@@ -1434,6 +2056,11 @@
                         "required": [
                           "elementAria"
                         ]
+                      },
+                      {
+                        "required": [
+                          "elementImage"
+                        ]
                       }
                     ],
                     "properties": {
@@ -1471,18 +2098,132 @@
                         "type": "object",
                         "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                         "additionalProperties": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "boolean"
-                            }
+                          "type": [
+                            "boolean",
+                            "number",
+                            "string"
                           ]
                         }
+                      },
+                      "elementImage": {
+                        "$schema": "http://json-schema.org/draft-07/schema#",
+                        "title": "elementImage",
+                        "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                        "anyOf": [
+                          {
+                            "title": "Image path",
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                          },
+                          {
+                            "title": "Image (detailed)",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "oneOf": [
+                              {
+                                "required": [
+                                  "path"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "base64"
+                                ]
+                              }
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                              },
+                              "base64": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                              },
+                              "threshold": {
+                                "type": "number",
+                                "exclusiveMinimum": 0,
+                                "maximum": 1,
+                                "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                              },
+                              "color": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-fA-F]{6}$",
+                                "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                              }
+                            }
+                          }
+                        ],
+                        "components": {
+                          "schemas": {
+                            "path": {
+                              "title": "Image path",
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                            },
+                            "object": {
+                              "title": "Image (detailed)",
+                              "type": "object",
+                              "additionalProperties": false,
+                              "oneOf": [
+                                {
+                                  "required": [
+                                    "path"
+                                  ]
+                                },
+                                {
+                                  "required": [
+                                    "base64"
+                                  ]
+                                }
+                              ],
+                              "properties": {
+                                "path": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                },
+                                "base64": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                },
+                                "threshold": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 1,
+                                  "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                },
+                                "color": {
+                                  "type": "string",
+                                  "pattern": "^#[0-9a-fA-F]{6}$",
+                                  "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "examples": [
+                          "icons/save.svg",
+                          {
+                            "path": "icons/save.svg"
+                          },
+                          {
+                            "path": "chart.png",
+                            "threshold": 0.99
+                          },
+                          {
+                            "path": "icons/save.svg",
+                            "color": "#1a5fb4"
+                          },
+                          {
+                            "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                          }
+                        ]
                       },
                       "elementAria": {
                         "type": "string",
@@ -1546,7 +2287,8 @@
               },
               "inputDelay": {
                 "type": "number",
-                "description": "Delay in milliseconds between each key press during a recording, and between each keystroke sent to a process surface. Not applied on app surfaces in this phase — the native driver types the value atomically.",
+                "minimum": 0,
+                "description": "Delay in milliseconds between each key press during a recording, and between each keystroke sent to a process surface. Not applied on app surfaces, where the native driver types the value at once.",
                 "default": 100
               },
               "surface": {
@@ -1562,7 +2304,7 @@
                     "transform": [
                       "trim"
                     ],
-                    "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit|edge) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
+                    "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
                   },
                   {
                     "title": "Process surface",
@@ -1597,10 +2339,9 @@
                           "chrome",
                           "firefox",
                           "safari",
-                          "webkit",
-                          "edge"
+                          "webkit"
                         ],
-                        "description": "Browser engine. Selects the browser surface with that engine (or the one named by `name`). A goTo step opens the browser if it isn't open yet — you can also open one explicitly with `startSurface`; other steps require it to already be open."
+                        "description": "Browser engine. Selects the browser surface with that engine (or the one named by `name`). A goTo step opens the browser if it isn't already open — you can also open one explicitly with `startSurface`; other steps require it to already be open."
                       },
                       "name": {
                         "type": "string",
@@ -1794,7 +2535,7 @@
                       "transform": [
                         "trim"
                       ],
-                      "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit|edge) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
+                      "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
                     },
                     "byEngineName": {
                       "title": "Surface (by browser engine)",
@@ -1803,8 +2544,7 @@
                         "chrome",
                         "firefox",
                         "safari",
-                        "webkit",
-                        "edge"
+                        "webkit"
                       ],
                       "transform": [
                         "trim"
@@ -1844,10 +2584,9 @@
                             "chrome",
                             "firefox",
                             "safari",
-                            "webkit",
-                            "edge"
+                            "webkit"
                           ],
-                          "description": "Browser engine. Selects the browser surface with that engine (or the one named by `name`). A goTo step opens the browser if it isn't open yet — you can also open one explicitly with `startSurface`; other steps require it to already be open."
+                          "description": "Browser engine. Selects the browser surface with that engine (or the one named by `name`). A goTo step opens the browser if it isn't already open — you can also open one explicitly with `startSurface`; other steps require it to already be open."
                         },
                         "name": {
                           "type": "string",
@@ -2187,7 +2926,7 @@
                       "delayMs": {
                         "type": "integer",
                         "minimum": 0,
-                        "description": "Fixed delay (ms)."
+                        "description": "Wait at least this many milliseconds."
                       }
                     }
                   },
@@ -2247,6 +2986,11 @@
                             "required": [
                               "elementAria"
                             ]
+                          },
+                          {
+                            "required": [
+                              "elementImage"
+                            ]
                           }
                         ],
                         "properties": {
@@ -2284,18 +3028,132 @@
                             "type": "object",
                             "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                             "additionalProperties": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "number"
-                                },
-                                {
-                                  "type": "boolean"
-                                }
+                              "type": [
+                                "boolean",
+                                "number",
+                                "string"
                               ]
                             }
+                          },
+                          "elementImage": {
+                            "$schema": "http://json-schema.org/draft-07/schema#",
+                            "title": "elementImage",
+                            "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                            "anyOf": [
+                              {
+                                "title": "Image path",
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                              },
+                              {
+                                "title": "Image (detailed)",
+                                "type": "object",
+                                "additionalProperties": false,
+                                "oneOf": [
+                                  {
+                                    "required": [
+                                      "path"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "base64"
+                                    ]
+                                  }
+                                ],
+                                "properties": {
+                                  "path": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                  },
+                                  "base64": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                  },
+                                  "threshold": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 1,
+                                    "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                  },
+                                  "color": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-fA-F]{6}$",
+                                    "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                  }
+                                }
+                              }
+                            ],
+                            "components": {
+                              "schemas": {
+                                "path": {
+                                  "title": "Image path",
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                },
+                                "object": {
+                                  "title": "Image (detailed)",
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "oneOf": [
+                                    {
+                                      "required": [
+                                        "path"
+                                      ]
+                                    },
+                                    {
+                                      "required": [
+                                        "base64"
+                                      ]
+                                    }
+                                  ],
+                                  "properties": {
+                                    "path": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                    },
+                                    "base64": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                    },
+                                    "threshold": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 1,
+                                      "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                    },
+                                    "color": {
+                                      "type": "string",
+                                      "pattern": "^#[0-9a-fA-F]{6}$",
+                                      "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "examples": [
+                              "icons/save.svg",
+                              {
+                                "path": "icons/save.svg"
+                              },
+                              {
+                                "path": "chart.png",
+                                "threshold": 0.99
+                              },
+                              {
+                                "path": "icons/save.svg",
+                                "color": "#1a5fb4"
+                              },
+                              {
+                                "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                              }
+                            ]
                           },
                           "elementAria": {
                             "type": "string",
@@ -2314,7 +3172,7 @@
                       "delayMs": {
                         "type": "integer",
                         "minimum": 0,
-                        "description": "Fixed delay (ms)."
+                        "description": "Wait at least this many milliseconds."
                       },
                       "find": {
                         "description": "Wait for a specific element to exist on the app surface. Fields with no accessibility mapping on the target platform fail at runtime with the supported alternative named.",
@@ -2356,6 +3214,11 @@
                             "required": [
                               "elementAria"
                             ]
+                          },
+                          {
+                            "required": [
+                              "elementImage"
+                            ]
                           }
                         ],
                         "properties": {
@@ -2393,18 +3256,132 @@
                             "type": "object",
                             "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                             "additionalProperties": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "number"
-                                },
-                                {
-                                  "type": "boolean"
-                                }
+                              "type": [
+                                "boolean",
+                                "number",
+                                "string"
                               ]
                             }
+                          },
+                          "elementImage": {
+                            "$schema": "http://json-schema.org/draft-07/schema#",
+                            "title": "elementImage",
+                            "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                            "anyOf": [
+                              {
+                                "title": "Image path",
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                              },
+                              {
+                                "title": "Image (detailed)",
+                                "type": "object",
+                                "additionalProperties": false,
+                                "oneOf": [
+                                  {
+                                    "required": [
+                                      "path"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "base64"
+                                    ]
+                                  }
+                                ],
+                                "properties": {
+                                  "path": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                  },
+                                  "base64": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                  },
+                                  "threshold": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 1,
+                                    "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                  },
+                                  "color": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-fA-F]{6}$",
+                                    "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                  }
+                                }
+                              }
+                            ],
+                            "components": {
+                              "schemas": {
+                                "path": {
+                                  "title": "Image path",
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                },
+                                "object": {
+                                  "title": "Image (detailed)",
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "oneOf": [
+                                    {
+                                      "required": [
+                                        "path"
+                                      ]
+                                    },
+                                    {
+                                      "required": [
+                                        "base64"
+                                      ]
+                                    }
+                                  ],
+                                  "properties": {
+                                    "path": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                    },
+                                    "base64": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                    },
+                                    "threshold": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 1,
+                                      "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                    },
+                                    "color": {
+                                      "type": "string",
+                                      "pattern": "^#[0-9a-fA-F]{6}$",
+                                      "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "examples": [
+                              "icons/save.svg",
+                              {
+                                "path": "icons/save.svg"
+                              },
+                              {
+                                "path": "chart.png",
+                                "threshold": 0.99
+                              },
+                              {
+                                "path": "icons/save.svg",
+                                "color": "#1a5fb4"
+                              },
+                              {
+                                "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                              }
+                            ]
                           },
                           "elementAria": {
                             "type": "string",
@@ -2420,7 +3397,7 @@
                 "type": "integer",
                 "minimum": 0,
                 "default": 5000,
-                "description": "Maximum time in milliseconds to wait for `waitUntil` after sending the keys."
+                "description": "Maximum time in milliseconds to find the target element in a browser, and to wait for `waitUntil` after sending the keys. `0` checks once."
               },
               "selector": {
                 "type": "string",
@@ -2456,18 +3433,162 @@
                 "type": "object",
                 "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                 "additionalProperties": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "number"
-                    },
-                    {
-                      "type": "boolean"
-                    }
+                  "type": [
+                    "boolean",
+                    "number",
+                    "string"
                   ]
                 }
+              },
+              "elementImage": {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "title": "elementImage",
+                "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                "anyOf": [
+                  {
+                    "title": "Image path",
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                  },
+                  {
+                    "title": "Image (detailed)",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "oneOf": [
+                      {
+                        "required": [
+                          "path"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "base64"
+                        ]
+                      }
+                    ],
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                      },
+                      "base64": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                      },
+                      "threshold": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1,
+                        "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                      },
+                      "color": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}$",
+                        "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                      }
+                    }
+                  }
+                ],
+                "components": {
+                  "schemas": {
+                    "path": {
+                      "title": "Image path",
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                    },
+                    "object": {
+                      "title": "Image (detailed)",
+                      "type": "object",
+                      "additionalProperties": false,
+                      "oneOf": [
+                        {
+                          "required": [
+                            "path"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "base64"
+                          ]
+                        }
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                        },
+                        "base64": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                        },
+                        "threshold": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "maximum": 1,
+                          "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                        },
+                        "color": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-fA-F]{6}$",
+                          "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                        }
+                      }
+                    }
+                  }
+                },
+                "examples": [
+                  "icons/save.svg",
+                  {
+                    "path": "icons/save.svg"
+                  },
+                  {
+                    "path": "chart.png",
+                    "threshold": 0.99
+                  },
+                  {
+                    "path": "icons/save.svg",
+                    "color": "#1a5fb4"
+                  },
+                  {
+                    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                  }
+                ]
+              },
+              "frame": {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "title": "frame",
+                "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                "anyOf": [
+                  {
+                    "title": "One frame",
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S"
+                  },
+                  {
+                    "title": "Nested frames",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "\\S"
+                    }
+                  }
+                ],
+                "examples": [
+                  "#checkout",
+                  [
+                    "#outer",
+                    "iframe[name=inner]"
+                  ]
+                ]
               },
               "elementAria": {
                 "type": "string",
@@ -2544,6 +3665,11 @@
                     "required": [
                       "elementAria"
                     ]
+                  },
+                  {
+                    "required": [
+                      "elementImage"
+                    ]
                   }
                 ]
               }
@@ -2581,7 +3707,7 @@
                     "delayMs": {
                       "type": "integer",
                       "minimum": 0,
-                      "description": "Fixed delay (ms)."
+                      "description": "Wait at least this many milliseconds."
                     }
                   }
                 }
@@ -2662,6 +3788,11 @@
                           "required": [
                             "elementAria"
                           ]
+                        },
+                        {
+                          "required": [
+                            "elementImage"
+                          ]
                         }
                       ],
                       "properties": {
@@ -2699,18 +3830,132 @@
                           "type": "object",
                           "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                           "additionalProperties": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "boolean"
-                              }
+                            "type": [
+                              "boolean",
+                              "number",
+                              "string"
                             ]
                           }
+                        },
+                        "elementImage": {
+                          "$schema": "http://json-schema.org/draft-07/schema#",
+                          "title": "elementImage",
+                          "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                          "anyOf": [
+                            {
+                              "title": "Image path",
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                            },
+                            {
+                              "title": "Image (detailed)",
+                              "type": "object",
+                              "additionalProperties": false,
+                              "oneOf": [
+                                {
+                                  "required": [
+                                    "path"
+                                  ]
+                                },
+                                {
+                                  "required": [
+                                    "base64"
+                                  ]
+                                }
+                              ],
+                              "properties": {
+                                "path": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                },
+                                "base64": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                },
+                                "threshold": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 1,
+                                  "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                },
+                                "color": {
+                                  "type": "string",
+                                  "pattern": "^#[0-9a-fA-F]{6}$",
+                                  "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                }
+                              }
+                            }
+                          ],
+                          "components": {
+                            "schemas": {
+                              "path": {
+                                "title": "Image path",
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                              },
+                              "object": {
+                                "title": "Image (detailed)",
+                                "type": "object",
+                                "additionalProperties": false,
+                                "oneOf": [
+                                  {
+                                    "required": [
+                                      "path"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "base64"
+                                    ]
+                                  }
+                                ],
+                                "properties": {
+                                  "path": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                  },
+                                  "base64": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                  },
+                                  "threshold": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 1,
+                                    "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                  },
+                                  "color": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-fA-F]{6}$",
+                                    "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "examples": [
+                            "icons/save.svg",
+                            {
+                              "path": "icons/save.svg"
+                            },
+                            {
+                              "path": "chart.png",
+                              "threshold": 0.99
+                            },
+                            {
+                              "path": "icons/save.svg",
+                              "color": "#1a5fb4"
+                            },
+                            {
+                              "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                            }
+                          ]
                         },
                         "elementAria": {
                           "type": "string",
@@ -2750,7 +3995,7 @@
                     "delayMs": {
                       "type": "integer",
                       "minimum": 0,
-                      "description": "Fixed delay (ms)."
+                      "description": "Wait at least this many milliseconds."
                     },
                     "find": {
                       "description": "Wait for a specific element to exist on the app surface. Fields with no accessibility mapping on the target platform fail at runtime with the supported alternative named.",
@@ -2792,6 +4037,11 @@
                           "required": [
                             "elementAria"
                           ]
+                        },
+                        {
+                          "required": [
+                            "elementImage"
+                          ]
                         }
                       ],
                       "properties": {
@@ -2829,18 +4079,132 @@
                           "type": "object",
                           "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                           "additionalProperties": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "boolean"
-                              }
+                            "type": [
+                              "boolean",
+                              "number",
+                              "string"
                             ]
                           }
+                        },
+                        "elementImage": {
+                          "$schema": "http://json-schema.org/draft-07/schema#",
+                          "title": "elementImage",
+                          "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                          "anyOf": [
+                            {
+                              "title": "Image path",
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                            },
+                            {
+                              "title": "Image (detailed)",
+                              "type": "object",
+                              "additionalProperties": false,
+                              "oneOf": [
+                                {
+                                  "required": [
+                                    "path"
+                                  ]
+                                },
+                                {
+                                  "required": [
+                                    "base64"
+                                  ]
+                                }
+                              ],
+                              "properties": {
+                                "path": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                },
+                                "base64": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                },
+                                "threshold": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 1,
+                                  "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                },
+                                "color": {
+                                  "type": "string",
+                                  "pattern": "^#[0-9a-fA-F]{6}$",
+                                  "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                }
+                              }
+                            }
+                          ],
+                          "components": {
+                            "schemas": {
+                              "path": {
+                                "title": "Image path",
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                              },
+                              "object": {
+                                "title": "Image (detailed)",
+                                "type": "object",
+                                "additionalProperties": false,
+                                "oneOf": [
+                                  {
+                                    "required": [
+                                      "path"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "base64"
+                                    ]
+                                  }
+                                ],
+                                "properties": {
+                                  "path": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                  },
+                                  "base64": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                  },
+                                  "threshold": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 1,
+                                    "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                  },
+                                  "color": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-fA-F]{6}$",
+                                    "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "examples": [
+                            "icons/save.svg",
+                            {
+                              "path": "icons/save.svg"
+                            },
+                            {
+                              "path": "chart.png",
+                              "threshold": 0.99
+                            },
+                            {
+                              "path": "icons/save.svg",
+                              "color": "#1a5fb4"
+                            },
+                            {
+                              "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                            }
+                          ]
                         },
                         "elementAria": {
                           "type": "string",
@@ -2867,8 +4231,7 @@
                     "chrome",
                     "firefox",
                     "safari",
-                    "webkit",
-                    "edge"
+                    "webkit"
                   ]
                 }
               }
@@ -2931,6 +4294,11 @@
                           "required": [
                             "elementAria"
                           ]
+                        },
+                        {
+                          "required": [
+                            "elementImage"
+                          ]
                         }
                       ],
                       "properties": {
@@ -2968,18 +4336,132 @@
                           "type": "object",
                           "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                           "additionalProperties": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "boolean"
-                              }
+                            "type": [
+                              "boolean",
+                              "number",
+                              "string"
                             ]
                           }
+                        },
+                        "elementImage": {
+                          "$schema": "http://json-schema.org/draft-07/schema#",
+                          "title": "elementImage",
+                          "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                          "anyOf": [
+                            {
+                              "title": "Image path",
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                            },
+                            {
+                              "title": "Image (detailed)",
+                              "type": "object",
+                              "additionalProperties": false,
+                              "oneOf": [
+                                {
+                                  "required": [
+                                    "path"
+                                  ]
+                                },
+                                {
+                                  "required": [
+                                    "base64"
+                                  ]
+                                }
+                              ],
+                              "properties": {
+                                "path": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                },
+                                "base64": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                },
+                                "threshold": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 1,
+                                  "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                },
+                                "color": {
+                                  "type": "string",
+                                  "pattern": "^#[0-9a-fA-F]{6}$",
+                                  "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                }
+                              }
+                            }
+                          ],
+                          "components": {
+                            "schemas": {
+                              "path": {
+                                "title": "Image path",
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                              },
+                              "object": {
+                                "title": "Image (detailed)",
+                                "type": "object",
+                                "additionalProperties": false,
+                                "oneOf": [
+                                  {
+                                    "required": [
+                                      "path"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "base64"
+                                    ]
+                                  }
+                                ],
+                                "properties": {
+                                  "path": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                  },
+                                  "base64": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                  },
+                                  "threshold": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 1,
+                                    "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                  },
+                                  "color": {
+                                    "type": "string",
+                                    "pattern": "^#[0-9a-fA-F]{6}$",
+                                    "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "examples": [
+                            "icons/save.svg",
+                            {
+                              "path": "icons/save.svg"
+                            },
+                            {
+                              "path": "chart.png",
+                              "threshold": 0.99
+                            },
+                            {
+                              "path": "icons/save.svg",
+                              "color": "#1a5fb4"
+                            },
+                            {
+                              "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                            }
+                          ]
                         },
                         "elementAria": {
                           "type": "string",

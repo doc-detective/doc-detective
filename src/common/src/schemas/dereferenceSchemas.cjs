@@ -19,8 +19,6 @@ async function dereferenceSchemas() {
   fs.mkdirSync(buildDir, { recursive: true });
   const outputDir = path.resolve(`${__dirname}/output_schemas`);
   fs.mkdirSync(outputDir, { recursive: true });
-  const distDir = path.resolve(__dirname, `../../dist/schemas`);
-  fs.mkdirSync(distDir, { recursive: true });
 
   // List of schema files to process
   // These files should be present in the input directory
@@ -30,16 +28,23 @@ async function dereferenceSchemas() {
     "annotation_v3.schema.json",
     "annotationDefaults_v3.schema.json",
     "assertion_v3.schema.json",
+    "checkFile_v3.schema.json",
     "checkLink_v3.schema.json",
     "click_v3.schema.json",
     "closeSurface_v3.schema.json",
     "config_v3.schema.json",
     "context_v3.schema.json",
     "dragAndDrop_v3.schema.json",
+    "elementImage_v3.schema.json",
     "find_v3.schema.json",
+    "frame_v3.schema.json",
     "goTo_v3.schema.json",
+    "includeSteps_v3.schema.json",
     "loadCookie_v3.schema.json",
+    "loadState_v3.schema.json",
     "loadVariables_v3.schema.json",
+    "matrix_v3.schema.json",
+    "mockRequest_v3.schema.json",
     "httpRequest_v3.schema.json",
     "openApi_v3.schema.json",
     "record_v3.schema.json",
@@ -50,6 +55,7 @@ async function dereferenceSchemas() {
     "runCode_v3.schema.json",
     "runShell_v3.schema.json",
     "saveCookie_v3.schema.json",
+    "saveState_v3.schema.json",
     "screenshot_v3.schema.json",
     "sourceIntegration_v3.schema.json",
     "spec_v3.schema.json",
@@ -57,9 +63,11 @@ async function dereferenceSchemas() {
     "step_v3.schema.json",
     "stopRecord_v3.schema.json",
     "surface_v3.schema.json",
+    "voiceover_v3.schema.json",
     "swipe_v3.schema.json",
     "test_v3.schema.json",
     "type_v3.schema.json",
+    "upload_v3.schema.json",
     "wait_v3.schema.json",
     "waitUntil_v3.schema.json",
     // v2 schemas
@@ -166,27 +174,8 @@ async function dereferenceSchemas() {
   //   if (err) throw err;
   // });
 
-  // Publish v3 schemas to distribution directory
-  const publishedSchemas = files.filter(file => file.includes('_v3.schema.json'));
-
-  console.log("Publishing schemas to dist/schemas directory...");
-  publishedSchemas.forEach((file) => {
-    try {
-      console.log(`Publishing file: ${file}`);
-      const srcPath = path.resolve(`${outputDir}/${file}`);
-      const destPath = path.resolve(`${distDir}/${file}`);
-
-      // Verify source file exists before copying
-      if (!fs.existsSync(srcPath)) {
-        throw new Error(`Source file not found: ${srcPath}`);
-      }
-
-      fs.copyFileSync(srcPath, destPath);
-    } catch (err) {
-      console.error(`Error publishing ${file}:`, err);
-      process.exitCode = 1;
-    }
-  });
+  // The per-schema dist/schemas/*_v3.schema.json files are written after tsc by
+  // scripts/generateValidators.js, because `compile` cleans dist/ first.
 }
 
 /**

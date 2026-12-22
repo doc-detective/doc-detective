@@ -27,7 +27,8 @@ Test specs in standalone JSON or YAML files use the following basic structure:
       "steps": [
         {
           "stepId": "step-id",
-          "description": "Step description. This object also needs additional step properties like `find`, `goTo`, or `httpRequest`."
+          "description": "Step description. Each step has one action, such as `goTo`, `find`, or `httpRequest`.",
+          "goTo": "https://www.example.com"
         }
       ]
     }
@@ -44,15 +45,61 @@ tests:
   description: Test Description
   steps:
   - stepId: step-id
-    description: Step description. This object also needs additional step properties
-      like `find`, `goTo`, or `httpRequest`.
+    description: Step description. Each step has one action, such as `goTo`, `find`,
+      or `httpRequest`.
+    goTo: https://www.example.com
 ```
 </Tab>
 </Tabs>
 
 > For comprehensive options, see [`specification`](/reference/schemas/specification).
 
+## Editor support
+
+Editors that read JSON Schema, such as VS Code, offer completion and validation. To turn that on, add a `$schema` property to a spec, step, context, or config. Doc Detective ignores the value when it runs. Your editor loads the schema from it. Point it at a schema file the editor can reach, such as the URL below or a local copy.
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/doc-detective/doc-detective/main/src/common/src/schemas/src_schemas/spec_v3.schema.json",
+  "tests": [
+    {
+      "steps": [
+        {
+          "wait": 1
+        }
+      ]
+    }
+  ]
+}
+```
+
+Swap `spec_v3` for `step_v3`, `context_v3`, or `config_v3` to match the file.
+
+## Check specs without running them
+
+To find mistakes before a run, such as a misspelled action or a missing field, use `validate`. It checks spec files and inline tests in the files and folders you name, and runs nothing.
+
+{/* test ignore start */}
+
+```bash
+npx doc-detective validate tests/
+```
+
+{/* test ignore end */}
+
+For each invalid file, the output names the file and each problem, with a suggestion where there's a likely fix:
+
+```text
+Couldn't validate `/home/me/project/tests/login.spec.json`.
+  tests[0].steps[1]: unknown action `clik`. Did you mean `click`?
+Checked 3 files: 2 valid, 1 invalid.
+```
+
+`validate` exits `0` when every test is valid and `1` when any is invalid, so you can run it in CI or a pre-commit hook. For JSON output and the other exit codes, see [`validate`](/reference/reference/cli#validate).
+
 ## Example
+
+To compare a standalone spec with the same procedure written as detected and inline tests, see [Docs as tests](/reference/docs-as-tests/overview).
 
 Here's an example test for performing a Google search and saving a screenshot of the results:
 

@@ -33,7 +33,9 @@
 //    otherwise-infinite freeze into a bounded, observable outcome.
 
 import fs from "node:fs";
+import path from "node:path";
 import { Worker } from "node:worker_threads";
+import { packageRoot } from "../runtime/heavyDeps.js";
 
 /** Default wall-clock budget for the ConPTY probe. A healthy allocation
  * returns in well under a second; 15s is generous headroom that still bounds
@@ -59,9 +61,13 @@ export interface ProbeWorkerLike {
 }
 
 function defaultCreateWorker(data: { ptyModulePath: string }): ProbeWorkerLike {
-  // ptyProbeWorker.js sits next to this module in dist/core/.
-  const url = new URL("./ptyProbeWorker.js", import.meta.url);
-  return new Worker(url, { workerData: data });
+  // The worker is built to dist/core/. Resolve it from the package root, not
+  // this module's URL: the dist/index.cjs bundle sits one level shallower.
+  // probePtyAllocation reports a throw here as inconclusive, with this message.
+  const root = packageRoot();
+  if (!root) throw new Error("doc-detective's package root not found, so the probe worker can't be located");
+  const worker = path.join(root, "dist", "core", "ptyProbeWorker.js");
+  return new Worker(worker, { workerData: data });
 }
 
 /**
@@ -175,7 +181,7 @@ export async function ensurePtyBackendOnDisk(opts: {
     await opts.reinstall();
   } catch (error: any) {
     const err: any = new Error(
-      `The PTY backend's files are missing from the runtime cache (a JIT install of another dependency previously pruned them — doc-detective issue #501) and reinstalling failed: ${error?.message ?? error}. Skipping this \`tty\` background process.`
+      `The PTY backend's files are missing from the runtime cache (a JIT install of another dependency previously pruned them — doc-detective issue #501) and reinstalling failed: ${error?.message ?? error}.`
     );
     err.code = "NODE_PTY_UNAVAILABLE";
     throw err;
@@ -183,7 +189,7 @@ export async function ensurePtyBackendOnDisk(opts: {
   const healed = opts.resolvePath();
   if (healed && exists(healed)) return healed;
   const err: any = new Error(
-    `The PTY backend's files are missing from the runtime cache (doc-detective issue #501) and did not materialize after a reinstall. Skipping this \`tty\` background process.`
+    `The PTY backend's files are missing from the runtime cache (doc-detective issue #501) and didn't materialize after a reinstall.`
   );
   err.code = "NODE_PTY_UNAVAILABLE";
   throw err;
@@ -210,9 +216,52 @@ export async function assertConptyAllocatable(opts: {
   const result = await probe({ ptyModulePath: opts.ptyModulePath });
   if (result.outcome === "wedged") {
     const err: any = new Error(
-      `ConPTY allocation is wedged on this Windows environment (${result.detail}). This matches doc-detective issue #501: a native app-surface (NovaWindows) context in the same run can leave the console subsystem unable to allocate a new pseudo-terminal, which otherwise freezes the whole process. Skipping this \`tty\` background process instead of hanging the run.`
+      `ConPTY allocation is wedged on this Windows environment (${result.detail}). This matches doc-detective issue #501: a native app-surface (NovaWindows) context in the same run can leave the console subsystem unable to allocate a new pseudo-terminal, which otherwise freezes the whole process.`
     );
     err.code = "NODE_PTY_UNAVAILABLE";
     throw err;
   }
+}
+
+/** WindowsPtyAgent methods that node-pty runs from deferred callbacks (exit
+ * flush timer, connection timeout, conout worker) and that dereference
+ * `_inSocket`. */
+const ORPHAN_CLEANUP_METHODS = [
+  "_cleanUpProcess",
+  "_failPtyConnection",
+  "_completePtyConnection",
+];
+const ORPHAN_GUARDED = Symbol.for("doc-detective.ptyOrphanGuard");
+
+/**
+ * node-pty's `WindowsPtyAgent` constructor assigns `_inSocket` last. When
+ * `new net.Socket({ fd: conin })` throws there ("Unsupported fd type:
+ * UNKNOWN"), `pty.spawn` throws, but the half-built agent's conout worker
+ * still connects and runs the process, and its deferred cleanup later reads
+ * `_inSocket` from a timer: an uncaught TypeError that kills the whole run.
+ * The caller never gets a reference to that agent, so guard at the prototype:
+ * an orphan (no `_inSocket`) is torn down instead of starting the command, and
+ * any deferred cleanup it still runs gets a stub socket. A fully built agent
+ * is untouched.
+ */
+export function guardOrphanedPtyAgentCleanup(proto: any): void {
+  if (!proto || proto[ORPHAN_GUARDED]) return;
+  for (const name of ORPHAN_CLEANUP_METHODS) {
+    const original = proto[name];
+    if (typeof original !== "function") continue;
+    proto[name] = function (this: any, ...args: any[]) {
+      const orphan = !this._inSocket;
+      this._inSocket ??= { readable: false, destroy() {} };
+      // `_completePtyConnection` is where node-pty starts the command. An
+      // orphan must not start it: the caller already saw the spawn fail and
+      // may retry it (ADR 01263). Tear the orphan down instead.
+      if (orphan && name === "_completePtyConnection") {
+        return this._failPtyConnection?.(
+          new Error("Couldn't create the PTY.")
+        );
+      }
+      return original.apply(this, args);
+    };
+  }
+  proto[ORPHAN_GUARDED] = true;
 }

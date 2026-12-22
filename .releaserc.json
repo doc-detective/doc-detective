@@ -1,18 +1,12 @@
 {
-  "branches": [
-    "main",
-    { "name": "next", "channel": "next", "prerelease": "next" },
-    {
-      "name": "feat/**",
-      "channel": "${name.replace(/^feat\\//, '').replace(/[^a-zA-Z0-9-]/g, '-').toLowerCase()}",
-      "prerelease": "${name.replace(/^feat\\//, '').replace(/[^a-zA-Z0-9-]/g, '-').toLowerCase()}"
-    }
-  ],
+  "branches": ["main"],
+  "preset": "conventionalcommits",
   "plugins": [
     [
       "@semantic-release/commit-analyzer",
       {
         "releaseRules": [
+          { "breaking": true, "release": "major" },
           { "type": "perf", "release": false }
         ]
       }
@@ -25,6 +19,7 @@
     [
       "@semantic-release/exec",
       {
+        "verifyReleaseCmd": "node scripts/verify-major-release.js ${nextRelease.type} ${branch.prerelease ? 'prerelease' : 'release'}",
         "prepareCmd": "node scripts/sync-common-version.js ${nextRelease.version}"
       }
     ],

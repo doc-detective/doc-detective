@@ -1,5 +1,6 @@
 const path = require("path");
 const fs = require("fs");
+const assert = require("assert");
 const { assertRunOutcome } = require("./runOutcome.cjs");
 const artifactPath = path.resolve(__dirname, "./artifacts");
 const outputFile = path.resolve(artifactPath, "results.json");
@@ -8,17 +9,28 @@ const { spawn, execFileSync } = require("child_process");
 
 const version = process.env.VERSION || "latest";
 
+// The image's OS is the daemon's container mode, not the host's: Docker
+// Desktop on Windows runs Linux containers by default. Same probe as build.cjs.
+let dockerOSType;
+try {
+  dockerOSType = execFileSync("docker", ["info", "--format", "{{.OSType}}"], {
+    encoding: "utf8",
+  }).trim();
+} catch {
+  dockerOSType = process.platform === "win32" ? "windows" : "linux";
+}
+
 let os;
 let internalPath;
 let internalPublicDir;
-if (process.platform === "win32") {
+if (dockerOSType === "windows") {
   os = "windows";
   internalPath = "C:\\app";
   internalPublicDir = "C:\\srv";
 } else {
   os = "linux";
-  internalPath = path.join("/", "app");
-  internalPublicDir = path.join("/", "srv");
+  internalPath = path.posix.join("/", "app");
+  internalPublicDir = path.posix.join("/", "srv");
 }
 
 // Unique per-run names so parallel runs don't collide.
@@ -139,6 +151,68 @@ async function waitForTestServer(timeoutMs = 30_000, pollMs = 500) {
     `Test server did not become ready within ${timeoutMs}ms after ${attempts} probes.`
   );
 }
+
+// The Linux image ships Xvfb so the ffmpeg recording engine has a display to
+// capture with no host X server: headless Firefox, headed contexts, and native
+// apps record out of the box (ADR 01198).
+(os === "linux" ? describe : describe.skip)("Linux image display", function () {
+  this.timeout(0);
+
+  it("has Xvfb on the PATH", function () {
+    runDocker([
+      "run",
+      "--rm",
+      "--entrypoint",
+      "sh",
+      `docdetective/docdetective:${version}-${os}`,
+      "-c",
+      "command -v Xvfb",
+    ]);
+  });
+});
+
+// Every built-in runCode language runs from the toolchains the image bakes in
+// (ADR 01260). No network, so a toolchain missing from the image fails rather
+// than downloading.
+describe("Image runCode languages", function () {
+  this.timeout(0);
+
+  it("runs every built-in language offline", function () {
+    const dir = path.resolve(__dirname, "./languages");
+    const outputFile = path.join(dir, "results.json");
+    fs.rmSync(outputFile, { force: true });
+    const spec = JSON.parse(fs.readFileSync(path.join(dir, "runCode-languages.spec.json"), "utf8"));
+    // mise's cache goes first, so its version lists are gone: a tool mise
+    // installed, such as Ruby on Windows, must resolve from what's installed.
+    const run = "npx doc-detective -c ./config.json -i ./runCode-languages.spec.json -o ./results.json";
+    const shell =
+      os === "windows"
+        ? ["powershell", "-Command", `Remove-Item -Recurse -Force -ErrorAction SilentlyContinue C:/ProgramData/doc-detective/tools/mise-data/cache; ${run}; exit $LASTEXITCODE`]
+        : ["sh", "-c", `rm -rf /opt/doc-detective/tools/mise-data/cache && ${run}`];
+    try {
+      runDocker(
+        [
+          "run", "--rm", "--network", "none",
+          "-v", `${dir}:${internalPath}`,
+          "--entrypoint", shell[0],
+          `docdetective/docdetective:${version}-${os}`,
+          ...shell.slice(1),
+        ],
+        { stdio: ["ignore", "inherit", "inherit"] }
+      );
+    } catch (error) {
+      // A failed step exits non-zero; the results below name it.
+      if (!fs.existsSync(outputFile)) throw error;
+    }
+    const tests = JSON.parse(fs.readFileSync(outputFile, "utf8")).summary.tests;
+    fs.rmSync(outputFile, { force: true });
+    // Every language passes on every image: a skip counts against it too.
+    assert.deepEqual(
+      { pass: tests.pass, fail: tests.fail, skipped: tests.skipped },
+      { pass: spec.tests.length, fail: 0, skipped: 0 }
+    );
+  });
+});
 
 // Run tests in Docker container
 describe("Run tests successfully", function () {

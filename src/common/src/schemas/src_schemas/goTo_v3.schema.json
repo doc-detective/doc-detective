@@ -11,17 +11,31 @@
   ],
   "components": {
     "schemas": {
-      "string": {
-        "title": "Go to URL (simple)",
-        "description": "Navigate to an HTTP or HTTPS URL. Can be a full URL or a path. If a path is provided, navigates relative to the current URL, if any.",
+      "url": {
+        "title": "Target URL",
+        "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
         "type": "string",
-        "pattern": "(^(http://|https://|/).*|\\$[A-Za-z0-9_]+)",
+        "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
         "transform": [
           "trim"
         ]
       },
+      "pageUrl": {
+        "title": "Page URL",
+        "description": "An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.",
+        "type": "string",
+        "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+        "transform": [
+          "trim"
+        ]
+      },
+      "string": {
+        "title": "Go to URL (simple)",
+        "description": "Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.",
+        "$ref": "#/components/schemas/pageUrl"
+      },
       "object": {
-        "description": "Navigate to an HTTP or HTTPS URL.",
+        "description": "Navigate to an HTTP, HTTPS, or file URL.",
         "title": "Go to URL (detailed)",
         "allOf": [
           {
@@ -116,16 +130,11 @@
                 ]
               },
               "url": {
-                "type": "string",
-                "description": "URL to navigate to. Can be a full URL or a path. If a path is provided and `origin` is specified, prepends `origin` to `url`. If a path is provided but `origin` isn't specified, attempts to navigate relative to the current URL, if any.",
-                "pattern": "(^(http://|https://|/).*|\\$[A-Za-z0-9_]+)",
-                "transform": [
-                  "trim"
-                ]
+                "$ref": "#/components/schemas/pageUrl"
               },
               "origin": {
                 "type": "string",
-                "description": "Protocol and domain to navigate to. Prepended to `url`.",
+                "description": "Protocol and domain to join to a `url` that starts with `/`. Overrides `origin` in the config.",
                 "transform": [
                   "trim"
                 ]
@@ -140,9 +149,9 @@
               },
               "timeout": {
                 "type": "integer",
-                "description": "Maximum time in milliseconds to wait for the page to be ready. If exceeded, the goTo action fails.",
+                "description": "Maximum time in milliseconds to wait for the page to be ready. If exceeded, the goTo action fails. At least 1.",
                 "default": 30000,
-                "minimum": 0
+                "minimum": 1
               },
               "waitUntil": {
                 "type": "object",
@@ -214,6 +223,11 @@
                         "required": [
                           "elementAria"
                         ]
+                      },
+                      {
+                        "required": [
+                          "elementImage"
+                        ]
                       }
                     ],
                     "properties": {
@@ -251,18 +265,11 @@
                         "type": "object",
                         "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                         "additionalProperties": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "boolean"
-                            }
-                          ]
+                          "type": ["boolean", "number", "string"]
                         }
+                      },
+                      "elementImage": {
+                        "$ref": "elementImage_v3.schema.json#"
                       },
                       "elementAria": {
                         "type": "string",

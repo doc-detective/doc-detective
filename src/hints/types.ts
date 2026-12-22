@@ -90,9 +90,8 @@ export interface HintContext {
   totalSteps: number;
   /**
    * Set of v3 step-action keys seen at least once across the run.
-   * Mirrors the `step_v3` schema's action discriminators — the
-   * authoritative list is `STEP_ACTION_KEYS` in `context.ts`, kept in
-   * sync with `step_v3.schema.json`'s anyOf branches.
+   * Drawn from common's `stepActions`, which is generated from
+   * `step_v3.schema.json`'s oneOf branches.
    */
   usedStepTypes: Set<string>;
   /** Browser names seen across `results.specs[].tests[].contexts[]`. */
@@ -108,7 +107,7 @@ export interface HintContext {
   /**
    * True if any step produced an auto screenshot (the `--auto-screenshot` /
    * config/spec/test `autoScreenshot` feature), which lands in the separate
-   * `step.autoScreenshot` result field rather than `step.screenshot`.
+   * `step.autoScreenshotPath` result field rather than `step.screenshot`.
    */
   producedAutoScreenshots: boolean;
   /** True if any step produced a recording. */
@@ -142,16 +141,6 @@ export interface HintContext {
   /** Major Node.js version (e.g. 20 for Node 20.11.0). */
   nodeMajor: number;
   /**
-   * True if the cwd (or a parent up to the repo root) contains at
-   * least one `.rst` (reStructuredText) file. `.mdx` and `.adoc` are
-   * intentionally not part of this signal because they are already
-   * covered by the default `markdown` and `asciidoc` file-type
-   * templates in `src/core/config.ts`. Recursive scan capped at 100
-   * files to bound worst-case cost per `./AGENTS.md`. Powers
-   * `useFileTypesForRst`.
-   */
-  hasRstFiles: boolean;
-  /**
    * True if any goTo/checkLink step in the run used a relative URL — i.e.
    * a value that did not begin with `http://`, `https://`, `file://`, or
    * `data:`. Powers `setOriginForRelativeUrls`.
@@ -176,6 +165,13 @@ export interface HintContext {
    * `recordConcurrently`.
    */
   recordingSerialized: boolean;
+  /**
+   * Variables whose values this run's output masked as `***NAME***` and whose
+   * names don't contain TOKEN, SECRET, PASSWORD, API_KEY, PRIVATE_KEY, or
+   * CREDENTIAL (ADR 01178). Read from the in-process masking registry, so no
+   * I/O. Powers `listPublicVariables`.
+   */
+  maskedNonSecretNames: Set<string>;
   /**
    * True if any step report carried a `source: "custom"` assertion record —
    * i.e. the user authored a `step.assertions` condition. (Every step also has
@@ -230,6 +226,12 @@ export interface HintContext {
    */
   hasStaleRecordings: boolean;
   /**
+   * Words a recording's voice guessed from their spelling, collected from
+   * `stopRecord` outputs (`guessedWords`). Powers `addPronunciations`
+   * (ADR 01311).
+   */
+  guessedNarrationWords: Set<string>;
+  /**
    * True when the managed WebDriverAgent cache (`<cacheDir>/ios/wda/`)
    * contains at least one completed, VALID prebuild (same
    * `readProductsMarker` validity the session locator uses) — i.e. the user
@@ -247,6 +249,14 @@ export interface HintContext {
    * and the array form's `outputs.surfaces[].outputs.viewport`).
    */
   viewportFloored: boolean;
+  /**
+   * True if the comparison with an earlier run (ADR 01244) marked a context
+   * `failureStatus: "new"` in a test whose `testId` was generated
+   * (`<specId>~<hash>`, so it contains `~`). Editing such a test changes its
+   * ID, so its failure reads as new. Powers `setStableTestIds`. Sourced from
+   * the `walkResults` context pass.
+   */
+  newFailureWithGeneratedTestId: boolean;
   /**
    * True if any context in this run resolved to a mobile device
    * (`context.device.platform` of `android` or `ios`) — i.e. the user already
@@ -270,8 +280,11 @@ export interface Hint {
    * existing ids should not change once shipped.
    */
   id: string;
-  /** Markdown body. Rendered through `src/hints/render.ts`. */
-  markdown: string;
+  /**
+   * Markdown body. Rendered through `src/hints/render.ts`. A function builds
+   * it from the run's context, for a hint that names what the run did.
+   */
+  markdown: string | ((ctx: HintContext) => string);
   /** Predicate. Hint is eligible iff this returns true. */
   when: (ctx: HintContext) => boolean;
   /**

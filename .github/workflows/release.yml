@@ -7,8 +7,8 @@
 #                   with `version: X.Y.Z` to recover a release whose
 #                   smoke test failed)
 #
-# Prerelease branches (`next`, `feat/**`) publish to their own dist-tag and
-# skip smoke/promote/docker — those channels don't feed @latest.
+# Only `main` publishes (ADR 01325). GitHub reads a push's workflow from the
+# pushed branch, so another branch publishes only if its own copy says so.
 
 name: Release
 
@@ -16,10 +16,11 @@ on:
   push:
     branches:
       - main
-      - next
-      - 'feat/**'
+    # A push confined to these is prose: it can't change what ships, and its
+    # `docs:` commit cuts no release, so the full test matrix would be wasted.
     paths-ignore:
       - 'docs/**'
+      - 'adrs/**'
   workflow_dispatch:
 
 concurrency:
@@ -33,20 +34,34 @@ permissions:
 
 jobs:
   test:
+    # No HERETTO_* secrets: the live Heretto suite skips here, so an expired
+    # third-party token can't block a release (ADR 01248). It runs on a manual
+    # dispatch of npm-test.yaml.
     uses: ./.github/workflows/test.yml
-    secrets:
-      # Only forward HERETTO_* on trusted refs. On next/feat/** the called
-      # workflow receives empty strings and never has access to the real
-      # values, so the trust boundary is enforced here at the caller.
-      HERETTO_ORG_ID: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && secrets.HERETTO_ORG_ID || '' }}
-      HERETTO_USERNAME: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && secrets.HERETTO_USERNAME || '' }}
-      HERETTO_TOKEN: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && secrets.HERETTO_TOKEN || '' }}
 
   # Per-feature Doc Detective fixtures (group x OS), the release-side counterpart
   # of the PR gate's `fixtures` job. Release must not publish on a fixture
   # regression, so `release` waits on this too.
   fixtures:
     uses: ./.github/workflows/fixtures.yml
+    with:
+      # Unsplit, general's macOS leg reached its 45-min timeout (ADR 01249).
+      split: true
+
+  # A red test matrix already blocks `release`, so stop the fixture legs still
+  # queued or running instead of finishing a release that can't publish
+  # (ADR 01250). Fixture-side failures need no twin: the matrix is the longer leg.
+  abort-on-test-failure:
+    needs: test
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }} --repo ${{ github.repository }}
 
   release:
     needs: [test, fixtures]
@@ -71,7 +86,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: 'npm'
           cache-dependency-path: package-lock.json
           registry-url: 'https://registry.npmjs.org'
@@ -89,6 +104,9 @@ jobs:
           # our @semantic-release/exec publishCmd relies on.
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          # Unset is the normal, locked state: verify-major-release.js fails a
+          # major on main unless a maintainer sets this repository variable.
+          ALLOW_MAJOR_RELEASE: ${{ vars.ALLOW_MAJOR_RELEASE }}
         run: npx semantic-release
 
   # Tail of the chain (smoke-test → promote → docker) lives in the
@@ -97,7 +115,13 @@ jobs:
   promote:
     name: Smoke-test → promote → Docker
     needs: release
-    if: needs.release.outputs.published == 'true' && github.ref == 'refs/heads/main'
+    # `!cancelled()` instead of the implicit `success()`: `published` is set by
+    # the exec `successCmd`, which runs after the packages reach npm and before
+    # @semantic-release/github's `success` step. That step can still fail the
+    # job afterwards (GitHub's GraphQL API answers 504 when a large release's
+    # commit lookups run in parallel, #949), and a published release must
+    # still be promoted.
+    if: ${{ !cancelled() && needs.release.outputs.published == 'true' && github.ref == 'refs/heads/main' }}
     uses: ./.github/workflows/promote.yml
     with:
       version: ${{ needs.release.outputs.version }}

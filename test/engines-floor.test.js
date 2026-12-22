@@ -59,6 +59,19 @@ describe("engines.node", function () {
     );
   });
 
+  it("floors at node 24.22.1 and 26.12.1, with node 25 excluded", function () {
+    // ADR 01207, amending ADR 01148. webdriverio 10.2 needs 24.22.1 on the 24
+    // line and 26.12.1 on the 26 line, and @inquirer/prompts 8.8 dropped
+    // node 25.
+    assert.equal(semver.minVersion(declared).version, "24.22.1");
+    for (const version of ["22.23.4", "23.11.0", "24.15.0", "24.22.0", "25.9.0", "26.0.0", "26.12.0"]) {
+      assert.ok(!semver.satisfies(version, declared), `${version} must be rejected`);
+    }
+    for (const version of ["24.22.1", "24.23.0", "26.12.1", "26.13.0", "28.0.0"]) {
+      assert.ok(semver.satisfies(version, declared), `${version} must be accepted`);
+    }
+  });
+
   it("admits only node versions every production dependency supports", function () {
     // The whole suite runs against an installed tree; if there isn't one there
     // is nothing to compare against. This is the ONLY skip condition — a

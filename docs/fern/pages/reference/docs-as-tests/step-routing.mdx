@@ -1,0 +1,151 @@
+---
+title: Step routing, written as tests
+sidebar-title: Step routing
+description: Short procedures that each route on one step result with `onPass`, `onFail`, `onWarning`, or `onSkip`, in every supported format.
+---
+
+Each example on this page varies one setting in a short procedure, shown as prose, detected tests, inline tests, and a standalone spec. For what each tab holds, see [Navigation and interaction](/reference/docs-as-tests/navigation-interaction).
+
+Detection finds no steps in these procedures, because the URLs and commands sit in code. So every variant runs the same `step` statements, and the detected and inline files differ only in `detectSteps`.
+
+An `onFail` or `onWarning` entry on a step that passes never applies. Those examples show the shape, and their effect says what happens when the entry applies.
+
+## Step routing permutations
+
+### `onPass`, `continue`
+
+**Varies:** `step.onPass` · **Value:** `[{"continue": true}]` · **Effect:** moves on to the next step. This is the default after a pass.
+
+<Markdown src="examples/data-route-onpass-continue/_variants.mdx" />
+
+### `onPass`, `stop`
+
+**Varies:** `step.onPass` · **Value:** `[{"stop": "test"}]` · **Effect:** stops the test after this step passes. The npm step is skipped, and the test passes.
+
+<Markdown src="examples/data-route-onpass-stop/_variants.mdx" />
+
+### `onPass`, `goToStep`
+
+**Varies:** `step.onPass` · **Value:** `[{"goToStep": "path"}]` · **Effect:** jumps to the step whose `stepId` is `path`. The npm step doesn't run and isn't in the results.
+
+<Markdown src="examples/data-route-onpass-gotostep/_variants.mdx" />
+
+### `onPass`, `retry`
+
+**Varies:** `step.onPass` · **Value:** `[{"retry": {"limit": 1}}]` · **Effect:** runs the passing step once more, then falls through to the default and continues. The result reports `"attempts": 2`.
+
+<Markdown src="examples/data-route-onpass-retry/_variants.mdx" />
+
+### `onFail`, `continue`
+
+**Varies:** `step.onFail` · **Value:** `[{"continue": true}]` · **Effect:** applies only if the step fails: the next step still runs, but the test fails. Here the step passes.
+
+<Markdown src="examples/data-route-onfail-continue/_variants.mdx" />
+
+### `onFail`, `stop`
+
+**Varies:** `step.onFail` · **Value:** `[{"stop": "test"}]` · **Effect:** applies only if the step fails, and stops the test's remaining steps. That's also the default. Here the step passes.
+
+<Markdown src="examples/data-route-onfail-stop/_variants.mdx" />
+
+### `onFail`, `goToStep`
+
+**Varies:** `step.onFail` · **Value:** `[{"goToStep": "path"}]` · **Effect:** applies only if the step fails, and jumps to `path`. The failure still fails the test. Here the step passes.
+
+<Markdown src="examples/data-route-onfail-gotostep/_variants.mdx" />
+
+### `onFail`, `retry` with `limit`
+
+**Varies:** `step.onFail` · **Value:** `[{"retry": {"limit": 2}}]` · **Effect:** the check fails once, and the first retry passes, so the step and the test pass with `"attempts": 2`. Retries run with no delay.
+
+<Markdown src="examples/data-route-onfail-retry-limit/_variants.mdx" />
+
+### `onFail`, `retry` with `delay`
+
+**Varies:** `step.onFail` · **Value:** `[{"retry": {"limit": 2, "delay": 500}}]` · **Effect:** waits 500 milliseconds before each retry.
+
+<Markdown src="examples/data-route-onfail-retry-delay/_variants.mdx" />
+
+### `onFail`, `retry` with `backoff: fixed`
+
+**Varies:** `step.onFail` · **Value:** `[{"retry": {"limit": 3, "delay": 500, "backoff": "fixed"}}]` · **Effect:** waits the same 500 milliseconds before every retry. This is the default backoff.
+
+<Markdown src="examples/data-route-onfail-retry-backoff-fixed/_variants.mdx" />
+
+### `onFail`, `retry` with `backoff: exponential`
+
+**Varies:** `step.onFail` · **Value:** `[{"retry": {"limit": 3, "delay": 500, "backoff": "exponential"}}]` · **Effect:** doubles the wait before each retry: 500, then 1000, then 2000 milliseconds.
+
+<Markdown src="examples/data-route-onfail-retry-backoff-exponential/_variants.mdx" />
+
+### `onFail`, `retry` then `continue`
+
+**Varies:** `step.onFail` · **Value:** `[{"retry": {"limit": 2}}, {"continue": true}]` · **Effect:** retries first. If the step still fails after its retries, the next entry applies and the test moves on. Here the first retry passes.
+
+<Markdown src="examples/data-route-onfail-retry-then-continue/_variants.mdx" />
+
+### `onSkip`, `continue`
+
+**Varies:** `step.onSkip` · **Value:** `[{"continue": true}]` · **Effect:** the help step's `if` is false, so it's skipped, and the test moves on. This is the default after a skip.
+
+<Markdown src="examples/data-route-onskip-continue/_variants.mdx" />
+
+### `onSkip`, `stop`
+
+**Varies:** `step.onSkip` · **Value:** `[{"stop": "test"}]` · **Effect:** the help step is skipped, so the test stops. The npm step is skipped too, and the test passes.
+
+<Markdown src="examples/data-route-onskip-stop/_variants.mdx" />
+
+### `onSkip`, `goToStep`
+
+**Varies:** `step.onSkip` · **Value:** `[{"goToStep": "path"}]` · **Effect:** the help step is skipped and jumps to `path`, so the npm step doesn't run.
+
+<Markdown src="examples/data-route-onskip-gotostep/_variants.mdx" />
+
+### `onSkip`, `retry`
+
+**Varies:** `step.onSkip` · **Value:** `[{"retry": {"limit": 1}}]` · **Effect:** a step skipped by its `if` never ran, so `retry` doesn't run it again. It re-runs only a step whose own action returned `SKIPPED`.
+
+<Markdown src="examples/data-route-onskip-retry/_variants.mdx" />
+
+### `onWarning`, `continue`
+
+**Varies:** `step.onWarning` · **Value:** `[{"continue": true}]` · **Effect:** applies only if the step ends with a warning, and moves on. That's also the default. Here the step passes.
+
+<Markdown src="examples/data-route-onwarning-continue/_variants.mdx" />
+
+### `onWarning`, `stop`
+
+**Varies:** `step.onWarning` · **Value:** `[{"stop": "test"}]` · **Effect:** applies only if the step ends with a warning, and stops the test. Here the step passes.
+
+<Markdown src="examples/data-route-onwarning-stop/_variants.mdx" />
+
+### `onWarning`, `goToStep`
+
+**Varies:** `step.onWarning` · **Value:** `[{"goToStep": "path"}]` · **Effect:** applies only if the step ends with a warning, and jumps to `path`. Here the step passes.
+
+<Markdown src="examples/data-route-onwarning-gotostep/_variants.mdx" />
+
+### `onWarning`, `retry`
+
+**Varies:** `step.onWarning` · **Value:** `[{"retry": {"limit": 1}}]` · **Effect:** applies only if the step ends with a warning, and runs it again. Here the step passes.
+
+<Markdown src="examples/data-route-onwarning-retry/_variants.mdx" />
+
+### Entry `if`, string
+
+**Varies:** `step.onPass[].if` · **Value:** `"$$platform oneOf [linux, mac, windows]"` · **Effect:** the entry applies only when its condition is true. It's true here, so the step jumps to `path`.
+
+<Markdown src="examples/data-route-if-string/_variants.mdx" />
+
+### Entry `if`, array
+
+**Varies:** `step.onPass[].if` · **Value:** `["$$outputs.exitCode == 0", "$$outputs.stdio.stdout matches /^v/"]` · **Effect:** every condition must be true. An entry's condition reads the step's own `$$outputs`.
+
+<Markdown src="examples/data-route-if-array/_variants.mdx" />
+
+### Entry `if`, false
+
+**Varies:** `step.onPass[].if` · **Value:** `"$$outputs.exitCode != 0"` · **Effect:** the condition is false, so the entry doesn't apply and the default runs: the test continues to the npm step.
+
+<Markdown src="examples/data-route-if-false/_variants.mdx" />

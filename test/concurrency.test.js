@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import {
   runConcurrent,
   runResourceAware,
@@ -416,6 +417,27 @@ describe("jobDisplayResources", function () {
     expect(jobDisplayResources(macBrowserJob, ctx)).to.deep.equal([]);
   });
 
+  it("puts the fixtures whose nested run records the screen on 'display'", function () {
+    // A nested doc-detective has its own display lock, so two of these at once
+    // both capture the screen, and macOS gives frames to only one.
+    const spec = JSON.parse(
+      fs.readFileSync(
+        new URL("./core-artifacts/recording/autorecord-defaults.spec.json", import.meta.url),
+        "utf8"
+      )
+    );
+    for (const testId of ["headed-chrome", "headed-firefox", "headless-firefox"]) {
+      const { steps } = spec.tests.find((t) => t.testId === testId);
+      expect(
+        jobDisplayResources(
+          { context: { platform: "mac", steps } },
+          { ...ctx, runHasDisplayRecording: true }
+        ),
+        testId
+      ).to.deep.equal(["display"]);
+    }
+  });
+
   it("tags an iOS mobile-web (Safari) context with 'native-app-driver'", function () {
     // A Safari-on-iOS-simulator BROWSER context (isAppDriverRequired == false)
     // still boots the single per-host iOS simulator/WDA, so two of them clobber
@@ -665,6 +687,12 @@ describe("resolveConcurrentRunners", function () {
     expect(n).to.be.at.most(4);
   });
 
+  it("maps auto the same as true (ADR 01188)", function () {
+    expect(resolveConcurrentRunners({ concurrentRunners: "auto" })).to.equal(
+      resolveConcurrentRunners({ concurrentRunners: true })
+    );
+  });
+
   it("falls back to 1 for missing or invalid values", function () {
     // API callers can bypass schema validation; an invalid value must never
     // size the worker/Appium pools to 0 and hang. 1.5 floors to 1.
@@ -888,7 +916,8 @@ describe("runSpecs concurrency", function () {
     // across two runs — and the run-level value is EXPECTED to differ by
     // design: it's elapsed time, so 2 runners finish the same work sooner
     // (ADR 01083). Assert the field is present at every level, then strip it
-    // so the comparison stays about execution results.
+    // so the comparison stays about execution results. `startedAt` is a
+    // timestamp (ADR 01163), so it goes too.
     const stripDurations = (node) => {
       // Mirrors the runner's own `if (!contextReport) continue` guard: a
       // crash-isolated context can leave an unassigned slot.
@@ -897,6 +926,7 @@ describe("runSpecs concurrency", function () {
         "number"
       );
       delete node.durationMs;
+      delete node.startedAt;
       for (const child of node.specs ??
         node.tests ??
         node.contexts ??

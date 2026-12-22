@@ -26,7 +26,7 @@ Install the lazy-installed runtime assets: npm packages, browser binaries, and (
 doc-detective install all [options]
 ```
 
-This is the recommended way to prepare a fresh environment or container image for running tests without first-run delays. It excludes agent tools (`install agents`, which needs an interactive picker) and the mobile toolchains (`install android`, whose multi-GB downloads stay opt-in, and `install ios`, which is macOS-only). Install those groups separately.
+This is the recommended way to prepare a fresh environment or container image for running tests without first-run delays. It excludes agent tools (`install agents`, which needs an interactive picker) and the mobile toolchains (`install android`, whose multi-GB downloads stay opt-in, and `install ios`, which is macOS-only). It also excludes the `runCode` language toolchains (`install languages`). Install those groups separately.
 
 ### `install agents`
 
@@ -46,16 +46,41 @@ Supported `--agent` ids: `claude`, `copilot`, `gemini`, `codex`, `qwen`, `openco
 
 | Option | Description |
 |--------|-------------|
-| `--agent` | Agent to configure. One of `claude`, `copilot`, `gemini`, `codex`, `qwen`, `opencode`. |
+| `--agent` | Agents to configure, as one comma-separated list given once, such as `claude,copilot`. Each is one of `claude`, `copilot`, `gemini`, `codex`, `qwen`, `opencode`. |
 | `--scope` | Where to install the agent integration. One of `project` or `global`. Required with `--yes`. |
+| `--yes`, `-y` | Don't prompt. Requires `--agent` and `--scope`. |
+| `--force`, `-f` | Reinstall even if up to date. |
+| `--dry-run`, `-n` | Show what would happen without doing it. |
 
 The `--agent` and `--scope` options are specific to `install agents`. Using `--yes` non-interactively requires both.
 
-<Note>
+Doc Detective 5 installs agent-tools 2.x, the release line that matches its CLI. It reads the agent-tools `v2` tag, which moves to each 2.x release.
 
-The older `doc-detective install-agents` form still works as a hidden alias, so existing scripts and CI jobs don't need to change.
+Every agent installs from that ref, and every agent's up-to-date check reads it. Claude Code and Copilot CLI add agent-tools as a plugin marketplace pinned to that ref. When they update an existing install, they re-add the marketplace at that ref first.
 
-</Note>
+#### Pin a Gemini CLI or Qwen Code install made before Doc Detective 5
+
+A Gemini CLI or Qwen Code install made before Doc Detective 5 recorded no agent-tools ref. It keeps updating from the agent-tools default branch, and `install agents --force` doesn't change that.
+
+An install made with a Doc Detective 5 release candidate recorded the agent-tools release-candidate branch. That branch no longer gets updates, so the install stays at the Doc Detective 5.0 content until you pin it to `v2`.
+
+To pin either one, uninstall the extension, then install it again with Doc Detective 5. Gemini CLI and Qwen Code extensions always install globally, so the commands use `--scope global`.
+
+For Gemini CLI:
+
+```bash
+gemini extensions uninstall doc-detective
+doc-detective install agents --agent gemini --scope global --yes
+```
+
+For Qwen Code:
+
+```bash
+qwen extensions uninstall doc-detective
+doc-detective install agents --agent qwen --scope global --yes
+```
+
+Uninstalling may reset the extension's own settings. Neither CLI documents what an uninstall keeps.
 
 ### `install runtime`
 
@@ -70,6 +95,10 @@ Without arguments, installs all heavy dependencies. Specify package names to ins
 ```bash
 doc-detective install runtime webdriverio appium
 ```
+
+Each Doc Detective release pins every runtime package to the exact version its CI tested. You don't need to fix a mismatch by hand. When a cached package is at any other version, for example after you upgrade Doc Detective, Doc Detective installs the pinned version in its place. That includes a downgrade if the cached version is newer than the pin.
+
+Doc Detective replaces the package automatically the first time a test loads it, or when you run `install runtime`. Either way, the replacement needs network access and downloads only the packages that changed. Until then, [`install status`](#install-status) marks the package `(outdated)`.
 
 ### `install browsers`
 
@@ -86,6 +115,8 @@ doc-detective install browsers chrome chromedriver
 ```
 
 Available names: `chrome`, `firefox`, `chromedriver`, `geckodriver`.
+
+Doc Detective keeps cached browsers and drivers current. Once a day at most, `install browsers`, `install all`, and test runs that use a browser check each cached asset against the latest build on its channel. An outdated asset is replaced, and the old build is deleted from the cache. If the check can't reach the network, Doc Detective skips it quietly, keeps the installed build, and tries again a day later. If the check or the download fails for another reason, it does the same, with a warning. To keep the installed builds, set `DOC_DETECTIVE_SKIP_BROWSER_UPDATE=1`. With it set, Doc Detective makes no network call to check an installed browser or driver. A missing browser still installs, and `--force` still reinstalls.
 
 <Note>
 Some assets have no installable build for the current platform and architecture. Chrome and ChromeDriver on `linux/arm64` are one example, since Google's Chrome for Testing doesn't publish them natively. Doc Detective skips those rather than failing the whole command, and the report shows them as `skipped`. Run `doc-detective install status` to see what actually installed.
@@ -113,7 +144,7 @@ doc-detective install android --yes
 
 This command **augments an existing SDK** when it finds one through `ANDROID_HOME`, `ANDROID_SDK_ROOT`, or `adb` on your `PATH`. It runs `sdkmanager` and `avdmanager` from that SDK to add only the missing pieces and create the default AVD. When no SDK exists, it bootstraps Google's command-line tools into `<cacheDir>/android-sdk` first.
 
-Because the system image is multi-GB, this command **never downloads without `--yes`**. Run it with `--dry-run` first to preview the plan:
+Because the system image is multi-GB, this command **never downloads without `--yes`**, and declining exits `2`. Run it with `--dry-run` first to preview the plan:
 
 ```bash
 doc-detective install android --dry-run
@@ -125,7 +156,7 @@ Google's SDK repository occasionally serves a corrupt or truncated package. `ins
 |--------|-------------|
 | `--os-version` | Android version for the system image and AVD (for example, `14`, or a raw API level like `34`). Default: the newest available. |
 | `--device-type` | Abstract hardware profile for the default AVD: `phone` or `tablet`. Default: `phone`. |
-| `--reset-snapshot` | Delete Doc Detective's clean boot snapshot (`doc-detective-clean`) from every AVD, and install nothing. Each AVD's next managed boot cold-boots and retakes the snapshot from its current state. Other snapshots are untouched. With `--dry-run`, lists what it would reset and deletes nothing. See [How the emulator boots](/docs/actions/startsurface#how-the-emulator-boots). |
+| `--reset-snapshot` | Delete Doc Detective's clean boot snapshot (`doc-detective-clean`) from every AVD, and install nothing. Each AVD's next managed boot cold-boots and retakes the snapshot from its current state. Other snapshots are untouched. With `--dry-run`, lists what it would reset and deletes nothing. With `--json`, prints one report per AVD, with `kind` `tool`, the AVD name as `assetId`, and an `action` of `reset`, `dry-run`, or `failed`. A failed report's `notes` hold the cause. See [How the emulator boots](/docs/actions/startsurface#how-the-emulator-boots). |
 
 <Note>
 
@@ -137,7 +168,7 @@ Google's SDK repository occasionally serves a corrupt or truncated package. `ins
 
 ### `install ios`
 
-Prepare a macOS host for tests that target the `ios` platform. The command verifies the simulator prerequisites, installs the XCUITest driver, and **prebuilds WebDriverAgent**. Your first iOS test session then doesn't spend ~10 minutes compiling it.
+Prepare a macOS host for tests that target the `ios` platform. The command verifies the simulator prerequisites, installs the XCUITest driver, and **prebuilds WebDriverAgent**. Your first iOS test session then doesn't spend several minutes compiling it.
 
 ```bash
 doc-detective install ios --yes
@@ -147,7 +178,7 @@ The command runs these steps and reports each individually. None of them fail th
 
 1. **Prerequisite checks.** Verifies that the Xcode command-line tools resolve (`xcode-select -p`) and that the iOS Simulator control tool responds (`xcrun simctl`). It gives actionable guidance when either is missing.
 2. **Driver install.** Installs `appium-xcuitest-driver` into the Doc Detective cache if it isn't already present. That's the same install a first test run performs lazily.
-3. **WebDriverAgent prebuild.** When full Xcode 14+ is present, this compiles the WebDriverAgent that ships inside the driver once for the iOS Simulator. It stores the result in the cache, keyed by your Xcode and driver versions (`<cacheDir>/ios/wda/…`). If a build for the current key already exists, the step is a fast check-and-skip. Test sessions then use these build products automatically and read-only, so concurrent runs can safely share one cache. A session that finds no matching products builds WebDriverAgent itself, exactly as before.
+3. **WebDriverAgent prebuild.** When full Xcode 14+ is present, this compiles the WebDriverAgent that ships inside the driver once for the iOS Simulator. It stores the result in the cache, keyed by your Xcode and driver versions (`<cacheDir>/ios/wda/…`). If a build for the current key already exists, the step is a fast check-and-skip. Test sessions then use these build products automatically and read-only, so concurrent runs can safely share one cache.
 
 Preview the plan on any host (including Windows/Linux, where it reports that iOS is macOS-only) with `--dry-run`:
 
@@ -155,36 +186,73 @@ Preview the plan on any host (including Windows/Linux, where it reports that iOS
 doc-detective install ios --dry-run
 ```
 
+To stop the command, press `Ctrl+C` or send it `SIGTERM`. Doc Detective prints `Stopping… Press Ctrl-C again to stop immediately.`, stops the WebDriverAgent build, and exits with code `130` for `Ctrl+C` or `143` for `SIGTERM`. The next `install ios` or test run continues the build from where it stopped. A second `Ctrl+C`, or a stop that takes longer than 5 seconds, makes Doc Detective exit at once. `xcodebuild` may then keep running in the background.
+
 <Note>
 
 The simulator itself is provisioned automatically at test time. A run that targets `ios` on a capable macOS host resolves and boots a simulator through `simctl`. It uses the newest installed iPhone by default, or a device named in your `device` descriptor, creating it if needed. `install ios` is **not** part of `install all`, because iOS preparation is macOS-only. On a non-macOS host, or a macOS host without Xcode or `simctl`, an `ios` context SKIPs with a pointer back to this command rather than failing.
 
-**Running this ahead of time is optional but recommended for CI.** Persist the cache directory across runs (see [Cache directory](#cache-directory)) and run `install ios --yes` when preparing the environment. The first run pays the WebDriverAgent build once. Every later run skips it, as does every parallel job sharing the cache. A driver or Xcode update produces a new key. The next `install ios` builds it, and in the meantime sessions fall back to building in-session. If you manage WebDriverAgent build products yourself, setting `DOC_DETECTIVE_IOS_WDA_DERIVED_DATA_PATH` still overrides everything, unchanged.
+**Running this ahead of time is optional but recommended for CI.** With Doc Detective 5.6.0 or later, a test run that targets `ios` on macOS [builds WebDriverAgent on first use](/docs/test-docs/ios-apps#webdriveragent-builds-on-first-use). When it finds no build for the current Xcode and driver versions, it runs the same WebDriverAgent prebuild step that `install ios` uses, before the test starts. The build can take several minutes, and the run warns in the terminal and the output report. Running `install ios --yes` when you prepare the environment moves that wait out of the test run. Persist the cache directory across runs (see [Cache directory](#cache-directory)), and every later run and every parallel job sharing the cache skips the build. The Doc Detective GitHub Action caches the build for you. That needs Doc Detective 5.6.0 or later and action v2.2.0 or later (`@v2`). You don't need to run `install ios --yes` there. See [Speed up iOS tests on macOS](/docs/ci/github-action#speed-up-ios-tests-on-macos). A driver or Xcode update produces a new key, and the next `install ios` or test run builds it.
+
+If the first-use build fails, the run warns and Appium builds WebDriverAgent during the session instead. To turn off the first-use build, set `DOC_DETECTIVE_NO_IOS_AUTOINSTALL=1`. Unlike `DOC_DETECTIVE_NO_ANDROID_AUTOINSTALL`, it doesn't skip the context: the test still runs, and Appium builds WebDriverAgent during the session, outside the cache directory. If you manage WebDriverAgent build products yourself, set `DOC_DETECTIVE_IOS_WDA_DERIVED_DATA_PATH` to their DerivedData directory. It overrides the managed build and also turns off the first-use build.
 
 </Note>
 
+### `install languages`
+
+Download the language toolchains that [`runCode`](/docs/actions/runcode#where-toolchains-come-from) steps use, so the first run doesn't wait for them.
+
+```bash
+doc-detective install languages [names...] [options]
+```
+
+Each name is a built-in language, such as `go` or `csharp`, its short name, such as `py`, or a [`codeLanguages`](/docs/actions/runcode#add-or-change-a-language) key that sets `tools`. With no names, the command downloads the toolchain of every built-in language that has one. `bash`, `javascript`, and `typescript` need none. Languages that share a toolchain, such as `java` and `kotlin`, download it once.
+
+Toolchains go into `<cacheDir>/tools`. A toolchain already in the cache isn't downloaded again unless you pass `--force`. On Intel Macs, Python, Go, Java, C#, Ruby, and Rust download through mise, as Ruby does on Windows. Other languages, and every language on other platforms such as Windows on Arm, fail with a message that names the platform. On Windows, `powershell` reports `already-up-to-date` and downloads nothing, because `runCode` uses the PowerShell that Windows ships. A `codeLanguages` key's `tools` download through mise too.
+
+```text
+$ doc-detective install languages go py
+  [tool] go — installed @ 1.27.4
+  [tool] python — already-up-to-date @ 3.13.18
+```
+
+A name that isn't a built-in language or a `codeLanguages` key with `tools` exits `2` and installs nothing:
+
+```text
+Couldn't install `kotln`. Use a built-in language (`bash`, `c`, `cpp`, …) or a `codeLanguages` key that sets `tools`.
+```
+
+A failed download reports the toolchain as `failed`, with the cause, and the command exits `1`.
+
 ### `install status`
 
-Report what's currently installed in the cache directory versus what the current Doc Detective version expects.
+Report what's currently installed in the cache directory versus what the current Doc Detective version expects. Downloaded language toolchains appear as `[tool]` rows.
 
 ```bash
 doc-detective install status [options]
 ```
 
-Because `status` only reads the cache, the install-specific flags (`--yes`, `--force`, `--dry-run`) have no effect on it. Only `--cache-dir`, `--verbose`, and `--silent` change its behavior.
+Because `status` only reads the cache, it accepts `--cache-dir` and `--config` but rejects `--yes`, `--force`, and `--dry-run`.
 
 ## Shared options
 
-Every `install` subcommand takes these options:
+`all`, `browsers`, `runtime`, `bash`, `android`, `ios`, and `languages` take these options:
 
 | Option | Description |
 |--------|-------------|
 | `--yes`, `-y` | Skip interactive prompts and auto-install missing assets. |
 | `--force`, `-f` | Reinstall even if assets are already present and current. Prunes older versions from the cache. |
-| `--dry-run` | Report the assets the command would install, without executing. |
-| `--silent`, `--quiet` | Suppress all output except errors. |
-| `--verbose` | Emit debug-level output, including npm stdout/stderr. |
-| `--cache-dir` | Override the cache root for this invocation. Also settable via `DOC_DETECTIVE_CACHE_DIR` env var. |
+| `--dry-run`, `-n` | Report the assets the command would install, without executing. |
+| `--cache-dir` | Override the cache root for this invocation. Beats `DOC_DETECTIVE_CACHE_DIR` and config `cacheDir`. See [Cache directory](#cache-directory). |
+| `--config`, `-c` | Read `cacheDir` from this config file instead of the discovered one. A relative `cacheDir` resolves against the file. |
+
+Every subcommand also takes the global options, including these:
+
+| Option | Description |
+|--------|-------------|
+| `--quiet`, `-q` | Suppress all output except errors. |
+| `--debug`, `-d`, `--verbose` | Emit debug-level output, including npm stdout/stderr. |
+| `--no-input` | Never prompt. Fail and name the flag to pass instead. |
 
 ## Install log
 
@@ -193,26 +261,66 @@ During `install all` and `install runtime`, Doc Detective writes the full npm ou
 If installation fails, the error message includes the log path:
 
 ```
-npm install exited with code 1 while installing webdriverio@…. See full npm output: /home/user/.doc-detective/runtime/install.log
+npm install exited with code 1 while installing webdriverio@…. See full npm output: /home/user/.cache/doc-detective/runtime/install.log
 ```
 
 Check this log to diagnose network issues, authentication problems, or native build failures that the filtered terminal output hides.
 
 ## Cache directory
 
-By default, runtime assets install to `.doc-detective/` in your home directory (`~/.doc-detective/`), so they persist across reboots.
+By default, runtime assets install to a per-user cache that persists across reboots. Doc Detective uses the first of these that applies:
 
-To use a different cache location, such as a shared directory or a volume baked into a container image:
+1. `~/.doc-detective`, if it already exists from an earlier install.
+2. `$XDG_CACHE_HOME/doc-detective`, if `XDG_CACHE_HOME` is set.
+3. `%LOCALAPPDATA%\doc-detective` on Windows.
+4. `~/.cache/doc-detective`.
 
-1. **Environment variable**: `DOC_DETECTIVE_CACHE_DIR=/opt/doc-detective`
-2. **Config file**: Set `cacheDir` in `.doc-detective.json`
-3. **CLI flag**: `--cache-dir /opt/doc-detective`
+To use a different cache location, such as a shared directory or a volume baked into a container image, set one of these. The first one set wins:
 
-Priority: environment variable > config file > default home directory.
+1. **CLI flag**: `--cache-dir /opt/doc-detective`
+2. **Environment variable**: `DOC_DETECTIVE_CACHE_DIR=/opt/doc-detective`
+3. **Project config**: `cacheDir` in the file `--config` names, or else in `.doc-detective.json`, `.yaml`, or `.yml`. A relative path resolves against the config file.
+4. **User config**: `cacheDir` in `$XDG_CONFIG_HOME/doc-detective/config.json`
+
+`install` and test runs read the same settings, including the project `.env`, so they use the same cache. See [Configuration precedence](/reference/reference/cli#configuration-precedence). An invalid config makes `install` exit `2`. `install` doesn't read `apiKeyFile` or `apiTokenFile`, so it runs before secrets are mounted, as in an image build.
+
+Browsers always install into `<cacheDir>/browsers`. A `./browser-snapshots/` folder from version 4 isn't used.
 
 <Note>
-Earlier versions defaulted to `<os.tmpdir()>/doc-detective/`. After upgrading, the first run re-downloads assets into `~/.doc-detective/`. To keep using the old location, set `DOC_DETECTIVE_CACHE_DIR` to it. You can delete the old directory once you no longer need it.
+Earlier versions defaulted to `<os.tmpdir()>/doc-detective/`. After upgrading from one of those versions, the first run re-downloads assets into the default location. To keep using the old location, set `DOC_DETECTIVE_CACHE_DIR` to it. You can delete the old directory once you no longer need it.
 </Note>
+
+### Share a cache between runs
+
+Test runs and `install` commands can safely share one cache at the same time, such as parallel CI jobs on a shared volume. While one process installs runtime packages into the cache, the others wait for it to finish. A process waits up to 10 minutes, then stops with an error that names the package and the runtime directory. The 10-minute limit isn't configurable.
+
+The error starts with `Couldn't install` when the process waited so it could check the cache and install any missing packages. An `install` command always reports this form. So does a test run that waits during its cache check before its tests start, even if the cache already has every package:
+
+```
+Couldn't install webdriverio: another Doc Detective process is still installing into /home/user/.cache/doc-detective/runtime. Wait for it to finish, then run again.
+```
+
+The error starts with `Couldn't load` when a test run finds the package already in the cache and waits only to load it:
+
+```
+Couldn't load `webdriverio`: another Doc Detective process is still installing into /home/user/.cache/doc-detective/runtime. Wait for it to finish, then run again.
+```
+
+For either error, let the other process finish, then run again. If an installing process crashed, the next run takes over automatically within about 5 minutes.
+
+To avoid the wait, run `doc-detective install runtime` once before the parallel jobs start.
+
+### Restricted characters
+
+The cache path can't contain shell metacharacters. Doc Detective rejects any path set through `DOC_DETECTIVE_CACHE_DIR`, `cacheDir`, or `--cache-dir` that includes one of these characters. On Windows, the runtime installer runs `npm.cmd` through a shell, where an unescaped metacharacter could break out of the command's argument boundary. Doc Detective enforces this check on every platform, not just Windows, so a cache path stays portable across your runners. When a path contains a rejected character, the install fails with an error naming both the character and the path. Set the cache to a path without those characters to resolve it.
+
+The rejected characters are:
+
+```
+; & | ` $ < > " ' % ^ !
+```
+
+Doc Detective also rejects newlines and carriage returns. Spaces, backslashes, parentheses, tildes, and dots are all allowed, so ordinary paths like `C:\Users\John Doe\cache` work fine.
 
 ## Examples
 
@@ -234,7 +342,7 @@ Check what's installed before running tests:
 doc-detective install status
 ```
 
-Force-update all browsers to the latest channel versions:
+Reinstall all browsers and drivers from the latest channel builds, even ones that are current:
 
 ```bash
 doc-detective install browsers --force

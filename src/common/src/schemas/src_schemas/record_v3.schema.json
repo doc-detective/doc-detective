@@ -1,18 +1,19 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "record",
-  "description": "Start recording. Must be followed by a `stopRecord` step. The `browser` engine captures the Chrome viewport (works under concurrency); the `ffmpeg` engine captures the screen and supports any application. On Android/iOS contexts, recording captures the device screen through the device itself — `engine` doesn't apply. Supported extensions: [ '.mp4', '.webm', '.gif' ]",
+  "description": "Start recording. A later `stopRecord` step stops it, and Doc Detective stops any recording still running when the test context ends. The `browser` engine captures the Chrome viewport (works under concurrency); the `ffmpeg` engine captures the screen and supports any application. On Android/iOS contexts, recording captures the device screen through the device itself — `engine` doesn't apply. Supported extensions, in any case: `.mp4`, `.webm`, and `.gif`.",
   "anyOf": [
+    {
+      "type": "boolean",
+      "title": "Record (boolean)",
+      "description": "If `true`, records to `<stepId>.mp4` in `outputDir` — auto-selecting the `browser` engine for a Chrome context, headed or headless, the device screen on Android/iOS contexts, and the `ffmpeg` engine otherwise. If `false`, doesn't record.",
+      "$comment": "Boolean first (AJV coerceTypes, ADR 01161). Safe as a plain `type`: the string branch's pattern needs a file extension, so it never wanted \"true\" or \"false\"."
+    },
     {
       "$ref": "#/components/schemas/string"
     },
     {
       "$ref": "#/components/schemas/object"
-    },
-    {
-      "type": "boolean",
-      "title": "Record (boolean)",
-      "description": "If `true`, starts recording — auto-selecting the `browser` engine for a visible Chrome context, the device screen on Android/iOS contexts, and the `ffmpeg` engine otherwise. If `false`, doesn't record."
     }
   ],
   "components": {
@@ -20,13 +21,15 @@
       "string": {
         "title": "Record (simple)",
         "type": "string",
-        "description": "File path of the recording. Supports the `.mp4`, `.webm`, and `.gif` extensions. If not specified, the file name is the ID of the step, and the extension is `.mp4`.",
-        "pattern": "([A-Za-z0-9_-]*\\.(mp4|webm|gif)$|\\$[A-Za-z0-9_]+)",
+        "description": "File path of the recording. Supports the `.mp4`, `.webm`, and `.gif` extensions, in any case. A relative path resolves against the spec file, or against `outputDir` for a spec loaded from a URL.",
+        "$comment": "JSON Schema patterns have no case-insensitive flag, so each extension letter is a character class. The start is unanchored, so a path with folders, such as `sub/demo.mp4`, matches too.",
+        "pattern": "([A-Za-z0-9_-]*\\.([Mm][Pp]4|[Ww][Ee][Bb][Mm]|[Gg][Ii][Ff])$|\\$[A-Za-z0-9_]+)",
         "transform": [
           "trim"
         ]
       },
       "object": {
+        "additionalProperties": false,
         "type": "object",
         "properties": {
           "surface": {
@@ -45,8 +48,8 @@
           },
           "path": {
             "type": "string",
-            "description": "File path of the recording. Supports the `.mp4`, `.webm`, and `.gif` extensions. If not specified, the file name is the ID of the step, and the extension is `.mp4`.",
-            "pattern": "([A-Za-z0-9_-]*\\.(mp4|webm|gif)$|\\$[A-Za-z0-9_]+)",
+            "description": "File path of the recording. Supports the `.mp4`, `.webm`, and `.gif` extensions, in any case. A relative path resolves against `directory` if set, else against the spec file, or against `outputDir` for a spec loaded from a URL. If not specified, the file is `<stepId>.mp4`, in `directory` if set, else in `outputDir`.",
+            "pattern": "([A-Za-z0-9_-]*\\.([Mm][Pp]4|[Ww][Ee][Bb][Mm]|[Gg][Ii][Ff])$|\\$[A-Za-z0-9_]+)",
             "transform": [
               "trim"
             ]
@@ -65,7 +68,8 @@
               "true",
               "false",
               "aboveVariation"
-            ]
+            ],
+            "default": "false"
           },
           "name": {
             "type": "string",
@@ -128,6 +132,56 @@
               }
             }
           },
+          "captions": {
+            "title": "Captions",
+            "description": "Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voiceover` implies captions.",
+            "anyOf": [
+              {
+                "type": "boolean",
+                "title": "Captions (boolean)",
+                "description": "If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voiceover` is set."
+              },
+              {
+                "type": "object",
+                "title": "Captions (detailed)",
+                "additionalProperties": false,
+                "properties": {
+                  "format": {
+                    "type": "string",
+                    "description": "Sidecar format: WebVTT, which browsers play through the HTML `<track>` element, or SubRip.",
+                    "enum": ["vtt", "srt"],
+                    "default": "vtt"
+                  },
+                  "embed": {
+                    "type": "boolean",
+                    "description": "Embed a caption track in `.mp4` and `.webm` recordings.",
+                    "default": true
+                  },
+                  "burn": {
+                    "type": "boolean",
+                    "description": "Draw the captions into the video frames, for players that ignore caption tracks.",
+                    "default": false
+                  }
+                }
+              }
+            ]
+          },
+          "voiceover": {
+            "title": "Voiceover",
+            "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voiceover` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+            "anyOf": [
+              {
+                "type": "boolean",
+                "title": "Voiceover (boolean)"
+              },
+              {
+                "$ref": "voiceover_v3.schema.json#/components/schemas/voice"
+              },
+              {
+                "$ref": "voiceover_v3.schema.json#"
+              }
+            ]
+          },
           "checkpoints": {
             "title": "Recording checkpoints",
             "description": "Capture a checkpoint screenshot after every step while this recording is active and compare each against a persistent baseline stored beside the recording (`<path>.checkpoints/` by default). Baselines seed on the first run; on later runs, per-checkpoint variation is reported in the `stopRecord` step's outputs, and variation beyond `maxVariation` surfaces as a WARNING. If `false` or unset, no checkpoints are captured.",
@@ -165,7 +219,7 @@
       },
       "engine": {
         "title": "Recording engine",
-        "description": "Recording engine to use. Either a string shorthand selecting the engine with defaults, or an object for full control. If unset, defaults to the `browser` engine when a visible Chrome context is available and to `ffmpeg` otherwise.",
+        "description": "Recording engine to use. Either a string shorthand selecting the engine with defaults, or an object for full control. If unset, defaults to the `browser` engine for a Chrome context, headed or headless, and to `ffmpeg` otherwise.",
         "anyOf": [
           {
             "title": "Recording engine (simple)",
@@ -214,8 +268,24 @@
     }
   },
   "examples": [
+    {
+      "path": "create-project.mp4",
+      "overwrite": "aboveVariation",
+      "captions": true,
+      "voiceover": true
+    },
+    {
+      "path": "create-project.mp4",
+      "captions": { "format": "srt", "burn": true }
+    },
+    {
+      "path": "create-project.mp4",
+      "voiceover": { "voice": "michael", "pronunciations": { "kubectl": "cube control" } }
+    },
     true,
+    false,
     "results.mp4",
+    "Demo.MP4",
     {
       "path": "results.mp4",
       "directory": "static/media",

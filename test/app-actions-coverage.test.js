@@ -1,3 +1,4 @@
+const originalConsoleError = console.error;
 // Hermetic coverage for the APP-SURFACE BRANCHES inside the step handlers
 // (findElement, typeKeys, saveScreenshot, closeSurface). The appSurface module
 // itself is unit-tested in app-surface.test.js; these tests drive the branches
@@ -28,7 +29,7 @@ function fakeAppSession({ element, name = "charmap" } = {}) {
     name,
     appId: "C:\\Windows\\System32\\charmap.exe",
     driver: {
-      $: async () => element ?? { async waitForExist() {} },
+      $: async () => element ?? { async waitForExist() {}, async isExisting() { return true; } },
       async saveScreenshot(p) {
         fs.writeFileSync(p, PNG_1X1);
       },
@@ -44,6 +45,9 @@ describe("findElement app-surface branch", function () {
     let clicked = 0;
     const element = {
       async waitForExist() {},
+      async isExisting() {
+        return true;
+      },
       async getText() {
         return "Select";
       },
@@ -239,6 +243,9 @@ describe("windows app left-clicks use the UIA Invoke pattern (ADR 01036)", funct
     const element = {
       elementId: "el-1",
       async waitForExist() {},
+      async isExisting() {
+        return true;
+      },
       async getText() {
         return "Open Dialog";
       },
@@ -316,6 +323,9 @@ describe("app window selectors: find/type wiring (ADR 01036)", function () {
   it("windows: find resolves a window by title and acts in it (sticky root)", async function () {
     const okElement = {
       async waitForExist() {},
+      async isExisting() {
+        return true;
+      },
       async getText() {
         return "OK";
       },
@@ -371,6 +381,9 @@ describe("app window selectors: find/type wiring (ADR 01036)", function () {
   it("mac: find scopes the locator under the selected window element", async function () {
     const bodyElement = {
       async waitForExist() {},
+      async isExisting() {
+        return true;
+      },
       async getText() {
         return "Body";
       },
@@ -441,6 +454,9 @@ describe("app window selectors: find/type wiring (ADR 01036)", function () {
     const typed = [];
     const inputElement = {
       async waitForExist() {},
+      async isExisting() {
+        return true;
+      },
       async click() {},
       async addValue(text) {
         typed.push(text);
@@ -515,6 +531,9 @@ describe("app-surface platform column selection (A2)", function () {
           selectors.push(sel);
           return {
             async waitForExist() {},
+            async isExisting() {
+              return true;
+            },
             async click() {},
             async addValue() {},
           };
@@ -563,6 +582,9 @@ describe("typeKeys app-surface branch", function () {
     const typed = [];
     const element = {
       async waitForExist() {},
+      async isExisting() {
+        return true;
+      },
       async click() {},
       async addValue(v) {
         typed.push(v);
@@ -592,7 +614,8 @@ describe("typeKeys app-surface branch", function () {
       config: {},
       step: {
         type: {
-          keys: ["$ENTER$"],
+          // $ENTER$ presses on desktops now (ADR 01285); $PAGE_UP$ doesn't.
+          keys: ["$PAGE_UP$"],
           elementText: "x",
           surface: { app: "charmap" },
         },
@@ -626,7 +649,7 @@ describe("typeKeys app-surface branch", function () {
       appSession,
     });
     assert.equal(wrongReadiness.status, "FAIL");
-    assert.match(wrongReadiness.description, /Invalid step definition/);
+    assert.match(wrongReadiness.description, /Couldn't run the step: its definition isn't valid\./);
   });
 });
 
@@ -853,7 +876,7 @@ describe("closeSurface app-surface branch", function () {
     // Capture console output so we can assert the documented debug log fires.
     const logged = [];
     const realLog = console.log;
-    console.log = (...args) => logged.push(args.join(" "));
+    console.error = console.log = (...args) => logged.push(args.join(" "));
     let result;
     try {
       result = await closeSurface({
@@ -865,6 +888,7 @@ describe("closeSurface app-surface branch", function () {
       });
     } finally {
       console.log = realLog;
+      console.error = originalConsoleError;
     }
     assert.equal(result.status, "PASS");
     assert.deepEqual(result.outputs.closed, ["shared"]);

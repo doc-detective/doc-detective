@@ -58,12 +58,16 @@ interface ProcessSurfaceDescriptor {
   shell?: string;
   // Spawn under a pseudo-terminal (node-pty) so full-screen/interactive TUIs
   // render. node-pty is an optional heavy dep; only its ABSENCE is a SKIP.
-  tty?: boolean;
+  // The effective step's terminal size, or false (ADR 01167: the normalizer
+  // expands `true` and fills the size).
+  tty?: false | { cols: number; rows: number };
   // Readiness condition (port/stdio/httpGet/delayMs), executed by
   // waitForReady. No condition = ready as soon as the process spawns.
   waitUntil?: any;
-  // Readiness ceiling in milliseconds.
-  timeout?: number;
+  // Readiness ceiling in milliseconds. Callers pass the effective step's value.
+  timeout: number;
+  // Variables merged over process.env; PATH entries go first (ADR 01260).
+  env?: Record<string, string>;
 }
 
 async function startBackgroundProcessSurface({
@@ -119,8 +123,8 @@ async function startBackgroundProcessSurface({
   const bgOptions: any = {};
   if (descriptor.workingDirectory) bgOptions.cwd = descriptor.workingDirectory;
   if (descriptor.shell) bgOptions.shell = descriptor.shell;
-  const args = descriptor.args ?? [];
-  const timeoutMs = descriptor.timeout ?? 60000;
+  if (descriptor.env) bgOptions.env = descriptor.env;
+  const { args, timeout: timeoutMs } = descriptor;
 
   // Kill a spawned handle so a half-started/crashed process doesn't leak.
   // PTY-backed handles own their own termination via `kill()`; pipe-backed ones
@@ -157,6 +161,8 @@ async function startBackgroundProcessSurface({
         bg = await d.spawnPtyBackgroundCommand(descriptor.command, args, {
           ...bgOptions,
           cacheDir: config?.cacheDir,
+          cols: descriptor.tty.cols,
+          rows: descriptor.tty.rows,
         });
       } catch (error: any) {
         // Spawn-time errors are NOT retried — only a transient early-exit from
@@ -171,7 +177,7 @@ async function startBackgroundProcessSurface({
         }
         return {
           status: "SKIPPED",
-          description: `PTY background requires the optional \`node-pty\` dependency, which isn't available: ${error.message}`,
+          description: `Skipped: PTY background requires the optional \`node-pty\` dependency, which isn't available. ${error.message}`,
         };
       }
     } else {
@@ -180,7 +186,8 @@ async function startBackgroundProcessSurface({
 
     // Register before awaiting readiness so the run-end sweep can kill the
     // process even if it never becomes ready.
-    const entry: any = { name, bg };
+    // `command` tells a live shell's family (ADR 01265).
+    const entry: any = { name, bg, command: descriptor.command };
     processRegistry.set(name, entry);
 
     try {

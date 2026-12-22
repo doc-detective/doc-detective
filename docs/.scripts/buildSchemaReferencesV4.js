@@ -84,6 +84,9 @@ function getEffectiveProperties(schema) {
   if (!schema || typeof schema !== "object") return null;
   let properties = schema.properties ? { ...schema.properties } : null;
   let required = Array.isArray(schema.required) ? [...schema.required] : [];
+  // Field sets a `not: { required }` guard forbids together, such as
+  // screenshot's `crop` and `fullPage`. A synthesized example sets none in full.
+  let exclusive = Array.isArray(schema.not?.required) ? [schema.not.required] : [];
   if (Array.isArray(schema.allOf)) {
     for (const sub of schema.allOf) {
       const subEff = getEffectiveProperties(sub);
@@ -91,9 +94,18 @@ function getEffectiveProperties(schema) {
         properties = { ...(properties || {}), ...subEff.properties };
         required = required.concat(subEff.required);
       }
+      if (Array.isArray(sub?.not?.required)) exclusive.push(sub.not.required);
     }
   }
-  return properties ? { properties, required } : null;
+  // `dependencies: { a: { properties: { b: false } } }` forbids `a` with `b`.
+  for (const [key, dep] of Object.entries(schema.dependencies || {})) {
+    for (const [other, allowed] of Object.entries(dep?.properties || {})) {
+      if (allowed === false) exclusive.push([key, other]);
+    }
+  }
+  // A step that sets both fails when it runs (ADR 01255).
+  exclusive.push(["elementImage", "frame"]);
+  return properties ? { properties, required, exclusive } : null;
 }
 
 // A single-property wrapper whose property name matches its title, e.g. an action
@@ -142,6 +154,7 @@ function extractObjectSchemas(schema, parentSchemaId = "", currentPath = "") {
 
       // Process properties (merged across allOf branches)
       for (const [propName, propSchema] of Object.entries(effective.properties)) {
+        if (Object.keys(propSchema).length === 0) continue;
         const propPath = currentPath ? `${currentPath}.${propName}` : propName;
         const nestedSchemas = extractObjectSchemas(
           propSchema,
@@ -191,6 +204,35 @@ function extractObjectSchemas(schema, parentSchemaId = "", currentPath = "") {
   return extractedSchemas;
 }
 
+// The pages whose defaults validation fills (ADR 01167). It mirrors
+// applyDefaults in src/common/src/normalize/helpers.ts: each action's object
+// branches and the plain nested objects under them, but nothing under another
+// anyOf. Plus config's root, where Ajv fills them. Step-level keys and anything
+// reached through a union, such as OpenAPI options, don't get the line.
+const defaultedPages = new Set([schemas.config_v3.title]);
+(function collectDefaultedPages() {
+  const step = schemas.step_v3;
+  const actions = Object.keys(step.properties).filter(
+    (key) => !(key in step.components.schemas.common.properties)
+  );
+  const visit = (node) => {
+    if (node.title) defaultedPages.add(node.title);
+    const effective = getEffectiveProperties(node);
+    for (const prop of Object.values(effective ? effective.properties : {})) {
+      if (prop.type === "object" && !prop.required && !prop.anyOf) visit(prop);
+    }
+  };
+  // The same branches applyDefaults reads: a root union's object branches, a
+  // root object (dragAndDrop), or the `object` component (click's allOf root).
+  for (const action of actions) {
+    const schema = schemas[`${action}_v3`];
+    const branches = schema.anyOf || (schema.properties ? [schema] : [schema.components?.schemas?.object]);
+    for (const branch of branches) {
+      if (branch?.properties || branch?.allOf) visit(branch);
+    }
+  }
+})();
+
 // Function to generate markdown for a schema
 function generateSchemaMarkdown(schemaId, schema) {
   const title = schema.title || schemaId;
@@ -236,20 +278,25 @@ function generateSchemaMarkdown(schemaId, schema) {
   }
 
   // Fields
-  const fields = [
-    "## Fields",
-    "",
-    "Field | Type | Description | Default",
-    ":-- | :-- | :-- | :--",
-  ];
+  const fields = ["## Fields", ""];
 
   // Process fields (merged across allOf branches)
   const effectiveFields = getEffectiveProperties(schema);
+  // validate() fills these defaults, so results show them too (ADR 01167).
+  if (
+    defaultedPages.has(schemaId) &&
+    Object.values(effectiveFields.properties).some((prop) => prop.default !== undefined)
+  ) {
+    fields.push("Validation applies the defaults shown here.", "");
+  }
+  fields.push("Field | Type | Description | Default", ":-- | :-- | :-- | :--");
   if (effectiveFields) {
     const parentForRequired = { required: effectiveFields.required };
     for (const [propName, propSchema] of Object.entries(
       effectiveFields.properties
     )) {
+      // A `false` schema forbids the key, as includeSteps does for stepId.
+      if (propSchema === false) continue;
       const row = generatePropertyRow(propName, propSchema, parentForRequired);
       fields.push(row);
     }
@@ -303,13 +350,15 @@ function generateSchemaMarkdown(schemaId, schema) {
   }
 
   // Putting it all together
-  return heading.concat(fields).concat(examples).join("\n");
+  // No example to show: leave out the heading rather than print an empty section.
+  return heading.concat(fields).concat(examples.length > 2 ? examples : []).join("\n");
 }
 
 // Produce an example value for a single property schema. Returns undefined when
 // no sensible value can be synthesized (so the caller omits the property).
 function exampleValue(propSchema, depth = 0) {
   if (!propSchema || typeof propSchema !== "object" || depth > 5) return undefined;
+  if (Array.isArray(propSchema.examples) && propSchema.examples.length > 0) return propSchema.examples[0];
   if (propSchema.default !== undefined) return propSchema.default;
   if (propSchema.const !== undefined) return propSchema.const;
   if (propSchema.enum) return propSchema.enum[0];
@@ -322,8 +371,14 @@ function exampleValue(propSchema, depth = 0) {
       return 42;
     case "boolean":
       return true;
-    case "array":
-      return [];
+    case "array": {
+      // `[]` is invalid when the schema sets minItems, so fill the minimum with
+      // a synthesized item, or omit the field when no item can be made.
+      const min = propSchema.minItems || 0;
+      if (min === 0) return [];
+      const item = exampleValue(propSchema.items, depth + 1);
+      return item === undefined ? undefined : Array(min).fill(item);
+    }
   }
 
   // Object schemas (incl. allOf-composed). Build a minimal valid object: when the
@@ -362,9 +417,19 @@ function exampleValue(propSchema, depth = 0) {
 function buildExampleObject(eff, depth = 0) {
   const example = {};
   for (const [propName, propSchema] of Object.entries(eff.properties)) {
+    // step_v3's root allow-list holds empty schemas. The real fields are in its branches.
+    if (Object.keys(propSchema).length === 0) continue;
     if (propSchema.readOnly || propSchema.deprecated) continue;
+    const completes = (eff.exclusive || []).some(
+      (set) => set.includes(propName) && set.every((key) => key === propName || key in example)
+    );
+    if (completes) continue;
     const v = exampleValue(propSchema, depth);
-    if (v !== undefined) example[propName] = v;
+    if (v === undefined) continue;
+    // An optional `{}` teaches nothing, and as a check it matches anything. Required ones stay.
+    const emptyObject = v !== null && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length === 0;
+    if (emptyObject && !(eff.required || []).includes(propName)) continue;
+    example[propName] = v;
   }
   return example;
 }
@@ -477,6 +542,12 @@ function generatePropertyRow(propName, propSchema, parentSchema) {
   return `${propName} | ${type} | ${description} | ${defaultValue}`;
 }
 
+// A type array (`["number", "boolean"]`) is a union: "number or boolean", the
+// action pages' convention. A bare `|` would split the markdown table cell.
+function typeName(type) {
+  return Array.isArray(type) ? type.join(" or ") : type;
+}
+
 // Function to get a string representation of a type
 function getTypeString(schema) {
   if (!schema) return "unknown";
@@ -486,9 +557,15 @@ function getTypeString(schema) {
     return `\`${JSON.stringify(schema.const)}\``;
   }
 
+  // A type-less `enum: [true, false]` is a boolean branch that Ajv can't coerce
+  // (ADR 01161).
+  if (!schema.type && schema.enum?.every((v) => typeof v === "boolean")) {
+    return "boolean";
+  }
+
   // Direct type
   if (schema.type) {
-    let type = schema.type;
+    let type = typeName(schema.type);
 
     // Handle objects with titles (reference to other schemas)
     if (schema.type === "object" && schema.title) {
@@ -515,13 +592,17 @@ function getTypeString(schema) {
       return getTypeString(options[0]);
     }
 
-    // Multiple options
+    // Multiple options. Any option with a list of types lists each type on its
+    // own line, on purpose for every schema, not only stopRecord's
+    // `["boolean", "null"]`. It prints bare type names, so it suits primitive
+    // types only. A list that mixes in "object" or "array" would lose that
+    // branch's constraints here: give it its own option instead.
     return (
       "one of:<br/>" +
       options
-        .map((option) => {
-          return `- ${getTypeString(option)}`;
-        })
+        .flatMap((option) =>
+          Array.isArray(option.type) ? option.type.map((type) => `- ${type}`) : [`- ${getTypeString(option)}`]
+        )
         .join("<br/>")
     );
   }
@@ -576,7 +657,7 @@ function getArrayItemTypeString(items) {
       );
     }
 
-    return items.type || "unknown";
+    return typeName(items.type) || "unknown";
   }
 
   // Multiple item schemas (tuple validation)
@@ -594,14 +675,19 @@ async function main() {
     "find_v3",
     "goTo_v3",
     "httpRequest_v3",
+    "includeSteps_v3",
     "loadCookie_v3",
+    "loadState_v3",
     "loadVariables_v3",
+    "mockRequest_v3",
     "openApi_v3",
     "record_v3",
     "runBrowserScript_v3",
     "runCode_v3",
     "runShell_v3",
     "saveCookie_v3",
+    "saveState_v3",
+    "upload_v3",
     "screenshot_v3",
     "spec_v3",
     "step_v3",
@@ -672,8 +758,12 @@ async function main() {
   console.log(`Total schemas generated: ${generatedSchemaFiles.size}`);
 }
 
-// Run the main function
-main().catch((err) => {
-  console.error("Error generating schema references:", err);
-  process.exit(1);
-});
+module.exports = { exampleValue, generateExampleFromSchema };
+
+// Run the main function when invoked as a script, not when required by a test.
+if (require.main === module) {
+  main().catch((err) => {
+    console.error("Error generating schema references:", err);
+    process.exit(1);
+  });
+}

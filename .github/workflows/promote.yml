@@ -14,6 +14,10 @@
 #                         got past the promote step but failed during
 #                         docker, staging is already gone — this workflow
 #                         detects that and uses `<version>` directly.
+#
+# A prerelease version (one with a `-`, such as `5.0.0-v5-rc.12`) runs the
+# smoke test only. `promote` skips, and Docker skips with it through `needs`,
+# so a dispatched RC can never reach `@latest` or Docker's floating tags.
 
 name: Promote staged release
 
@@ -39,7 +43,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version to promote (must exist as `staging-<version>` or `<version>` on npm).
+        description: Version to promote (must exist as `staging-<version>` or `<version>` on npm). A prerelease version runs the smoke test only.
         required: true
         type: string
       publish_docker:
@@ -59,7 +63,8 @@ jobs:
   smoke-test:
     name: Smoke-test staged release
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Two 10-minute registry waits, then the action itself.
+    timeout-minutes: 30
     outputs:
       action_version: ${{ steps.resolve.outputs.action_version }}
     steps:
@@ -69,7 +74,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           registry-url: 'https://registry.npmjs.org'
 
       - name: Resolve npm tag (staging-<version> or <version>)
@@ -107,6 +112,34 @@ jobs:
             echo "ERROR: Timed out waiting for doc-detective@$VERSION to resolve (staging or plain)." >&2
             exit 1
           fi
+          # The packument can list a version before its tarball downloads, and
+          # the registry's CDN caches a tarball 404 for up to five minutes. So
+          # poll a cache-busted URL until the tarball exists, and only then the
+          # plain URL npx fetches, so this step never seeds that 404 itself.
+          http_code() { curl -sI -o /dev/null -w '%{http_code}' --max-time 15 "$1" || true; }
+          # One budget for both packages: they publish together, and the job's
+          # timeout-minutes counts on this wait taking 10 minutes at most.
+          DEADLINE=$(( SECONDS + ${TARBALL_TIMEOUT_SECONDS:-600} ))
+          for PKG in doc-detective doc-detective-common; do
+            URL=""
+            FOUND=""
+            while :; do
+              [ -n "$URL" ] || URL=$(timeout 30 npm view "$PKG@$VERSION" dist.tarball 2>/dev/null || true)
+              if [ -n "$URL" ] && [ -z "$FOUND" ] && [ "$(http_code "$URL?nocache=$RANDOM$SECONDS")" = 200 ]; then
+                FOUND=1
+              fi
+              if [ -n "$FOUND" ] && [ "$(http_code "$URL")" = 200 ]; then
+                echo "$PKG@$VERSION tarball is downloadable."
+                break
+              fi
+              if [ "$SECONDS" -ge "$DEADLINE" ]; then
+                echo "ERROR: Timed out waiting for $PKG@$VERSION's tarball to download." >&2
+                exit 1
+              fi
+              echo "$PKG@$VERSION tarball doesn't download yet. Waiting 10s..."
+              sleep 10
+            done
+          done
           echo "action_version=$ACTION_VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Start local test server
@@ -120,10 +153,16 @@ jobs:
           echo "Test server is ready."
 
       - name: Run github-action
-        # Pinned to the v1.4.1 commit; @latest is a moving target.
-        uses: doc-detective/github-action@49c73785b0ff864356ec2ef71b728f0623a8621d # v1.6.1
+        # Pinned to a commit, because tags move. v1 refuses CLI 5, so 5.x
+        # releases need the v2 action.
+        uses: doc-detective/github-action@55ba39bc460e809c279179421fb26a8c76fc2539 # v2.2.0
         with:
           version: ${{ steps.resolve.outputs.action_version }}
+          # A smoke test proves a clean install. The action's cache (on by
+          # default since v2.1.0) would restore the last release's runtime and
+          # browsers, and its entries would share the repo's cache quota with
+          # dd-cache.
+          cache: "false"
           config: ./test/artifacts/config.json
           input: ./test/artifacts/doc-content.md
           exit_on_fail: "true"
@@ -131,6 +170,9 @@ jobs:
   promote:
     name: Promote → @latest
     needs: smoke-test
+    # Never promote a prerelease. semver.gt below would let 5.0.0-v5-rc.12
+    # past 4.x, so dispatching an RC to smoke-test it would move @latest.
+    if: ${{ !contains(inputs.version, '-') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -140,7 +182,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: 'npm'
           cache-dependency-path: package-lock.json
           registry-url: 'https://registry.npmjs.org'

@@ -1,14 +1,24 @@
-import { setArgs, setConfig, outputResults, reporters } from "../dist/utils.js";
+import { setConfig, outputResults, reporters, spawnCommand, setMeta, getVersionData } from "../dist/utils.js";
+import { setArgs } from "../dist/cliOptions.js";
+import { buildProgram } from "../dist/cliProgram.js";
+import { _resetCacheForTests } from "../dist/runtime/heavyDeps.js";
 import {
   appendQueryParams,
   compileFilter,
   matchesFilter,
   selectSpecsForRun,
+  parseShard,
+  selectShard,
+  shardConfigKey,
+  specFileDigest,
+  phaseOf,
   serializeBrowserResult,
   matchesExpectedOutput,
 } from "../dist/core/utils.js";
 import path from "node:path";
 import fs from "node:fs";
+import os from "node:os";
+import http from "node:http";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -20,11 +30,22 @@ before(async function () {
 
 describe("Util tests", function () {
   // Test that arguments are parsed correctly
-  it("Yargs parses arguments correctly", function () {
+  it("spawnCommand doesn't deadlock on a child that fills stderr", async function () {
+    this.timeout(20000);
+    const result = await spawnCommand("node", [
+      "-e",
+      "process.stderr.write(\"x\".repeat(1024 * 1024)); process.stdout.write(\"done\")",
+    ]);
+    expect(result.stdout).to.equal("done");
+    expect(result.stderr).to.have.lengthOf(1024 * 1024);
+    expect(result.exitCode).to.equal(0);
+  });
+
+  it("CLI parses arguments correctly", function () {
     const argSets = [
       {
         args: ["node", "runTests.js", "--input", "input.spec.json"],
-        expected: { i: "input.spec.json" },
+        expected: { input: "input.spec.json" },
       },
       {
         args: [
@@ -35,7 +56,7 @@ describe("Util tests", function () {
           "--logLevel",
           "debug",
         ],
-        expected: { i: "input.spec.json", l: "debug" },
+        expected: { input: "input.spec.json", logLevel: "debug" },
       },
       {
         args: [
@@ -49,7 +70,7 @@ describe("Util tests", function () {
           "config.json",
         ],
 
-        expected: { i: "input.spec.json", l: "debug", c: "config.json" },
+        expected: { input: "input.spec.json", logLevel: "debug", config: "config.json" },
       },
       {
         args: [
@@ -57,7 +78,7 @@ describe("Util tests", function () {
           "runTests.js",
           "--input",
           "input.spec.json",
-          "--output",
+          "--output-dir",
           ".",
           "--logLevel",
           "debug",
@@ -65,10 +86,10 @@ describe("Util tests", function () {
           "config.json",
         ],
         expected: {
-          i: "input.spec.json",
-          o: ".",
-          l: "debug",
-          c: "config.json",
+          input: "input.spec.json",
+          outputDir: ".",
+          logLevel: "debug",
+          config: "config.json",
         },
       },
       {
@@ -80,7 +101,7 @@ describe("Util tests", function () {
           "--allow-unsafe",
         ],
         expected: {
-          i: "input.spec.json",
+          input: "input.spec.json",
           allowUnsafe: true,
         },
       },
@@ -90,14 +111,12 @@ describe("Util tests", function () {
     });
   });
 
-  it("Yargs parses --test and --spec arguments correctly", function () {
+  it("CLI parses --test and --spec arguments correctly", function () {
     const test = setArgs(["node", "runTests.js", "--test", "foo,bar"]);
     expect(test.test).to.equal("foo,bar");
-    expect(test.t).to.equal("foo,bar");
 
     const spec = setArgs(["node", "runTests.js", "--spec", "baz"]);
     expect(spec.spec).to.equal("baz");
-    expect(spec.s).to.equal("baz");
 
     const aliasedTest = setArgs(["node", "runTests.js", "-t", "abc"]);
     expect(aliasedTest.test).to.equal("abc");
@@ -106,7 +125,7 @@ describe("Util tests", function () {
     expect(aliasedSpec.spec).to.equal("xyz");
   });
 
-  it("Yargs parses --dry-run as a boolean", function () {
+  it("CLI parses --dry-run as a boolean", function () {
     const on = setArgs(["node", "runTests.js", "--dry-run"]);
     expect(on.dryRun).to.equal(true);
 
@@ -119,25 +138,30 @@ describe("Util tests", function () {
     // -n alias
     const aliased = setArgs(["node", "runTests.js", "-n"]);
     expect(aliased.dryRun).to.equal(true);
-    expect(aliased.n).to.equal(true);
   });
 
-  it("Yargs parses --reporters argument correctly", function () {
-    const single = setArgs([
-      "node", "runTests.js", "--reporters", "html",
-    ]);
-    expect(single.reporters).to.deep.equal(["html"]);
-    expect(single.r).to.deep.equal(["html"]);
+  // ADR 01166: one comma-separated value, given once, each name checked.
+  it("CLI parses --reporters as one comma-separated list", function () {
+    expect(setArgs(["node", "runTests.js", "--reporters", "html"]).reporters).to.equal("html");
+    expect(setArgs(["node", "runTests.js", "-r", "terminal,json,html"]).reporters).to.equal("terminal,json,html");
+    expect(() => setArgs(["node", "runTests.js", "-r", "json", "-r", "html"])).to.throw(
+      "error: option '-r, --reporters <names>' argument 'html' is invalid. Give it once, as a comma-separated list: json,html."
+    );
+    expect(() => setArgs(["node", "runTests.js", "-r", "json,bogus"])).to.throw(
+      "Allowed choices are terminal, json, html, runFolder, junit, markdown, cucumber."
+    );
+  });
 
-    const multiple = setArgs([
-      "node", "runTests.js", "--reporters", "terminal", "json", "html",
-    ]);
-    expect(multiple.reporters).to.deep.equal(["terminal", "json", "html"]);
+  it("CLI rejects a repeated list flag, and names the comma form", function () {
+    expect(() => setArgs(["node", "runTests.js", "-i", "a", "-i", "b"])).to.throw(
+      "error: option '-i, --input <paths>' argument 'b' is invalid. Give it once, as a comma-separated list: a,b."
+    );
+    expect(() => setArgs(["node", "runTests.js", "-t", "a", "--test", "b"])).to.throw(/Give it once.*: a,b\./);
+    expect(() => setArgs(["node", "runTests.js", "-s", "a", "-s", "b"])).to.throw(/Give it once.*: a,b\./);
+  });
 
-    const aliased = setArgs([
-      "node", "runTests.js", "-r", "html",
-    ]);
-    expect(aliased.reporters).to.deep.equal(["html"]);
+  it("CLI takes `true` for --concurrent-runners, as config does", function () {
+    expect(setArgs(["node", "runTests.js", "--concurrent-runners", "true"]).concurrentRunners).to.equal("true");
   });
 
   it("outputResults respects reporters option for html", async function () {
@@ -198,6 +222,36 @@ describe("Util tests", function () {
     expect(config4.specFilter).to.equal(undefined);
   });
 
+  it("CLI parses --ignore once, as a comma-separated list (ADR 01278)", function () {
+    expect(setArgs(["node", "x", "--ignore", "a/**,b"]).ignore).to.equal("a/**,b");
+    expect(setArgs(["node", "x", "--input", "."]).ignore).to.equal(undefined);
+  });
+
+  it("setConfig stores --ignore on config.ignore, resolved from the working directory (ADR 01278)", async function () {
+    this.timeout(5000);
+    const set = (...flags) => setConfig({ configPath: null, args: setArgs(["node", "x", ...flags]) });
+    expect((await set("--ignore", "docs/drafts/**, **/*.draft.md ,")).ignore).to.deep.equal([
+      path.resolve("docs/drafts/**"),
+      path.resolve("**/*.draft.md"),
+    ]);
+    expect((await set("--input", ".")).ignore).to.equal(undefined);
+  });
+
+  it("setConfig resolves config-file ignore against the config file's folder (ADR 01278)", async function () {
+    this.timeout(5000);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-ignore-"));
+    try {
+      const file = path.join(dir, "config.json");
+      fs.writeFileSync(file, JSON.stringify({ ignore: ["drafts/**"] }));
+      const fromFile = await setConfig({ configPath: file, args: setArgs(["node", "x"]) });
+      expect(fromFile.ignore).to.deep.equal([path.join(dir, "drafts/**")]);
+      const overridden = await setConfig({ configPath: file, args: setArgs(["node", "x", "--ignore", "x"]) });
+      expect(overridden.ignore).to.deep.equal([path.resolve("x")]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("setConfig stores --dry-run on config.dryRun and applies schema default when absent", async function () {
     this.timeout(5000);
     const argsOn = setArgs(["node", "runTests.js", "--dry-run"]);
@@ -213,6 +267,74 @@ describe("Util tests", function () {
     expect(argsAbsent.dryRun).to.equal(undefined);
     const configAbsent = await setConfig({ configPath: null, args: argsAbsent });
     expect(configAbsent.dryRun).to.equal(false);
+  });
+
+  it("CLI parses --compare-to and --no-compare-to", function () {
+    expect(setArgs(["node", "x", "--compare-to", "previous"]).compareTo).to.equal("previous");
+    expect(setArgs(["node", "x", "--no-compare-to"]).compareTo).to.equal(false);
+    expect(setArgs(["node", "x", "--input", "."]).compareTo).to.equal(undefined);
+    expect(setArgs(["node", "x", "--compare-to", "a", "--no-compare-to"]).compareToConflict).to.equal(true);
+    expect(setArgs(["node", "x", "--compare-to", "a"]).compareToConflict).to.equal(undefined);
+  });
+
+  it("setConfig stores --compare-to on config.compareTo, resolved from the working directory", async function () {
+    this.timeout(5000);
+    const set = (...flags) => setConfig({ configPath: null, args: setArgs(["node", "x", ...flags]) });
+    expect((await set("--compare-to", "previous")).compareTo).to.equal("previous");
+    expect((await set("--compare-to", "old/results.json")).compareTo).to.equal(path.resolve("old/results.json"));
+    expect((await set("--no-compare-to")).compareTo).to.equal(false);
+    expect((await set("--input", ".")).compareTo).to.equal(undefined);
+  });
+
+  it("setConfig refuses a blank --compare-to, both forms, and --dry-run with --compare-to", async function () {
+    this.timeout(5000);
+    for (const [flags, message] of [
+      [["--compare-to", ""], "`--compare-to` needs a path or `previous`."],
+      [["--compare-to", "  "], "`--compare-to` needs a path or `previous`."],
+      [["--compare-to", "a", "--no-compare-to"], "set `--compare-to` or `--no-compare-to`, not both."],
+      [["--no-compare-to", "--compare-to", "a"], "set `--compare-to` or `--no-compare-to`, not both."],
+      [["--dry-run", "--compare-to", "a"], "set `--dry-run` or `--compare-to`, not both."],
+    ]) {
+      let error;
+      try {
+        await setConfig({ configPath: null, args: setArgs(["node", "x", ...flags]) });
+      } catch (caught) {
+        error = caught;
+      }
+      expect(error?.message, flags.join(" ")).to.equal(message);
+    }
+    // A dry run with no comparison flag is fine: the default isn't explicit.
+    expect((await setConfig({ configPath: null, args: setArgs(["node", "x", "--dry-run"]) })).dryRun).to.equal(true);
+  });
+
+  it("CLI parses --fail-on and refuses other values", function () {
+    expect(setArgs(["node", "x", "--fail-on", "new"]).failOn).to.equal("new");
+    expect(setArgs(["node", "x", "--fail-on", "any"]).failOn).to.equal("any");
+    expect(setArgs(["node", "x", "--input", "."]).failOn).to.equal(undefined);
+  });
+
+  it("setConfig stores --fail-on on config.failOn, over config, defaulting to any", async function () {
+    this.timeout(5000);
+    const set = (...flags) => setConfig({ configPath: null, args: setArgs(["node", "x", ...flags]) });
+    expect((await set("--fail-on", "new")).failOn).to.equal("new");
+    expect((await set("--fail-on", "any")).failOn).to.equal("any");
+    expect((await set("--input", ".")).failOn).to.equal("any");
+  });
+
+  it("setConfig refuses failOn new without a comparison", async function () {
+    this.timeout(5000);
+    let error;
+    try {
+      await setConfig({ configPath: null, args: setArgs(["node", "x", "--fail-on", "new", "--no-compare-to"]) });
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error?.message).to.equal(
+      "`failOn: new` needs a comparison. Remove `compareTo: false` or `--no-compare-to`."
+    );
+    // --fail-on any with no comparison is fine.
+    const config = await setConfig({ configPath: null, args: setArgs(["node", "x", "--fail-on", "any", "--no-compare-to"]) });
+    expect(config.failOn).to.equal("any");
   });
 
   it("isDebugRequested: returns true only for truthy DOC_DETECTIVE_DEBUG values", async function () {
@@ -323,17 +445,15 @@ describe("Util tests", function () {
 
   it("setConfig stores --verification on config.verification.write", async function () {
     this.timeout(5000);
-    for (const [flag, write] of [["true", true], ["false", false], ["existing", "existing"], [" TRUE ", true]]) {
-      const args = setArgs(["node", "runTests.js", "--verification", flag]);
+    for (const [flag, write] of [["true", true], ["false", false], ["existing", "existing"]]) {
+      const args = { verification: flag };
       expect(args.verification).to.equal(flag);
       const config = await setConfig({ configPath: null, args });
       expect(config.verification, flag).to.deep.equal({ write });
     }
 
-    // An unknown value is ignored, leaving the validated default.
-    const argsBad = setArgs(["node", "runTests.js", "--verification", "always"]);
-    const configBad = await setConfig({ configPath: null, args: argsBad });
-    expect(configBad.verification).to.deep.equal({ write: "existing" });
+    // An unknown value is rejected by the parser.
+    expect(() => setArgs(["node", "runTests.js", "--verification", "always"])).to.throw();
 
     // Absent flag: the schema default.
     const argsAbsent = setArgs(["node", "runTests.js", "--input", "."]);
@@ -342,7 +462,7 @@ describe("Util tests", function () {
     expect(configAbsent.verification).to.deep.equal({ write: "existing" });
   });
 
-  it("Yargs parses --auto-update / --no-auto-update as boolean", function () {
+  it("CLI parses --auto-update / --no-auto-update as boolean", function () {
     const on = setArgs(["node", "runTests.js", "--auto-update"]);
     expect(on.autoUpdate).to.equal(true);
 
@@ -363,14 +483,21 @@ describe("Util tests", function () {
     const configOn = await setConfig({ configPath: null, args: argsOn });
     expect(configOn.autoUpdate).to.equal(true);
 
-    // Schema default is true; absent flag yields true via AJV useDefaults.
-    const argsAbsent = setArgs(["node", "runTests.js", "--input", "."]);
-    expect(argsAbsent.autoUpdate).to.equal(undefined);
-    const configAbsent = await setConfig({ configPath: null, args: argsAbsent });
-    expect(configAbsent.autoUpdate).to.equal(true);
+    // No schema default: an absent flag leaves the key unset, which the runner treats as on.
+    // CI sets DOC_DETECTIVE_SKIP_AUTO_UPDATE, which would turn it off (ADR 01165).
+    const skip = process.env.DOC_DETECTIVE_SKIP_AUTO_UPDATE;
+    delete process.env.DOC_DETECTIVE_SKIP_AUTO_UPDATE;
+    try {
+      const argsAbsent = setArgs(["node", "runTests.js", "--input", "."]);
+      expect(argsAbsent.autoUpdate).to.equal(undefined);
+      const configAbsent = await setConfig({ configPath: null, args: argsAbsent });
+      expect(configAbsent.autoUpdate).to.equal(true);
+    } finally {
+      if (skip !== undefined) process.env.DOC_DETECTIVE_SKIP_AUTO_UPDATE = skip;
+    }
   });
 
-  it("Yargs parses --exit-on-fail / --no-exit-on-fail as boolean", function () {
+  it("CLI parses --exit-on-fail / --no-exit-on-fail as boolean", function () {
     const on = setArgs(["node", "runTests.js", "--exit-on-fail"]);
     expect(on.exitOnFail).to.equal(true);
 
@@ -391,11 +518,11 @@ describe("Util tests", function () {
     const configOff = await setConfig({ configPath: null, args: argsOff });
     expect(configOff.exitOnFail).to.equal(false);
 
-    // Schema default is false; absent flag yields false via AJV useDefaults.
+    // No schema default: an absent flag leaves the key unset, which the runner treats as on.
     const argsAbsent = setArgs(["node", "runTests.js", "--input", "."]);
     expect(argsAbsent.exitOnFail).to.equal(undefined);
     const configAbsent = await setConfig({ configPath: null, args: argsAbsent });
-    expect(configAbsent.exitOnFail).to.equal(false);
+    expect(configAbsent.exitOnFail).to.equal(true);
   });
 
   it("--no-exit-on-fail overrides exitOnFail:true from a config file (CLI wins)", async function () {
@@ -420,7 +547,7 @@ describe("Util tests", function () {
     }
   });
 
-  it("Yargs parses --auto-screenshot / --no-auto-screenshot as boolean", function () {
+  it("CLI parses --auto-screenshot / --no-auto-screenshot as boolean", function () {
     const on = setArgs(["node", "runTests.js", "--auto-screenshot"]);
     expect(on.autoScreenshot).to.equal(true);
 
@@ -431,7 +558,7 @@ describe("Util tests", function () {
     expect(absent.autoScreenshot).to.equal(undefined);
   });
 
-  it("setConfig stores --auto-screenshot on config.autoScreenshot and applies schema default when absent", async function () {
+  it("setConfig stores --auto-screenshot on config.autoScreenshot and leaves it unset when absent", async function () {
     this.timeout(5000);
     const argsOn = setArgs(["node", "runTests.js", "--auto-screenshot"]);
     const configOn = await setConfig({ configPath: null, args: argsOn });
@@ -441,14 +568,14 @@ describe("Util tests", function () {
     const configOff = await setConfig({ configPath: null, args: argsOff });
     expect(configOff.autoScreenshot).to.equal(false);
 
-    // Schema default is false; absent flag yields false via AJV useDefaults.
+    // No schema default: an absent flag leaves the key unset, which the runner treats as on.
     const argsAbsent = setArgs(["node", "runTests.js", "--input", "."]);
     expect(argsAbsent.autoScreenshot).to.equal(undefined);
     const configAbsent = await setConfig({ configPath: null, args: argsAbsent });
-    expect(configAbsent.autoScreenshot).to.equal(false);
+    expect(configAbsent.autoScreenshot).to.equal(undefined);
   });
 
-  it("Yargs parses --auto-record / --no-auto-record as boolean", function () {
+  it("CLI parses --auto-record / --no-auto-record as boolean", function () {
     const on = setArgs(["node", "runTests.js", "--auto-record"]);
     expect(on.autoRecord).to.equal(true);
 
@@ -459,7 +586,7 @@ describe("Util tests", function () {
     expect(absent.autoRecord).to.equal(undefined);
   });
 
-  it("setConfig stores --auto-record on config.autoRecord and applies schema default when absent", async function () {
+  it("setConfig stores --auto-record on config.autoRecord and leaves it unset when absent", async function () {
     this.timeout(5000);
     const argsOn = setArgs(["node", "runTests.js", "--auto-record"]);
     const configOn = await setConfig({ configPath: null, args: argsOn });
@@ -469,14 +596,14 @@ describe("Util tests", function () {
     const configOff = await setConfig({ configPath: null, args: argsOff });
     expect(configOff.autoRecord).to.equal(false);
 
-    // Schema default is false; absent flag yields false via AJV useDefaults.
+    // No schema default: an absent flag leaves the key unset, which the runner treats as on.
     const argsAbsent = setArgs(["node", "runTests.js", "--input", "."]);
     expect(argsAbsent.autoRecord).to.equal(undefined);
     const configAbsent = await setConfig({ configPath: null, args: argsAbsent });
-    expect(configAbsent.autoRecord).to.equal(false);
+    expect(configAbsent.autoRecord).to.equal(undefined);
   });
 
-  it("Yargs parses --cache-dir as a string", function () {
+  it("CLI parses --cache-dir as a string", function () {
     const set = setArgs(["node", "runTests.js", "--cache-dir", "/tmp/ddc"]);
     expect(set.cacheDir).to.equal("/tmp/ddc");
 
@@ -488,7 +615,8 @@ describe("Util tests", function () {
     this.timeout(5000);
     const args = setArgs(["node", "runTests.js", "--cache-dir", "/tmp/ddc"]);
     const config = await setConfig({ configPath: null, args });
-    expect(config.cacheDir).to.equal("/tmp/ddc");
+    // Absolute, against the working directory (ADR 01165).
+    expect(config.cacheDir).to.equal(path.resolve("/tmp/ddc"));
 
     const argsAbsent = setArgs(["node", "runTests.js", "--input", "."]);
     const configAbsent = await setConfig({ configPath: null, args: argsAbsent });
@@ -496,7 +624,7 @@ describe("Util tests", function () {
     expect(configAbsent.cacheDir).to.equal(undefined);
   });
 
-  it("Yargs parses --browser-fallback as a string", function () {
+  it("CLI parses --browser-fallback as a string", function () {
     const set = setArgs(["node", "runTests.js", "--browser-fallback", "off"]);
     expect(set.browserFallback).to.equal("off");
 
@@ -517,26 +645,88 @@ describe("Util tests", function () {
     expect(configAbsent.browserFallback).to.equal("auto");
   });
 
-  it("setConfig ignores an invalid --browser-fallback value, keeping the validated config value", async function () {
-    this.timeout(5000);
-    const args = setArgs(["node", "runTests.js", "--browser-fallback", "sometimes"]);
-    const config = await setConfig({ configPath: null, args });
-    // Invalid CLI overrides are dropped (the schema-side enum is the contract);
-    // the validated default survives.
-    expect(config.browserFallback).to.equal("auto");
+  it("CLI rejects an invalid --browser-fallback value", function () {
+    expect(() => setArgs(["node", "runTests.js", "--browser-fallback", "sometimes"])).to.throw();
   });
 
-  it("Yargs parses --concurrent-runners as a string (bare flag yields empty string)", function () {
+  it("CLI parses --overwrite-screenshots; the bare flag means 'true'", function () {
+    for (const mode of ["true", "false", "aboveVariation"]) {
+      expect(setArgs(["node", "runTests.js", "--overwrite-screenshots", mode]).overwriteScreenshots).to.equal(mode);
+    }
+    expect(setArgs(["node", "runTests.js", "--overwrite-screenshots"]).overwriteScreenshots).to.equal("true");
+    expect(setArgs(["node", "runTests.js", "--input", "."]).overwriteScreenshots).to.equal(undefined);
+    expect(() => setArgs(["node", "runTests.js", "--overwrite-screenshots", "maybe"])).to.throw();
+  });
+
+  it("setConfig stores --overwrite-screenshots on config.overwriteScreenshots; absent leaves it unset", async function () {
+    this.timeout(5000);
+    for (const mode of ["true", "false", "aboveVariation"]) {
+      const args = setArgs(["node", "runTests.js", "--overwrite-screenshots", mode]);
+      const config = await setConfig({ configPath: null, args });
+      expect(config.overwriteScreenshots, `mode: ${mode}`).to.equal(mode);
+    }
+    const bare = await setConfig({ configPath: null, args: setArgs(["node", "runTests.js", "--overwrite-screenshots"]) });
+    expect(bare.overwriteScreenshots).to.equal("true");
+    const absent = await setConfig({ configPath: null, args: setArgs(["node", "runTests.js", "--input", "."]) });
+    expect(absent.overwriteScreenshots).to.equal(undefined);
+  });
+
+  it("CLI parses --concurrent-runners as a number or auto, and requires a value", function () {
     const numeric = setArgs(["node", "runTests.js", "--concurrent-runners", "4"]);
     expect(numeric.concurrentRunners).to.equal("4");
 
-    // Bare flag — string-typed options yield "" so the CPU-count mode is
-    // distinguishable from an absent flag.
-    const bare = setArgs(["node", "runTests.js", "--concurrent-runners"]);
-    expect(bare.concurrentRunners).to.equal("");
+    const auto = setArgs(["node", "runTests.js", "--concurrent-runners", "auto"]);
+    expect(auto.concurrentRunners).to.equal("auto");
+    expect(() => setArgs(["node", "runTests.js", "--concurrent-runners"])).to.throw();
+    expect(() => setArgs(["node", "runTests.js", "--concurrent-runners", "abc"])).to.throw();
 
     const absent = setArgs(["node", "runTests.js", "--input", "."]);
     expect(absent.concurrentRunners).to.equal(undefined);
+  });
+
+  it("CLI parses --shard as `<index>/<total>` (ADR 01275)", function () {
+    expect(setArgs(["node", "runTests.js", "--shard", "2/4"]).shard).to.equal("2/4");
+    expect(setArgs(["node", "runTests.js", "--input", "."]).shard).to.equal(undefined);
+    for (const bad of ["2-4", "/4", "2/0", "abc"]) {
+      expect(() => setArgs(["node", "runTests.js", "--shard", bad]), bad).to.throw(
+        "Expected `<index>/<total>`, like `2/4`."
+      );
+    }
+    for (const bad of ["5/4", "0/4"]) {
+      expect(() => setArgs(["node", "runTests.js", "--shard", bad]), bad).to.throw("Expected an index from 1 to 4.");
+    }
+  });
+
+  it("CLI parses --changed and --related, bare or with a value (ADR 01295)", function () {
+    expect(setArgs(["node", "runTests.js", "--changed"]).changed).to.equal(true);
+    expect(setArgs(["node", "runTests.js", "--changed", "origin/main"]).changed).to.equal("origin/main");
+    expect(setArgs(["node", "runTests.js", "--changed", "--input", "."]).changed).to.equal(true);
+    expect(setArgs(["node", "runTests.js", "--related"]).related).to.equal(true);
+    expect(setArgs(["node", "runTests.js", "--related", "a.ts, b.md"]).related).to.equal("a.ts, b.md");
+    expect(setArgs(["node", "runTests.js", "--input", "."]).changed).to.equal(undefined);
+    expect(() => setArgs(["node", "runTests.js", "--related", "a", "--related", "b"])).to.throw(
+      "Give it once, as a comma-separated list"
+    );
+  });
+
+  it("setConfig maps --changed and --related to config (ADR 01295)", async function () {
+    this.timeout(5000);
+    const set = (argv) => setConfig({ configPath: null, args: setArgs(["node", "runTests.js", ...argv]) });
+    expect((await set(["--changed"])).changed).to.equal(true);
+    expect((await set(["--changed", "v2"])).changed).to.equal("v2");
+    expect((await set(["--related"])).related).to.equal(true);
+    expect((await set(["--related", " a.ts, ,b.md "])).related).to.deep.equal(["a.ts", "b.md"]);
+    const absent = await set(["--input", "."]);
+    expect(absent.changed).to.equal(undefined);
+    expect(absent.related).to.equal(undefined);
+  });
+
+  it("setConfig maps --shard to config.shard, over a config value", async function () {
+    this.timeout(5000);
+    const config = await setConfig({ configPath: null, args: setArgs(["node", "runTests.js", "--shard", "3/4"]) });
+    expect(config.shard).to.equal("3/4");
+    const absent = await setConfig({ configPath: null, args: setArgs(["node", "runTests.js", "--input", "."]) });
+    expect(absent.shard).to.equal(undefined);
   });
 
   it("setConfig maps --concurrent-runners to config.concurrentRunners", async function () {
@@ -553,52 +743,21 @@ describe("Util tests", function () {
     });
     expect(configNumeric.concurrentRunners).to.equal(4);
 
-    // Bare flag and explicit `true` opt into CPU-count mode (resolved to a
-    // concrete integer by the core runner, not here).
-    const argsBare = setArgs(["node", "runTests.js", "--concurrent-runners"]);
+    // `auto` and `true` opt into CPU-count mode (resolved to a concrete
+    // integer by the core runner, not here).
+    const argsBare = setArgs(["node", "runTests.js", "--concurrent-runners", "auto"]);
     const configBare = await setConfig({ configPath: null, args: argsBare });
     expect(configBare.concurrentRunners).to.equal(true);
 
-    const argsTrue = setArgs([
-      "node",
-      "runTests.js",
-      "--concurrent-runners",
-      "true",
-    ]);
+    const argsTrue = setArgs(["node", "runTests.js", "--concurrent-runners", "true"]);
     const configTrue = await setConfig({ configPath: null, args: argsTrue });
     expect(configTrue.concurrentRunners).to.equal(true);
-
-    // Case-insensitive — "True" should not fall through to Number() (NaN).
-    const argsTrueCap = setArgs([
-      "node",
-      "runTests.js",
-      "--concurrent-runners",
-      "True",
-    ]);
-    const configTrueCap = await setConfig({
-      configPath: null,
-      args: argsTrueCap,
-    });
-    expect(configTrueCap.concurrentRunners).to.equal(true);
 
     // Absent flag — schema default 1 via AJV useDefaults.
     const argsAbsent = setArgs(["node", "runTests.js", "--input", "."]);
     expect(argsAbsent.concurrentRunners).to.equal(undefined);
     const configAbsent = await setConfig({ configPath: null, args: argsAbsent });
     expect(configAbsent.concurrentRunners).to.equal(1);
-  });
-
-  it("setConfig ignores invalid --concurrent-runners values", async function () {
-    this.timeout(5000);
-    // CLI overrides land after config_v3 validation, so the override block
-    // must not let NaN or non-positive counts through (they'd silently
-    // degrade to sequential execution). Invalid values are warned about and
-    // dropped — the validated default stays.
-    for (const bad of ["abc", "1.5", "0"]) {
-      const args = setArgs(["node", "runTests.js", "--concurrent-runners", bad]);
-      const config = await setConfig({ configPath: null, args });
-      expect(config.concurrentRunners, `value: ${bad}`).to.equal(1);
-    }
   });
 
   it("setConfig ignores empty --cache-dir override", async function () {
@@ -610,28 +769,23 @@ describe("Util tests", function () {
     expect(config.cacheDir).to.equal(undefined);
   });
 
-  it("setConfig applies a whitespace-only --cache-dir verbatim (runtime neutralizes it)", async function () {
+  it("setConfig ignores a whitespace-only --cache-dir", async function () {
     this.timeout(5000);
     const args = setArgs(["node", "runTests.js", "--cache-dir", "   "]);
     const config = await setConfig({ configPath: null, args });
-    // Assignment-only contract: setConfig no longer sanitizes per-flag. The
-    // value is stored as-is; getCacheDir() trims it to nothing and falls back
-    // to the default at the consumption site (see runtime-cache-dir.test.js).
-    expect(config.cacheDir).to.equal("   ");
+    expect(config.cacheDir).to.equal(undefined);
   });
 
-  it("setConfig applies --cache-dir verbatim without trimming", async function () {
+  it("setConfig trims --cache-dir and makes it absolute", async function () {
     this.timeout(5000);
     const args = setArgs(["node", "runTests.js", "--cache-dir", "  /tmp/dd  "]);
     const config = await setConfig({ configPath: null, args });
-    // No per-flag trim in the override block; trimming is deferred to
-    // getCacheDir() in runtime/cacheDir.ts.
-    expect(config.cacheDir).to.equal("  /tmp/dd  ");
+    expect(config.cacheDir).to.equal(path.resolve("/tmp/dd"));
   });
 
   it("setConfig stores --reporters arg on config.reporters", async function () {
     this.timeout(5000);
-    const args = setArgs(["node", "runTests.js", "--reporters", "html", "terminal"]);
+    const args = setArgs(["node", "runTests.js", "--reporters", "html, terminal"]);
     const config = await setConfig({ configPath: null, args });
     expect(config.reporters).to.deep.equal(["html", "terminal"]);
   });
@@ -641,9 +795,9 @@ describe("Util tests", function () {
     const args = setArgs(["node", "runTests.js", "--input", "."]);
     expect(args.reporters).to.be.undefined;
     const config = await setConfig({ configPath: null, args });
-    // Schema default is ["terminal", "json", "runFolder"] — AJV useDefaults
+    // Schema default is ["terminal", "runFolder"] — AJV useDefaults
     // applies it during validation when the --reporters arg is not provided.
-    expect(config.reporters).to.deep.equal(["terminal", "json", "runFolder"]);
+    expect(config.reporters).to.deep.equal(["terminal", "runFolder"]);
   });
 
   it("outputResults uses config.reporters as source of truth", async function () {
@@ -783,7 +937,7 @@ describe("Util tests", function () {
             path.resolve(process.cwd(), "input.spec.json"),
             path.resolve(process.cwd(), "anotherInput.spec.json"),
           ],
-          output: process.cwd(),
+          outputDir: process.cwd(),
           recursive: true,
         },
       },
@@ -833,7 +987,7 @@ describe("Util tests", function () {
     // Check that input file exists
     expect(fs.existsSync(inputResultsPath)).to.equal(true);
     // Output results
-    await outputResults(null, outputResultsPath, inputResultsJSON);
+    await outputResults({ reporters: ["json"] }, outputResultsPath, inputResultsJSON);
     // Check that output file exists
     expect(fs.existsSync(outputResultsPath)).to.equal(true);
     // Clean up
@@ -1212,6 +1366,70 @@ describe("Util tests", function () {
   });
 });
 
+describe("--version", function () {
+  it("prints unknown when its own package.json can't be found", function () {
+    // Make ownVersion() come back undefined: drop its cache and fail every
+    // package.json read until the walk gives up.
+    _resetCacheForTests();
+    const readFileSync = fs.readFileSync;
+    const printed = [];
+    fs.readFileSync = (p, ...rest) => {
+      if (String(p).endsWith("package.json")) throw new Error("no package.json");
+      return readFileSync(p, ...rest);
+    };
+    try {
+      const program = buildProgram({ runTests: () => {} });
+      program.configureOutput({ writeOut: (s) => printed.push(s) });
+      // exitOverride() turns commander's exit after printing into a throw.
+      expect(() => program.parse(["--version"], { from: "user" })).to.throw();
+    } finally {
+      fs.readFileSync = readFileSync;
+      _resetCacheForTests();
+    }
+    expect(printed).to.deep.equal(["unknown\n"]);
+  });
+});
+
+describe("own package.json edge cases", function () {
+  // Serve `pkg` (or a read failure, for null) in place of doc-detective's own
+  // package.json while `run` runs, with ownVersion()'s cache dropped around it.
+  function withOwnPackage(pkg, run) {
+    const own = path.resolve("package.json");
+    _resetCacheForTests();
+    const readFileSync = fs.readFileSync;
+    fs.readFileSync = (p, ...rest) => {
+      if (pkg === null && String(p).endsWith("package.json")) throw new Error("no package.json");
+      if (pkg !== null && path.resolve(String(p)) === own) return JSON.stringify(pkg);
+      return readFileSync(p, ...rest);
+    };
+    try {
+      return run();
+    } finally {
+      fs.readFileSync = readFileSync;
+      _resetCacheForTests();
+    }
+  }
+
+  it("sets DOC_DETECTIVE_META's dist_version to unknown when its own package.json can't be found", function () {
+    const meta = process.env.DOC_DETECTIVE_META;
+    delete process.env.DOC_DETECTIVE_META;
+    try {
+      withOwnPackage(null, () => setMeta());
+      expect(JSON.parse(process.env.DOC_DETECTIVE_META).dist_version).to.equal("unknown");
+    } finally {
+      if (meta === undefined) delete process.env.DOC_DETECTIVE_META;
+      else process.env.DOC_DETECTIVE_META = meta;
+    }
+  });
+
+  it("reports installed doc-detective-* packages when its package.json has no devDependencies", function () {
+    const data = withOwnPackage({ name: "doc-detective", version: "9.9.9", dependencies: {} }, () => getVersionData());
+    expect(data.error).to.equal(undefined);
+    expect(data.main["doc-detective"].version).to.equal("9.9.9");
+    expect(data.dependencies["doc-detective-common"].expected).to.equal("not specified in main package");
+  });
+});
+
 describe("appendQueryParams", function () {
   it("returns URL unchanged when params is undefined, null, or empty", function () {
     const url = "https://example.com/foo";
@@ -1356,14 +1574,11 @@ describe("terminalReporter zero-tests-ran warning", function () {
     };
   }
 
-  it("prints a yellow 'No tests were run' warning when totalTests === 0", async function () {
+  it("prints a 'No tests were run' warning when totalTests === 0", async function () {
     const results = makeResults({ pass: 0, fail: 0, warning: 0, skipped: 0 });
     const captured = await runReporter({}, results);
     const joined = captured.join("\n");
     expect(joined).to.include("No tests were run");
-    // The warning line carries the yellow ANSI escape.
-    const warningLine = captured.find((l) => l.includes("No tests were run"));
-    expect(warningLine).to.match(/\x1b\[33m/);
   });
 
   it("includes a filter hint when config has filters and totalTests === 0", async function () {
@@ -1431,6 +1646,9 @@ describe("runSpecs filter short-circuit", function () {
     expect(result.summary.tests.warning).to.equal(0);
     expect(result.summary.tests.skipped).to.equal(0);
     expect(result.summary.specs.pass).to.equal(0);
+    // Run metadata is present even when nothing ran (ADR 01163).
+    expect(new Date(result.startedAt).toISOString()).to.equal(result.startedAt);
+    expect(result.environment.nodeVersion).to.equal(process.versions.node);
   });
 });
 
@@ -1460,6 +1678,324 @@ describe("runViaApi filter short-circuit", function () {
     expect(result.specs).to.deep.equal([]);
     expect(result.summary.tests.pass).to.equal(0);
     expect(result.summary.tests.fail).to.equal(0);
+    // Run metadata matches runSpecs' short-circuit (ADR 01163).
+    expect(new Date(result.startedAt).toISOString()).to.equal(result.startedAt);
+    expect(result.environment.nodeVersion).to.equal(process.versions.node);
+  });
+
+  // ADR 01186: an API failure throws instead of resolving `{status, error}`,
+  // which reporters would have treated as a report.
+  describe("failures", function () {
+    let server;
+    let previousUrl;
+    const serve = (handler) =>
+      new Promise((resolve) => {
+        server = http.createServer(handler).listen(0, "127.0.0.1", () => {
+          process.env.DOC_DETECTIVE_API_URL = `http://127.0.0.1:${server.address().port}`;
+          resolve();
+        });
+      });
+    beforeEach(function () {
+      previousUrl = process.env.DOC_DETECTIVE_API_URL;
+    });
+    afterEach(function () {
+      if (previousUrl === undefined) delete process.env.DOC_DETECTIVE_API_URL;
+      else process.env.DOC_DETECTIVE_API_URL = previousUrl;
+      server?.close();
+      server = undefined;
+    });
+    const resolvedTests = { config: {}, specs: [{ specId: "s1", tests: [{ testId: "t1" }] }] };
+
+    it("throws when the API refuses the run", async function () {
+      await serve((req, res) => {
+        res.writeHead(401, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "bad key" }));
+      });
+      let error;
+      await runViaApi({ resolvedTests, apiKey: "fake-key" }).catch((e) => (error = e));
+      expect(error?.message).to.equal(
+        "Couldn't run tests through the Doc Detective API: creating the run returned HTTP 401 (bad key)."
+      );
+    });
+
+    it("throws when the API's report isn't JSON", async function () {
+      await serve((req, res) => {
+        res.writeHead(req.url === "/runs" ? 201 : 200, { "Content-Type": "application/json" });
+        if (req.url === "/runs") return res.end(JSON.stringify({ run: { runId: "r1" } }));
+        if (req.url === "/runs/r1/start") return res.end("{}");
+        res.end(JSON.stringify({ status: "completed", report: "not json" }));
+      });
+      let error;
+      await runViaApi({ resolvedTests, apiKey: "fake-key" }).catch((e) => (error = e));
+      expect(error?.message).to.equal("Couldn't run tests through the Doc Detective API: its report isn't valid JSON.");
+    });
+
+    // runTests already filtered and sharded the slice (ADR 01275).
+    it("sends a presharded slice as is, without filtering it again", async function () {
+      await serve((req, res) => {
+        res.writeHead(401, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "bad key" }));
+      });
+      const specs = [{ specId: "s1", tests: [{ testId: "t1" }] }];
+      const sliced = { config: { specFilter: ["^elsewhere$"] }, specs };
+      const shard = { index: 1, total: 2, specs: 1, runSpecs: 2, specKeys: ["s1.json#s1"], specDigests: [""], runKey: "a".repeat(64) };
+      const lines = [];
+      const original = process.stderr.write;
+      process.stderr.write = (chunk) => {
+        lines.push(String(chunk));
+        return true;
+      };
+      let error;
+      try {
+        await runViaApi({ resolvedTests: sliced, apiKey: "fake-key", sharded: { specs, shard } }).catch((e) => (error = e));
+      } finally {
+        process.stderr.write = original;
+      }
+      // It reached the API, and said nothing about filters.
+      expect(error?.message).to.equal(
+        "Couldn't run tests through the Doc Detective API: creating the run returned HTTP 401 (bad key)."
+      );
+      expect(lines.join("")).to.not.include("matched the configured filters");
+    });
+
+    it("throws when the API can't be reached", async function () {
+      await serve((req, res) => res.end());
+      await new Promise((resolve) => server.close(resolve));
+      let error;
+      await runViaApi({ resolvedTests, apiKey: "fake-key" }).catch((e) => (error = e));
+      expect(error?.message).to.match(/^Couldn't run tests through the Doc Detective API: couldn't reach it \(\w+\)\.$/);
+    });
+  });
+});
+
+describe("parseShard (ADR 01275)", function () {
+  it("parses `<index>/<total>`", function () {
+    expect(parseShard("2/4")).to.deep.equal({ index: 2, total: 4 });
+    expect(parseShard("1/1")).to.deep.equal({ index: 1, total: 1 });
+  });
+
+  it("throws the ADR's message when index is above total", function () {
+    expect(() => parseShard("5/4")).to.throw(
+      "Couldn't start the run: `shard` index 5 is above its total, 4. Set `shard` to a value from `1/4` to `4/4`."
+    );
+  });
+
+  it("throws a Couldn't message for numbers past the safe-integer range", function () {
+    for (const value of ["9007199254740993/9007199254740992", `1/${"9".repeat(309)}`]) {
+      expect(() => parseShard(value), value).to.throw(
+        `Couldn't start the run: \`shard\` must use whole numbers up to 9007199254740991, not \`${value}\`.`
+      );
+    }
+  });
+
+  it("throws a Couldn't message for a malformed value", function () {
+    for (const value of ["2-4", "0/4", "/4", "", 2]) {
+      expect(() => parseShard(value), JSON.stringify(value)).to.throw(/^Couldn't start the run: `shard` must be `<index>\/<total>`/);
+    }
+  });
+});
+
+describe("shardConfigKey (ADR 01276)", function () {
+  const base = (root) => ({
+    input: path.join(root, "docs"),
+    beforeAll: [path.join(root, "setup.spec.json")],
+    retries: 1,
+    origin: "https://example.com",
+  });
+
+  it("ignores per-shard and per-machine keys and the checkout's path", function () {
+    const a = shardConfigKey({ ...base("/work/a"), shard: "1/3", output: "one.json", outputDir: "/work/a/out", reporters: ["terminal"], configId: "x", configPath: "/work/a/config.json", logLevel: "info", concurrentRunners: 1, environment: { platform: "linux" } }, "/work/a");
+    const b = shardConfigKey({ ...base("/elsewhere/b"), shard: "2/3", output: "two.json", outputDir: "/tmp/out", reporters: ["json"], configId: "y", configPath: "/x/config.json", logLevel: "debug", concurrentRunners: 4, environment: { platform: "win32" } }, "/elsewhere/b");
+    expect(a).to.match(/^[0-9a-f]{64}$/);
+    expect(a).to.equal(b);
+  });
+
+  it("ignores key order", function () {
+    const config = base("/w");
+    const reversed = Object.fromEntries(Object.entries(config).reverse());
+    expect(shardConfigKey(config, "/w")).to.equal(shardConfigKey(reversed, "/w"));
+  });
+
+  it("changes with any key that changes what a spec does", function () {
+    const key = shardConfigKey(base("/w"), "/w");
+    for (const change of [{ retries: 2 }, { origin: "https://other.example" }, { beforeAll: ["/w/other.spec.json"] }, { runOn: [{ platforms: ["linux"] }] }]) {
+      expect(shardConfigKey({ ...base("/w"), ...change }, "/w"), JSON.stringify(change)).to.not.equal(key);
+    }
+  });
+});
+
+describe("selectShard (ADR 01275)", function () {
+  const main = (n) =>
+    Array.from({ length: n }, (_, i) => ({ specId: `spec-${String(i).padStart(2, "0")}`, contentPath: `/docs/${i}.md`, tests: [] }));
+  const ids = (specs) => specs.map((s) => s.specId).sort();
+  const shuffle = (list) => list.map((v, i) => [((i * 7919) % 13) + i / 100, v]).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+
+  it("partitions main specs disjointly and completely, with sizes within one", function () {
+    for (const n of [0, 1, 2, 5, 7]) {
+      const specs = main(n);
+      for (let total = 1; total <= n + 2; total++) {
+        const slices = [];
+        for (let index = 1; index <= total; index++) {
+          const result = selectShard(specs, { index, total });
+          // Every spec here is main-phase, so the slice is all of `specs`.
+          expect(result.mainCount).to.equal(result.specs.length);
+          expect(result.runSpecs).to.equal(n);
+          slices.push(ids(result.specs));
+        }
+        const all = slices.flat();
+        expect(new Set(all).size, `n=${n} total=${total}`).to.equal(all.length);
+        expect(all.sort()).to.deep.equal(ids(specs));
+        const sizes = slices.map((s) => s.length);
+        expect(Math.max(...sizes) - Math.min(...sizes)).to.be.at.most(1);
+      }
+    }
+  });
+
+  it("doesn't depend on input order", function () {
+    const specs = main(9);
+    for (let index = 1; index <= 4; index++) {
+      expect(ids(selectShard(shuffle(specs), { index, total: 4 }).specs)).to.deep.equal(
+        ids(selectShard(specs, { index, total: 4 }).specs)
+      );
+    }
+  });
+
+  it("deals specs out by `specId` order", function () {
+    const specs = [{ specId: "c" }, { specId: "a" }, { specId: "b" }];
+    // The slice keeps input order; membership follows `specId` order.
+    expect(selectShard(specs, { index: 1, total: 2 }).specs.map((s) => s.specId)).to.deep.equal(["c", "a"]);
+    expect(selectShard(specs, { index: 2, total: 2 }).specs.map((s) => s.specId)).to.deep.equal(["b"]);
+  });
+
+  it("breaks `specId` ties by absolute source path", function () {
+    const specs = [
+      { specId: "same", contentPath: "/z.md" },
+      { specId: "same", contentPath: "/a.md" },
+    ];
+    expect(selectShard(specs, { index: 1, total: 2 }).specs[0].contentPath).to.equal("/a.md");
+    expect(selectShard(specs, { index: 2, total: 2 }).specs[0].contentPath).to.equal("/z.md");
+  });
+
+  it("breaks a remote spec's `specId` tie by its download, not its per-run copy", function () {
+    // Each run copies a download into a random folder, so two machines can
+    // order the copies either way. The download's name is the same on both.
+    const machine = (copyA, copyB) => {
+      const remoteFiles = new Map([
+        [path.resolve(copyA), path.resolve("/dl/1111_a.md")],
+        [path.resolve(copyB), path.resolve("/dl/2222_b.md")],
+      ]);
+      const specs = [
+        { specId: "same", contentPath: copyA, source: "a" },
+        { specId: "same", contentPath: copyB, source: "b" },
+      ];
+      return [specs, remoteFiles];
+    };
+    for (const [specs, remoteFiles] of [machine("/tmp/x1/a.md", "/tmp/x2/b.md"), machine("/tmp/x9/a.md", "/tmp/x0/b.md")]) {
+      for (const order of [specs, [...specs].reverse()]) {
+        expect(selectShard(order, { index: 1, total: 2 }, remoteFiles).specs[0].source).to.equal("a");
+        expect(selectShard(order, { index: 2, total: 2 }, remoteFiles).specs[0].source).to.equal("b");
+      }
+    }
+  });
+
+  it("keys each main spec by its cwd-relative source and `specId`", function () {
+    const specs = [
+      { specId: "b", contentPath: path.resolve("docs", "b.md") },
+      { specId: "a", contentPath: path.resolve("docs", "a.md") },
+      { specId: "inline" },
+      { specId: "setup", contentPath: path.resolve("setup.md"), _phase: "beforeAll" },
+    ];
+    expect(selectShard(specs, { index: 1, total: 2 }).specKeys).to.deep.equal(["docs/a.md#a", "#inline"]);
+    expect(selectShard(specs, { index: 2, total: 2 }).specKeys).to.deep.equal(["docs/b.md#b"]);
+  });
+
+  it("keys a spec by its own file, not the page its `contentPath` names", function () {
+    const page = path.resolve("docs", "page.md");
+    const specs = [
+      { specId: "same", contentPath: page, _specFile: path.resolve("specs", "one.spec.json") },
+      { specId: "same", contentPath: page, _specFile: path.resolve("specs", "two.spec.json") },
+    ];
+    const keys = [1, 2].flatMap((index) => selectShard(specs, { index, total: 2 }).specKeys);
+    expect(keys.sort()).to.deep.equal(["specs/one.spec.json#same", "specs/two.spec.json#same"]);
+  });
+
+  it("reports each spec's digest beside its key, and folds it into `runKey`", function () {
+    const spec = (digest) => [{ specId: "a", _specFile: path.resolve("a.spec.json"), _specDigest: digest }];
+    const one = selectShard(spec("d1"), { index: 1, total: 1 });
+    expect(one.specDigests).to.deep.equal(["d1"]);
+    const sha = (value) => require("node:crypto").createHash("sha256").update(JSON.stringify(value)).digest("hex");
+    expect(one.runKey).to.equal(sha([["a.spec.json#a", "d1"]]));
+    expect(selectShard(spec("d2"), { index: 1, total: 1 }).runKey).to.not.equal(one.runKey);
+    expect(selectShard([{ specId: "x" }], { index: 1, total: 1 }).specDigests).to.deep.equal([""]);
+  });
+
+  it("digests an unreadable spec file as empty, and says why at debug level", function () {
+    const missing = path.resolve("no-such-dir", "missing.spec.json");
+    const lines = [];
+    const original = process.stderr.write;
+    process.stderr.write = (chunk) => {
+      lines.push(String(chunk));
+      return true;
+    };
+    let digest;
+    try {
+      expect(specFileDigest(missing)).to.equal("");
+      digest = specFileDigest(missing, { logLevel: "debug" });
+    } finally {
+      process.stderr.write = original;
+    }
+    expect(digest).to.equal("");
+    expect(lines.join("")).to.include(`Couldn't read \`${missing}\` for its content digest, so its digest is empty: it doesn't exist.`);
+  });
+
+  it("keys a remote spec by its download's name", function () {
+    const copy = path.resolve("/tmp/x1/a.md");
+    const remoteFiles = new Map([[copy, path.resolve("/dl/1111_a.md")]]);
+    expect(selectShard([{ specId: "a", contentPath: copy }], { index: 1, total: 1 }, remoteFiles).specKeys).to.deep.equal([
+      "1111_a.md#a",
+    ]);
+  });
+
+  it("gives every shard the same `runKey`: the SHA-256 of the run's sorted keys and digests", function () {
+    const specs = main(5).map((spec) => ({ ...spec, contentPath: path.resolve(spec.contentPath.slice(1)) }));
+    const all = specs.map((spec) => `${spec.contentPath.slice(process.cwd().length + 1).split(path.sep).join("/")}#${spec.specId}`).sort();
+    // Specs without a file have an empty digest.
+    const expected = require("node:crypto").createHash("sha256").update(JSON.stringify(all.map((key) => [key, ""]))).digest("hex");
+    for (let index = 1; index <= 3; index++) {
+      expect(selectShard(specs, { index, total: 3 }).runKey).to.equal(expected);
+    }
+    expect(selectShard(specs.slice(1), { index: 1, total: 3 }).runKey).to.not.equal(expected);
+    expect(selectShard([], { index: 1, total: 3 }).runKey).to.equal(
+      require("node:crypto").createHash("sha256").update("[]").digest("hex")
+    );
+  });
+
+  it("keeps setup and teardown specs on every shard, in place", function () {
+    const specs = [
+      { specId: "setup", _phase: "beforeAll" },
+      { specId: "legacy", _phase: "beforeAny" },
+      ...main(3),
+      { specId: "teardown", _phase: "afterAll" },
+    ];
+    for (let index = 1; index <= 5; index++) {
+      const { specs: out, mainCount, runSpecs } = selectShard(specs, { index, total: 5 });
+      expect(out.map((s) => s.specId)).to.include.members(["setup", "legacy", "teardown"]);
+      expect(out[0].specId).to.equal("setup");
+      expect(out[out.length - 1].specId).to.equal("teardown");
+      expect(runSpecs).to.equal(3);
+      expect(mainCount).to.equal(index <= 3 ? 1 : 0);
+    }
+  });
+});
+
+describe("phaseOf", function () {
+  it("maps `beforeAny` to `beforeAll` and anything unknown to `main`", function () {
+    expect(phaseOf({ _phase: "beforeAll" })).to.equal("beforeAll");
+    expect(phaseOf({ _phase: "beforeAny" })).to.equal("beforeAll");
+    expect(phaseOf({ _phase: "afterAll" })).to.equal("afterAll");
+    expect(phaseOf({ _phase: "__proto__" })).to.equal("main");
+    expect(phaseOf({ _phase: "BEFOREANY" })).to.equal("main");
+    expect(phaseOf(undefined)).to.equal("main");
   });
 });
 

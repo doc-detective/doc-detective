@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 // axios loads lazily, keeping startup light (test/startup-modules.test.js).
 import { loadAxios } from "./utils.js";
+import { envFlag } from "../envFlag.js";
 import type { ChildProcess } from "node:child_process";
 
 // Opt-in reuse of browser-pool Appium servers across runTests calls in one
@@ -10,11 +11,18 @@ import type { ChildProcess } from "node:child_process";
 // back here, and the next run with an identical key takes them instead of
 // paying Appium startup again.
 
-export type Server = { port: number; process: ChildProcess | null; display?: string };
+export type Server = {
+  port: number;
+  process: ChildProcess | null;
+  display?: string;
+  // Set until the server is ready: how its process ended, if it did, and the
+  // end of what it printed (ADR 01305).
+  startup?: { ended?: string; output: string };
+};
 type ServerCache = ReturnType<typeof createServerCache>;
 
 function reuseAppiumEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return ["true", "1"].includes(String(env.DOC_DETECTIVE_REUSE_APPIUM ?? ""));
+  return envFlag("DOC_DETECTIVE_REUSE_APPIUM", env);
 }
 
 // Node `--import` preload for a reusable server: exit once stdin closes. The

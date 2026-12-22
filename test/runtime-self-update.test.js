@@ -2,8 +2,11 @@ import {
   checkForUpdate,
   compareVersions,
   detectInstallMode,
+  REEXEC_MARKER,
   selfUpdate,
+  updateCheckAllowed,
 } from "../dist/runtime/selfUpdate.js";
+import { isCI } from "../dist/envFlag.js";
 import { EventEmitter } from "node:events";
 
 before(async function () {
@@ -88,10 +91,35 @@ describe("runtime/selfUpdate", function () {
       expect(res.latest).to.equal(null);
     });
 
+    it("skips the registry check when its own version is unknown", async function () {
+      // ownVersion() is undefined when doc-detective's package.json can't be
+      // found; there's nothing to compare the registry's latest against.
+      let calls = 0;
+      const http = { get: async () => (calls++, { data: { "dist-tags": { latest: "4.6.0" } } }) };
+      const res = await checkForUpdate(undefined, { http, logger: () => {} });
+      expect(res).to.deep.equal({ latest: null, newer: false });
+      expect(calls).to.equal(0);
+    });
+
     it("returns { newer: false } when the registry response shape is malformed", async function () {
       const http = fakeHttp({ "dist-tags": {} });
       const res = await checkForUpdate("4.5.0", { http, logger: () => {} });
       expect(res.newer).to.equal(false);
+    });
+
+    it("the default logger sends the new-major notice to stderr, not stdout", async function () {
+      const out = [], err = [];
+      const { log, error } = console;
+      console.log = (m) => out.push(m);
+      console.error = (m) => err.push(m);
+      try {
+        await checkForUpdate("4.5.0", { http: fakeHttp({ "dist-tags": { latest: "5.0.0" } }) });
+      } finally {
+        console.log = log;
+        console.error = error;
+      }
+      expect(out.join(" ")).to.not.include("npm i doc-detective@5");
+      expect(err.join(" ")).to.include("npm i doc-detective@5");
     });
 
     it("falls back to the default logger when deps.logger is omitted", async function () {
@@ -227,6 +255,41 @@ describe("runtime/selfUpdate", function () {
         process.exit = savedExit;
       }
       expect(exitArg).to.equal(1);
+    });
+
+    // The child gets the original argv, so `--auto-update` sets autoUpdate
+    // true there; only the internal marker keeps it from checking again.
+    it("marks the re-exec, so the child never checks for updates again", async function () {
+      const savedExit = process.exit;
+      const spawner = fakeSpawner();
+      try {
+        process.exit = () => {};
+        await selfUpdate("4.6.0", "npx", { logger: () => {}, spawn: spawner });
+      } finally {
+        process.exit = savedExit;
+      }
+      const childEnv = spawner.calls[0].opts.env;
+      expect(childEnv[REEXEC_MARKER]).to.equal("1");
+      expect(updateCheckAllowed({ autoUpdate: true }, childEnv)).to.equal(false);
+    });
+  });
+
+  describe("isCI", function () {
+    it("is true when CI is set to anything non-empty", function () {
+      expect(isCI({ CI: "true" })).to.equal(true);
+      expect(isCI({ CI: "1" })).to.equal(true);
+      expect(isCI({ CI: "" })).to.equal(false);
+      expect(isCI({})).to.equal(false);
+    });
+  });
+
+  describe("updateCheckAllowed", function () {
+    it("follows config, CI, and the re-exec marker", function () {
+      expect(updateCheckAllowed({ autoUpdate: true }, {})).to.equal(true);
+      expect(updateCheckAllowed({}, {})).to.equal(true);
+      expect(updateCheckAllowed({ autoUpdate: false }, {})).to.equal(false);
+      expect(updateCheckAllowed({ autoUpdate: true }, { CI: "true" })).to.equal(false);
+      expect(updateCheckAllowed({ autoUpdate: true }, { [REEXEC_MARKER]: "1" })).to.equal(false);
     });
   });
 });

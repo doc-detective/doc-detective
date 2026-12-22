@@ -3,10 +3,17 @@ name: Commitlint
 on:
   pull_request:
     types: [opened, reopened, synchronize, edited]
+  # `lint` is a required check, so it must report in the merge queue (ADR 01293).
+  merge_group:
 
 permissions:
   contents: read
   pull-requests: read
+
+# A newer push makes this run moot (ADR 01250).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint:
@@ -19,9 +26,16 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: 'npm'
           cache-dependency-path: package-lock.json
+
+      # Needs no dependencies. The checkout is the PR merge commit, so ADRs the
+      # base gained since the branch point are in the tree too.
+      - name: Check ADR numbers
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: node scripts/check-adr-numbers.cjs "$BASE_SHA"
 
       - run: npm ci --ignore-scripts
         env:
@@ -30,5 +44,7 @@ jobs:
           # postinstall work (browsers, drivers) to keep the job fast.
           HUSKY: '0'
 
+      # The queue's merge commits aren't the PR's own; the PR run checked those.
       - name: Validate PR commits
+        if: github.event_name == 'pull_request'
         run: npx commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose

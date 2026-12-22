@@ -2,9 +2,11 @@
 title: docker-image (alpha)
 ---
 
-> This repo is in alpha. It's not ready for production use.
+> The Docker image is in alpha. It's not ready for production use.
 
-[`docker-image`](https://github.com/doc-detective/docker-image) runs Doc Detective in a container. Doc Detective runs on most machines as-is. This Docker image simplifies installing and running it on machines without Node.js, or with heightened security requirements.
+The Docker image runs Doc Detective in a container. Doc Detective runs on most machines as-is. This Docker image simplifies installing and running it on machines without Node.js, or with heightened security requirements.
+
+The image's configs live in the [`doc-detective`](doc-detective) repo, in [`src/container/`](https://github.com/doc-detective/doc-detective/tree/main/src/container). The separate [`docker-image`](https://github.com/doc-detective/docker-image) repo is archived. For the reasoning, see [ADR 00147](https://github.com/doc-detective/doc-detective/blob/main/adrs/00147-merge-docker-configs-into-monorepo.md).
 
 ## Supported platforms
 
@@ -27,8 +29,10 @@ The Docker image includes:
 
 - **Node.js and Doc Detective**: The core testing framework
 - **Python 3**: Python interpreter (3.11.2 on Linux, 3.13.1 on Windows) with pip and venv for running Python scripts via the `runCode` action
+- **`runCode` toolchains**: The toolchain for every built-in [`runCode` language](/docs/actions/runcode#languages). The image build runs `doc-detective install languages`, which puts them in Doc Detective's cache, so `runCode` steps run without a download. They aren't on the container's `PATH`. To use one from a `runShell` step, or to add a toolchain for your own language, see [Docker and headless](/docs/ci/docker-and-headless).
 - **Browsers**: Firefox for browser-based tests on every architecture, plus Google Chrome on `amd64` (Chrome has no native `linux/arm64` build)
+- **FFmpeg and Xvfb** (Linux): screen recording, with a virtual display so headless Firefox, headed contexts, and native apps can be recorded
 - **DITA-OT**: DITA Open Toolkit for DITA content transformation
 - **Java Runtime**: Required for DITA-OT operations
 
-This repo depends on [`doc-detective`](doc-detective) for performing the tests.
+The image installs [`doc-detective`](doc-detective) to perform the tests.

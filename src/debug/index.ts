@@ -17,8 +17,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { getVersionData } from "../utils.js";
+import { packageRoot } from "../runtime/heavyDeps.js";
 import { getBrowserDiagnostics } from "../core/config.js";
 import { collectSystemInfo, type SystemInfo } from "./system.js";
 import { probeAllTools, type ToolResult } from "./tools.js";
@@ -62,6 +62,8 @@ export interface PrintDebugOptions {
    * implicit full env dump unless they explicitly ask for it.
    */
   includeEnv?: boolean;
+  /** Print the data as JSON on stdout, instead of the text document. */
+  json?: boolean;
   /**
    * When set, the dump is written into this directory as two timestamped
    * files — `debug-<timestamp>.txt` and `debug-<timestamp>.json` — using
@@ -71,7 +73,7 @@ export interface PrintDebugOptions {
    */
   outDir?: string;
   /**
-   * The raw parsed CLI args (yargs argv). Used only by the Config provenance
+   * The raw parsed CLI args. Used only by the Config provenance
    * section to report which flags overrode the validated config. Optional so
    * unit tests can call `printDebug` without synthesizing argv.
    */
@@ -306,40 +308,14 @@ function collectDocDetective(): DocDetectiveData {
 }
 
 // Resolve where the running doc-detective is loaded from. `loadedFrom` is
-// the package root (the first ancestor of this module with a package.json),
-// which differs between a project-local `node_modules` install, a global
-// install, and an `npx` cache dir. `entryPoint` is the script node ran.
+// the package root, which differs between a project-local `node_modules`
+// install, a global install, and an `npx` cache dir. `entryPoint` is the
+// script node ran.
 function resolveLoadedFrom(): { loadedFrom: string; entryPoint: string } {
-  const entryPoint = process.argv[1] || "<unknown>";
-  let loadedFrom = "<unknown>";
-  try {
-    let dir = path.dirname(fileURLToPath(import.meta.url));
-    for (let i = 0; i < 8; i++) {
-      if (fs.existsSync(path.join(dir, "package.json"))) {
-        loadedFrom = dir;
-        break;
-      }
-      const parent = path.dirname(dir);
-      /* c8 ignore start */
-      // The filesystem-root fixed point (dirname(root) === root) is only
-      // reached if none of the 8 ancestor levels above dist/debug/
-      // contains a package.json. This module always resolves from a real,
-      // several-levels-deep install location (this repo's own checkout,
-      // an npm/npx install, or a global install) whose 8-hop ancestor walk
-      // finds a package.json well before reaching a drive root —
-      // confirmed by test (an existsSync stub that always returns false
-      // exhausts the 8-iteration loop bound, not this break). Hitting the
-      // true root within 8 hops would need `import.meta.url` to resolve
-      // to a path within ~8 segments of the filesystem root, which isn't
-      // controllable without relocating the whole checkout.
-      if (parent === dir) break;
-      /* c8 ignore stop */
-      dir = parent;
-    }
-  } catch {
-    // Best-effort — diagnostics must never crash.
-  }
-  return { loadedFrom, entryPoint };
+  return {
+    loadedFrom: packageRoot() ?? "<unknown>",
+    entryPoint: process.argv[1] || "<unknown>",
+  };
 }
 
 async function collectBrowsers(config: any): Promise<BrowsersData> {
@@ -479,18 +455,24 @@ export async function printDebug(opts: PrintDebugOptions): Promise<void> {
   const data = await collectDebugData(opts);
 
   const document = renderText(data, opts);
-  print(document);
+  if (opts.json) {
+    // The JSON document is the output, so the saved-file notes below go to stderr.
+    console.log(JSON.stringify(data, null, 2));
+  } else {
+    print(document);
+  }
 
   // Persist copies for easy attachment to bug reports, named with the same
   // timestamp printed at the top of the dump so each run is distinct and
   // the file matches its contents. Best-effort: a write failure (read-only
   // fs, permissions) must never crash the dump.
   if (opts.outDir) {
+    const note = opts.json ? (line: string) => console.error(line) : print;
     const stamp = timestampForFilename(data.generatedAt);
     writeFileSafe(
       path.join(opts.outDir, `debug-${stamp}.txt`),
       document + "\n",
-      print,
+      note,
       "Diagnostic dump saved to"
     );
     let json: string;
@@ -504,7 +486,7 @@ export async function printDebug(opts: PrintDebugOptions): Promise<void> {
     writeFileSafe(
       path.join(opts.outDir, `debug-${stamp}.json`),
       json + "\n",
-      print,
+      note,
       "Diagnostic JSON saved to"
     );
   }
@@ -954,7 +936,7 @@ function renderConfigSection(cfg: ConfigData, configError: Error | null): Sectio
   const lines: string[] = [];
   if (configError) {
     lines.push("  === CONFIG INVALID ===");
-    lines.push(`  ${configError.message}`);
+    lines.push(...configError.message.split("\n").map((line) => `  ${line}`));
     lines.push("");
     lines.push("  Best-effort raw config (validation failed):");
   } else {

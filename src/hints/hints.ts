@@ -18,8 +18,6 @@
 //   - Order entries alphabetically by id within this file.
 
 import type { Hint } from "./types.js";
-// Note: when re-enabling `useFileTypesForRst` below, also restore:
-//   import { RST_EXTENSIONS } from "./context.js";
 
 export const HINTS: Hint[] = [
   // ------------------------------------------------------------------
@@ -33,14 +31,14 @@ export const HINTS: Hint[] = [
       "",
       "```json",
       "{",
-      "  \"$schema\": \"https://raw.githubusercontent.com/doc-detective/common/refs/heads/main/dist/schemas/config_v3.schema.json\",",
+      "  \"$schema\": \"https://raw.githubusercontent.com/doc-detective/doc-detective/main/src/common/src/schemas/src_schemas/config_v3.schema.json\",",
       "  \"input\": \"docs\",",
-      "  \"output\": \"doc-detective-output\",",
+      "  \"outputDir\": \"doc-detective-output\",",
       "  \"reporters\": [\"terminal\", \"json\", \"html\"]",
       "}",
       "```",
       "",
-      "More: [doc-detective.com/docs/configuration](https://doc-detective.com/docs/get-started/configuration)",
+      "More: [configuration reference](https://docs.doc-detective.com/reference/schemas/config)",
     ].join("\n"),
     when: (ctx) => ctx.configPath === null,
   },
@@ -55,7 +53,7 @@ export const HINTS: Hint[] = [
       "On GitHub? Add the JSON reporter so CI can upload structured results as a workflow artifact:",
       "",
       "```bash",
-      "doc-detective --reporters terminal json",
+      "doc-detective --reporters terminal,json",
       "```",
     ].join("\n"),
     when: (ctx) => {
@@ -92,49 +90,31 @@ export const HINTS: Hint[] = [
   },
 
   // ------------------------------------------------------------------
-  // enableAutoRecord (feature discovery)
+  // addPronunciations (current-run problems)
   // ------------------------------------------------------------------
   {
-    id: "enableAutoRecord",
-    priority: 40,
-    markdown: [
-      "Want a video of every run? Enable `--auto-record` to record each driver-based context end-to-end — browser and desktop app contexts capture the screen with the ffmpeg engine; Android/iOS contexts record the device screen.",
-      "",
-      "Videos are archived per run under `.doc-detective/runs/<runId>/` alongside test results, so you can replay exactly what happened.",
-      "",
-      "```bash",
-      "doc-detective --auto-record",
-      "```",
-    ].join("\n"),
-    // Browser contexts or app surfaces (startSurface) — autoRecord covers
-    // desktop app and mobile device contexts too (phase A7).
-    when: (ctx) =>
-      (ctx.usedBrowserContexts.size > 0 ||
-        ctx.usedStepTypes.has("startSurface")) &&
-      !ctx.producedRecordings &&
-      !ctx.config?.autoRecord,
-  },
-
-  // ------------------------------------------------------------------
-  // enableAutoScreenshot (feature discovery)
-  // ------------------------------------------------------------------
-  {
-    id: "enableAutoScreenshot",
-    priority: 40,
-    markdown: [
-      "Want a visual record of every run? Enable `--auto-screenshot` to capture an image after each browser step.",
-      "",
-      "Screenshots are archived per run under `.doc-detective/runs/<runId>/` alongside test results. Diff two run folders to spot UI changes over time.",
-      "",
-      "```bash",
-      "doc-detective --auto-screenshot",
-      "```",
-    ].join("\n"),
-    when: (ctx) =>
-      ctx.usedBrowserContexts.size > 0 &&
-      !ctx.producedScreenshots &&
-      !ctx.producedAutoScreenshots &&
-      !ctx.config?.autoScreenshot,
+    id: "addPronunciations",
+    priority: 30,
+    markdown: (ctx) => {
+      const words = [...ctx.guessedNarrationWords];
+      const quoted = words.map((w) => `\`${w}\``);
+      const list =
+        quoted.length <= 2 ? quoted.join(" and ") : `${quoted.slice(0, -1).join(", ")}, and ${quoted[quoted.length - 1]}`;
+      return [
+        `A recording's voice guessed how to say ${list} from the spelling. To fix how ${words.length === 1 ? "it's" : "they're"} spoken, add entries to a pronunciation file and set it in \`voiceover.pronunciations\` in your config. A value is ordinary words that sound right, or exact phonemes:`,
+        "",
+        "```json",
+        "{",
+        words.map((w) => `  ${JSON.stringify(w)}: "<words that sound right>"`).join(",\n"),
+        "}",
+        "```",
+        "",
+        "The captions keep the words as written. Each recording's `.cues.json` lists the phonemes the voice guessed.",
+        "",
+        "More: [Captions and voiceover](https://docs.doc-detective.com/docs/test-docs/captions-and-voiceover#pronunciations)",
+      ].join("\n");
+    },
+    when: (ctx) => ctx.guessedNarrationWords.size > 0,
   },
 
   // ------------------------------------------------------------------
@@ -144,10 +124,10 @@ export const HINTS: Hint[] = [
     id: "enableDebugLog",
     priority: 20,
     markdown: [
-      "Tests failed. Re-run with `--logLevel debug` for a full trace of every step:",
+      "Tests failed. Re-run with `--log-level debug` for a full trace of every step:",
       "",
       "```bash",
-      "doc-detective --logLevel debug",
+      "doc-detective --log-level debug",
       "```",
     ].join("\n"),
     when: (ctx) => ctx.failedCount > 0,
@@ -193,21 +173,21 @@ export const HINTS: Hint[] = [
   },
 
   // ------------------------------------------------------------------
-  // extractBeforeAnySharedSetup (advanced)
+  // extractBeforeAllSharedSetup (advanced)
   // ------------------------------------------------------------------
   {
-    id: "extractBeforeAnySharedSetup",
+    id: "extractBeforeAllSharedSetup",
     priority: 20,
     markdown: [
-      "Repeating the same setup across specs? Move it into a `beforeAny` spec — it runs once before the rest of the input:",
+      "Repeating the same setup across specs? Move it into a `beforeAll` spec — it runs once before the rest of the input:",
       "",
       "```json",
-      "{ \"beforeAny\": \"./setup.spec.json\" }",
+      "{ \"beforeAll\": \"./setup.spec.json\" }",
       "```",
     ].join("\n"),
     when: (ctx) =>
       ctx.totalSpecs >= 5 &&
-      !ctx.config?.beforeAny,
+      !ctx.config?.beforeAll,
   },
 
   // ------------------------------------------------------------------
@@ -216,22 +196,17 @@ export const HINTS: Hint[] = [
   {
     id: "gitignoreOutputDir",
     priority: 20,
+    // Screenshots and recordings land in a run folder by default (ADR
+    // 01177), so with the default `outputDir` of `.` that's `.doc-detective/`.
     markdown: [
-      "Add your Doc Detective output directory to `.gitignore` so artifacts stay out of commits. Append your configured `output` (for example: `doc-detective-output/`) on its own line:",
+      "Keep Doc Detective's screenshots, recordings, and results out of commits. Add the `outputDir` you set to `.gitignore`. With the default `outputDir` (`.`), add `.doc-detective/`:",
       "",
       "```bash",
-      "echo \"doc-detective-output/\" >> .gitignore",
+      "echo \".doc-detective/\" >> .gitignore",
       "```",
     ].join("\n"),
-    when: (ctx) => {
-      const output = ctx.config?.output;
-      return (
-        !ctx.outputDirGitignored &&
-        typeof output === "string" &&
-        output !== "." &&
-        output !== "./"
-      );
-    },
+    when: (ctx) =>
+      !ctx.outputDirGitignored && typeof ctx.config?.outputDir === "string",
   },
 
   // ------------------------------------------------------------------
@@ -244,10 +219,10 @@ export const HINTS: Hint[] = [
       "Install the Doc Detective agent tools so your AI assistant can author and debug Doc Detective tests:",
       "",
       "```bash",
-      "doc-detective install-agents",
+      "doc-detective install agents",
       "```",
       "",
-      "More: [doc-detective.com/docs/agents](https://doc-detective.com/docs/integrations/ai-agents)",
+      "More: [AI and agent tools](https://docs.doc-detective.com/ai/ai-agents/overview)",
     ].join("\n"),
     // Fire when at least one detected agent does NOT have the adapter
     // installed. Earlier versions used `every(!hasAdapterInstalled)`,
@@ -281,9 +256,34 @@ export const HINTS: Hint[] = [
       "      - run: npx doc-detective",
       "```",
       "",
-      "More: [doc-detective.com/docs](https://doc-detective.com/docs/)",
+      "More: [GitHub Action](https://docs.doc-detective.com/docs/ci/github-action)",
     ].join("\n"),
     when: (ctx) => ctx.isGitHubRepo && !ctx.hasDocDetectiveWorkflow,
+  },
+
+  // ------------------------------------------------------------------
+  // listPublicVariables (output & reporting): ADR 01178
+  // ------------------------------------------------------------------
+  {
+    id: "listPublicVariables",
+    priority: 30,
+    markdown: (ctx) => {
+      const names = [...ctx.maskedNonSecretNames];
+      const quoted = names.map((name) => `\`${name}\``);
+      const list =
+        quoted.length <= 2 ? quoted.join(" and ") : `${quoted.slice(0, -1).join(", ")}, and ${quoted[quoted.length - 1]}`;
+      const [verb, pronoun] = names.length === 1 ? ["shows", "it isn't secret, list it"] : ["show", "they aren't secret, list them"];
+      return [
+        `${list} ${verb} as \`***NAME***\` in this run's output. If ${pronoun} in \`publicVariables\`:`,
+        "",
+        "```json",
+        `"publicVariables": [${names.map((name) => JSON.stringify(name)).join(", ")}]`,
+        "```",
+        "",
+        "More: [Keep secrets out of logs, reports, and captures](https://docs.doc-detective.com/docs/ci/secrets)",
+      ].join("\n");
+    },
+    when: (ctx) => ctx.maskedNonSecretNames.size > 0,
   },
 
   // ------------------------------------------------------------------
@@ -301,7 +301,7 @@ export const HINTS: Hint[] = [
       "+ { \"click\": \"Save\" }",
       "```",
       "",
-      "More: [doc-detective.com/docs/actions/startsurface](https://doc-detective.com/docs/actions/startsurface#target-an-app-surface)",
+      "More: [startSurface](https://docs.doc-detective.com/docs/actions/startsurface#target-an-app-surface)",
     ].join("\n"),
     when: (ctx) => ctx.repeatedAppSurfaceRefs,
   },
@@ -313,13 +313,13 @@ export const HINTS: Hint[] = [
     id: "prebuildWebDriverAgent",
     priority: 50,
     markdown: [
-      "This run drove an iOS simulator. The first iOS session on a cold environment compiles WebDriverAgent with `xcodebuild` — around 10 minutes. Prebuild it once and every later run (and every parallel job sharing the cache) skips that cost:",
+      "This run drove an iOS simulator. The first iOS session on a cold environment compiles WebDriverAgent with `xcodebuild`, which can take several minutes. Prebuild it once and every later run (and every parallel job sharing the cache) skips that cost:",
       "",
       "```bash",
       "doc-detective install ios --yes",
       "```",
       "",
-      "More: [doc-detective.com/reference/cli/install](https://doc-detective.com/reference/cli/install#install-ios)",
+      "More: [install ios](https://docs.doc-detective.com/reference/reference/cli/install#install-ios)",
     ].join("\n"),
     when: (ctx) => ctx.ranIosContexts && !ctx.hasManagedWdaProducts,
   },
@@ -353,7 +353,7 @@ export const HINTS: Hint[] = [
       "",
       "Check the `stopRecord` step's description for which skip applies. A headless run needs a re-run on a headed context (a visible display). A recording skipped because its target already exists needs `overwrite` set to `\"true\"` or `\"aboveVariation\"` (or the file removed) — with `overwrite: \"aboveVariation\"`, the recording and its baselines then refresh together automatically.",
       "",
-      "More: [doc-detective.com/docs/actions/record](https://doc-detective.com/docs/actions/record#detecting-staleness-without-re-recording)",
+      "More: [record](https://docs.doc-detective.com/docs/actions/record#detecting-staleness-without-re-recording)",
     ].join("\n"),
     when: (ctx) => ctx.hasStaleRecordings,
   },
@@ -373,7 +373,7 @@ export const HINTS: Hint[] = [
       "",
       "It works the same on a screenshot's own `annotations`, and it needs the object form of the target — the string shorthand has nowhere to put it.",
       "",
-      "More: [annotate](https://doc-detective.com/docs/actions/annotate)",
+      "More: [annotate](https://docs.doc-detective.com/docs/actions/annotate)",
     ].join("\n"),
     when: (ctx) => ctx.failedAnnotationTargetWithoutTimeout === true,
   },
@@ -407,10 +407,10 @@ export const HINTS: Hint[] = [
     id: "setInputScope",
     priority: 20,
     markdown: [
-      "You're scanning 100+ specs. Scoping `input` to a directory or two is usually faster than recursing the whole repo:",
+      "You're scanning 100+ specs. Scoping `input` with a pattern, and leaving folders out with `ignore`, is usually faster than recursing the whole repo:",
       "",
       "```json",
-      "{ \"input\": [\"docs\", \"reference\"] }",
+      "{ \"input\": [\"docs/**/*.md\"], \"ignore\": [\"docs/drafts/**\"] }",
       "```",
     ].join("\n"),
     when: (ctx) => ctx.config?.recursive !== false && ctx.totalSpecs > 100,
@@ -442,14 +442,14 @@ export const HINTS: Hint[] = [
     id: "setOutputDir",
     priority: 20,
     markdown: [
-      "Result artifacts are landing next to your source files. Set `output` in `.doc-detective.json` so they go somewhere predictable:",
+      "Result artifacts are landing next to your source files. Set `outputDir` in `.doc-detective.json` so they go somewhere predictable:",
       "",
       "```json",
-      "{ \"output\": \"doc-detective-output\" }",
+      "{ \"outputDir\": \"doc-detective-output\" }",
       "```",
     ].join("\n"),
     when: (ctx) => {
-      const output = ctx.config?.output;
+      const output = ctx.config?.outputDir;
       return (
         (!output || output === "." || output === "./") &&
         ctx.totalSpecs > 0
@@ -482,6 +482,42 @@ export const HINTS: Hint[] = [
   },
 
   // ------------------------------------------------------------------
+  // setStableTestIds (current-run problems)
+  // ------------------------------------------------------------------
+  {
+    id: "setStableTestIds",
+    priority: 20,
+    markdown: [
+      "A failure in this run reads as new, but its test has no `testId`. Doc Detective generates that test's ID from its content, so editing the test changes the ID, and the comparison with the earlier run can't match its history.",
+      "",
+      "Set `testId` to keep the test's history across edits, in a spec file or in an inline test comment:",
+      "",
+      "```json",
+      '{ "testId": "install-the-cli", "steps": [{ "runShell": "npm i -g doc-detective" }] }',
+      "```",
+      "",
+      "More: [Compare with an earlier run](https://docs.doc-detective.com/docs/ci/reporters-and-artifacts#compare-with-an-earlier-run)",
+    ].join("\n"),
+    when: (ctx) => ctx.newFailureWithGeneratedTestId,
+  },
+
+  // ------------------------------------------------------------------
+  // sponsorProject (community)
+  // ------------------------------------------------------------------
+  {
+    id: "sponsorProject",
+    priority: 50,
+    markdown: [
+      "Is Doc Detective helping? Star the repo on GitHub, or sponsor the project:",
+      "",
+      "- [GitHub Sponsors](https://github.com/sponsors/doc-detective)",
+      "- [Open Collective](https://opencollective.com/doc-detective)",
+    ].join("\n"),
+    // Not while someone is looking at a failure.
+    when: (ctx) => ctx.totalTests > 0 && ctx.failedCount === 0,
+  },
+
+  // ------------------------------------------------------------------
   // tryHtmlReporter (output & reporting) — shipped in v1
   // ------------------------------------------------------------------
   {
@@ -491,7 +527,7 @@ export const HINTS: Hint[] = [
       "Generate a shareable HTML report alongside the terminal summary:",
       "",
       "```bash",
-      "doc-detective --reporters terminal json html",
+      "doc-detective --reporters terminal,json,html",
       "```",
     ].join("\n"),
     when: (ctx) => {
@@ -507,11 +543,13 @@ export const HINTS: Hint[] = [
     id: "upgradeNodeVersion",
     priority: 20,
     markdown: [
-      "You're on Node 19 or older. Doc Detective targets Node 20+ — older runtimes hit obscure bugs in the browser stack and the schema parser. Upgrade and retry:",
+      "You're on Node 23 or older. Doc Detective needs Node 24.22.1 or later on the 24 line, or 26.12.1 or later — older runtimes hit obscure bugs in the browser stack and the schema parser. Upgrade and retry:",
       "",
       "More: [Node.js release schedule](https://nodejs.org/en/about/previous-releases)",
     ].join("\n"),
-    when: (ctx) => ctx.nodeMajor > 0 && ctx.nodeMajor < 20,
+    // Major version only, so 24.0 to 24.22.0, 25, and 26.0 to 26.12.0 rely on
+    // npm's EBADENGINE warning.
+    when: (ctx) => ctx.nodeMajor > 0 && ctx.nodeMajor < 24,
   },
 
   // ------------------------------------------------------------------
@@ -530,7 +568,7 @@ export const HINTS: Hint[] = [
       '{ "annotate": { "clear": ["tip"] } }',
       "```",
       "",
-      "More: [annotate](https://doc-detective.com/docs/actions/annotate)",
+      "More: [annotate](https://docs.doc-detective.com/docs/actions/annotate)",
     ].join("\n"),
     when: (ctx) =>
       ctx.producedRecordings && !ctx.usedStepTypes.has("annotate"),
@@ -552,7 +590,7 @@ export const HINTS: Hint[] = [
       "] } }",
       "```",
       "",
-      "More: [screenshot annotations](https://doc-detective.com/docs/actions/screenshot#annotations)",
+      "More: [screenshot annotations](https://docs.doc-detective.com/docs/actions/screenshot#annotations)",
     ].join("\n"),
     when: (ctx) => ctx.producedScreenshots && !ctx.usedAnnotations,
   },
@@ -631,61 +669,6 @@ export const HINTS: Hint[] = [
   },
 
   // ------------------------------------------------------------------
-  // useFileTypesForRst (advanced)
-  //
-  // Targets `.rst` only because `.mdx` and `.adoc` are already covered
-  // by the default `markdown` / `asciidoc` file-type templates in
-  // `src/core/config.ts`. `extensions` values use the no-dot form
-  // because file detection in `src/common/src/detectTests.ts` compares
-  // against `filePath.split('.').pop().toLowerCase()`.
-  // ------------------------------------------------------------------
-  // {
-  //   id: "useFileTypesForRst",
-  //   priority: 50,
-  //   markdown: [
-  //     "Doc Detective doesn't have a built-in `reStructuredText` (`.rst`) file type. Extend `fileTypes` so its detector picks them up:",
-  //     "",
-  //     "```json",
-  //     "{",
-  //     "  \"fileTypes\": [",
-  //     "    \"markdown\", \"asciidoc\", \"html\", \"dita\",",
-  //     "    { \"extends\": \"markdown\", \"extensions\": [\"rst\"] }",
-  //     "  ]",
-  //     "}",
-  //     "```",
-  //   ].join("\n"),
-  //   when: (ctx) => {
-  //     // Strip leading dots so "rst" (the schema/runtime form) and
-  //     // ".rst" (the dotted form some authors might still write) both
-  //     // count as a custom-extension declaration.
-  //     const targetExtensions = RST_EXTENSIONS.map((e) =>
-  //       e.startsWith(".") ? e.slice(1) : e
-  //     );
-  //     const declared = ctx.config?.fileTypes;
-  //     const hasCustomExtensions = Array.isArray(declared)
-  //       ? declared.some((entry: any) => {
-  //           if (!entry || typeof entry !== "object") return false;
-  //           const exts = entry.extensions;
-  //           const normalize = (e: any): string =>
-  //             typeof e === "string"
-  //               ? (e.startsWith(".") ? e.slice(1) : e).toLowerCase()
-  //               : "";
-  //           if (typeof exts === "string") {
-  //             return targetExtensions.includes(normalize(exts));
-  //           }
-  //           if (Array.isArray(exts)) {
-  //             return exts.some((e: any) =>
-  //               targetExtensions.includes(normalize(e))
-  //             );
-  //           }
-  //           return false;
-  //         })
-  //       : false;
-  //     return !hasCustomExtensions && ctx.hasRstFiles;
-  //   },
-  // },
-
-  // ------------------------------------------------------------------
   // useHttpRequestStep (feature discovery)
   // ------------------------------------------------------------------
   {
@@ -717,16 +700,17 @@ export const HINTS: Hint[] = [
     id: "useLoadCookieSaveCookie",
     priority: 20,
     markdown: [
-      "Tests that log in over and over slow your suite down. Capture the session once with `saveCookie` and reuse it with `loadCookie`:",
+      "Tests that log in over and over slow your suite down. Save the signed-in state once with `saveState`, then load it with `loadState` after a `goTo` to the same site:",
       "",
       "```json",
-      "{ \"saveCookie\": { \"path\": \"./cookies.json\" } }",
-      "{ \"loadCookie\": { \"path\": \"./cookies.json\" } }",
+      "{ \"saveState\": \"auth.json\" }",
+      "{ \"loadState\": \"auth.json\" }",
       "```",
     ].join("\n"),
     when: (ctx) =>
       ctx.usedBrowserContexts.size > 0 &&
       !ctx.usedStepTypes.has("loadCookie") &&
+      !ctx.usedStepTypes.has("loadState") &&
       ctx.usedStepTypes.has("loadVariables") &&
       ctx.usedStepTypes.has("type") &&
       ctx.usedStepTypes.has("click"),
@@ -747,7 +731,7 @@ export const HINTS: Hint[] = [
       "{ \"runOn\": [{ \"platforms\": \"android\" }] }",
       "```",
       "",
-      "More: [doc-detective.com/docs/test-docs/platforms-and-browsers](https://doc-detective.com/docs/test-docs/platforms-and-browsers)",
+      "More: [platforms and browsers](https://docs.doc-detective.com/docs/test-docs/platforms-and-browsers)",
     ].join("\n"),
     when: (ctx) => ctx.viewportFloored && !ctx.ranMobileContexts,
   },
@@ -828,7 +812,7 @@ export const HINTS: Hint[] = [
       "{ \"runBrowserScript\": { \"script\": \"return document.title;\", \"output\": \"Welcome\" } }",
       "```",
       "",
-      "More: [doc-detective.com/docs/runBrowserScript](https://doc-detective.com/docs/references/schemas/runbrowserscript)",
+      "More: [runBrowserScript](https://docs.doc-detective.com/docs/actions/runbrowserscript)",
     ].join("\n"),
     when: (ctx) =>
       ctx.usedBrowserContexts.size > 0 &&
@@ -913,7 +897,7 @@ export const HINTS: Hint[] = [
       "+ find: { elementText: \"Sign in\", elementAria: \"Sign in to your account\" }",
       "```",
       "",
-      "More: [doc-detective.com/docs/find](https://doc-detective.com/docs/references/schemas/find)",
+      "More: [find](https://docs.doc-detective.com/docs/actions/find)",
     ].join("\n"),
     when: (ctx) => ctx.failedCount > 0 && ctx.usedSelectorOnlyFinds,
   },

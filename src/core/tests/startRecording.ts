@@ -1,5 +1,6 @@
 import { validate } from "../../common/src/validate.js";
-import { log } from "../utils.js";
+import { log, hasVariable, invalidStepMessage, holdViewportUnderSharingBar } from "../utils.js";
+import { maskString } from "../masking.js";
 import { instantiateCursor } from "./moveTo.js";
 import {
   switchToSurface,
@@ -17,6 +18,8 @@ import {
   parseCaptureFrameSize,
   getFfmpegPath,
   detectMacScreenIndex,
+  preflightKey,
+  recordingFailureCause,
   detectX11ScreenSize,
 } from "./ffmpegRecorder.js";
 import { resolveAppSurfaceRef, ensureAppForeground } from "./appSurface.js";
@@ -32,8 +35,28 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
+import { FIRST_FRAME_TIMEOUT_MS, RECORDER_SETTLE_MS } from "./timing.js";
 
-export { startRecording };
+const NO_SESSION_SKIP =
+  "Skipped: the context has no browser, app, or device session to record. Set `autoRecord: false` to turn off automatic recording.";
+
+export { startRecording, NO_SESSION_SKIP };
+
+// A thrown error's message, trimmed and without its final period, to quote
+// inside a sentence.
+function errorCause(error: any): string {
+  return String(error?.message ?? error).trim().replace(/\.\s*$/, "");
+}
+
+// The cleanup for a start attempt in progress, set by the engine that needs one.
+type Attempt = { abandon?: () => Promise<void> };
+
+// How a headless browser's name reads in a message. Safari has no headless
+// mode, so it never needs one.
+const BROWSER_DISPLAY_NAMES: Record<string, string> = {
+  chrome: "Chrome",
+  firefox: "Firefox",
+};
 
 // `recordingHost` is where this context's recordings are tracked: the browser
 // driver's state when one exists, or the app session's recordingHost in
@@ -43,7 +66,82 @@ export { startRecording };
 // `appSession` resolves app-surface record targets (phase A7). `deps` is a
 // test seam for the ffmpeg spawn path (same pattern as startAppSurface's
 // serverDeps); production callers omit it.
-async function startRecording({
+async function startRecording(args: Parameters<typeof beginRecording>[0]) {
+  // An engine throws only for a runtime fault: the user's input comes back as
+  // a FAIL result, which isn't retried. So a throw gets one more clean start,
+  // then fails this step, not the whole context (ADR 01262).
+  // A failed attempt undoes what it changed before the next one, or before
+  // the step fails: the browser engine sets `attempt.abandon` while it works.
+  const attempt: Attempt = {};
+  const tryStart = async () => {
+    try {
+      return await beginRecording({ ...args, attempt });
+    } catch (error) {
+      await attempt.abandon?.();
+      attempt.abandon = undefined;
+      throw error;
+    }
+  };
+  let result: any;
+  try {
+    result = await tryStart();
+  } catch (error: any) {
+    log(
+      args.config,
+      "warning",
+      `Couldn't start the recording, so it starts again. The recorder returned an error: ${errorCause(error)}.`
+    );
+    try {
+      result = await tryStart();
+    } catch (retryError: any) {
+      const cause = errorCause(retryError);
+      result = {
+        status: "FAIL",
+        description: `Couldn't start the recording. The recorder returned an error on both attempts: ${cause}.`,
+      };
+      log(args.config, "error", result.description);
+    }
+  }
+  if (!args.step?.__autoRecordDefaulted) return result;
+  // A recording autoRecord added while unset never fails a test: a start
+  // failure after a passing preflight is SKIPPED, naming the off switch
+  // (ADR 01177). An explicit `autoRecord: true` keeps the FAIL. The handle
+  // remembers, so stopping it can't FAIL either (stopRecording).
+  if (result.status === "FAIL") {
+    result.status = "SKIPPED";
+    result.description = `Skipped: couldn't start the automatic recording: ${recordingFailureCause(
+      result.description
+    )}. Set \`autoRecord: false\` to turn it off.`;
+  } else if (result.recording) {
+    result.recording.defaulted = true;
+  }
+  return result;
+}
+
+// The skip for a recording whose engine failed the run's preflight
+// (ADR 01177, DA4), or null when it passed or never ran. Android device
+// recordings answer to no check (preflightKey).
+function preflightSkip(context: any, engine: string): string | null {
+  const key = preflightKey(engine, context?.platform);
+  const check = key ? context?.__recordingPreflight?.[key] : undefined;
+  return check && check.ok === false
+    ? `Skipped: ${check.reason}. To record, ${check.fix}, and rerun.`
+    : null;
+}
+
+// Whether a screen capture is running in this context, on the recording's own
+// session or on another browser session of the context. Only ffmpeg recordings
+// count: the `browser` engine doesn't use the macOS screen-capture device.
+function hasActiveScreenCapture(host: any): boolean {
+  const sessions = [...(host?.state?.sessionRegistry?.sessions?.values?.() ?? [])];
+  return [host, ...sessions.map((entry: any) => entry?.driver)].some(
+    (owner: any) =>
+      Array.isArray(owner?.state?.recordings) &&
+      owner.state.recordings.some((r: any) => r?.type === "ffmpeg")
+  );
+}
+
+async function beginRecording({
   config,
   context,
   step,
@@ -51,6 +149,7 @@ async function startRecording({
   recordingHost,
   appSession,
   deps = {},
+  attempt = {},
 }: {
   config: any;
   context: any;
@@ -61,27 +160,35 @@ async function startRecording({
   deps?: {
     spawn?: typeof spawn;
     getFfmpegPath?: (ctx: { cacheDir?: string }) => Promise<string>;
+    platform?: string;
+    firstFrameTimeoutMs?: number;
   };
+  attempt?: Attempt;
 }) {
   let result: any = {
     status: "PASS",
     description: "Started recording.",
   };
 
+  const autoRecordStep = Boolean(step?.__autoRecord);
   // Validate step payload
-  const isValidStep = validate({ schemaKey: "step_v3", object: step });
+  // `__autoRecord` and `__autoRecordDefaulted` are the runner's own markers,
+  // and step_v3 rejects unknown keys.
+  const authoredStep = Object.fromEntries(
+    Object.entries(step).filter(([key]) => !key.startsWith("__"))
+  );
+  const isValidStep = validate({ schemaKey: "step_v3", object: authoredStep });
   if (!isValidStep.valid) {
     result.status = "FAIL";
-    result.description = `Invalid step definition: ${isValidStep.errors}`;
+    result.description = invalidStepMessage(authoredStep);
     return result;
   }
-  // Accept coerced and defaulted values
+  // The effective step (ADR 01167): an object with its defaults filled, and a
+  // `path` (ADR 01173). `false` is the one other value, and it disables the step.
   step = isValidStep.object;
-
-  // `record: false` explicitly disables recording — don't start one.
   if (step.record === false) {
     result.status = "SKIPPED";
-    result.description = "Recording is disabled (record: false).";
+    result.description = "Skipped: `record` is `false`.";
     return result;
   }
 
@@ -92,11 +199,9 @@ async function startRecording({
   // then lives entirely in that session.
   let appRef: { entry?: any; window?: any; error?: string } | null = null;
   let appWindowTarget: any = null;
-  if (
-    typeof step.record === "object" &&
-    step.record !== null &&
-    step.record.surface !== undefined
-  ) {
+  // `step.record` is always an object here: validate() normalized it, and the
+  // `false` guard above returned.
+  if (step.record.surface !== undefined) {
     appRef = resolveAppSurfaceRef(step.record.surface, appSession);
     if (appRef) {
       if (appRef.error) {
@@ -140,34 +245,27 @@ async function startRecording({
     }
   }
 
-  // Convert boolean to string
-  if (typeof step.record === "boolean") {
-    step.record = { path: `${step.stepId}.mp4` };
+  // The normalizer names a recording for its step, so only a step with no
+  // `stepId` (a getRunner() caller's) can arrive without a path.
+  if (step.record.path === undefined) {
+    result.status = "FAIL";
+    result.description = "Couldn't name the recording. Set `path`, or set the step's `stepId`.";
+    return result;
   }
-  // Convert string to object
-  if (typeof step.record === "string") {
-    step.record = { path: step.record };
+  // Substitution already ran, so a `$VAR` left in the path or directory is a
+  // variable that isn't set.
+  const unset = ["path", "directory"].find((key) => hasVariable(step.record[key]));
+  if (unset) {
+    result.status = "FAIL";
+    result.description = `Couldn't start the recording. \`${unset}\` (\`${step.record[unset]}\`) has a variable that isn't set.`;
+    return result;
   }
-  // Compute path if unset
-  if (typeof step.record.path === "undefined") {
-    step.record.path = `${step.stepId}.mp4`;
-    // If `directory` is set, prepend it to the path
-    if (step.record.directory) {
-      step.record.path = path.resolve(step.record.directory, step.record.path);
-    }
-  }
-  // Set default values
-  step.record = {
-    ...step.record,
-    overwrite: step.record.overwrite || "false",
-  };
-
-  // Set file name
+  // The runner placed the path under outputDir (ADR 01173).
   let filePath = step.record.path;
   const baseName = path.basename(filePath, path.extname(filePath));
 
   // Set path directory
-  const dir = path.dirname(step.record.path);
+  const dir = path.dirname(filePath);
   // If `dir` doesn't exist, create it
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
@@ -180,10 +278,12 @@ async function startRecording({
   // baselines and stopRecord reports staleness read-only — no video, no writes.
   // `skipReason` travels to stopRecord so a stale verdict can name the right
   // remedy: a headless skip needs a headed re-run, an existing target needs
-  // `overwrite` (or the file removed).
+  // `overwrite` (or the file removed), and a screen in use needs the other
+  // recording stopped. That last one always leaves a handle, or the author's
+  // untargeted `stopRecord` would end the other recording early.
   const phantomRecordingResult = (
     skipDescription: string,
-    skipReason: "headless" | "targetExists" = "headless"
+    skipReason: "headless" | "targetExists" | "screenInUse" = "headless"
   ) => {
     result.status = "SKIPPED";
     if (recordingCheckpointsEnabled(step.record)) {
@@ -191,6 +291,9 @@ async function startRecording({
       result.recording = { type: "phantom", targetPath: filePath, skipReason };
     } else {
       result.description = skipDescription;
+      if (skipReason === "screenInUse") {
+        result.recording = { type: "phantom", targetPath: filePath, skipReason };
+      }
     }
     return result;
   };
@@ -201,7 +304,7 @@ async function startRecording({
   // then never compare again, silently retiring the drift detection it promises.
   if (fs.existsSync(filePath) && step.record.overwrite == "false") {
     return phantomRecordingResult(
-      `File already exists: ${filePath}`,
+      `Skipped: file already exists at \`${filePath}\`. Set \`overwrite\` to \`true\` to replace it.`,
       "targetExists"
     );
   }
@@ -228,13 +331,12 @@ async function startRecording({
     )
   ) {
     result.status = "SKIPPED";
-    result.description = `Recording target is already in use by an active recording: ${filePath}`;
+    result.description = `Skipped: recording target \`${filePath}\` is already in use by an active recording.`;
     return result;
   }
 
-  // Resolve which engine to use. The context's browser is already coerced by
-  // the runner (headed Chrome preferred when nothing was specified), so this
-  // is a pure read.
+  // Resolve which engine to use. The runner already gave a context that names
+  // no browser the default one, so this is a pure read.
   let plan = resolveRecordPlan({ step, context });
 
   const mobileTarget = isMobileTargetPlatform(context?.platform);
@@ -245,7 +347,7 @@ async function startRecording({
   // explicit-browser-engine-on-incapable-context behavior below.
   if (mobileTarget && plan.name !== "device") {
     result.status = "SKIPPED";
-    result.description = `Recordings on ${context.platform} contexts capture the device screen through the app driver; the "${plan.name}" engine doesn't apply — omit \`engine\`.`;
+    result.description = `Skipped: recordings on \`${context.platform}\` contexts capture the device screen through the app driver, so the \`${plan.name}\` engine doesn't apply. Omit \`engine\`.`;
     return result;
   }
 
@@ -255,13 +357,13 @@ async function startRecording({
   if (appRef && plan.name === "browser") {
     result.status = "SKIPPED";
     result.description =
-      "The browser engine records a Chrome tab and can't capture a native app window. Omit `engine` to record an app surface (ffmpeg, cropped to the app window).";
+      "Skipped: the `browser` engine records a Chrome tab and can't capture a native app window. Omit `engine` to record an app surface (ffmpeg, cropped to the app window).";
     return result;
   }
   if (appRef && plan.name === "ffmpeg" && plan.target === "viewport") {
     result.status = "SKIPPED";
     result.description =
-      "The `viewport` target is the browser content area and doesn't apply to app surfaces. Use `window` (the default) or `display`.";
+      "Skipped: the `viewport` target is the browser content area and doesn't apply to app surfaces. Use `window` (the default) or `display`.";
     return result;
   }
 
@@ -271,6 +373,12 @@ async function startRecording({
   // ffmpeg display mutex. The video arrives base64 on stopRecordingScreen;
   // stopRecording writes/transcodes it to the target path.
   if (plan.name === "device") {
+    const skipped = preflightSkip(context, "device");
+    if (skipped) {
+      result.status = "SKIPPED";
+      result.description = skipped;
+      return result;
+    }
     // Recording driver: the targeted app surface's driver, the device browser
     // session (mobile web), the ACTIVE app surface's session (omit surface =>
     // act on the active surface — with several devices open, "first device
@@ -305,7 +413,7 @@ async function startRecording({
     if (hasActiveDeviceRecording) {
       result.status = "SKIPPED";
       result.description =
-        "A device recording is already running on this device; only one can run at a time. Stop it with stopRecord before starting another.";
+        "Skipped: a device recording is already running on this device, and only one can run at a time. Stop it with `stopRecord` before starting another.";
       return result;
     }
     const platform = appRef?.entry?.platform ?? context?.platform;
@@ -325,7 +433,7 @@ async function startRecording({
       // bundled ffmpeg onto the app server's PATH, so this is a backstop.
       if (/ffmpeg.*not found/i.test(message)) {
         result.status = "SKIPPED";
-        result.description = `The device recording needs an ffmpeg binary on the Appium server's PATH and none was found; skipping the recording. ${message}`;
+        result.description = `Skipped: the device recording needs an \`ffmpeg\` binary on the Appium server's \`PATH\`, and none was found. ${message.replace(/\.\s*$/, "")}.`;
         return result;
       }
       result.status = "FAIL";
@@ -358,18 +466,30 @@ async function startRecording({
     plan = { name: "ffmpeg", target: "viewport", fps: plan.fps };
   }
 
+  const skipped = preflightSkip(context, plan.name);
+  if (skipped) {
+    result.status = "SKIPPED";
+    result.description = skipped;
+    return result;
+  }
+
+  // A context that drives only shell and process surfaces has no session to
+  // own the capture. Unset or `true`, autoRecord can't record it, so SKIP
+  // before spawning: a capture started and then killed can linger and hold
+  // the screen (ADR 01177).
+  if (autoRecordStep && !stateHolder) {
+    result.status = "SKIPPED";
+    result.description = NO_SESSION_SKIP;
+    return result;
+  }
+
   if (plan.name === "browser") {
     // Browser engine: capture the Chrome viewport via getDisplayMedia +
     // MediaRecorder. Concurrency-safe — each context auto-selects its own
-    // window by a unique title. Requires headed Chrome.
-    if (context.browser?.headless) {
-      return phantomRecordingResult(
-        `Recording isn't supported in headless mode with the browser engine. Use the ffmpeg engine to record headless.`
-      );
-    }
+    // window (headed) or tab (headless, ADR 01176) by a unique title.
     if (context.browser?.name !== "chrome") {
       result.status = "SKIPPED";
-      result.description = `The browser recording engine requires Chrome. Use the ffmpeg engine for '${context.browser?.name}'.`;
+      result.description = `Skipped: the \`browser\` recording engine requires Chrome. Use the \`ffmpeg\` engine for \`${context.browser?.name}\`.`;
       return result;
     }
 
@@ -379,8 +499,8 @@ async function startRecording({
       fs.mkdirSync(downloadDir, { recursive: true });
     }
     const downloadPath = path.join(downloadDir, `${baseName}.webm`);
-    // Remove any stale download from a previous crashed run — otherwise Chrome
-    // saves as "<name> (1).webm" and stopRecording waits on the wrong path.
+    // Remove any stale copy from a previous crashed run. stopRecording writes
+    // the recording here before transcoding it.
     if (fs.existsSync(downloadPath)) {
       try {
         fs.unlinkSync(downloadPath);
@@ -392,13 +512,52 @@ async function startRecording({
     // Get document title
     const documentTitle = await driver.getTitle();
     const originalTab = await driver.getWindowHandle();
+    // Undo this attempt, each step best-effort: close the recorder tab by its
+    // handle, which also ends a capture already running there, then give the
+    // page back its tab and title (ADR 01262).
+    let recorderTab: any;
+    const abandonAttempt = async () => {
+      if (recorderTab) {
+        // WebDriver closes the current tab, so close only once the switch to
+        // the recorder tab worked: otherwise it would close the page's.
+        try {
+          await driver.switchToWindow(recorderTab.handle);
+          await driver.closeWindow();
+        } catch {
+          /* best-effort */
+        }
+        // Drop the closed tab from the window/tab registry so it never carries
+        // a dead handle.
+        deregisterHandle(driver, recorderTab.handle);
+      }
+      await driver.switchToWindow(originalTab).catch(() => undefined);
+      await driver
+        .execute((title: any) => {
+          document.title = title;
+        }, documentTitle)
+        .catch(() => undefined);
+    };
+    attempt.abandon = abandonAttempt;
+    // Tab capture defaults to 800x600, so ask for the viewport's size in device
+    // pixels. Without an answer, getDisplayMedia picks its own size.
+    const readViewport = () => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+      dpr: window.devicePixelRatio,
+    });
+    const viewport = await driver.execute(readViewport).catch(() => undefined);
+    const viewportSize = viewport && {
+      width: Math.round(viewport.width * viewport.dpr),
+      height: Math.round(viewport.height * viewport.dpr),
+    };
     // Set document title to the per-context capture title so the launch flag
-    // --auto-select-desktop-capture-source picks exactly this window.
+    // --auto-select-desktop-capture-source (headed) or
+    // --auto-select-tab-capture-source-by-title (headless) picks this tab.
     await driver.execute((title: any) => (document.title = title), captureTitle);
     // Instantiate cursor
     await instantiateCursor(driver, { position: "center" });
     // Create new tab
-    const recorderTab = await driver.createWindow("tab");
+    recorderTab = await driver.createWindow("tab");
     // Seed the content tab as the window lead FIRST so that, when `record` is
     // the first surface-touching step, the internal recorder tab isn't
     // mistaken for the lead (which would break `window` selectors). Then
@@ -414,7 +573,7 @@ async function startRecording({
     // Start recording. An `async` function runs through Execute Async Script
     // (webdriverio 10 removed executeAsync); the promise settles once the
     // recorder starts, while the capture keeps running in the page.
-    const recorderStarted = await driver.execute(async (baseName: any) => new Promise((resolve: any) => {
+    const recorderStarted = await driver.execute(async (size: any) => new Promise((resolve: any) => {
       let doneCalled = false;
       const safeDone = (value: boolean) => {
         if (!doneCalled) {
@@ -426,6 +585,9 @@ async function startRecording({
       const displayMediaOptions = {
         video: {
           displaySurface: "browser",
+          ...(size?.width && size?.height
+            ? { width: { ideal: size.width }, height: { ideal: size.height } }
+            : {}),
         },
         audio: {
           suppressLocalAudioPlayback: false,
@@ -447,7 +609,7 @@ async function startRecording({
           return null;
         }
       }
-      async function captureAndDownload() {
+      async function captureAndRecord() {
         try {
           stream = await startCapture(displayMediaOptions);
           if (!stream) {
@@ -476,21 +638,11 @@ async function startRecording({
 
         await stopped;
 
-        const blob = new Blob(data, { type: "video/webm" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.style.display = "none";
-        a.href = url;
-        a.download = `${baseName}.webm`;
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => {
-          document.body.removeChild(a);
-          window.URL.revokeObjectURL(url);
-        }, 100);
+        // stopRecording copies this out of the page (saveBrowserRecording).
+        (window as any).__ddRecording = new Blob(data, { type: "video/webm" });
       }
-      captureAndDownload();
-    }), baseName);
+      captureAndRecord();
+    }), viewportSize);
 
     // Handle recording failure
     if (!recorderStarted) {
@@ -500,15 +652,8 @@ async function startRecording({
         "On macOS, ensure Chrome has screen recording permission in " +
         "System Preferences > Privacy & Security > Screen Recording.";
       log(config, "error", result.description);
-      await driver.closeWindow();
-      await driver.switchToWindow(originalTab);
-      // Drop the aborted recorder tab from the window/tab registry so it never
-      // carries a dead handle. A direct deregister (not a live re-sync) keeps
-      // this webdriverio-shape-agnostic — the tab is known-closed.
-      deregisterHandle(driver, recorderTab.handle);
-      await driver.execute((documentTitle: any) => {
-        document.title = documentTitle;
-      }, documentTitle);
+      await abandonAttempt();
+      attempt.abandon = undefined;
       return result;
     }
 
@@ -518,13 +663,25 @@ async function startRecording({
     await driver.execute((documentTitle: any) => {
       document.title = documentTitle;
     }, documentTitle);
+    // Chrome's sharing bar now shortens the page. Grow the window by its
+    // height, so the page and the video keep the viewport's size. stopRecord
+    // puts the window back.
+    const restoreWindow = await holdViewportUnderSharingBar(
+      driver,
+      viewport && { width: viewport.width, height: viewport.height },
+      config
+    ).catch(() => undefined);
     // Set recorder
     result.recording = {
       type: "MediaRecorder",
+      restoreWindow,
+      // stopRecord waits for the page to leave this size, the bar going away.
+      heldViewport: restoreWindow?.held,
       tab: recorderTab.handle,
       downloadPath, // Where the recording will be downloaded.
       targetPath: filePath, // Where the recording will be saved.
     };
+    attempt.abandon = undefined;
     return result;
   }
 
@@ -532,15 +689,28 @@ async function startRecording({
   // window/viewport targets capture the full display and are cropped during
   // stopRecording's transcode.
 
-  // A headless browser has no on-screen content to capture. ffmpeg headless
-  // recording is only meaningful against a virtual display (Linux Xvfb),
-  // threaded in as context.__display. Without one, skip — matching the
-  // long-standing "recording isn't supported headless" behavior. An
+  // A headless browser has no on-screen content to capture, not even on a
+  // virtual display (Linux Xvfb, threaded in as context.__display): it never
+  // draws a window there, so the capture would be blank (ADR 01176). An
   // app-targeted recording captures a native window, which exists (headed)
   // regardless of any browser's headless mode, so the guard doesn't apply.
-  if (!appRef && context.browser?.headless && !context.__display) {
+  // A browser launches headless unless `headless` is false (runContext), so an
+  // omitted `headless` counts. Safari has no headless mode.
+  const name = String(context.browser?.name ?? "").toLowerCase();
+  const headless =
+    Boolean(context.browser?.name) &&
+    context.browser.headless !== false &&
+    name !== "safari" &&
+    name !== "webkit";
+  if (!appRef && headless) {
+    const browser = BROWSER_DISPLAY_NAMES[name] ?? "browser";
+    // Headless Chrome lands here only with an explicit `engine: "ffmpeg"`.
+    const alternative =
+      name === "chrome"
+        ? "use the `browser` engine, which records headless Chrome"
+        : "use Chrome, which records headless";
     return phantomRecordingResult(
-      `Recording isn't supported in headless mode without a virtual display (Xvfb).`
+      `Skipped: a headless ${browser} can't be screen-recorded. Set the context's \`headless\` to \`false\`, or ${alternative}.`
     );
   }
 
@@ -671,8 +841,11 @@ async function startRecording({
   } = { frameSize: null, head: "" };
   proc.stderr?.on("data", (d) => {
     const text = d.toString();
-    stderrTail = (stderrTail + text).slice(-2000);
+    // Masked before each cut, so no fragment of a secret is left (ADR 01178).
+    stderrTail = maskString(stderrTail + text).slice(-2000);
     if (!captureInfo.frameSize && captureInfo.head.length < 8192) {
+      // Unmasked on purpose: only parseCaptureFrameSize reads it, and only the
+      // frame size leaves this handle. A mask could break the parse.
       captureInfo.head = (captureInfo.head + text).slice(0, 8192);
       captureInfo.frameSize = parseCaptureFrameSize(captureInfo.head);
     }
@@ -683,7 +856,30 @@ async function startRecording({
 
   // Give ffmpeg a moment to initialize, then make sure it didn't immediately
   // fail (e.g. missing display, permission denied).
-  await new Promise((r) => setTimeout(r, 500));
+  await new Promise((r) => setTimeout(r, RECORDER_SETTLE_MS));
+  // macOS can give frames to the first of two screen captures only, and the
+  // other never gets one, even after the first stops (ADR 01253). ffmpeg
+  // creates the file with its first frame, so wait for it.
+  let starved = false;
+  if (
+    (deps.platform ?? process.platform) === "darwin" &&
+    hasActiveScreenCapture(stateHolder)
+  ) {
+    const deadline = Date.now() + (deps.firstFrameTimeoutMs ?? FIRST_FRAME_TIMEOUT_MS);
+    const running = () => !spawnError && proc.exitCode === null;
+    while (running() && !fs.existsSync(tempPath) && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    starved = running() && !fs.existsSync(tempPath);
+  }
+  if (starved) {
+    // It ignores "q" too, so kill it.
+    proc.kill("SIGKILL");
+    return phantomRecordingResult(
+      "Skipped: macOS gave this recording no frames, because another screen recording is running in this context. Stop that one with `stopRecord` first.",
+      "screenInUse"
+    );
+  }
   if (spawnError || proc.exitCode !== null) {
     result.status = "FAIL";
     result.description = `Couldn't start ffmpeg recording.${

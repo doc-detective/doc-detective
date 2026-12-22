@@ -1,4 +1,5 @@
 import { validate } from "../../common/src/validate.js";
+import { invalidStepMessage } from "../utils.js";
 import { switchToSurface } from "./browserSurface.js";
 import {
   findAppElement,
@@ -19,8 +20,10 @@ import {
   findElementByShorthand,
   findElementByCriteria,
   setElementOutputs,
+  collectNearMatches,
 } from "./findStrategies.js";
 import { typeKeys } from "./typeKeys.js";
+import { frameConflict, enterFrames } from "./frames.js";
 import { moveTo } from "./moveTo.js";
 import { wait } from "./wait.js";
 import { isRecordingActive } from "./ffmpegRecorder.js";
@@ -29,6 +32,7 @@ import {
   evaluateImplicitAssertions,
 } from "../routing.js";
 import type { ImplicitAssertionSpec } from "../routing.js";
+import { RECORDING_PACE_MS } from "./timing.js";
 
 export { findElement };
 
@@ -58,8 +62,9 @@ async function finalizeFound({ result }: { result: any }) {
   return result;
 }
 
-// Find a single element
-async function findElement({ config, step, driver, click, appSession, processRegistry, surfaceTracker }: { config: any; step: any; driver: any; click?: any; appSession?: any; processRegistry?: Map<string, any>; surfaceTracker?: ActiveSurfaceTracker }) {
+// Find a single element. `nearMatches: false` skips the near-match collector
+// for a caller that doesn't report it, such as annotations (ADR 01194).
+async function findElement({ config, step, driver, click, appSession, processRegistry, surfaceTracker, nearMatches = true }: { config: any; step: any; driver: any; click?: any; appSession?: any; processRegistry?: Map<string, any>; surfaceTracker?: ActiveSurfaceTracker; nearMatches?: boolean }) {
   let result: any = {
     status: "PASS",
     description: "Found an element matching selector.",
@@ -70,7 +75,7 @@ async function findElement({ config, step, driver, click, appSession, processReg
   const isValidStep = validate({ schemaKey: "step_v3", object: step });
   if (!isValidStep.valid) {
     result.status = "FAIL";
-    result.description = `Invalid step definition: ${isValidStep.errors}`;
+    result.description = invalidStepMessage(step);
     return result;
   }
   // Accept coerced and defaulted values
@@ -90,6 +95,12 @@ async function findElement({ config, step, driver, click, appSession, processReg
   if (target.kind === "error") {
     result.status = "FAIL";
     result.description = target.message;
+    return result;
+  }
+  const conflict = frameConflict(step.find, target.kind);
+  if (conflict) {
+    result.status = "FAIL";
+    result.description = conflict;
     return result;
   }
   if (target.kind === "process") {
@@ -174,14 +185,11 @@ async function findElement({ config, step, driver, click, appSession, processReg
           " The moveTo/type sub-effects aren't supported on app surfaces; use a separate `type` step targeting the app surface.";
         return result;
       }
-      if (click || findSpec.click) {
-        const clickSpec = findSpec.click;
-        const button =
-          typeof clickSpec === "string" &&
-          ["left", "right", "middle"].includes(clickSpec)
-            ? clickSpec
-            : clickSpec?.button || "left";
-        const duration = findSpec.click?.duration;
+      // find.click is { button, duration } in the effective step (ADR 01175).
+      // A string find carries none, so a click step's click is a left click.
+      const clickSpec = findSpec.click || (click && { button: "left" });
+      if (clickSpec) {
+        const { button, duration } = clickSpec;
         const gestures =
           APP_GESTURES[appRef.entry!.platform ?? "windows"];
         if (duration && button !== "left") {
@@ -256,6 +264,22 @@ async function findElement({ config, step, driver, click, appSession, processReg
     driver = switched.driver ?? driver;
   }
 
+  const entered = await enterFrames({ driver, frame: step.find.frame, timeout: step.find.timeout });
+  if (entered.error !== undefined) {
+    result.description = entered.error;
+    result.outputs.found = false;
+    return await finalizeFound({ result });
+  }
+  try {
+    return await findInBrowser({ config, step, driver, scope: entered.scope, timeout: entered.timeout, click, nearMatches, result });
+  } finally {
+    await entered.leave();
+  }
+}
+
+// Finds the element and runs its sub-effects. `scope` is the page or the frame
+// to search. `driver` is the session, for what belongs to the whole window.
+async function findInBrowser({ config, step, driver, scope, timeout, click, nearMatches, result }: { config: any; step: any; driver: any; scope: any; timeout: number; click?: any; nearMatches: boolean; result: any }) {
   // Handle combo selector/text string
   if (typeof step.find === "string") {
     const { element, foundBy } = await findElementByShorthand({
@@ -282,35 +306,18 @@ async function findElement({ config, step, driver, click, appSession, processReg
         }
       }
       if (isRecordingActive(driver)) {
-        await wait({ config: config, step: { wait: 2000 }, driver: driver });
+        await wait({ config: config, step: { wait: RECORDING_PACE_MS }, driver: driver });
       }
       return result;
     } else {
       // No matching elements: expose found=false and still evaluate so the
       // existence assertion FAILs (don't early-return before the spec).
-      result.description = "No elements matched selector or text.";
+      result.description = `Couldn't find element \`${step.find}\`.`;
       result.outputs.found = false;
+      if (nearMatches) result.outputs.nearMatches = await collectNearMatches({ driver, find: step.find });
       return await finalizeFound({ result });
     }
   }
-  // Apply default values
-  step.find = {
-    ...step.find,
-    selector: step.find.selector || "",
-    // ?? not ||, matching the app path above: an explicit `timeout: 0` is a
-    // valid schema value meaning "check once, now", and || would clobber it
-    // to the 5s default.
-    timeout: step.find.timeout ?? 5000,
-    elementText: step.find.elementText || "",
-    moveTo: step.find.moveTo || false,
-    click: step.find.click || false,
-    type: step.find.type || false,
-  };
-  // Normalize elementClass to array
-  if (step.find.elementClass && !Array.isArray(step.find.elementClass)) {
-    step.find.elementClass = [step.find.elementClass];
-  }
-
   // Find element (and match text and other criteria)
   let element: any;
 
@@ -327,24 +334,20 @@ async function findElement({ config, step, driver, click, appSession, processReg
     elementClass: step.find.elementClass,
     elementAttribute: step.find.elementAttribute,
     elementAria: step.find.elementAria,
-    timeout: step.find.timeout,
-    driver,
+    elementImage: step.find.elementImage,
+    timeout,
+    driver: scope,
+    cacheDir: config?.cacheDir,
   });
 
   if (!foundElement) {
-    result.description = error || "No elements matched criteria.";
+    result.description = error || "Couldn't find an element.";
     result.outputs.found = false;
+    if (nearMatches) result.outputs.nearMatches = await collectNearMatches({ driver: scope, find: step.find });
     return await finalizeFound({ result });
   }
   element = foundElement;
   result.description += ` Found element by ${foundBy}.`;
-
-  // No matching elements
-  if (!element.elementId) {
-    result.description = "No elements matched selector and/or text.";
-    result.outputs.found = false;
-    return await finalizeFound({ result });
-  }
 
   // Set element in outputs
   result.outputs = await setElementOutputs({ element });
@@ -365,7 +368,9 @@ async function findElement({ config, step, driver, click, appSession, processReg
       },
     };
 
-    await moveTo({ config, step: moveToStep, driver, element });
+    // moveTo() works in page coordinates, which an element in a frame lacks.
+    if (step.find.frame !== undefined) await element.moveTo();
+    else await moveTo({ config, step: moveToStep, driver, element });
     result.description = result.description + " Moved to element.";
   }
 
@@ -374,24 +379,15 @@ async function findElement({ config, step, driver, click, appSession, processReg
   // phase A5) reject — the bare form maps to the classic element-click
   // endpoint and works everywhere. Non-left buttons genuinely need the
   // actions path, so they keep the options form (desktop-only).
-  if (step.find.click || click) {
+  const clickSpec = step.find.click || (click && { button: "left" });
+  if (clickSpec) {
+    const { button, duration } = clickSpec;
     try {
-      // The sub-effect's string shorthand names the button ("right"), per the
-      // docs; other strings (element identifiers in click_v3's string form)
-      // and `true` mean a default left click.
-      const clickSpec = step.find.click;
-      const button =
-        typeof clickSpec === "string" &&
-        ["left", "right", "middle"].includes(clickSpec)
-          ? clickSpec
-          : clickSpec?.button || "left";
-      const duration =
-        typeof clickSpec === "object" ? clickSpec?.duration : undefined;
       if (duration) {
         // Long-press (phase A6): a W3C press-pause-release chain. Like
         // non-left buttons, this needs the actions path, so it's
         // desktop-browser-only (device web contexts reject it).
-        await performElementPress({ driver, element, button, duration });
+        await performElementPress({ driver: scope, element, button, duration });
         result.description += ` Long-pressed element (${duration}ms).`;
       } else if (button === "left") {
         await element.click();
@@ -404,10 +400,7 @@ async function findElement({ config, step, driver, click, appSession, processReg
       result.status = "FAIL";
       // Name the operation that actually failed so a long-press failure
       // doesn't masquerade as a plain click.
-      const failed =
-        typeof step.find.click === "object" && step.find.click?.duration
-          ? `long-press element (${step.find.click.duration}ms)`
-          : "click element";
+      const failed = duration ? `long-press element (${duration}ms)` : "click element";
       result.description += ` Couldn't ${failed}. Error: ${error.message}`;
       return result;
     }
@@ -422,6 +415,7 @@ async function findElement({ config, step, driver, click, appSession, processReg
       config: config,
       step: typeStep,
       driver: driver,
+      scope,
     });
     if (typeResult.status === "FAIL") {
       result.status = "FAIL";
@@ -433,7 +427,7 @@ async function findElement({ config, step, driver, click, appSession, processReg
 
   // If recording, wait until page is loaded and instantiate cursor
   if (isRecordingActive(driver)) {
-    await wait({ config: config, step: { wait: 2000 }, driver: driver });
+    await wait({ config: config, step: { wait: RECORDING_PACE_MS }, driver: driver });
   }
   // PASS
   return result;

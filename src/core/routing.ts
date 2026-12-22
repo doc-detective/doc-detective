@@ -6,7 +6,8 @@
 // `nextRetryDelay` here for routing handlers and retries.
 
 import { evaluateAssertion } from "./expressions.js";
-import { rollUpAssertions } from "./utils.js";
+import { replaceEnvs, rollUpAssertions } from "./portable/helpers.js";
+import { getHost } from "./portable/host.js";
 
 /**
  * Shape of a single prior step's recorded data, addressed by stepId.
@@ -140,7 +141,13 @@ async function evaluateImplicitAssertions(
       continue;
     }
 
-    const ok = await evaluateAssertion(spec.statement, context);
+    // Bind `$VAR` as data, as guards do (ADR 01264). The record keeps the
+    // authored statement, so a variable's value never reaches the report.
+    const env: Record<string, string> = Object.create(null);
+    const ok = await evaluateAssertion(bindGuardEnvs(spec.statement, env), {
+      ...context,
+      env,
+    });
     let result: ImplicitAssertionRecord["result"];
     if (ok) {
       result = "PASS";
@@ -217,7 +224,7 @@ async function evaluateCustomAssertions(args: {
   if (!step || !actionResult) return actionResult;
 
   // Normalize the author condition form. Only string | string[] is user input;
-  // an array-of-objects is the report shape and is ignored.
+  // an array-of-objects is the report shape, which fails below.
   const raw = step.assertions;
   let statements: string[] | null = null;
   if (typeof raw === "string") {
@@ -228,6 +235,16 @@ async function evaluateCustomAssertions(args: {
     raw.every((s) => typeof s === "string")
   ) {
     statements = raw as string[];
+  }
+  // The report's own shape validates, but it holds results, not checks. Passing
+  // it through would silently run nothing.
+  if (Array.isArray(raw) && raw.length > 0 && !statements) {
+    if (actionResult.status !== "FAIL") {
+      actionResult.status = "FAIL";
+      actionResult.description =
+        "Step assertions must be strings. This step's assertions are objects, so they can't run.";
+    }
+    return actionResult;
   }
   if (!statements || statements.length === 0) return actionResult;
 
@@ -280,6 +297,89 @@ async function evaluateCustomAssertions(args: {
 type GuardCondition = string | string[];
 
 /**
+ * Bind `$VAR` environment variables in a guard condition as data (ADR 01264).
+ * Guards run before `runStep`'s own substitution, so without this a value
+ * exported by an earlier test's `variables` could never gate a later spec,
+ * test, step, or routing entry.
+ *
+ * A set `$NAME` that stands alone, bare or as a whole quoted literal
+ * (`"$NAME"`), becomes the `$$env.NAME` reference, and its value goes into
+ * `env`. The evaluator then inserts it as an escaped string literal, like any
+ * `$$` value, so a value from an external lookup can never become code. A
+ * `$NAME` inside a larger string literal, an unset variable, and the `$name` of
+ * a `$$name` expression stay as written. A bare unset `$NAME` is an undefined
+ * name, so the condition is false; quoted, it's compared as literal text.
+ * `replaceEnvs` reads each value, so it's masked in output like any other
+ * substitution.
+ */
+function bindGuardEnvs(condition: string, env: Record<string, string>): string {
+  const processEnv = getHost().env;
+  const bind = (name: string): boolean => {
+    if (!Object.hasOwn(processEnv, name)) return false;
+    // `replaceEnvs` leaves an empty value unsubstituted; bind it as "".
+    let value: any;
+    try {
+      value = processEnv[name] === "" ? "" : replaceEnvs(`$${name}`);
+    } catch {
+      // A value that references itself, directly or through others, expands
+      // without end. Leave it unbound, so the condition fails closed.
+      return false;
+    }
+    // `replaceEnvs` parses "null" to null; bind it back as text.
+    if (value === null) {
+      env[name] = "null";
+      return true;
+    }
+    if (typeof value !== "string") return false;
+    env[name] = value;
+    return true;
+  };
+  let out = "";
+  let i = 0;
+  while (i < condition.length) {
+    const ch = condition[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      // A string literal: bind it only when it's exactly `"$NAME"`.
+      let j = i + 1;
+      while (j < condition.length && condition[j] !== ch) {
+        j += condition[j] === "\\" ? 2 : 1;
+      }
+      // An unclosed quote never binds.
+      const whole = j < condition.length ? /^\$([a-zA-Z0-9_]+)$/.exec(condition.slice(i + 1, j)) : null;
+      // Only an unset name stays literal text. A set one that can't bind (a
+      // JSON object or array, or a value that expands without end) stays an
+      // unresolved reference, so the condition fails closed.
+      if (whole) bind(whole[1]);
+      out += whole && Object.hasOwn(processEnv, whole[1])
+        ? `$$env.${whole[1]}`
+        : condition.slice(i, j + 1);
+      i = j + 1;
+      continue;
+    }
+    if (ch === "$" && condition[i + 1] === "$") {
+      out += "$$";
+      i += 2;
+      continue;
+    }
+    if (ch === "$") {
+      const bare = /^\$([a-zA-Z0-9_]+)(?![a-zA-Z0-9_$])/.exec(condition.slice(i));
+      if (bare) {
+        // An unbound name (unset, or a JSON object) stays an unresolved
+        // `$$env` reference, so the condition fails closed even when a word
+        // operator would otherwise quote it as text.
+        bind(bare[1]);
+        out += `$$env.${bare[1]}`;
+        i += bare[0].length;
+        continue;
+      }
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+/**
  * Evaluate a guard `if` against a condition context.
  *
  * Used at spec, test, and step scope. The guard decides whether the unit runs
@@ -318,8 +418,9 @@ async function evaluateGuard(
   } else {
     raw = [];
   }
+  const env: Record<string, string> = Object.create(null);
   const conditions = raw
-    .map((c) => c.trim())
+    .map((c) => bindGuardEnvs(c.trim(), env))
     .filter((c) => c.length > 0);
 
   // No usable conditions -> guard absent -> run.
@@ -327,7 +428,7 @@ async function evaluateGuard(
 
   // AND across all conditions; short-circuit on the first falsy one.
   for (const condition of conditions) {
-    const ok = await evaluateAssertion(condition, context);
+    const ok = await evaluateAssertion(condition, { ...context, env });
     if (!ok) return false;
   }
   return true;
@@ -356,6 +457,20 @@ function guardReferencesSteps(
         : [];
   return conditions.some(
     (c) => typeof c === "string" && c.includes("$$steps.")
+  );
+}
+
+/**
+ * Whether a guard reads an environment variable (`$NAME`, not `$$meta`). Such a
+ * test guard is checked when the test starts, so it sees variables that
+ * earlier work (a `beforeAll` spec) set.
+ */
+function guardReferencesEnv(
+  ifValue: GuardCondition | undefined | null
+): boolean {
+  const conditions = typeof ifValue === "string" ? [ifValue] : Array.isArray(ifValue) ? ifValue : [];
+  return conditions.some(
+    (c) => typeof c === "string" && /(^|[^$])\$[a-zA-Z0-9_]/.test(c)
   );
 }
 
@@ -409,12 +524,12 @@ interface RetrySpec {
  * `retry` re-runs the step (the runtime loops, then re-resolves with
  * `skipRetry` to get the terminal decision); `goToStep` jumps execution to the
  * step with the given stepId; `goToTest` jumps execution to the test with the
- * given testId (test-scope jumps are deferred to a later phase, but the variant
- * is in the union now so resolvers can name it).
+ * given testId. The schema allows each action only at the scope that performs
+ * it (ADR 01168).
  */
 type RoutingDecision =
   | { action: "continue" }
-  | { action: "stop"; scope: "test" | "spec" | "run" }
+  | { action: "stop"; scope: "test" | "spec" }
   | {
       action: "retry";
       limit: number;
@@ -425,13 +540,19 @@ type RoutingDecision =
   | { action: "goToTest"; testId: string };
 
 // One routing entry as authored: an optional `if` selector plus exactly one
-// action.
-interface RoutingEntry {
+// action. Each scope allows only the actions it performs (ADR 01168).
+interface StepRoutingEntry {
   if?: GuardCondition;
   continue?: true;
-  stop?: "test" | "spec" | "run";
+  stop?: "test";
   retry?: RetrySpec;
   goToStep?: string;
+}
+
+interface TestRoutingEntry {
+  if?: GuardCondition;
+  continue?: true;
+  stop?: "test" | "spec";
   goToTest?: string;
 }
 
@@ -462,7 +583,7 @@ const ROUTING_BY_STATUS: Record<
  *   - `{ retry: {...} }`   -> `{ action: "retry", limit, delay, backoff }`
  *                             (delay defaults to 0, backoff to "fixed")
  *   - `{ goToStep: <id> }` -> `{ action: "goToStep", stepId }`
- *   - goToTest (not implemented this phase) -> the status default
+ * The step schema rejects every other action (ADR 01168).
  *
  * If the handler is absent/empty or no entry matches, the status DEFAULT is
  * returned. Defaults reproduce today's behavior (FAIL stops the test; PASS,
@@ -485,10 +606,10 @@ const ROUTING_BY_STATUS: Record<
 async function resolveStepRouting(args: {
   status: StepRoutingStatus;
   step: {
-    onPass?: RoutingEntry[];
-    onFail?: RoutingEntry[];
-    onWarning?: RoutingEntry[];
-    onSkip?: RoutingEntry[];
+    onPass?: StepRoutingEntry[];
+    onFail?: StepRoutingEntry[];
+    onWarning?: StepRoutingEntry[];
+    onSkip?: StepRoutingEntry[];
   };
   context: ConditionContext;
   skipRetry?: boolean;
@@ -532,12 +653,11 @@ async function resolveStepRouting(args: {
     if (typeof entry.goToStep === "string" && entry.goToStep.trim() !== "") {
       // Return the trimmed id so `goToStep: "target "` matches the step `target`
       // rather than failing as an unknown target on incidental whitespace.
+      // The schema's `\S` pattern rules out whitespace-only ids, so the trim
+      // never empties it. A stepId that itself ends in whitespace can't be a
+      // target, a trade made for the common case.
       return { action: "goToStep", stepId: entry.goToStep.trim() };
     }
-    // Matched, but the action isn't implemented this phase (goToTest). Treat as
-    // the status default and stop scanning — a later entry must not override an
-    // already-matched selector.
-    return fallback;
   }
   // No entry matched.
   return fallback;
@@ -559,13 +679,11 @@ async function resolveStepRouting(args: {
  *   - `{ continue: true }` -> `{ action: "continue" }`
  *   - `{ stop: <scope> }`  -> `{ action: "stop", scope }`
  *       The sequencer interprets these scopes: `stop:test` is a NO-OP (the test
- *       already finished), `stop:spec` stops the spec's remaining tests, and
- *       `stop:run` is deferred (warned once and treated as `spec` this phase).
+ *       already finished), and `stop:spec` stops the spec's remaining tests.
  *   - `{ goToTest: <id> }` -> `{ action: "goToTest", testId }` (trimmed). The
  *       sequencer jumps to that test within the spec (unknown target -> a FAIL
  *       marker + stop, bounded by a per-spec visit cap).
- *   - `{ retry }` / `{ goToStep }` -> not applicable at test scope; treated as a
- *       matched-but-unhandled action -> the status default (stop scanning).
+ * The test schema rejects every other action (ADR 01168).
  *
  * If the handler is absent/empty or no entry matches, the status DEFAULT is
  * returned, so a test with no routing fields resolves to the same decision the
@@ -580,10 +698,10 @@ async function resolveStepRouting(args: {
 async function resolveTestRouting(args: {
   status: StepRoutingStatus;
   test: {
-    onPass?: RoutingEntry[];
-    onFail?: RoutingEntry[];
-    onWarning?: RoutingEntry[];
-    onSkip?: RoutingEntry[];
+    onPass?: TestRoutingEntry[];
+    onFail?: TestRoutingEntry[];
+    onWarning?: TestRoutingEntry[];
+    onSkip?: TestRoutingEntry[];
   };
   context: ConditionContext;
 }): Promise<RoutingDecision> {
@@ -611,14 +729,9 @@ async function resolveTestRouting(args: {
       return { action: "stop", scope: entry.stop };
     }
     if (typeof entry.goToTest === "string" && entry.goToTest.trim() !== "") {
-      // Return the trimmed id so `goToTest: "cleanup "` matches the test
-      // `cleanup` rather than failing as an unknown target on whitespace.
+      // Trimmed for the same reasons as goToStep in resolveStepRouting.
       return { action: "goToTest", testId: entry.goToTest.trim() };
     }
-    // retry/goToStep are not applicable at test scope. A matched selector whose
-    // action we don't execute here -> return the status default and STOP
-    // scanning (a later entry must not override an already-matched selector).
-    return fallback;
   }
   // No entry matched.
   return fallback;
@@ -658,6 +771,7 @@ export {
   evaluateCustomAssertions,
   evaluateGuard,
   guardReferencesSteps,
+  guardReferencesEnv,
   customAssertionsReferenceSteps,
   resolveStepRouting,
   resolveTestRouting,
@@ -675,6 +789,7 @@ export type {
   GuardCondition,
   StepRoutingStatus,
   RoutingDecision,
-  RoutingEntry,
+  StepRoutingEntry,
+  TestRoutingEntry,
   RetrySpec,
 };

@@ -1,6 +1,9 @@
 {
   "detectSteps": false,
-  "beforeAny": "./test-setup/start-server.spec.json",
+  "resolveIncludes": false,
+  "concurrentRunners": true,
+  "autoRecord": false,
+  "beforeAll": "./test-setup/start-server.spec.json",
   "afterAll": "./test-setup/stop-server.spec.json",
   "telemetry": {
     "send": true

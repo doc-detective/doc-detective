@@ -4,15 +4,16 @@
   "description": "Takes a screenshot in PNG format.",
   "anyOf": [
     {
+      "type": "boolean",
+      "title": "Capture screenshot",
+      "description": "If `true`, captures a screenshot to `<stepId>.png` in `outputDir`. If `false`, doesn't capture a screenshot.",
+      "$comment": "Boolean first (AJV coerceTypes, ADR 01161). Safe as a plain `type`: the path branch's pattern needs a .png extension or a `$VAR`, so it never wanted \"true\" or \"false\"."
+    },
+    {
       "$ref": "#/components/schemas/path"
     },
     {
       "$ref": "#/components/schemas/object"
-    },
-    {
-      "type": "boolean",
-      "title": "Capture screenshot",
-      "description": "If `true`, captures a screenshot. If `false`, doesn't capture a screenshot."
     }
   ],
   "components": {
@@ -20,7 +21,7 @@
       "path": {
         "title": "Screenshot (simple)",
         "$comment": "The pattern gates the target's EXTENSION, not its characters or location: any path ending in .png/.PNG is accepted, plus an http(s) URL to a PNG (optionally with a query string, for signed URLs) and a `$VAR` reference. It deliberately does not restrict the character set \u2014 an earlier pattern allowed any Windows absolute path but limited non-Windows paths to [A-Za-z0-9_./\\-], so ordinary macOS/Linux projects (a space, parentheses, '~', or non-ASCII anywhere in the path) failed validation, including for the absolute paths doc-detective synthesizes internally for autoScreenshot and recording checkpoints. That charset never bounded WHERE a screenshot could be written (traversal like ../../x.png always passed), so it only made non-Windows projects second-class. See ADR 01077.",
-        "description": "File path of the PNG file. Accepts absolute paths. If not specified, the file name is the ID of the step. If an `http(s)` URL is supplied, the remote image is downloaded and used as a read-only reference for comparison; the new capture is written to a local run-specific folder instead of being uploaded back to the URL.",
+        "description": "File path of the PNG file. Accepts absolute paths. A relative path resolves against `directory` if set, else against the spec file, or against `outputDir` for a spec loaded from a URL. If not specified, the file is `<stepId>.png`, in `directory` if set, else in `outputDir`. If an `http(s)` URL is supplied, the remote image is downloaded and used as a read-only reference for comparison; the new capture is written to the context's `screenshots/` folder inside the run folder (`<runDir>/specs/<specId>/tests/<testId>/contexts/<contextId>/screenshots/`) instead of being uploaded back to the URL.",
         "type": "string",
         "pattern": "^(?:https?:\\/\\/.+\\.(?:png|PNG)(?:\\?.*)?|.*\\.(?:png|PNG)|\\$[A-Za-z0-9_]+)$",
         "transform": [
@@ -34,8 +35,8 @@
             "$ref": "#/components/schemas/objectShape"
           },
           {
-            "title": "App captures don't support crop yet",
-            "$comment": "crop relies on browser viewport APIs; on app surfaces it lands in a later phase. Rejected at validation time so authors don't hit a runtime FAIL.",
+            "title": "App captures don't support crop, style, fullPage, or animations",
+            "$comment": "crop relies on browser viewport APIs, and style, fullPage, and animations act on a web page; none has an app-window equivalent. Rejected at validation time so authors don't hit a runtime FAIL.",
             "if": {
               "required": [
                 "surface"
@@ -51,10 +52,47 @@
             },
             "then": {
               "not": {
-                "required": [
-                  "crop"
+                "anyOf": [
+                  {
+                    "required": [
+                      "crop"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "style"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "fullPage"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "animations"
+                    ]
+                  }
                 ]
               }
+            }
+          },
+          {
+            "title": "crop and fullPage are exclusive",
+            "$comment": "A crop already defines the captured area (ADR 01224).",
+            "not": {
+              "required": [
+                "crop",
+                "fullPage"
+              ],
+              "properties": {
+                "fullPage": {
+                  "const": true
+                }
+              }
+            },
+            "errorMessage": {
+              "not": "set `crop` or `fullPage`, not both."
             }
           }
         ],
@@ -65,7 +103,7 @@
         "additionalProperties": false,
         "properties": {
           "surface": {
-            "description": "The browser window/tab or app window to capture. Omit to capture the active surface \u2014 the most recently opened, focused, or explicitly targeted surface, whatever its kind (a background process can't be captured). Specifying a surface switches the active surface for the steps that follow. App surfaces use the object form ({ \"app\": \u2026 }). App captures don't support `crop` yet.",
+            "description": "The browser window/tab or app window to capture. Omit to capture the active surface \u2014 the most recently opened, focused, or explicitly targeted surface, whatever its kind (a background process can't be captured). Specifying a surface switches the active surface for the steps that follow. App surfaces use the object form ({ \"app\": \u2026 }). App captures don't support `crop`, `style`, `fullPage`, or `animations`.",
             "anyOf": [
               {
                 "$ref": "surface_v3.schema.json#/components/schemas/byEngineName"
@@ -90,14 +128,26 @@
           },
           "maxVariation": {
             "type": "number",
-            "description": "Allowed variation in percentage of pixels between the new screenshot and the existing screenshot at `path`. If the difference between the new screenshot and the existing screenshot is greater than `maxVariation`, the step fails. If a screenshot doesn't exist at `path`, this value is ignored.",
+            "description": "Allowed variation as a fraction (0 to 1) of pixels different between the new screenshot and the existing screenshot at `path`. For example, 0.1 means 10%. If the difference between the new screenshot and the existing screenshot is greater than `maxVariation`, the step returns a warning. If a screenshot doesn't exist at `path`, this value is ignored.",
             "default": 0.05,
             "minimum": 0,
             "maximum": 1
           },
+          "threshold": {
+            "type": "number",
+            "description": "How different two pixels' colors must be, from 0 to 1, before the pixel counts as changed when comparing with the existing screenshot at `path`. Higher numbers ignore anti-aliasing and font-smoothing noise. `0` counts any color change.",
+            "default": 0.1,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "maxDiffPixels": {
+            "type": "integer",
+            "description": "Most changed pixels allowed between the new screenshot and the existing screenshot at `path`. Applies alongside `maxVariation`: when both are set, both must hold, or the step returns a warning. If a screenshot doesn't exist at `path`, this value is ignored.",
+            "minimum": 0
+          },
           "overwrite": {
             "type": "string",
-            "description": "If `true`, overwrites the existing screenshot at `path` if it exists.\nIf `aboveVariation`, overwrites the existing screenshot at `path` if the difference between the new screenshot and the existing screenshot is greater than `maxVariation`.",
+            "description": "If `true`, overwrites the existing screenshot at `path` if it exists.\nIf `aboveVariation`, overwrites the existing screenshot at `path` if the difference between the new screenshot and the existing screenshot is greater than `maxVariation`. It also overwrites when `maxDiffPixels` is set and more pixels than that changed.",
             "enum": [
               "true",
               "false",
@@ -117,6 +167,27 @@
               }
             ]
           },
+          "style": {
+            "type": "string",
+            "description": "CSS applied to the page only while the screenshot is taken, then removed, so later steps see the page unchanged. Use it to hide chat widgets, cookie banners, or badges, for example `#chat-launcher, .cookie-banner { visibility: hidden !important; }`. Browser captures only.",
+            "minLength": 1
+          },
+          "stable": {
+            "type": "boolean",
+            "description": "If `true`, captures the screenshot repeatedly, 100 milliseconds apart, until two captures in a row are identical, and saves that one. If the page is still changing after 5 seconds, saves the last capture and returns a warning. If unset, captures once."
+          },
+          "fullPage": {
+            "type": "boolean",
+            "description": "If `true`, captures the whole scrollable page, not only the visible viewport. Can't be combined with `crop`. Browser captures only. If unset, captures the viewport."
+          },
+          "animations": {
+            "type": "string",
+            "description": "If `disabled`, finishes finite CSS and Web Animations, stops infinite ones, turns off CSS transitions, and hides the text caret while the screenshot is taken, then puts them back. If unset or `allow`, the page animates as usual. Browser captures only.",
+            "enum": [
+              "allow",
+              "disabled"
+            ]
+          },
           "annotations": {
             "type": "array",
             "description": "Visual annotations to draw onto the screenshot. Annotations are composited into the image and never touch the page, so they can't disturb the page under test or appear in a recording that's running at the same time. Each annotation is resolved against the capture after any `crop`. To keep annotations on screen across steps and in recordings, use an `annotate` step instead.",
@@ -124,11 +195,49 @@
               "$ref": "annotation_v3.schema.json#"
             }
           },
+          "mask": {
+            "type": "array",
+            "description": "Areas to ignore when comparing the screenshot with the existing screenshot at `path`, such as a date or counter that changes every run. Doc Detective paints each area the same solid color on both images before comparing them, so changes inside a mask never count toward `maxVariation`. The saved screenshot isn't changed. An element object masks every matching element; a string masks the first match. Masks apply only when a comparison runs. If a mask's element can't be found, the step fails.",
+            "minItems": 1,
+            "items": {
+              "anyOf": [
+                {
+                  "title": "Mask by element (simple)",
+                  "type": "string",
+                  "description": "Display text or selector of the element to mask. Masks the first match.",
+                  "minLength": 1,
+                  "transform": [
+                    "trim"
+                  ]
+                },
+                {
+                  "$ref": "annotation_v3.schema.json#/components/schemas/target_element"
+                }
+              ]
+            }
+          },
           "sourceIntegration": {
             "description": "Information about the source integration for this screenshot, enabling upload of changed files back to the source CMS. Set automatically during test resolution for files from integrations.",
             "$ref": "sourceIntegration_v3.schema.json#"
           }
         },
+        "$comment": "The examples keep `crop` and `fullPage: true` apart: the wrapping `object` schema rejects them together.",
+        "examples": [
+          {
+            "path": "pricing.png",
+            "maxVariation": 0.05,
+            "overwrite": "aboveVariation",
+            "fullPage": true,
+            "animations": "disabled",
+            "mask": [".last-updated"]
+          },
+          {
+            "path": "submit.png",
+            "crop": "#submit",
+            "style": "#chat-launcher { visibility: hidden !important; }",
+            "stable": true
+          }
+        ],
         "title": "Capture screenshot fields"
       },
       "crop_element": {
@@ -171,6 +280,11 @@
             "required": [
               "elementAria"
             ]
+          },
+          {
+            "required": [
+              "elementImage"
+            ]
           }
         ],
         "properties": {
@@ -208,18 +322,11 @@
             "type": "object",
             "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
             "additionalProperties": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "boolean"
-                }
-              ]
+              "type": ["boolean", "number", "string"]
             }
+          },
+          "elementImage": {
+            "$ref": "elementImage_v3.schema.json#"
           },
           "elementAria": {
             "type": "string",
@@ -268,6 +375,7 @@
   },
   "examples": [
     true,
+    false,
     "image.png",
     "static/images/image.png",
     "/User/manny/projects/doc-detective/static/images/image.png",

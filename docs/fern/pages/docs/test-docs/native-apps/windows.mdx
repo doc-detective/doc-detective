@@ -12,6 +12,12 @@ Doc Detective can open and drive native Windows desktop apps as part of a test. 
 
 </Info>
 
+<Tip>
+
+New to Doc Detective? The [Windows app tutorial](/docs/test-docs/windows-app-tutorial) walks you through installing Doc Detective, running your first app test, and testing a how-to from start to finish.
+
+</Tip>
+
 ## Before you begin
 
 Windows app tests run only on a **Windows host**. On any other platform, Doc Detective skips the test with a reason rather than failing it, so a mixed-platform spec stays green.
@@ -108,7 +114,7 @@ On a host that isn't Windows, the test skips with a reason rather than failing. 
 **Element not found**
 
 - **Cause:** Windows exposes controls through UI Automation, so element criteria map onto UIA properties. `elementText` matches a control's Name, `elementId` and `elementTestId` match its AutomationId, and `elementAria` matches its control type. A criterion that doesn't line up with those properties won't match.
-- **Solution:** Match against the UIA property that carries the value you're looking for. Desktop finds don't auto-scroll, because UI Automation exposes off-screen controls directly. A control that isn't visible is still findable. One that genuinely isn't in the tree won't match. See [Target an app surface](/docs/actions/startsurface#target-an-app-surface) and the [`find`](/docs/actions/find) reference.
+- **Solution:** Match against the UIA property that carries the value you're looking for. Desktop finds don't auto-scroll, because UI Automation exposes off-screen controls directly. A control that isn't visible is still findable. One that genuinely isn't in the tree won't match. To see which locators find a control, open the app with `npx doc-detective inspect --app <path or AUMID>` and pick the control in the Recorder window's [element panel](/docs/get-started/record-a-test#add-steps-on-an-app). See [Target an app surface](/docs/actions/startsurface#target-an-app-surface) and the [`find`](/docs/actions/find) reference.
 
 **Launch arguments don't reach the app**
 
@@ -120,10 +126,10 @@ On a host that isn't Windows, the test skips with a reason rather than failing. 
 - **Cause:** An app with more than one window defaults to its main window.
 - **Solution:** Reintroduce an explicit `surface` on the step and add a `window` selector to address a specific window. For example, `"surface": { "app": "charmap", "window": -1 }`, where `-1` is the newest window. A title or object form also works. See [App windows](/docs/actions/find#app-windows).
 
-**Doc Detective rejects a working directory setting elsewhere**
+**Doc Detective rejects an app's working directory**
 
-- **Cause:** Doc Detective supports `workingDirectory` on Windows only. On other platforms, setting it fails the step.
-- **Solution:** Keep `workingDirectory` in Windows-only specs. See the [app descriptor](/reference/schemas/app-descriptor) reference.
+- **Cause:** The Windows app driver starts an app in its `workingDirectory` only when `app` is an executable path, and only when the folder exists. An AppUserModelID app starts through `explorer.exe`, which ignores the folder. In either case, the `startSurface` step fails with a message that names the problem.
+- **Solution:** Create the folder, or fix the path. A folder path can't contain `[`, `]`, or a `%NAME%` sequence, because the driver reads them as wildcards and environment variables. A relative path resolves against the spec file. For an AppUserModelID app, use its executable path, or start it with [`runShell`](/docs/actions/runshell) and set `workingDirectory` there. `runShell` runs it as a command, not as an app surface. See the [app descriptor](/reference/schemas/app-descriptor) reference.
 
 ## What's next
 

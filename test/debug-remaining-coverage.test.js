@@ -38,7 +38,8 @@ import { ChildProcess } from "node:child_process";
 import sinon from "sinon";
 
 import { printDebug } from "../dist/debug/index.js";
-import { debugCommand } from "../dist/debug/command.js";
+import { debugHandler } from "../dist/debug/command.js";
+import { _resetCacheForTests } from "../dist/runtime/heavyDeps.js";
 import { collectAppiumDiagnostics } from "../dist/debug/appium.js";
 import { collectCacheStatus } from "../dist/debug/cache.js";
 import { collectInstallStatus } from "../dist/debug/install.js";
@@ -793,17 +794,17 @@ describe("debug/* remaining coverage", function () {
   // index.ts
   // -------------------------------------------------------------------
   describe("index.ts", function () {
-    it("resolveLoadedFrom's package.json walk throwing falls back to '<unknown>' (lines 288-290)", async function () {
+    it("loadedFrom falls back to '<unknown>' when no doc-detective package.json is found", async function () {
       this.timeout(60000);
-      // Scope the throw to the bare `package.json` existsSync probe that
-      // resolveLoadedFrom performs, so other collectors' existsSync calls
-      // (cache dirs, node_modules dirs, etc.) are unaffected.
-      const original = fs.existsSync;
-      const stub = sinon.stub(fs, "existsSync").callsFake((p) => {
-        if (typeof p === "string" && p.endsWith(path.join("package.json"))) {
-          throw new Error("existsSync boom (package.json probe)");
+      // packageRoot() caches its walk; drop the cache so this call walks
+      // again, past package.json files that can't be read, to the root.
+      _resetCacheForTests();
+      const original = fs.readFileSync;
+      const stub = sinon.stub(fs, "readFileSync").callsFake((p, ...rest) => {
+        if (typeof p === "string" && p.endsWith("package.json")) {
+          throw new Error("readFileSync boom (package.json)");
         }
-        return original(p);
+        return original(p, ...rest);
       });
       try {
         const out = [];
@@ -812,13 +813,10 @@ describe("debug/* remaining coverage", function () {
           configPath: null,
           print: (line) => out.push(line),
         });
-        const text = out.join("\n");
-        assert.match(text, /loadedFrom\s+<unknown>/);
-        // getVersionData() (src/utils.ts) is unaffected — it never calls
-        // existsSync on a bare "package.json" path (it uses `require`).
-        assert.doesNotMatch(text, /doc-detective\s+<unknown>/);
+        assert.match(out.join("\n"), /loadedFrom\s+<unknown>/);
       } finally {
         stub.restore();
+        _resetCacheForTests();
       }
     });
 
@@ -910,26 +908,6 @@ describe("debug/* remaining coverage", function () {
         assert.match(out.join("\n"), /entryPoint\s+<unknown>/);
       } finally {
         process.argv[1] = originalArgv1;
-      }
-    });
-
-    it("resolveLoadedFrom's ancestor walk exhausts without ever finding a package.json (line 285 branch)", async function () {
-      this.timeout(60000);
-      // existsSync always false (no throw) -> the walk runs to its bound
-      // (filesystem root or the 8-iteration cap) without ever taking the
-      // "found it" break, landing loadedFrom on its "<unknown>" default —
-      // a different code path than the existsSync-throws test above.
-      const stub = sinon.stub(fs, "existsSync").returns(false);
-      try {
-        const out = [];
-        await printDebug({
-          config: { input: ".", environment: { platform: "linux" } },
-          configPath: null,
-          print: (line) => out.push(line),
-        });
-        assert.match(out.join("\n"), /loadedFrom\s+<unknown>/);
-      } finally {
-        stub.restore();
       }
     });
 
@@ -1290,12 +1268,12 @@ describe("debug/* remaining coverage", function () {
   // -------------------------------------------------------------------
   //
   // debug.test.js's "debug CLI smoke test" suite already exercises
-  // `debugCommand.handler` end-to-end, but only via `spawnSync` on a
+  // `debugHandler` end-to-end, but only via `spawnSync` on a
   // separate `bin/doc-detective.js` child process — c8/V8 coverage isn't
   // propagated across that process boundary (no NODE_V8_COVERAGE wiring
   // in this repo's test setup), so the handler's own statements/branches
   // show as uncovered despite being exercised by a real, working smoke
-  // test. Calling `debugCommand.handler(...)` directly, in-process,
+  // test. Calling `debugHandler(...)` directly, in-process,
   // exercises the identical code with full coverage visibility.
   describe("command.ts", function () {
     async function runHandler(cwd, args) {
@@ -1310,7 +1288,7 @@ describe("debug/* remaining coverage", function () {
         lines.push(String(line));
       };
       try {
-        await debugCommand.handler(args);
+        await debugHandler(args);
         return { text: lines.join("\n"), exitCode: process.exitCode };
       } finally {
         console.log = originalLog;
@@ -1332,7 +1310,7 @@ describe("debug/* remaining coverage", function () {
           $0: "doc-detective",
         });
         assert.match(text, /configPath:\s+\S*my-config\.json/);
-        assert.notEqual(exitCode, 1);
+        assert.notEqual(exitCode, 2);
       } finally {
         cleanupTmp(tmp);
       }
@@ -1428,7 +1406,7 @@ describe("debug/* remaining coverage", function () {
         assert.match(text, /Doc Detective diagnostic dump/);
         assert.match(text, /-- System /);
         assert.doesNotMatch(text, /CONFIG INVALID/);
-        assert.notEqual(exitCode, 1);
+        assert.notEqual(exitCode, 2);
         const savedDir = path.join(tmp, ".doc-detective");
         const saved = fs.readdirSync(savedDir);
         assert.ok(saved.some((f) => /^debug-.+\.txt$/.test(f)));
@@ -1438,7 +1416,7 @@ describe("debug/* remaining coverage", function () {
       }
     });
 
-    it("a malformed config file surfaces the CONFIG INVALID banner and sets exitCode=1 (lines 60-79 error path)", async function () {
+    it("a malformed config file surfaces the CONFIG INVALID banner and sets exitCode=2 (lines 60-79 error path)", async function () {
       this.timeout(60000);
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dd-cmd-badconfig-"));
       const badConfigPath = path.join(tmp, "bad-config.json");
@@ -1456,7 +1434,7 @@ describe("debug/* remaining coverage", function () {
         // The best-effort raw config uses args.logLevel / args.input verbatim.
         assert.match(text, /"logLevel":\s*"debug"/);
         assert.match(text, /"input":\s*"custom-input"/);
-        assert.equal(exitCode, 1);
+        assert.equal(exitCode, 2);
         const savedDir = path.join(tmp, ".doc-detective");
         const saved = fs.readdirSync(savedDir);
         assert.ok(saved.some((f) => /^debug-.+\.txt$/.test(f)));
@@ -1481,7 +1459,7 @@ describe("debug/* remaining coverage", function () {
         assert.match(text, /=== CONFIG INVALID ===/);
         assert.match(text, /"logLevel":\s*"info"/);
         assert.match(text, /"input":\s*"\."/);
-        assert.equal(exitCode, 1);
+        assert.equal(exitCode, 2);
       } finally {
         cleanupTmp(tmp);
       }

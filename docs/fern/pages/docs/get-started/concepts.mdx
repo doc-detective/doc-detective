@@ -22,21 +22,32 @@ An action performs a task in a step. Doc Detective supports a variety of actions
 
 | Name                                                        | Description                                                                                                                                               |
 | :---------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [checkFile](/docs/actions/checkfile)         | Wait for a finished file or browser download, and check its text.                                                                                         |
 | [checkLink](/docs/actions/checklink)         | Check if a URL returns an acceptable status code from a GET request.                                                                                      |
 | [find](/docs/actions/find)                   | Locate and interact with an element on the page.                                                                                                          |
 | [click](/docs/actions/click)                 | Click an element.                                                                                                                                         |
+| [dragAndDrop](/docs/actions/draganddrop)     | Drag an element to a target location.                                                                                                                     |
+| [swipe](/docs/actions/swipe)                 | Swipe or scroll a surface in a direction or between two points.                                                                                           |
 | [goTo](/docs/actions/goto)                   | Navigate to a specified URL.                                                                                                                              |
+| [includeSteps](/docs/actions/includesteps)   | Put the steps of a test from another spec file here, with values for each use.                                                                            |
 | [httpRequest](/docs/actions/httprequest)     | Perform a generic HTTP request, for example to an API.                                                                                                    |
 | [runShell](/docs/actions/runshell)           | Perform a native shell command.                                                                                                                           |
+| [runCode](/docs/actions/runcode)             | Assemble and run code snippets in various languages.                                                                                                      |
 | [runBrowserScript](/docs/actions/runbrowserscript) | Run JavaScript in the browser page context and capture its return value.                                                                            |
 | [screenshot](/docs/actions/screenshot)       | Take a screenshot in PNG format.                                                                                                                          |
+| [annotate](/docs/actions/annotate)           | Draw annotations into the page so they stay on screen and appear in recordings.                                                                           |
+| [startSurface](/docs/actions/startsurface)   | Open native apps, browsers, or background processes as named surfaces.                                                                                    |
 | [closeSurface](/docs/actions/closesurface)   | Close a surface, such as a background process started by `runShell` or `runCode`.                                                                          |
 | [loadVariables](/docs/actions/loadvariables) | Load environment variables from a `.env` file.                                                                                                            |
 | [saveCookie](/docs/actions/savecookie)       | Save a specific browser cookie to a file or environment variable for later reuse.                                                                         |
 | [loadCookie](/docs/actions/loadcookie)       | Load a specific cookie from a file or environment variable into the browser.                                                                              |
+| [mockRequest](/docs/actions/mockrequest)     | Answer matching browser requests with a fixed response, a sequence of responses, or a replayed HAR file until the test ends.                              |
+| [saveState](/docs/actions/savestate)         | Save the open site's cookies and `localStorage` to a file, to reuse a sign-in.                                                                            |
+| [loadState](/docs/actions/loadstate)         | Load saved cookies and `localStorage` into the open site.                                                                                                 |
 | [record](/docs/actions/record)               | Capture a video of the test run.                                                                                                                              |
 | [stopRecord](/docs/actions/stoprecord)       | Stop capturing a video of the test run.                                                                                                                       |
 | [type](/docs/actions/type)                   | Type keys. To type special keys, begin and end the string with `$` and use the special key’s enum. For example, to type the Escape key, enter `$ESCAPE$`. |
+| [upload](/docs/actions/upload)               | Set the files of a file input, without the file dialog.                                                                                                   |
 | [wait](/docs/actions/wait)                   | Pause before performing the next action.                                                                                                                  |
 
 ## Context

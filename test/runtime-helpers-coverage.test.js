@@ -25,7 +25,7 @@ import {
   checkForUpdate,
   selfUpdate,
 } from "../dist/runtime/selfUpdate.js";
-import { installCommand } from "../dist/runtime/installCommand.js";
+import { installSubcommands } from "../dist/runtime/installCommand.js";
 import {
   resolveHeavyDepPath,
   resolveHeavyDepVersion,
@@ -87,28 +87,6 @@ function makeFakeSpawner({ exitCode = 0, emitError } = {}) {
   return fn;
 }
 
-// Pull the nested subcommand modules out of installCommand's builder so their
-// handlers can be invoked directly with a synthetic argv.
-function extractInstallSubcommands() {
-  const subs = {};
-  const fakeYargs = {
-    command(mod) {
-      if (mod && mod.command) subs[String(mod.command).split(" ")[0]] = mod;
-      return this;
-    },
-    option() {
-      return this;
-    },
-    positional() {
-      return this;
-    },
-    demandCommand() {
-      return this;
-    },
-  };
-  installCommand.builder(fakeYargs);
-  return subs;
-}
 
 describe("runtime helpers extra coverage", function () {
   let sandbox;
@@ -163,7 +141,8 @@ describe("runtime helpers extra coverage", function () {
       expect(threw).to.equal(true);
     });
 
-    it("ensureBrowserInstalled fast-path: fresh record whose latestKnownVersion differs warns and reports outdated (no resolveBuildId)", async function () {
+    it("ensureBrowserInstalled fast-path: with updates off, a fresh record whose latestKnownVersion differs warns and reports outdated (no resolveBuildId)", async function () {
+      process.env.DOC_DETECTIVE_SKIP_BROWSER_UPDATE = "1";
       let resolveCalled = false;
       writeInstalledRecord(
         {
@@ -185,14 +164,19 @@ describe("runtime helpers extra coverage", function () {
         return "999.0.0";
       };
       const warnings = [];
-      const result = await ensureBrowserInstalled("chrome", {
-        deps: {
-          browsersModule,
-          logger: (msg, level) => {
-            if (level === "warn") warnings.push(msg);
+      let result;
+      try {
+        result = await ensureBrowserInstalled("chrome", {
+          deps: {
+            browsersModule,
+            logger: (msg, level) => {
+              if (level === "warning") warnings.push(msg);
+            },
           },
-        },
-      });
+        });
+      } finally {
+        delete process.env.DOC_DETECTIVE_SKIP_BROWSER_UPDATE;
+      }
       expect(result.version).to.equal("100.0.0");
       expect(result.outdated).to.equal(true);
       expect(resolveCalled, "fast path must not resolve the channel").to.equal(false);
@@ -417,12 +401,12 @@ describe("runtime helpers extra coverage", function () {
 
     it("ensureBrowserInstalled uses the module-level defaultLogger when none is injected (console-routed)", async function () {
       // No `logger` in deps → the module falls back to its defaultLogger, which
-      // routes info→console.log. Stub console so nothing leaks; this drives the
+      // routes every level to console.error (ADR 01146). Stub console so nothing leaks; this drives the
       // defaultLogger branch. RUNTIME_DEBUG on also exercises the debug gate.
       const prevDebug = process.env.DOC_DETECTIVE_RUNTIME_DEBUG;
       process.env.DOC_DETECTIVE_RUNTIME_DEBUG = "1";
-      const logStub = sandbox.stub(console, "log");
-      sandbox.stub(console, "error");
+      sandbox.stub(console, "log");
+      const logStub = sandbox.stub(console, "error");
       try {
         const browsersModule = makeFakeBrowsersModule({ latest: "121.0.0" });
         const result = await ensureBrowserInstalled("chrome", {
@@ -524,6 +508,102 @@ describe("runtime helpers extra coverage", function () {
       } finally {
         process.argv = origArgv;
       }
+    });
+
+    describe("checkForUpdate major-version guard", function () {
+      async function check(current, distTags) {
+        const logs = [];
+        const res = await checkForUpdate(current, {
+          logger: (msg) => logs.push(msg),
+          http: { get: async () => ({ data: { "dist-tags": distTags } }) },
+        });
+        return { res, logs: logs.join("\n") };
+      }
+
+      it("updates to a newer latest within the same major", async function () {
+        const { res, logs } = await check("4.41.5", { latest: "4.42.0" });
+        expect(res).to.deep.equal({ latest: "4.42.0", newer: true });
+        expect(logs).to.equal("");
+      });
+
+      it("doesn't update when latest isn't newer", async function () {
+        const { res } = await check("4.41.5", { latest: "4.41.5" });
+        expect(res).to.deep.equal({ latest: "4.41.5", newer: false });
+      });
+
+      it("newer major without a maintenance tag: stays put and names the upgrade command", async function () {
+        const { res, logs } = await check("4.41.5", { latest: "5.0.0" });
+        expect(res.newer).to.equal(false);
+        expect(logs).to.include("npm i doc-detective@5");
+      });
+
+      it("logs the new-major notice as a warning, so --log-level warning still shows it", async function () {
+        const levels = [];
+        await checkForUpdate("4.41.5", {
+          logger: (msg, level) => /npm i doc-detective@5/.test(msg) && levels.push(level),
+          http: { get: async () => ({ data: { "dist-tags": { latest: "5.0.0" } } }) },
+        });
+        expect(levels).to.deep.equal(["warning"]);
+      });
+
+      it("newer major with a newer maintenance tag: updates through the tag", async function () {
+        const { res, logs } = await check("4.41.5", { latest: "5.0.0", "release-4.x": "4.41.6" });
+        expect(res).to.deep.equal({ latest: "4.41.6", newer: true });
+        expect(logs).to.include("npm i doc-detective@5");
+      });
+
+      it("newer major with a maintenance tag that isn't newer: stays put", async function () {
+        const { res } = await check("4.41.6", { latest: "5.0.0", "release-4.x": "4.41.6" });
+        expect(res.newer).to.equal(false);
+      });
+
+      it("never crosses a major through a maintenance tag that holds another major", async function () {
+        const { res } = await check("4.41.5", { latest: "5.0.0", "release-4.x": "5.0.1" });
+        expect(res.newer).to.equal(false);
+      });
+
+      it("a prerelease of a newer major counts as crossing", async function () {
+        const { res, logs } = await check("4.41.5", { latest: "5.0.0-rc.1" });
+        expect(res.newer).to.equal(false);
+        expect(logs).to.include("npm i doc-detective@5");
+      });
+
+      it("a v-prefixed newer major still counts as crossing", async function () {
+        const { res, logs } = await check("4.41.5", { latest: "v5.0.0" });
+        expect(res.newer).to.equal(false);
+        expect(logs).to.include("npm i doc-detective@5");
+      });
+
+      it("a version it can't read a major from neither updates nor names a major", async function () {
+        for (const [current, latest] of [
+          ["4.41.5", "banana"],
+          ["4.41.5", "5banana"],
+          ["dev", "5.0.0"],
+        ]) {
+          const { res, logs } = await check(current, { latest, "release-4.x": "4.41.6" });
+          expect(res.newer, `${current} -> ${latest}`).to.equal(false);
+          expect(logs, `${current} -> ${latest}`).to.not.include("npm i doc-detective@");
+        }
+      });
+
+      it("a 4.x prerelease doesn't cross to 5.0.0, but takes a newer stable 4.x tag", async function () {
+        const { res } = await check("4.42.0-next.1", { latest: "5.0.0", "release-4.x": "4.42.0" });
+        expect(res).to.deep.equal({ latest: "4.42.0", newer: true });
+      });
+
+      it("a 5.x prerelease doesn't move back to a 4.x latest", async function () {
+        const { res, logs } = await check("5.0.0-rc.1", { latest: "4.41.6" });
+        expect(res.newer).to.equal(false);
+        expect(logs).to.equal("");
+      });
+    });
+
+    it("selfUpdate local mode names the exact version, never @latest", async function () {
+      const logs = [];
+      const res = await selfUpdate("4.41.6", "local", { logger: (msg) => logs.push(msg) });
+      expect(res.updated).to.equal(false);
+      expect(logs.join("\n")).to.include("npm i doc-detective@4.41.6");
+      expect(logs.join("\n")).to.not.include("@latest");
     });
 
     it("checkForUpdate uses the default axios http client (no injected http) and degrades gracefully offline", async function () {
@@ -628,8 +708,8 @@ describe("runtime helpers extra coverage", function () {
     });
 
     it("selfUpdate local mode uses the module-level defaultLogger when none is injected (console-routed)", async function () {
-      // No logger → defaultLogger routes the info hint to console.log.
-      const logStub = sandbox.stub(console, "log");
+      // No logger → defaultLogger routes the info hint to console.error (ADR 01146).
+      const logStub = sandbox.stub(console, "error");
       const spawner = makeFakeSpawner();
       const result = await selfUpdate("4.6.0", "local", { spawn: spawner });
       expect(result.updated).to.equal(false);
@@ -665,14 +745,8 @@ describe("runtime helpers extra coverage", function () {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     });
 
-    it("the top-level install handler is a no-op (defensive fallthrough)", function () {
-      // demandCommand normally prevents reaching this, but it exists as a
-      // defensive branch; invoking it must not throw.
-      expect(() => installCommand.handler({})).to.not.throw();
-    });
-
-    it("runtime subcommand rejects an unknown package name with a helpful error and sets exitCode=1", async function () {
-      const subs = extractInstallSubcommands();
+    it("runtime subcommand rejects an unknown package name with a helpful error and sets exitCode=2", async function () {
+      const subs = installSubcommands;
       const errors = [];
       const origExitCode = process.exitCode;
       // Capture console.error since the CLI logger writes there for errors.
@@ -686,7 +760,7 @@ describe("runtime helpers extra coverage", function () {
           cacheDir: tmpRoot,
         });
         expect(errors.some((m) => /Unknown runtime package/.test(m))).to.equal(true);
-        expect(process.exitCode).to.equal(1);
+        expect(process.exitCode).to.equal(2);
       } finally {
         errStub.restore();
         process.exitCode = origExitCode;
@@ -694,7 +768,7 @@ describe("runtime helpers extra coverage", function () {
     });
 
     it("runtime subcommand (dry-run, known package) prints a report", async function () {
-      const subs = extractInstallSubcommands();
+      const subs = installSubcommands;
       const logs = [];
       const logStub = sandbox.stub(console, "log").callsFake((m) => logs.push(String(m)));
       try {
@@ -711,7 +785,7 @@ describe("runtime helpers extra coverage", function () {
     });
 
     it("all subcommand (dry-run) runs both installRuntime and installBrowsers and prints both headers", async function () {
-      const subs = extractInstallSubcommands();
+      const subs = installSubcommands;
       const logs = [];
       const logStub = sandbox.stub(console, "log").callsFake((m) => logs.push(String(m)));
       try {
@@ -729,7 +803,7 @@ describe("runtime helpers extra coverage", function () {
     });
 
     it("status subcommand prints installed/expected rows", async function () {
-      const subs = extractInstallSubcommands();
+      const subs = installSubcommands;
       const logs = [];
       const logStub = sandbox.stub(console, "log").callsFake((m) => logs.push(String(m)));
       try {
@@ -762,7 +836,7 @@ describe("runtime helpers extra coverage", function () {
         },
         { cacheDir: tmpRoot }
       );
-      const subs = extractInstallSubcommands();
+      const subs = installSubcommands;
       const logs = [];
       const logStub = sandbox.stub(console, "log").callsFake((m) => logs.push(String(m)));
       try {
@@ -778,7 +852,7 @@ describe("runtime helpers extra coverage", function () {
     it("silent/quiet logging level suppresses info but keeps errors (verbose keeps everything)", async function () {
       // Exercise pickLogLevel + makeLogger via the runtime handler in --silent
       // mode: an unknown package still emits its error even when info is off.
-      const subs = extractInstallSubcommands();
+      const subs = installSubcommands;
       const errors = [];
       const logs = [];
       const errStub = sandbox.stub(console, "error").callsFake((m) => errors.push(String(m)));
@@ -787,7 +861,7 @@ describe("runtime helpers extra coverage", function () {
       try {
         await subs.runtime.handler({
           packages: ["nope-not-real"],
-          silent: true,
+          quiet: true,
           "cache-dir": tmpRoot,
           cacheDir: tmpRoot,
         });
@@ -991,8 +1065,10 @@ describe("runtime helpers extra coverage", function () {
         child.stderr = new EventEmitter();
         child.kill = () => {
           killed = true;
+          // A killed child exits; the install settles on its close.
+          setImmediate(() => child.emit("close", null));
         };
-        // deliberately never emit close/error
+        // never emits close/error on its own
         return child;
       };
       let threw = false;

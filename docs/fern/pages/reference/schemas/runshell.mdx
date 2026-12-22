@@ -8,7 +8,6 @@ description: "Reference for the `runShell` schema."
 
 ## Referenced In
 
-- [Markup definition](/reference/schemas/markup-definition)
 - [test](/reference/schemas/test)
 - [Resolved context](/reference/schemas/resolved-context)
 
@@ -150,6 +149,45 @@ runShell | one of:<br/>- string<br/>- object([Run shell command (detailed)](/ref
       }
     },
     "timeout": 60000
+  }
+}
+```
+
+```json
+{
+  "runShell": {
+    "command": "my-tui",
+    "background": {
+      "name": "tui",
+      "tty": {
+        "cols": 80,
+        "rows": 24
+      },
+      "waitUntil": {
+        "stdio": "/Ready/"
+      }
+    }
+  }
+}
+```
+
+```json
+{
+  "runShell": {
+    "command": "cd docs-site && export API_URL=http://localhost:3000",
+    "surface": "term"
+  }
+}
+```
+
+```json
+{
+  "runShell": {
+    "command": "echo $API_URL",
+    "surface": {
+      "process": "term"
+    },
+    "stdio": "localhost:3000"
   }
 }
 ```

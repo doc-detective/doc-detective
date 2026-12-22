@@ -15,10 +15,10 @@ Set up Doc Detective agent tools with Copilot CLI to test your documentation usi
 From any project directory, run:
 
 ```bash
-npx doc-detective install-agents --agent copilot
+npx doc-detective@5 install agents --agent copilot
 ```
 
-The command invokes the native Copilot CLI plugin management to add the `doc-detective/agent-tools` marketplace and install the `doc-detective` plugin. Re-run at any time to update to the latest version. The command is idempotent and prints "already up to date" when nothing has changed.
+The command invokes the native Copilot CLI plugin management to add the `doc-detective/agent-tools` marketplace and install the `doc-detective` plugin. It pins the marketplace to the agent-tools ref that matches your Doc Detective version. For which ref that is, see [`install agents`](/reference/reference/cli/install#install-agents). Re-run at any time to update to the latest version. The command is idempotent and prints "already up to date" when nothing has changed.
 
 Useful flags:
 
@@ -32,20 +32,14 @@ If the `copilot` binary isn't on your PATH, install it first with `npm install -
 
 ### Fallback installation
 
-If `npx doc-detective install-agents` isn't an option, install via the slash commands built into Copilot CLI.
+If `npx doc-detective install agents` isn't an option, run these Copilot CLI plugin commands from your shell, not inside a Copilot CLI session:
 
-1. Open Copilot CLI:
+```bash
+copilot plugin marketplace add doc-detective/agent-tools#v2
+copilot plugin install doc-detective@doc-detective
+```
 
-    ```bash
-    copilot
-    ```
-
-2. Install the Doc Detective plugin:
-
-    ```
-    /plugin marketplace add doc-detective/agent-tools
-    /plugin install doc-detective@doc-detective
-    ```
+The `#v2` suffix pins the marketplace to the same agent-tools ref that `install agents` uses. Copilot CLI documents this suffix for the shell command, not for the in-session `/plugin` command.
 
 ## Bootstrap a project
 
@@ -64,7 +58,9 @@ The bootstrapping process:
 1. Detects documentation files (`.md`, `.mdx`, `.adoc`, `.rst`, `.html`, `.dita`)
 2. Generates a `.doc-detective.json` configuration file
 3. Creates test specifications for procedures with step-by-step instructions
-4. Runs the tests and fixes failures
+4. Runs the tests and tries to fix any test that doesn't match its doc
+5. In a repository with a `github.com` remote, offers to add the [Doc Detective GitHub Action](/docs/ci/github-action). If your request asks for CI, or you run `/doc-detective-init --ci`, it adds the action without asking.
+6. Reports each test's result, and flags any doc that no longer matches the product, with a proposed edit
 
 ## Generate tests for existing pages
 

@@ -15,6 +15,8 @@ playbook.
 > still owes a **docs-impact assessment**. See ["Documentation impact"](../../CLAUDE.md#documentation-impact-required)
 > and the [content strategy](../../docs/content-strategy/) in the root guide.
 
+> Hint text follows ["Messages"](../../CLAUDE.md#messages-required) and names only what ships today (["Plans and interfaces"](../../CLAUDE.md#plans-and-interfaces-required), rule 4).
+
 ---
 
 ## When to add a hint (and when not to)
@@ -59,7 +61,7 @@ to ignore the entire feature.
     "+ find: { elementText: \"Sign in\", elementAria: \"Sign in to your account\" }",
     "```",
     "",
-    "More: [doc-detective.com/docs/find](https://doc-detective.com/docs/references/schemas/find)",
+    "More: [find](https://docs.doc-detective.com/docs/actions/find)",
   ].join("\n"),
   when: (ctx) => ctx.failedCount > 0 && ctx.usedSelectorOnlyFinds,
 }
@@ -69,6 +71,12 @@ Every hint is a `{ id, priority?, markdown, when }` object in
 [`hints.ts`](./hints.ts). Adding a hint is a **single-file change**
 unless you need a new context signal. See "Adding new context signals"
 below.
+
+`markdown` is usually a string. Make it a function `(ctx) => string`
+only when the hint names what the run did, as `listPublicVariables`
+names the masked variables. The registry tests render a function body
+through `markdownOf` in `test/hints.test.js`, so give it a context there
+that makes it non-empty.
 
 ---
 
@@ -116,7 +124,7 @@ weighted scheme replaces that.
 | **20**, current-run problems | Something failed *this run* or the env is misconfigured. Old Node, no tests resolved, brittle selectors, no recording on failure. |
 | **30**, output and reporting | Better artifacts. HTML reporter, JSON for CI artifacts, output dir. |
 | **40**, feature discovery | A first-class step type the user hasn't reached for yet. screenshot, checkLink, httpRequest, runCode. |
-| **50**, optimization and advanced | Power-user setup. concurrency hints, beforeAny/afterAll, origin, fileTypes, telemetry userId. |
+| **50**, optimization and advanced | Power-user setup. concurrency hints, beforeAll/afterAll, origin, fileTypes, telemetry userId. |
 
 Omit `priority` only if you genuinely mean priority 50 (the default).
 Better to be explicit.
@@ -197,9 +205,11 @@ Style:
   tutorial.
 - **Prefer linking the docs** when there's a relevant page that
   expands on the hint. Add a markdown link to
-  `doc-detective.com/docs/...` at the end of the body so the user
-  knows where to read more. For hints whose advice IS the entire
-  payload (`enableDebugLog`, `setOutputDir`, `addJsonReporterForCi`),
+  `docs.doc-detective.com/...` at the end of the body so the user
+  knows where to read more. Copy the URL from the live page: the bare
+  `doc-detective.com` host drops the path, and some nav sections double
+  their slug (`/reference/reference/cli/install`). For hints whose advice
+  IS the entire payload (`enableDebugLog`, `setOutputDir`, `addJsonReporterForCi`),
   one flag or one config field, no further nuance), skipping the
   link is fine.
 - **No headings.** The hint is already prefixed with `💡 Hint:`.
@@ -231,9 +241,9 @@ If you do need a new signal:
 3. **Bound the cost.** Cheap signals are: a single file read, a single
    linear walk over already-in-memory data, an `os.platform()` check.
    Expensive things require a budget:
-   - Filesystem walks: cap at 100 files (see `detectRstFiles` in
-     `context.ts` for the canonical pattern, `scanForExtensions` with
-     a budget callback).
+   - Filesystem walks: cap at 100 entries. Tick the budget once per
+     dirent, not per directory, skip dotted entries and `node_modules`,
+     and treat any read error as "not found".
    - Async probes (e.g. agent adapters): per-call timeout of 500ms
      (see `withTimeout` in `context.ts`).
    - Network calls: don't. Push the data through telemetry instead.

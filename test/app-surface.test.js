@@ -26,6 +26,7 @@ import {
   startAppSurface,
   buildAppLocator,
   findAppElement,
+  findAppElements,
   closeAppSurface,
   teardownAppSession,
   createAppServerPool,
@@ -33,7 +34,28 @@ import {
   reapConsoleOrphans,
   listWindowsDescendantPids,
   invalidateStaleAppiumManifest,
+  listTopLevelWindows,
+  probeRunningMacApp,
+  APP_DRIVER_PLATFORMS,
 } from "../dist/core/tests/appSurface.js";
+
+describe("android buildCapabilities appWaitActivity (ADR 01280)", function () {
+  const build = (descriptor) =>
+    APP_DRIVER_PLATFORMS.android.buildCapabilities(descriptor, descriptor.app, {});
+
+  it("waits for any of the app's activities when no activity is given", function () {
+    // Chrome opens a first-run activity, not its launcher activity; the
+    // session must still count as started.
+    const caps = build({ app: "com.android.chrome" });
+    assert.equal(caps["appium:appWaitActivity"], "*");
+  });
+
+  it("leaves appWaitActivity to the driver when an activity is given", function () {
+    const caps = build({ app: "com.example", activity: ".Main" });
+    assert.equal(caps["appium:appActivity"], ".Main");
+    assert.equal(caps["appium:appWaitActivity"], undefined);
+  });
+});
 
 describe("classifyAppIdentifier", function () {
   it("classifies absolute and relative paths", function () {
@@ -94,6 +116,11 @@ describe("classifyNativeSelector", function () {
       classifyNativeSelector('(//Button)[last()]'),
       "xpath"
     );
+  });
+
+  it("classifies absolute positional XPaths (the recorder's /*/… form) as XPath (ADR 01280)", function () {
+    assert.equal(classifyNativeSelector("/*/*[1]/*[2]"), "xpath");
+    assert.equal(classifyNativeSelector("/hierarchy/android.widget.FrameLayout"), "xpath");
   });
 
   it("classifies ~ prefixed selectors as accessibility ids", function () {
@@ -251,18 +278,31 @@ describe("buildAxLocator", function () {
 });
 
 describe("buildUiAutomator2Locator", function () {
-  it("maps a lone elementId to the `id` strategy (resource-id, NOT accessibility id)", function () {
+  it("maps a lone fully-qualified elementId to the `id` strategy (resource-id, NOT accessibility id)", function () {
     // Critical A3b correction: on UiAutomator2 the WebDriver "accessibility id"
     // strategy is content-desc, so a lone resource-id must use the `id`
-    // strategy (which auto-prefixes the current appPackage).
-    assert.deepEqual(buildUiAutomator2Locator({ elementId: "save_button" }), {
+    // strategy. A `pkg:id/name` value is matched as-is (no auto-prefix).
+    assert.deepEqual(buildUiAutomator2Locator({ elementId: "com.app:id/save_button" }), {
       strategy: "id",
-      value: "save_button",
+      value: "com.app:id/save_button",
     });
-    assert.deepEqual(buildUiAutomator2Locator({ elementTestId: "save_button" }), {
+    assert.deepEqual(buildUiAutomator2Locator({ elementTestId: "com.app:id/save_button" }), {
       strategy: "id",
-      value: "save_button",
+      value: "com.app:id/save_button",
     });
+  });
+
+  it("maps a lone bare elementId to a resource-id XPath matching it exactly or as a package-scoped short name (ADR 01280)", function () {
+    // The `id` strategy auto-prefixes the app package, so a WebView element's
+    // bare resource-id (`username-input`) never matched. The XPath matches the
+    // bare id and still matches the short form of a native `pkg:id/name`.
+    const expected = {
+      strategy: "xpath",
+      value:
+        '//*[@resource-id="save_button" or substring(@resource-id, string-length(@resource-id) - 14)=":id/save_button"]',
+    };
+    assert.deepEqual(buildUiAutomator2Locator({ elementId: "save_button" }), expected);
+    assert.deepEqual(buildUiAutomator2Locator({ elementTestId: "save_button" }), expected);
   });
 
   it("maps elementText to an XPath @text match", function () {
@@ -443,6 +483,11 @@ describe("buildAppLocator", function () {
     assert.match(buildAppLocator({}).error, /No app-mappable/);
   });
 
+  it("image-browser-only: rejects elementImage even beside a native selector", function () {
+    assert.match(buildAppLocator({ selector: "//Button[@Name='Save']", elementImage: "save.png" }).error, /elementImage/);
+    assert.match(buildAppLocator({ selector: "~Save", elementImage: { base64: "aGk=" } }).error, /elementImage/);
+  });
+
   it("selects the platform's locator column (mac → AX, default → UIA)", function () {
     assert.deepEqual(buildAppLocator({ elementText: "Save" }, "mac"), {
       strategy: "xpath",
@@ -482,9 +527,9 @@ describe("buildAppLocator", function () {
       strategy: "xpath",
       value: '//*[@text="Save"]',
     });
-    assert.deepEqual(buildAppLocator({ elementId: "save_button" }, "android"), {
+    assert.deepEqual(buildAppLocator({ elementId: "com.app:id/save_button" }, "android"), {
       strategy: "id",
-      value: "save_button",
+      value: "com.app:id/save_button",
     });
   });
 
@@ -576,8 +621,10 @@ describe("appSurfacePreflight", function () {
       platform: "linux",
     });
     assert.equal(outcome.ok, false);
-    assert.match(outcome.reason, /Windows/);
-    assert.match(outcome.reason, /iOS/);
+    assert.equal(
+      outcome.reason,
+      "Skipped: native app surfaces don't run on `linux`. They run on Windows, macOS, Android, and iOS. Gate the test with `runOn` platforms so this skip is intentional."
+    );
   });
 
   it("skips ios on non-mac hosts with toolchain guidance", async function () {
@@ -587,7 +634,7 @@ describe("appSurfacePreflight", function () {
       deps: {
         probeIosToolchain: () => ({
           ok: false,
-          reason: "Skipping context on 'ios': iOS app surfaces require a macOS host.",
+          reason: "Skipped: iOS app surfaces require a macOS host.",
         }),
       },
     });
@@ -643,7 +690,7 @@ describe("appSurfacePreflight", function () {
       },
     });
     assert.equal(outcome.ok, false);
-    assert.match(outcome.reason, /could not be installed/);
+    assert.match(outcome.reason, /^Skipped: .* could not be installed/);
     assert.match(outcome.reason, /offline/);
   });
 
@@ -750,7 +797,7 @@ describe("appSurfacePreflight", function () {
       deps: { resolvePathInCache: () => null, ensureInstalled: async () => {} },
     });
     assert.equal(outcome.ok, false);
-    assert.match(outcome.reason, /did not resolve/);
+    assert.match(outcome.reason, /^Skipped: .* did not resolve/);
   });
 });
 
@@ -913,7 +960,7 @@ describe("startAppSurface", function () {
       serverDeps: okServerDeps(fakeDriver()),
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Invalid step definition/);
+    assert.match(result.description, /Couldn't run the step: its definition isn't valid\./);
   });
 
   it("windows: snapshots the window baseline on open (main handle, pid, lazy baseline)", async function () {
@@ -1029,7 +1076,7 @@ describe("startAppSurface", function () {
     // Readiness success: waitUntil.find resolves -> surface registers.
     const readyDriver = {
       async deleteSession() {},
-      $: async () => ({ async waitForExist() {} }),
+      $: async () => ({ async waitForExist() {}, async isExisting() { return true; } }),
     };
     const okSession = preflighted();
     const ok = await startAppSurface({
@@ -1057,6 +1104,9 @@ describe("startAppSurface", function () {
       $: async () => ({
         async waitForExist() {
           throw new Error("nope");
+        },
+        async isExisting() {
+          return false;
         },
       }),
     };
@@ -1186,32 +1236,149 @@ describe("startAppSurface", function () {
     assert.equal(appSession.surfaces.get("Calculator").platform, "mac");
   });
 
-  it("fails workingDirectory on macOS with guidance but tolerates the schema default", async function () {
+  // ADR 01309: NovaWindows 1.5.0 honors appWorkingDir, so Windows accepts
+  // workingDirectory again. Every other app driver still can't, so it fails there.
+  it("passes workingDirectory to appium:appWorkingDir on Windows", async function () {
     const appSession = preflighted();
-    const explicit = await startAppSurface({
-      config: {},
-      step: {
-        startSurface: { app: "com.apple.TextEdit", workingDirectory: "/tmp" },
-      },
-      appSession,
-      platform: "mac",
-      serverDeps: okServerDeps(fakeDriver()),
-    });
-    assert.equal(explicit.status, "FAIL");
-    assert.match(explicit.description, /not supported by the macOS app driver/);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-app-wd-"));
+    try {
+      let caps;
+      const result = await startAppSurface({
+        config: {},
+        step: { startSurface: { app: "C:\\x\\app.exe", workingDirectory: dir } },
+        appSession,
+        platform: "windows",
+        serverDeps: {
+          startServer: async () => ({ port: 1, process: {} }),
+          startDriver: async (capabilities) => {
+            caps = capabilities;
+            return fakeDriver();
+          },
+        },
+      });
+      assert.equal(result.status, "PASS", result.description);
+      assert.equal(caps["appium:appWorkingDir"], path.resolve(dir));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
-    // "." is the schema's injected default, not an author request — it must
-    // not trip the unsupported-field guard.
-    const defaulted = await startAppSurface({
+  it("resolves a relative workingDirectory before it reaches the driver", function () {
+    const caps = APP_DRIVER_PLATFORMS.windows.buildCapabilities({ app: "C:\\x\\app.exe", workingDirectory: "." }, "C:\\x\\app.exe");
+    assert.equal(caps["appium:appWorkingDir"], path.resolve("."));
+  });
+
+  it("fails a Windows app whose workingDirectory folder doesn't exist", async function () {
+    const appSession = preflighted();
+    const missing = path.join(os.tmpdir(), "dd-app-wd-missing-folder");
+    const result = await startAppSurface({
       config: {},
-      step: {
-        startSurface: { app: "com.apple.Notes", workingDirectory: "." },
-      },
+      step: { startSurface: { app: "C:\\x\\app.exe", workingDirectory: missing } },
       appSession,
-      platform: "mac",
+      platform: "windows",
       serverDeps: okServerDeps(fakeDriver()),
     });
-    assert.equal(defaulted.status, "PASS");
+    assert.equal(result.status, "FAIL");
+    assert.equal(result.description, `Couldn't start the app: the \`workingDirectory\` folder \`${path.resolve(missing)}\` doesn't exist.`);
+  });
+
+  it("fails a Windows app whose workingDirectory is a file, naming that cause", async function () {
+    const appSession = preflighted();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-app-wd-file-"));
+    const file = path.join(dir, "not-a-folder.txt");
+    fs.writeFileSync(file, "x");
+    try {
+      const result = await startAppSurface({
+        config: {},
+        step: { startSurface: { app: "C:\\x\\app.exe", workingDirectory: file } },
+        appSession,
+        platform: "windows",
+        serverDeps: okServerDeps(fakeDriver()),
+      });
+      assert.equal(result.status, "FAIL");
+      assert.equal(result.description, `Couldn't start the app: \`workingDirectory\` \`${path.resolve(file)}\` isn't a folder.`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // The driver's PowerShell Set-Location reads [ and ] as wildcards.
+  it("fails a Windows app whose workingDirectory has square brackets", async function () {
+    const appSession = preflighted();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-app-wd-[x]-"));
+    try {
+      const result = await startAppSurface({
+        config: {},
+        step: { startSurface: { app: "C:\\x\\app.exe", workingDirectory: dir } },
+        appSession,
+        platform: "windows",
+        serverDeps: okServerDeps(fakeDriver()),
+      });
+      assert.equal(result.status, "FAIL");
+      assert.match(result.description, /^Couldn't start the app: the Windows app driver can't start an app in a folder whose path has `\[` or `\]`\./);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("treats an executable path that contains ! as a path, not an AppUserModelID", function () {
+    const windows = APP_DRIVER_PLATFORMS.windows.unsupportedFields.find((f) => f.field === "workingDirectory");
+    assert.equal(windows.isSet(".", { app: "C:/Apps/My!App/app.exe" }), false);
+    assert.equal(windows.isSet(".", { app: "C:\\Apps\\My!App\\app.exe" }), false);
+    // NovaWindows treats an identifier as an AppUserModelID only with both ! and _.
+    assert.equal(windows.isSet(".", { app: "Probe!Test.exe" }), false);
+    assert.equal(windows.isSet(".", { app: "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App" }), true);
+  });
+
+  // NovaWindows replaces %NAME% in appWorkingDir with the environment variable.
+  it("fails a Windows app whose workingDirectory has a %NAME% sequence", async function () {
+    const appSession = preflighted();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-app-wd-%DD_UNSET%-"));
+    try {
+      const result = await startAppSurface({
+        config: {},
+        step: { startSurface: { app: "C:\\x\\app.exe", workingDirectory: dir } },
+        appSession,
+        platform: "windows",
+        serverDeps: okServerDeps(fakeDriver()),
+      });
+      assert.equal(result.status, "FAIL");
+      assert.match(result.description, /^Couldn't start the app: the Windows app driver replaces `%NAME%` in a folder path/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("lists workingDirectory as unsupported on every app driver but Windows", function () {
+    for (const platform of ["mac", "android", "ios"]) {
+      const row = APP_DRIVER_PLATFORMS[platform].unsupportedFields.find((f) => f.field === "workingDirectory");
+      assert.ok(row, platform);
+      assert.equal(row.isSet("."), true);
+      assert.equal(row.isSet(undefined), false);
+    }
+    // Windows rejects it only for an AppUserModelID.
+    const windows = APP_DRIVER_PLATFORMS.windows.unsupportedFields.find((f) => f.field === "workingDirectory");
+    assert.equal(windows.isSet(".", { app: "C:\\x\\app.exe" }), false);
+    assert.equal(windows.isSet(".", { app: "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App" }), true);
+  });
+
+  it("fails workingDirectory on a Windows AppUserModelID, and on macOS, with guidance", async function () {
+    const appSession = preflighted();
+    for (const [platform, app, label] of [
+      ["windows", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", "Windows app driver"],
+      ["mac", "com.apple.TextEdit", "macOS app driver"],
+    ]) {
+      const result = await startAppSurface({
+        config: {},
+        step: { startSurface: { app, workingDirectory: "." } },
+        appSession,
+        platform,
+        serverDeps: okServerDeps(fakeDriver()),
+      });
+      assert.equal(result.status, "FAIL", platform);
+      assert.match(result.description, new RegExp(`startSurface.workingDirectory is not supported by the ${label}`));
+      assert.match(result.description, /runShell/);
+    }
   });
 
   it("appends the TCC walkthrough when a mac launch fails with an accessibility-shaped error", async function () {
@@ -1260,43 +1427,8 @@ describe("startAppSurface", function () {
     assert.equal(caps["appium:appArguments"], "--a --b");
     assert.equal(caps["nova:smoothMouseMove"], true);
     assert.equal(caps["appium:automationName"], "NovaWindows");
-    // workingDirectory is NOT mapped to a capability — NovaWindows ignores
-    // appWorkingDir, so it's rejected up front (see the FAIL test below)
-    // rather than silently sent.
+    // No workingDirectory, no appWorkingDir: the driver's folder applies.
     assert.equal(caps["appium:appWorkingDir"], undefined);
-  });
-
-  it("fails workingDirectory on Windows with guidance but tolerates the schema default", async function () {
-    // NovaWindows v1.4.1 silently ignores appWorkingDir (the launched app
-    // inherits the driver's cwd), so Doc Detective can't deliver a working
-    // directory on Windows — FAIL loudly with guidance rather than accept a
-    // silent no-op (matching the macOS LaunchServices precedent).
-    const appSession = preflighted();
-    const explicit = await startAppSurface({
-      config: {},
-      step: {
-        startSurface: { app: "C:\\x\\app.exe", workingDirectory: "./sandbox" },
-      },
-      appSession,
-      platform: "windows",
-      serverDeps: okServerDeps(fakeDriver()),
-    });
-    assert.equal(explicit.status, "FAIL");
-    assert.match(explicit.description, /not supported by the Windows app driver/);
-    assert.match(explicit.description, /doesn't honor a launch working directory/);
-
-    // "." is the schema's injected default, not an author request — it must
-    // not trip the unsupported-field guard.
-    const defaulted = await startAppSurface({
-      config: {},
-      step: {
-        startSurface: { app: "C:\\x\\other.exe", workingDirectory: "." },
-      },
-      appSession,
-      platform: "windows",
-      serverDeps: okServerDeps(fakeDriver()),
-    });
-    assert.equal(defaulted.status, "PASS");
   });
 
   // --- Android (phase A3b): shared device session + activateApp switching ---
@@ -1393,7 +1525,10 @@ describe("startAppSurface", function () {
     });
     assert.equal(result.status, "PASS");
     assert.match(handle.startError, /ffmpeg/);
-    assert.equal(handle.startSkip, true);
+    assert.equal(
+      handle.startSkip,
+      "Skipped: couldn't start the pending device recording: 'ffmpeg' binary is not found in PATH."
+    );
   });
 
   it("android: a failed late-start stashes the error on the pending handle", async function () {
@@ -1781,7 +1916,8 @@ describe("startAppSurface", function () {
       [{ app: "com.apple.Preferences", activity: ".Main" }, /Android-only/],
       [{ app: "com.apple.Preferences", args: ["--x"] }, /does not honor desktop-style process arguments/],
       [{ app: "com.apple.Preferences", env: { A: "1" } }, /not supported by the iOS app driver/],
-      [{ app: "com.apple.Preferences", workingDirectory: "/tmp" }, /not meaningful for iOS/],
+      // ADR 01309: only the Windows driver honors workingDirectory.
+      [{ app: "com.apple.Preferences", workingDirectory: "/tmp" }, /startSurface.workingDirectory is not supported by the iOS app driver/],
     ];
     for (const [descriptor, pattern] of cases) {
       const result = await startAppSurface({
@@ -1820,7 +1956,7 @@ describe("startAppSurface", function () {
 
 describe("findAppElement / closeAppSurface / teardownAppSession", function () {
   it("findAppElement returns the element or a criteria-naming error", async function () {
-    const element = { async waitForExist() {} };
+    const element = { async waitForExist() {}, async isExisting() { return true; } };
     const found = await findAppElement({
       driver: { $: async () => element },
       criteria: { elementText: "Save" },
@@ -1829,16 +1965,23 @@ describe("findAppElement / closeAppSurface / teardownAppSession", function () {
 
     const missing = await findAppElement({
       driver: {
+        getPageSource: async () => "<Window />",
         $: async () => ({
           async waitForExist() {
             throw new Error("nope");
+          },
+          async isExisting() {
+            return false;
           },
         }),
       },
       criteria: { elementText: "Save" },
       timeout: 10,
     });
-    assert.match(missing.error, /No element matched/);
+    assert.match(
+      missing.error,
+      /^Couldn't find an element matching `\{"elementText":"Save"\}` on the app surface within 10 ms \(locator: `[^`]+`\)\.$/
+    );
 
     const unmappable = await findAppElement({
       driver: {},
@@ -1877,6 +2020,227 @@ describe("findAppElement / closeAppSurface / teardownAppSession", function () {
     });
     assert.match(broken.error, /App driver error/);
     assert.match(broken.error, /invalid session id/);
+  });
+
+  // ADR 01279: regex and normalized text resolve against the page source.
+  // A driver whose elements exist when `exists(selector)` says so. Records
+  // every selector and page-source read.
+  function sourceDriver(xml, exists) {
+    const driver = {
+      selectors: [],
+      sourceReads: 0,
+      async getPageSource() {
+        driver.sourceReads += 1;
+        return typeof xml === "function" ? xml() : xml;
+      },
+      async $(selector) {
+        driver.selectors.push(selector);
+        return {
+          selector,
+          async waitForExist() {
+            if (!exists(selector)) throw new Error("not found");
+          },
+          async isExisting() {
+            return exists(selector);
+          },
+        };
+      },
+      async $$(selector) {
+        driver.selectors.push(selector);
+        return exists(selector) ? [{ selector }, { selector }] : [];
+      },
+    };
+    return driver;
+  }
+
+  const calc = (name) =>
+    `<?xml version="1.0"?><Window Name="Calculator"><Text AutomationId="CalculatorResults" Name="${name}" /><Button AutomationId="num3Button" Name="Three" /></Window>`;
+
+  it("matches a regex elementText against the Windows Name", async function () {
+    const driver = sourceDriver(calc("Display is 3"), (s) => s.includes('@Name="Display is 3"'));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementId: "CalculatorResults", elementText: "/is 3$/" },
+      timeout: 0,
+      platform: "windows",
+    });
+    assert.ok(found.element, found.error);
+    assert.equal(found.element.selector, '//*[@AutomationId="CalculatorResults" and @Name="Display is 3"]');
+  });
+
+  it("matches a regex elementId and elementAria name", async function () {
+    const driver = sourceDriver(calc("Display is 3"), (s) => s.includes('@AutomationId="num3Button"'));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementId: "/^num\\d/", elementAria: "/^Thr/" },
+      timeout: 0,
+      platform: "windows",
+    });
+    assert.ok(found.element, found.error);
+    assert.equal(found.element.selector, '//*[@AutomationId="num3Button" and @Name="Three"]');
+  });
+
+  it("ignores invisible format characters in exact text", async function () {
+    const raw = "Display is ‭1‬";
+    const driver = sourceDriver(calc(raw), (s) => s.includes(`@Name="${raw}"`));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementId: "CalculatorResults", elementText: "Display is 1" },
+      timeout: 0,
+      platform: "windows",
+    });
+    assert.ok(found.element, found.error);
+    assert.equal(found.element.selector, `//*[@AutomationId="CalculatorResults" and @Name="${raw}"]`);
+  });
+
+  it("regex tests the value without invisible format characters", async function () {
+    const raw = "Display is ‭12‬";
+    const driver = sourceDriver(calc(raw), (s) => s.includes(`@Name="${raw}"`));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementText: "/^Display is 12$/" },
+      timeout: 0,
+      platform: "windows",
+    });
+    assert.ok(found.element, found.error);
+  });
+
+  it("collapses whitespace in exact text, as web find does", async function () {
+    const driver = sourceDriver(calc("Display  is\n3"), (s) => s.includes('@Name="Display  is\n3"'));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementText: "Display is 3" },
+      timeout: 0,
+      platform: "windows",
+    });
+    assert.ok(found.element, found.error);
+  });
+
+  it("decodes XML entities in the page source", async function () {
+    const driver = sourceDriver(calc("A &amp; B &#x202D;7&#x202C;"), (s) => s.includes('@Name="A & B ‭7‬"'));
+    const found = await findAppElement({ driver, criteria: { elementText: "A & B 7" }, timeout: 0 });
+    assert.ok(found.element, found.error);
+  });
+
+  it("keeps a raw-matching plain text find off the page source", async function () {
+    const driver = sourceDriver(calc("Display is 3"), (s) => s.includes('@Name="Display is 3"'));
+    const found = await findAppElement({ driver, criteria: { elementText: "Display is 3" }, timeout: 0 });
+    assert.ok(found.element, found.error);
+    assert.equal(driver.sourceReads, 0);
+  });
+
+  it("keeps a lone exact elementId on its fast path", async function () {
+    const driver = sourceDriver(calc("x"), () => true);
+    const found = await findAppElement({ driver, criteria: { elementId: "num3Button" }, timeout: 0 });
+    assert.ok(found.element, found.error);
+    assert.deepEqual(driver.selectors, ["~num3Button"]);
+    assert.equal(driver.sourceReads, 0);
+  });
+
+  it("polls the page source until the text appears", async function () {
+    let reads = 0;
+    const driver = sourceDriver(
+      () => calc(++reads > 2 ? "Display is 9" : "Display is 0"),
+      (s) => s.includes('@Name="Display is 9"')
+    );
+    const found = await findAppElement({ driver, criteria: { elementText: "/9$/" }, timeout: 3000 });
+    assert.ok(found.element, found.error);
+    assert.ok(reads >= 3);
+  });
+
+  it("says what text the element with that id has when the text misses", async function () {
+    const xml =
+      '<Window><Text AutomationId="statusLabel" Name="Signed in as kitt" /></Window>';
+    const driver = sourceDriver(xml, () => false);
+    const found = await findAppElement({
+      driver,
+      criteria: { elementId: "statusLabel", elementText: "Signed in as kittens" },
+      timeout: 0,
+    });
+    assert.match(found.error, /^Couldn't find an element matching/);
+    assert.match(found.error, /The element with `elementId` `statusLabel` has the text "Signed in as kitt"\.$/);
+  });
+
+  it("reports a regex miss without a literal pattern locator", async function () {
+    const driver = sourceDriver(calc("Display is 3"), () => false);
+    const found = await findAppElement({ driver, criteria: { elementText: "/^nope$/" }, timeout: 0 });
+    assert.match(found.error, /^Couldn't find an element matching/);
+    assert.doesNotMatch(found.error, /@Name="\/\^nope\$\/"/);
+  });
+
+  it("maps macOS text to title, label, and value", async function () {
+    const xml = '<XCUIElementTypeApplication><XCUIElementTypeStaticText label="Total: 42" /></XCUIElementTypeApplication>';
+    const driver = sourceDriver(xml, (s) => s.includes('@label="Total: 42"'));
+    const found = await findAppElement({ driver, criteria: { elementText: "/Total/" }, timeout: 0, platform: "mac" });
+    assert.ok(found.element, found.error);
+    assert.equal(found.element.selector, '//*[@title="Total: 42" or @label="Total: 42" or @value="Total: 42"]');
+  });
+
+  // Android runs in unit tests only: no emulator on the development host.
+  it("maps Android text and resource-id", async function () {
+    const xml =
+      '<hierarchy><android.widget.TextView resource-id="com.x:id/total" text="Total: 42" content-desc="" /></hierarchy>';
+    const driver = sourceDriver(xml, (s) => s.includes('@resource-id="com.x:id/total"'));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementId: "/:id\\/total$/", elementText: "/^Total/" },
+      timeout: 0,
+      platform: "android",
+    });
+    assert.ok(found.element, found.error);
+    assert.equal(found.element.selector, '//*[@resource-id="com.x:id/total" and @text="Total: 42"]');
+  });
+
+  it("findAppElements returns every match through the same resolution", async function () {
+    const driver = sourceDriver(calc("Display is 3"), (s) => s.includes('@Name="Display is 3"'));
+    const found = await findAppElements({ driver, criteria: { elementText: "/is 3/" }, platform: "windows" });
+    assert.equal(found.elements.length, 2);
+    const none = await findAppElements({ driver, criteria: { elementText: "/zzz/" }, platform: "windows" });
+    assert.deepEqual(none.elements, []);
+    const bad = await findAppElements({ driver, criteria: { selector: "#css" }, platform: "windows" });
+    assert.match(bad.error, /CSS selectors/);
+  });
+
+  it("findAppElements takes the exact matches first, as findAppElement does", async function () {
+    // A normalized match before the exact one must not become the first hit:
+    // the inspector reads the first hit to spot password fields.
+    const xml = '<Window><Edit AutomationId="a" Name=" Password " /><Edit AutomationId="b" Name="Password" /></Window>';
+    const driver = sourceDriver(xml, (s) => s.includes('@Name="Password"'));
+    const found = await findAppElements({ driver, criteria: { elementText: "Password" }, platform: "windows" });
+    assert.equal(found.elements.length, 2);
+    assert.deepEqual(driver.selectors, ['//*[@Name="Password"]']);
+    assert.equal(driver.sourceReads, 0);
+  });
+
+  it("findAppElements counts a macOS element whose text and name match only its value", async function () {
+    const xml = '<XCUIElementTypeApplication><XCUIElementTypeStaticText value="Save" /></XCUIElementTypeApplication>';
+    const driver = sourceDriver(xml, (s) => s.includes('@value="Save"'));
+    const found = await findAppElements({ driver, criteria: { elementText: "Save", elementAria: "Save" }, platform: "mac" });
+    assert.equal(found.elements.length, 2);
+  });
+
+  it("reports a page-source read failure as a driver error, not a miss", async function () {
+    const driver = sourceDriver("", () => false);
+    driver.getPageSource = async () => {
+      throw new Error("invalid session id");
+    };
+    const found = await findAppElement({ driver, criteria: { elementText: "/Save/" }, timeout: 0, platform: "windows" });
+    assert.match(found.error, /^App driver error/);
+    assert.match(found.error, /invalid session id/);
+  });
+
+  it("matches an iOS elementId against the accessibility identifier XCUITest writes as `name`", async function () {
+    const xml = '<XCUIElementTypeApplication><XCUIElementTypeTextField name="titleField" label="Title" /></XCUIElementTypeApplication>';
+    const driver = sourceDriver(xml, (s) => s.includes('@name="titleField"'));
+    const found = await findAppElement({ driver, criteria: { elementId: "/^titleField$/" }, timeout: 0, platform: "ios" });
+    assert.ok(found.element, found.error);
+    assert.equal(found.element.selector, '//*[@name="titleField"]');
+    assert.deepEqual(buildAppLocator({ elementId: "titleField", elementText: "Title" }, "ios"), {
+      strategy: "xpath",
+      value: '//*[@name="titleField" and (@title="Title" or @label="Title" or @value="Title")]',
+    });
+    assert.deepEqual(buildAppLocator({ elementId: "titleField", elementText: "Title" }, "mac").value,
+      '//*[@identifier="titleField" and (@title="Title" or @label="Title" or @value="Title")]');
   });
 
   it("closeAppSurface deregisters and ends the session idempotently", async function () {
@@ -2271,5 +2635,279 @@ describe("createAppServerPool (one app Appium server reused across contexts, ADR
     a.release();
     assert.deepEqual(pool.drain().map((s) => s.port).sort(), [a.port, b.port].sort());
     assert.deepEqual(pool.drain(), []);
+  });
+});
+
+// ADR 01273: a run never closes or restarts an app it didn't launch. The
+// window/running probes are injected through serverDeps so these stay hermetic.
+describe("apps that were already running (ADR 01273)", function () {
+  const preflighted = () => {
+    const appSession = createAppSessionState();
+    appSession.appiumEntry = "/x/appium/index.js";
+    appSession.appiumHome = "/x";
+    return appSession;
+  };
+  // NovaWindows reports the attached window as a 0x-padded hex string.
+  const windowsDriver = (handle) => ({
+    deleted: 0,
+    async deleteSession() {
+      this.deleted++;
+    },
+    async getWindowHandle() {
+      return `0x${handle.toString(16).padStart(8, "0")}`;
+    },
+  });
+  const winDeps = (driver, before) => ({
+    startServer: async () => ({ port: 1, process: {} }),
+    startDriver: async () => driver,
+    listTopLevelWindows: async () => new Set(before),
+  });
+
+  it("marks a Windows surface attached when its window existed before launch, warns, and never closes it", async function () {
+    const appSession = preflighted();
+    const driver = windowsDriver(0x1014c);
+    const result = await startAppSurface({
+      config: {},
+      step: { startSurface: { app: "C:\\x\\notepad.exe" } },
+      appSession,
+      platform: "windows",
+      serverDeps: winDeps(driver, [0x1014c, 0x2000]),
+    });
+    assert.equal(result.status, "PASS");
+    assert.match(result.description, /already running/);
+    const entry = appSession.surfaces.get("notepad");
+    assert.equal(entry.launchedByUs, false);
+    await closeAppSurface({ entry, appSession });
+    assert.equal(driver.deleted, 0);
+    assert.equal(appSession.surfaces.size, 0);
+  });
+
+  it("turns off Appium's idle timeout for Windows sessions, whose expiry would close an attached window", async function () {
+    const appSession = preflighted();
+    let caps;
+    const driver = windowsDriver(0x1014c);
+    await startAppSurface({
+      config: {},
+      step: { startSurface: { app: "C:\\x\\notepad.exe" } },
+      appSession,
+      platform: "windows",
+      serverDeps: {
+        ...winDeps(driver, [0x1014c]),
+        startDriver: async (c) => ((caps = c), driver),
+      },
+    });
+    assert.equal(caps["appium:newCommandTimeout"], 0);
+  });
+
+  it("keeps the Windows idle timeout off even when driverOptions set one", async function () {
+    const appSession = preflighted();
+    let caps;
+    const driver = windowsDriver(0x1014c);
+    await startAppSurface({
+      config: {},
+      step: {
+        startSurface: {
+          app: "C:/x/notepad.exe",
+          driverOptions: {
+            "appium:newCommandTimeout": 300,
+            "appium:options": { newCommandTimeout: 300 },
+          },
+        },
+      },
+      appSession,
+      platform: "windows",
+      serverDeps: {
+        ...winDeps(driver, [0x1014c]),
+        startDriver: async (c) => ((caps = c), driver),
+      },
+    });
+    assert.equal(caps["appium:newCommandTimeout"], 0);
+    assert.equal(caps["appium:options"].newCommandTimeout, undefined);
+  });
+
+  it("teardown leaves an attached Windows surface's window open", async function () {
+    const appSession = preflighted();
+    const driver = windowsDriver(0x1014c);
+    await startAppSurface({
+      config: {},
+      step: { startSurface: { app: "C:\\x\\notepad.exe" } },
+      appSession,
+      platform: "windows",
+      serverDeps: winDeps(driver, [0x1014c]),
+    });
+    await teardownAppSession(appSession, async () => {}, {
+      isAlive: () => false,
+    });
+    assert.equal(driver.deleted, 0);
+  });
+
+  it("doesn't close an attached Windows window when readiness fails", async function () {
+    const appSession = preflighted();
+    const driver = windowsDriver(0x1014c);
+    driver.$ = async () => ({
+      async waitForExist() {
+        throw new Error("nope");
+      },
+    });
+    const result = await startAppSurface({
+      config: {},
+      step: {
+        startSurface: {
+          app: "C:\\x\\notepad.exe",
+          waitUntil: { find: { elementText: "Ready" } },
+          timeout: 10,
+        },
+      },
+      appSession,
+      platform: "windows",
+      serverDeps: winDeps(driver, [0x1014c]),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.equal(driver.deleted, 0);
+  });
+
+  it("still closes a Windows window the launch created", async function () {
+    const appSession = preflighted();
+    const driver = windowsDriver(0x3000);
+    const result = await startAppSurface({
+      config: {},
+      step: { startSurface: { app: "C:\\x\\charmap.exe" } },
+      appSession,
+      platform: "windows",
+      serverDeps: winDeps(driver, [0x1014c]),
+    });
+    assert.doesNotMatch(result.description, /already running/);
+    const entry = appSession.surfaces.get("charmap");
+    assert.equal(entry.launchedByUs, true);
+    await closeAppSurface({ entry, appSession });
+    assert.equal(driver.deleted, 1);
+  });
+
+  it("keeps the old behavior when the window snapshot fails", async function () {
+    const appSession = preflighted();
+    const driver = windowsDriver(0x1014c);
+    await startAppSurface({
+      config: {},
+      step: { startSurface: { app: "C:\\x\\notepad.exe" } },
+      appSession,
+      platform: "windows",
+      serverDeps: {
+        ...winDeps(driver, []),
+        listTopLevelWindows: async () => {
+          throw new Error("UIA unavailable");
+        },
+      },
+    });
+    assert.equal(appSession.surfaces.get("notepad").launchedByUs, true);
+  });
+
+  const macStart = async (app, running, extra = {}) => {
+    const appSession = preflighted();
+    let caps;
+    const result = await startAppSurface({
+      config: {},
+      step: { startSurface: { app, ...extra } },
+      appSession,
+      platform: "mac",
+      serverDeps: {
+        startServer: async () => ({ port: 1, process: {} }),
+        startDriver: async (capabilities) => {
+          caps = capabilities;
+          return { async deleteSession() {} };
+        },
+        probeRunningMacApp: async () => running,
+      },
+    });
+    return { result, caps, appSession };
+  };
+
+  it("attaches to a running macOS app by bundle id without relaunching or terminating it", async function () {
+    const { result, caps, appSession } = await macStart(
+      "/Applications/TextEdit.app",
+      "com.apple.TextEdit",
+      { args: ["/tmp/x.txt"] }
+    );
+    assert.equal(result.status, "PASS");
+    assert.equal(caps["appium:bundleId"], "com.apple.TextEdit");
+    assert.equal(caps["appium:appPath"], undefined);
+    assert.equal(caps["appium:noReset"], true);
+    assert.equal(caps["appium:skipAppKill"], true);
+    assert.match(result.description, /already running/);
+    assert.match(result.description, /args/);
+    assert.equal(appSession.surfaces.get("TextEdit").launchedByUs, false);
+  });
+
+  it("keeps the macOS attach caps even when driverOptions try to override them", async function () {
+    const { caps } = await macStart("/Applications/TextEdit.app", "com.apple.TextEdit", {
+      driverOptions: {
+        "appium:skipAppKill": false,
+        "appium:noReset": false,
+        "appium:appPath": "/Applications/TextEdit.app",
+        "appium:bundleId": "com.example.other",
+      },
+    });
+    assert.equal(caps["appium:skipAppKill"], true);
+    assert.equal(caps["appium:noReset"], true);
+    assert.equal(caps["appium:appPath"], undefined);
+    assert.equal(caps["appium:bundleId"], "com.apple.TextEdit");
+  });
+
+  it("keeps the macOS attach caps when driverOptions nest overrides in appium:options", async function () {
+    const { caps } = await macStart("/Applications/TextEdit.app", "com.apple.TextEdit", {
+      driverOptions: {
+        "appium:options": {
+          skipAppKill: false,
+          noReset: false,
+          appPath: "/Applications/TextEdit.app",
+          bundleId: "com.example.other",
+          showServerLogs: true,
+        },
+      },
+    });
+    assert.deepEqual(caps["appium:options"], { showServerLogs: true });
+    assert.equal(caps["appium:skipAppKill"], true);
+  });
+
+  it("leaves nested driverOptions alone for a macOS app that isn't running", async function () {
+    const { caps } = await macStart("com.apple.TextEdit", null, {
+      driverOptions: { "appium:options": { noReset: true } },
+    });
+    assert.deepEqual(caps["appium:options"], { noReset: true });
+  });
+
+  it("doesn't warn about ignored env when the macOS attach step's env is empty", async function () {
+    const { result } = await macStart("/Applications/TextEdit.app", "com.apple.TextEdit", { env: {} });
+    assert.match(result.description, /already running/);
+    assert.doesNotMatch(result.description, /ignored/);
+  });
+
+  it("warns that env was ignored when a macOS attach step sets only env", async function () {
+    const { result } = await macStart("/Applications/TextEdit.app", "com.apple.TextEdit", { env: { FOO: "bar" } });
+    assert.match(result.description, /ignored/);
+  });
+
+  it("launches a macOS app that isn't running as before", async function () {
+    const { result, caps, appSession } = await macStart(
+      "com.apple.TextEdit",
+      null
+    );
+    assert.equal(caps["appium:noReset"], undefined);
+    assert.equal(caps["appium:skipAppKill"], undefined);
+    assert.doesNotMatch(result.description, /already running/);
+    assert.equal(appSession.surfaces.get("TextEdit").launchedByUs, true);
+  });
+
+  it("the real Windows window list resolves to a set of handles", async function () {
+    if (process.platform !== "win32") this.skip();
+    this.timeout(20000);
+    const handles = await listTopLevelWindows();
+    assert.ok(handles instanceof Set);
+    for (const h of handles) assert.ok(Number.isInteger(h) && h > 0);
+  });
+
+  it("the real macOS probe reports Finder as running by bundle id", async function () {
+    if (process.platform !== "darwin") this.skip();
+    this.timeout(20000);
+    assert.equal(await probeRunningMacApp("com.apple.finder"), "com.apple.finder");
   });
 });

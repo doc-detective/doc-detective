@@ -1,9 +1,6 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export interface InstalledNpmPackage {
   installedVersion: string;
@@ -15,6 +12,9 @@ export interface InstalledBrowser {
   installedAt: string;
   latestKnownVersion?: string;
   latestCheckedAt?: string;
+  // When an update to latestKnownVersion last failed. Holds off the retry for
+  // the freshness TTL (ADR 01209).
+  updateFailedAt?: string;
 }
 
 // What `doc-detective install android` provisioned. Recorded so `install
@@ -66,13 +66,53 @@ function emptyRecord(): InstalledRecord {
 // A persistent per-user dir, NOT the OS temp dir (ADR 01105): temp is cleared
 // on reboot, and its `doc-detective/` root is also where cleanTemp sweeps run
 // scratch — a cache there lost its Android SDK/JRE/WDA builds after each run.
-function defaultCacheRoot(): string {
-  return path.join(os.homedir(), ".doc-detective");
+//
+// New installs follow XDG (`%LOCALAPPDATA%` on Windows). An existing
+// `~/.doc-detective` keeps being used, so nobody re-downloads gigabytes.
+export function defaultCacheRoot({
+  env = process.env,
+  home = os.homedir(),
+  platform = process.platform,
+  exists = fs.existsSync,
+}: {
+  env?: NodeJS.ProcessEnv;
+  home?: string;
+  platform?: string;
+  exists?: (candidate: string) => boolean;
+} = {}): string {
+  const legacy = path.join(home, ".doc-detective");
+  if (exists(legacy)) return legacy;
+  if (env.XDG_CACHE_HOME) return path.join(env.XDG_CACHE_HOME, "doc-detective");
+  if (platform === "win32" && env.LOCALAPPDATA) return path.join(env.LOCALAPPDATA, "doc-detective");
+  return path.join(home, ".cache", "doc-detective");
+}
+
+// Where per-user configuration lives: `$XDG_CONFIG_HOME/doc-detective`, or
+// `%APPDATA%\\doc-detective` on Windows.
+export function userConfigDir({
+  env = process.env,
+  home = os.homedir(),
+  platform = process.platform,
+}: { env?: NodeJS.ProcessEnv; home?: string; platform?: string } = {}): string {
+  if (env.XDG_CONFIG_HOME) return path.join(env.XDG_CONFIG_HOME, "doc-detective");
+  if (platform === "win32" && env.APPDATA) return path.join(env.APPDATA, "doc-detective");
+  return path.join(home, ".config", "doc-detective");
+}
+
+// The cache a CLI run resolved, with `--cache-dir` over DOC_DETECTIVE_CACHE_DIR
+// over config (ADR 01165). Held in process, not written to the environment,
+// so steps' child processes never inherit it. Nothing resets it: it lasts for
+// the process, so code that runs more than once in one process sets it again
+// each time, or clears it with `setRunCacheDir(undefined)`, as the tests do.
+let runCacheDir: string | undefined;
+export function setRunCacheDir(dir: string | undefined) {
+  runCacheDir = dir;
 }
 
 /**
- * Resolve the cache root, honoring DOC_DETECTIVE_CACHE_DIR > config.cacheDir
- * > <os.homedir()>/.doc-detective. The directory is created if missing — every
+ * Resolve the cache root, honoring the run's resolved cacheDir >
+ * DOC_DETECTIVE_CACHE_DIR > config.cacheDir > defaultCacheRoot(), so every
+ * lookup in a run agrees. The directory is created if missing — every
  * downstream helper depends on it existing, and lazy-mkdir at first read is
  * the single chokepoint that lets us avoid sprinkling existsSync/mkdirSync
  * across the codebase.
@@ -85,10 +125,16 @@ export function getCacheDir(ctx: CacheDirContext = {}): string {
   // validation — so this is the single layer that trims and neutralizes
   // whitespace-only values, preventing the surprise of creating a "   "
   // directory relative to the cwd.
-  const resolved =
-    trimOrUndefined(process.env.DOC_DETECTIVE_CACHE_DIR) ??
-    trimOrUndefined(ctx.cacheDir) ??
-    defaultCacheRoot();
+  //
+  // Resolve to absolute here, where every source meets (#897): npm runs with
+  // the runtime dir as its cwd, so a relative `--prefix` nested the install
+  // inside itself. A relative value resolves against the working directory.
+  const resolved = path.resolve(
+    trimOrUndefined(runCacheDir) ??
+      trimOrUndefined(process.env.DOC_DETECTIVE_CACHE_DIR) ??
+      trimOrUndefined(ctx.cacheDir) ??
+      defaultCacheRoot()
+  );
   // Validate at the source so every downstream consumer (loader,
   // installer, browsers helper) inherits the safety check without
   // having to remember to call assertSafeRuntimePath itself. The cache
@@ -147,52 +193,10 @@ export function getRuntimeDir(ctx: CacheDirContext = {}): string {
   return path.join(getCacheDir(ctx), "runtime");
 }
 
+// Always `<cacheDir>/browsers`. 5.0 dropped the 4.x `./browser-snapshots/`
+// fallback (ADR 01165): a legacy folder gets one fresh download into the cache.
 export function getBrowsersDir(ctx: CacheDirContext = {}): string {
-  // Respect explicit cacheDir / env-var overrides first — those callers know
-  // exactly where they want browsers to live. Apply the same trim-and-
-  // ignore-whitespace rule as getCacheDir so a whitespace-only override
-  // doesn't bypass the legacy `./browser-snapshots/` probe.
-  const fromEnv = trimOrUndefined(process.env.DOC_DETECTIVE_CACHE_DIR);
-  const fromCfg = trimOrUndefined(ctx.cacheDir);
-  if (fromEnv || fromCfg) {
-    return path.join(getCacheDir(ctx), "browsers");
-  }
-  // No override — honor the legacy `./browser-snapshots/` directory if one
-  // exists from a prior install. The old postinstall ran the browser
-  // download from the package root (it `chdir`'d there before calling
-  // `path.resolve('browser-snapshots')`), so we have to look in BOTH
-  // places: the user's current cwd (covers same-project dev loops) and
-  // the shim's install root (covers global installs invoked from
-  // anywhere). First hit wins; the tmpdir cache is only used when neither
-  // legacy location exists.
-  for (const candidate of legacyBrowserSnapshotCandidates()) {
-    // existsSync also accepts regular files / symlinks-to-files; treating
-    // those as a legacy snapshot dir would route the browser install
-    // and read paths at something that can't hold a buildId tree.
-    // Restrict acceptance to actual directories. statSync throws when
-    // the candidate is missing/unreadable — the catch falls through to
-    // the next candidate (and ultimately to the tmpdir cache).
-    try {
-      if (fs.statSync(candidate).isDirectory()) return candidate;
-    } catch {
-      // candidate missing or inaccessible; skip
-    }
-  }
   return path.join(getCacheDir(ctx), "browsers");
-}
-
-function legacyBrowserSnapshotCandidates(): string[] {
-  const out = [path.resolve("browser-snapshots")];
-  // Compiled output lives at <pkgRoot>/dist/runtime/cacheDir.js, so
-  // `__dirname` is `<pkgRoot>/dist/runtime` and `path.resolve(..., "..", "..")`
-  // climbs two segments (`dist/runtime` → `dist` → `<pkgRoot>`) — that's
-  // the shim's package root, where the legacy postinstall would have
-  // written `browser-snapshots/`. (Mirrors the `../../package.json`
-  // pattern in src/runtime/heavyDeps.ts.)
-  const shimRoot = path.resolve(__dirname, "..", "..");
-  const fromShim = path.join(shimRoot, "browser-snapshots");
-  if (fromShim !== out[0]) out.push(fromShim);
-  return out;
 }
 
 export function getInstalledRecordPath(ctx: CacheDirContext = {}): string {

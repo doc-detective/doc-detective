@@ -6,6 +6,10 @@ decision-makers: doc-detective maintainers
 
 # Auto-rerun Test runs whose only failures are lost hosted runners
 
+> Status note (2026-12-17): the `real == 0` rule now ignores a failed merge leg when one of its own
+> shards was `cancelled`. See the status note in
+> [ADR 01256](01256-auto-rerun-release-runs-that-lost-runners.md).
+
 ## Context and Problem Statement
 
 GitHub's hosted runner pools occasionally drop a VM mid-run. The runner is

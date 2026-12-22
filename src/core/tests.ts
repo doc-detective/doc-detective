@@ -1,4 +1,13 @@
 import kill from "tree-kill";
+import { noteContextDone } from "./progress.js";
+import { maskDeep } from "./masking.js";
+import { getHost } from "./portable/host.js";
+import { prepareStep, finishStep, PORTABLE_REGISTRY, useEffectiveStep } from "./portable/pipeline.js";
+import { runStepLoop, prepareSteps, visitStamper, scopeGuardPasses, scopeGuardWarning } from "./portable/loop.js";
+import { envFlag } from "../envFlag.js";
+import { diag } from "../cliOutput.js";
+import { CITATIONS_DOCS, CITE_COMMAND, findChanges, loadCitations, pagesOf, referencedFiles, selectAffected, type CitationsFor, uncitedSpecs } from "./affected.js";
+import { createInterruptHandler } from "./signals.js";
 import fs from "node:fs";
 // webdriverio is loaded lazily via loadHeavyDep at the driverStart() call
 // site so the shim's CLI startup doesn't pay its ~50MB load cost when the
@@ -8,7 +17,8 @@ import fs from "node:fs";
 // optional package on disk — webdriverio is an optionalDependency that npm may
 // skip on a CI runner, and a hard compile-time type reference would otherwise
 // turn that skipped install into an intermittent build failure.
-import { loadHeavyDep, prefetchHeavyDep, resolveHeavyDepPath } from "../runtime/loader.js";
+import { loadHeavyDep, prefetchHeavyDep, resolveHeavyDepPath, type Logger } from "../runtime/loader.js";
+import { requiresToolchain, resolveToolchain } from "../runtime/toolchains.js";
 import { resolveTheme } from "./annotations/model.js";
 import { annotate, pruneExpired, renderLayer } from "./tests/annotate.js";
 import type { WdioModule } from "./tests/wdioTypes.js";
@@ -20,6 +30,7 @@ import {
 // Single source of truth for browser/driver-requiring step keys.
 import {
   BROWSER_STEP_KEYS as driverActions,
+  SURFACE_SENSITIVE_STEP_KEYS,
   startSurfaceDescriptors,
   stepOpensBrowserSurface,
   stepTargetsProcessSurface,
@@ -30,8 +41,13 @@ import os from "node:os";
 import {
   log,
   logLevelEnabled,
-  replaceEnvs,
   selectSpecsForRun,
+  phaseOf,
+  parseShard,
+  selectShard,
+  shardRunKey,
+  shardConfigKey,
+  type ShardResult,
   findFreePort,
   runConcurrent,
   runResourceAware,
@@ -40,23 +56,35 @@ import {
   createAppiumPool,
   getRunOutputDir,
   runArchivesArtifacts,
+  stepsCheckDownloads,
   sanitizeFilesystemName,
+  hasVariable,
   evaluateContextRequirements,
+  commandOnPath,
   isRetryableSessionError,
+  classifyStepFailure,
   classifyContextRetry,
+  goToTargetOf,
   guardBlankDocumentNavigation,
   applyBrowserSize,
+  BIDI_BROWSERS,
+  hasBidi,
+  emulationCapabilities,
+  keepEmulationCapabilities,
+  unsupportedEmulation,
+  emulationOpenError,
+  applyEmulation,
   isViewportFloored,
   loadAxios,
+  sessionVersions,
 } from "./utils.js";
 import { instantiateCursor } from "./tests/moveTo.js";
+import type { AutomaticRecording } from "../common/src/types/generated/report_v3.js";
 import { goTo } from "./tests/goTo.js";
 import { findElement } from "./tests/findElement.js";
 import { runShell } from "./tests/runShell.js";
-import { checkLink } from "./tests/checkLink.js";
 import { typeKeys } from "./tests/typeKeys.js";
 import { swipeSurface } from "./tests/swipe.js";
-import { wait } from "./tests/wait.js";
 import { saveScreenshot } from "./tests/saveScreenshot.js";
 import {
   capPathSegment,
@@ -64,29 +92,43 @@ import {
   resolveCheckpointsConfig,
   captureRecordingCheckpoints,
 } from "./tests/recordingCheckpoints.js";
-import { startRecording } from "./tests/startRecording.js";
-import { stopRecording } from "./tests/stopRecording.js";
+import {
+  markNarrationsDirty,
+  narrateAfterStep,
+  narrateBeforeStep,
+  prepareNarration,
+  startNarration,
+} from "./narration.js";
+import { startRecording, NO_SESSION_SKIP } from "./tests/startRecording.js";
+import { stopRecording, defaultedStopSkip } from "./tests/stopRecording.js";
 import {
   browserCaptureTitle,
-  browserDownloadDir,
-  coerceRecordContextBrowser,
   jobIsFfmpegRecording,
+  isFfmpegRecordingForScheduling,
   computeEffectiveConcurrency,
   jobExclusiveResources,
   checkSystemBinary,
-  xvfbDisplay,
-  startXvfb,
+  startFreeXvfb,
   XVFB_SCREEN_SIZE,
   isRecordingActive,
   recordStepName,
+  selectRecordingToStop,
   detectRecordingNameConflict,
   getFfmpegPath,
   ffmpegPathEnv,
+  resolveRecordPlan,
+  planRecordingPreflight,
+  createRecordingProbes,
+  preflightKey,
+  type RecordingPreflightResult,
 } from "./tests/ffmpegRecorder.js";
-import { loadVariables } from "./tests/loadVariables.js";
 import { saveCookie } from "./tests/saveCookie.js";
 import { loadCookie } from "./tests/loadCookie.js";
-import { httpRequest } from "./tests/httpRequest.js";
+import { mockRequest, restoreMocks } from "./tests/mockRequest.js";
+import { checkFile } from "./tests/checkFile.js";
+import { saveState } from "./tests/saveState.js";
+import { upload } from "./tests/upload.js";
+import { loadState } from "./tests/loadState.js";
 import { clickElement } from "./tests/click.js";
 import { runCode } from "./tests/runCode.js";
 import { closeSurface } from "./tests/closeSurface.js";
@@ -99,12 +141,14 @@ import {
   createAppServerPool,
   APP_DRIVER_PLATFORMS,
   probeIosToolchain,
+  probeMacScreenRecording,
   type AppSessionState,
   type AppServerPool,
 } from "./tests/appSurface.js";
 import { startSurfaceStep } from "./tests/startSurface.js";
 import {
   createActiveSurfaceTracker,
+  resolveTargetSurface,
   type ActiveSurfaceTracker,
 } from "./tests/activeSurface.js";
 import { isMobileTargetPlatform } from "./tests/mobilePlatform.js";
@@ -129,12 +173,14 @@ import {
 } from "./warmPhase.js";
 import { locateManagedWda } from "../runtime/wdaProducts.js";
 import { getCacheDir } from "../runtime/cacheDir.js";
+import { packageRoot } from "../runtime/heavyDeps.js";
 import { detectAndroidSdk } from "../runtime/androidSdk.js";
 import {
   hostAbi,
   listInstalledSystemImages,
   installAndroid,
 } from "../runtime/androidInstaller.js";
+import { ensureManagedWda, stopWdaBuilds } from "../runtime/iosInstaller.js";
 import {
   buildAcquireDeviceDeps,
   findUia2Helpers,
@@ -164,10 +210,12 @@ import {
   createSessionRegistry,
   registerSession,
   activeDriver,
+  findSession,
   sweepSessions,
   type BrowserSessionRegistry,
   type BrowserOpenOverrides,
 } from "./tests/browserSessions.js";
+import { parseSurfaceRef, reinterpretForSessions } from "./tests/browserSurface.js";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -176,6 +224,9 @@ import {
   appiumHomeForDriverPath,
   useDriversArgs,
   browserPoolDriverPackages,
+  clearAbandonedAppiumLock,
+  trackAppiumStartup,
+  startupOutput,
 } from "./appium.js";
 import {
   reuseAppiumEnabled,
@@ -189,19 +240,13 @@ import {
   APPIUM_WATCHDOG_IMPORT,
 } from "./appiumReuse.js";
 import type { Server as AppiumServer } from "./appiumReuse.js";
-import { contentHash } from "../common/src/textUtils.js";
-import { resolveExpression } from "./expressions.js";
 import {
-  evaluateCustomAssertions,
   evaluateGuard,
-  guardReferencesSteps,
-  customAssertionsReferenceSteps,
-  resolveStepRouting,
+  guardReferencesEnv,
   resolveTestRouting,
-  computeRetryDelay,
   buildConditionContext,
 } from "./routing.js";
-import type { RoutingDecision, StepRoutingStatus } from "./routing.js";
+import type { StepRoutingStatus } from "./routing.js";
 import {
   getEnvironment,
   getAvailableApps,
@@ -211,9 +256,6 @@ import {
 import { uploadChangedFiles } from "./integrations/index.js";
 import http from "node:http";
 import https from "node:https";
-import { fileURLToPath } from "node:url";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // Idle browser-pool Appium servers kept between runs in this process, only
 // when DOC_DETECTIVE_REUSE_APPIUM is set (ADR 01125). Empty otherwise.
@@ -244,7 +286,14 @@ const APPIUM_READY_POLL_MS = 50;
 export {
   runSpecs,
   runViaApi,
+  androidContextPreflight,
+  iosContextPreflight,
+  shardSpecs,
+  affectedSpecs,
+  emptyReport,
   getRunner,
+  useEffectiveStep,
+  placeCapturePaths,
   ensureChromeAvailable,
   ensureContextBrowserInstalled,
   combinationKey,
@@ -261,9 +310,22 @@ export {
   shouldRepairBeforeFallback,
   isSupportedContext,
   contextRequirementsSkipMessage,
+  resolveContextRequirements,
   resolveAutoScreenshot,
   resolveAutoRecord,
   buildAutoRecordStep,
+  prepareContextSlot,
+  forcedHeadedMessage,
+  autoScreenshotSurface,
+  cleanupBlockedByStuckNavigation,
+  autoScreenshotsOn,
+  installAutoScreenshotPackages,
+  isSyntheticAutoRecordStart,
+  mergeAutoRecording,
+  contextResultSources,
+  runContext,
+  runStep,
+  stopAllRecordings,
   specIsRouted,
   killTree,
   appiumServerCache,
@@ -272,8 +334,12 @@ export {
   warmBrowserInstall,
   prefetchMobileChromedriver,
   appiumIsReady,
+  awaitAppiumServer,
+  startAppiumServer,
   APPIUM_READY_POLL_MS,
   driverStart,
+  BIDI_BROWSERS,
+  hasBidi,
 };
 
 // Browser names getDriverCapabilities knows how to build caps for. `safari` is
@@ -398,6 +464,8 @@ function buildWarmPlanDeps(): WarmPlanDeps {
 function getDriverCapabilities({ runnerDetails, name, options }: { runnerDetails: any; name: any; options: any }): any {
   let capabilities: any = {};
   let args: string[] = [];
+  // Page emulation launch options (ADR 01223), from the context's browser.
+  const emulation = emulationCapabilities(options.emulation);
 
   // Fail loudly on an unknown or missing browser name instead of silently
   // returning empty capabilities. Empty caps used to surface downstream as the
@@ -426,7 +494,10 @@ function getDriverCapabilities({ runnerDetails, name, options }: { runnerDetails
         "appium:automationName": "Gecko",
         "appium:newCommandTimeout": 600, // 10 minutes
         browserName: "MozillaFirefox",
-        "wdio:enforceWebDriverClassic": true, // Disable BiDi, use classic mode
+        "wdio:enforceWebDriverClassic": !hasBidi(name), // ADR 01219
+        ...(hasBidi(name)
+          ? { webSocketUrl: true }
+          : {}),
         // Pin the geckodriver Doc Detective manages. appium-geckodriver
         // resolves its binary from this capability or `which geckodriver` and
         // nothing else, so without it the managed install in the browsers cache
@@ -447,6 +518,17 @@ function getDriverCapabilities({ runnerDetails, name, options }: { runnerDetails
             "UEsDBBQAAAAIAKm6lldWzDiRbgAAAKUAAAAlAAAAZmlyZWZveF9wcm9maWxlL2Nocm9tZS91c2VyQ2hyb21lLmNzc3XMQQrCMBBG4X1O8Yu7QqhrPYOHiGbaDpqZMBmJIN7dgu6K28fHC+OAc7oRLuquBVc1IWvQCb6s1bQ3MnSWrB1VWZwyhjHsS2KJv/4KWAeWyeL3E+80ebSU+dGOONQndlyqmifx0wYbz8t//Q4fUEsBAhQDFAAAAAgAqbqWV1bMOJFuAAAApQAAACUAAAAAAAAAAAAAAKSBAAAAAGZpcmVmb3hfcHJvZmlsZS9jaHJvbWUvdXNlckNocm9tZS5jc3NQSwUGAAAAAAEAAQBTAAAAsQAAAAAA",
           prefs: {
             "toolkit.legacyUserProfileCustomizations.stylesheets": true, // Enable userChrome.css and userContent.css
+            // Save downloads, with no prompt, to the context's download
+            // folder (ADR 01231).
+            ...(options.downloadDir
+              ? {
+                  "browser.download.folderList": 2,
+                  "browser.download.dir": options.downloadDir,
+                  "browser.download.useDownloadDir": true,
+                  "browser.download.always_ask_before_handling_new_types": false,
+                }
+              : {}),
+            ...emulation.prefs,
           },
           binary: firefox.path,
         },
@@ -469,7 +551,10 @@ function getDriverCapabilities({ runnerDetails, name, options }: { runnerDetails
           "appium:automationName": "Safari",
           "appium:newCommandTimeout": 600, // 10 minutes
           browserName: "Safari",
-          "wdio:enforceWebDriverClassic": true, // Disable BiDi, use classic mode
+          "wdio:enforceWebDriverClassic": !hasBidi(name), // ADR 01219
+          ...(hasBidi(name)
+            ? { webSocketUrl: true }
+            : {}),
         };
       }
       break;
@@ -492,7 +577,16 @@ function getDriverCapabilities({ runnerDetails, name, options }: { runnerDetails
             options.captureSourceTitle || "RECORD_ME"
           }`
         );
-        if (options.headless) args.push("--headless", "--disable-gpu");
+        if (options.headless) {
+          args.push("--headless", "--disable-gpu");
+          // Headless Chrome has no window to capture, so the browser engine
+          // records the tab with the same title instead (ADR 01176).
+          args.push(
+            `--auto-select-tab-capture-source-by-title=${
+              options.captureSourceTitle || "RECORD_ME"
+            }`
+          );
+        }
         if (process.platform === "linux") {
           args.push("--no-sandbox");
           // Chrome writes shared memory to /dev/shm, which is only ~64MB on
@@ -502,6 +596,7 @@ function getDriverCapabilities({ runnerDetails, name, options }: { runnerDetails
           // parallel browser contexts start reliably.
           args.push("--disable-dev-shm-usage");
         }
+        args.push(...emulation.args);
         // Set capabilities
         capabilities = {
           platformName: runnerDetails.environment.platform,
@@ -509,20 +604,24 @@ function getDriverCapabilities({ runnerDetails, name, options }: { runnerDetails
           "appium:newCommandTimeout": 600, // 10 minutes
           "appium:executable": chromium.driver,
           browserName: "chrome",
-          // Classic WebDriver, no BiDi socket. Enabling `webSocketUrl` for
-          // viewport emulation (driver.setViewport) crashed headed recording
-          // contexts with a stack overflow and can't be gated off recording
-          // (viewport+recording is a supported combo) — see ADR 01072 (rejected).
-          "wdio:enforceWebDriverClassic": true, // Disable BiDi, use classic mode
+          // A browser in BIDI_BROWSERS runs fully on BiDi; any other stays
+          // classic with no socket (ADR 01219).
+          "wdio:enforceWebDriverClassic": !hasBidi(name),
+          ...(hasBidi(name)
+            ? { webSocketUrl: true }
+            : {}),
           "goog:chromeOptions": {
             // Reference: https://chromedriver.chromium.org/capabilities#h.p_ID_102
             args,
             prefs: {
-              // Per-context download dir keeps concurrent recordings from
-              // colliding on the same .webm filename in a shared temp dir.
-              "download.default_directory": options.downloadDir || os.tmpdir(),
+              // Save downloads, with no prompt, to the context's download
+              // folder (ADR 01231).
+              ...(options.downloadDir
+                ? { "download.default_directory": options.downloadDir }
+                : {}),
               "download.prompt_for_download": false,
               "download.directory_upgrade": true,
+              ...emulation.prefs,
             },
             binary: chromium.path,
           },
@@ -826,7 +925,67 @@ function contextRequirementsSkipMessage({
     deps,
   });
   if (met) return null;
-  return `Skipping context on '${context.platform}': unmet requirements — ${missing.join(", ")}.`;
+  return `Skipped: unmet requirements: ${missing.join(", ")}.`;
+}
+
+// The toolchain env a context's `requires` downloads brought in, for every
+// step in that context: runStep passes it to runShell and runCode (ADR 01260).
+const contextToolchainEnv = new WeakMap<object, Record<string, string>>();
+
+// The `requires` gate, downloading the pinned toolchain for a missing command
+// that one ships, unless `codeToolchains` is `installed` (ADR 01260). Returns
+// the skip message (null when met) and, after a download, the env that puts
+// the toolchains first on PATH. A failed download keeps the skip and adds the
+// reason to that command.
+async function resolveContextRequirements({
+  context,
+  config,
+  deps = {},
+}: {
+  context: any;
+  config: any;
+  deps?: { requirements?: any; resolveToolchain?: typeof resolveToolchain };
+}): Promise<{ skip: string | null; env?: Record<string, string> }> {
+  const skip = contextRequirementsSkipMessage({ context, deps: deps.requirements });
+  if (!skip || (config?.codeToolchains ?? "auto") === "installed") return { skip };
+  const { missing } = evaluateContextRequirements({ requires: context.requires, deps: deps.requirements });
+  const resolve = deps.resolveToolchain ?? resolveToolchain;
+  const binDirs: string[] = [];
+  const vars: Record<string, string> = {};
+  const failures = new Map<string, string>();
+  const tried = new Set<string>();
+  for (const entry of missing) {
+    const command = /^command `(.+)`$/.exec(entry)?.[1];
+    const tool = command ? requiresToolchain(command) : undefined;
+    if (!tool || tried.has(tool)) continue;
+    tried.add(tool);
+    try {
+      const toolchain = await resolve(tool, {
+        cacheDir: config?.cacheDir,
+        command,
+        deps: { logger: (message: string, level?: any) => log(config, level ?? "info", message) },
+      });
+      binDirs.push(...toolchain.binDirs);
+      Object.assign(vars, toolchain.env);
+    } catch (error: any) {
+      failures.set(tool, error?.reason ?? String(error?.message ?? error));
+    }
+  }
+  const existsSync = deps.requirements?.existsSync ?? fs.existsSync;
+  const still = missing.flatMap((entry) => {
+    const command = /^command `(.+)`$/.exec(entry)?.[1];
+    const tool = command ? requiresToolchain(command) : undefined;
+    if (!tool) return [entry];
+    if (failures.has(tool)) return [`${entry} (${failures.get(tool)})`];
+    return commandOnPath(command!, { PATH: binDirs.join(path.delimiter), PATHEXT: process.env.PATHEXT }, existsSync) ? [] : [entry];
+  });
+  // Only the toolchain folders: every spawn merges `env` through
+  // mergeSpawnEnv(), which puts this PATH in front of the system PATH.
+  const env = binDirs.length ? { ...vars, PATH: binDirs.join(path.delimiter) } : undefined;
+  return {
+    skip: still.length ? `Skipped: unmet requirements: ${still.join(", ")}.` : null,
+    ...(env && !still.length ? { env } : {}),
+  };
 }
 
 // The device descriptors a test needs: each APP startSurface descriptor's
@@ -937,7 +1096,7 @@ async function androidContextPreflight({
     return {
       ok: false,
       level: "warning",
-      reason: `Skipping context on 'android': the Android SDK isn't installed, so emulator support can't be verified on this ${hostName} host. Install it with \`doc-detective install android\` — a machine with hardware virtualization (${accel}) can then run Android tests.`,
+      reason: `Skipped: the Android SDK isn't installed, so emulator support can't be verified on this ${hostName} host. Install it with \`doc-detective install android\` — a machine with hardware virtualization (${accel}) can then run Android tests.`,
     };
   }
 
@@ -946,6 +1105,7 @@ async function androidContextPreflight({
   const toolchain = planAndroidToolchain({
     capable,
     sdkPresent: sdk !== null,
+    emulatorPresent: Boolean(sdk?.emulator),
     requiredOsVersions,
     installedImages: sdk ? listInstalledSystemImages(sdk.sdkRoot) : [],
     abi,
@@ -958,11 +1118,11 @@ async function androidContextPreflight({
     // install back into a SKIP with the manual-install pointer, for
     // environments that must never trigger a surprise multi-GB download (CI
     // legs that only assert the skip paths, air-gapped hosts, etc.).
-    if (process.env.DOC_DETECTIVE_NO_ANDROID_AUTOINSTALL === "1") {
+    if (envFlag("DOC_DETECTIVE_NO_ANDROID_AUTOINSTALL")) {
       return {
         ok: false,
         level: "warning",
-        reason: `Skipping context on 'android': the Android toolchain isn't fully installed and auto-install is disabled (DOC_DETECTIVE_NO_ANDROID_AUTOINSTALL=1). Install it with \`doc-detective install android\`.`,
+        reason: `Skipped: the Android toolchain isn't fully installed, and \`DOC_DETECTIVE_NO_ANDROID_AUTOINSTALL\` turns off auto-install. Install it with \`doc-detective install android\`.`,
       };
     }
     // Loud warning to the terminal AND the report, then run the installer.
@@ -973,6 +1133,7 @@ async function androidContextPreflight({
       reports = await installAndroid({
         yes: true,
         osVersion: toolchain.osVersion,
+        toolsOnly: toolchain.toolsOnly,
         ctx: { cacheDir: config.cacheDir },
         deps: { logger: (m: string) => clog("debug", m) },
       });
@@ -980,7 +1141,7 @@ async function androidContextPreflight({
       return {
         ok: false,
         level: "warning",
-        reason: `Skipping context on 'android': the Android toolchain install failed (${error?.message ?? error}). Install it manually with \`doc-detective install android\`.`,
+        reason: `Skipped: the Android toolchain install failed (${error?.message ?? error}). Install it manually with \`doc-detective install android\`.`,
       };
     }
     // installAndroid reports terminal conditions by RETURN, not by throwing
@@ -999,13 +1160,14 @@ async function androidContextPreflight({
       return {
         ok: false,
         level: "warning",
-        reason: `Skipping context on 'android': the Android toolchain couldn't be installed — ${detail}. See \`doc-detective install android\`.`,
+        reason: `Skipped: the Android toolchain couldn't be installed: ${detail}. See \`doc-detective install android\`.`,
       };
     }
     sdk = detectAndroidSdk({ cacheDir: config.cacheDir });
     const recheck = planAndroidToolchain({
       capable: true,
       sdkPresent: sdk !== null,
+      emulatorPresent: Boolean(sdk?.emulator),
       requiredOsVersions,
       installedImages: sdk ? listInstalledSystemImages(sdk.sdkRoot) : [],
       abi,
@@ -1014,7 +1176,7 @@ async function androidContextPreflight({
       return {
         ok: false,
         level: "warning",
-        reason: `Skipping context on 'android': the Android toolchain is still incomplete after an install attempt. Install it manually with \`doc-detective install android\`.`,
+        reason: `Skipped: the Android toolchain is still incomplete after an install attempt. Install it manually with \`doc-detective install android\`.`,
       };
     }
   }
@@ -1066,7 +1228,7 @@ async function androidContextPreflight({
     return {
       ok: false,
       level: "warning",
-      reason: `Skipping context on 'android': couldn't probe the Android environment (${error?.message ?? error}). Check the SDK / adb / emulator installation, or run \`doc-detective install android\`.`,
+      reason: `Skipped: couldn't probe the Android environment (${error?.message ?? error}). Check the SDK / adb / emulator installation, or run \`doc-detective install android\`.`,
     };
   }
   /* c8 ignore stop */
@@ -1078,29 +1240,33 @@ async function androidContextPreflight({
 // capability/toolchain probes via appSurfacePreflight, then validation that
 // the context's default simulator can be resolved (booted/created) via
 // simctl. On success return the appium entry/home, the injected simctl effect
-// bundle for the run's acquireSimulator closure, and the device browser (if
-// any) to open a session for.
+// bundle for the run's acquireSimulator closure, the device browser (if
+// any) to open a session for, and any warnings for the context report.
 async function iosContextPreflight({
   config,
   context,
+  clog,
 }: {
   config: any;
   context: any;
+  clog: (level: string, msg: string) => void;
 }): Promise<
   | {
       ok: true;
       appiumEntry: string;
       appiumHome: string;
       simulatorDeps: any;
+      warnings: string[];
       mobileWebBrowserName: string | null;
     }
   | { ok: false; level: "warning" | "info"; reason: string; fail?: boolean }
 > {
+  const hasAppStep = isAppDriverRequired({ test: context });
   const gate = mobileBrowserGate({
     platform: "ios",
     browser: context.browser,
     hasBrowserStep: isBrowserRequired({ test: context }),
-    hasAppStep: isAppDriverRequired({ test: context }),
+    hasAppStep,
   });
   if (gate.action === "skip") {
     return { ok: false, level: gate.level, reason: gate.reason };
@@ -1139,7 +1305,30 @@ async function iosContextPreflight({
     return {
       ok: false,
       level: "info",
-      reason: `Skipping context on 'ios': couldn't probe the iOS simulator environment (${error?.message ?? error}). Check Xcode / simctl, or run \`doc-detective install ios --yes\`.`,
+      reason: `Skipped: couldn't probe the iOS simulator environment (${error?.message ?? error}). Check Xcode / simctl, or run \`doc-detective install ios --yes\`.`,
+    };
+  }
+  // First use (ADR 01214): a context about to open a session builds the
+  // managed WebDriverAgent when the cache has none, as the Android preflight
+  // installs its toolchain. App and mobile-web sessions both pass through
+  // here, and both then find the build with locateManagedWda. `config` is the
+  // run's one config object, so the run builds at most once.
+  const warnings =
+    hasAppStep || gate.browserName
+      ? await ensureManagedWda({
+          scope: config,
+          ctx: { cacheDir: config?.cacheDir },
+          warn: (m) => clog("warning", m),
+          deps: { logger: (m: string) => clog("debug", m) },
+        })
+      : [];
+  // The run was interrupted. The interrupt's cleanup has closed the run's
+  // Appium servers, so a session opened now would start one that outlives it.
+  if (!warnings) {
+    return {
+      ok: false,
+      level: "info",
+      reason: "Skipped: the run was interrupted.",
     };
   }
   return {
@@ -1147,21 +1336,35 @@ async function iosContextPreflight({
     appiumEntry: pre.appiumEntry,
     appiumHome: pre.appiumHome,
     simulatorDeps,
+    warnings,
     mobileWebBrowserName: gate.browserName,
   };
   /* c8 ignore stop */
 }
 
+// The browser a context gets when it names none, and the order fallbacks try
+// (ADR 01176). Chrome leads because headless Chrome can record its tab.
+const DEFAULT_BROWSER_ORDER = ["chrome", "firefox", "safari"];
+
 function getDefaultBrowser({ runnerDetails }: { runnerDetails: any }) {
   let browser: any = {};
-  const browserNames = ["firefox", "chrome", "safari"];
-  for (const name of browserNames) {
+  for (const name of DEFAULT_BROWSER_ORDER) {
     if (runnerDetails.availableApps.find((app: any) => app.name === name)) {
       browser = { name };
       break;
     }
   }
   return browser;
+}
+
+// A context's browser as prepareContextSlot settles it: its own, or the
+// default when it drives a desktop browser. plannedRecordingEngines reads the
+// same answer before any context is prepared (ADR 01177).
+function contextBrowser(context: any, runnerDetails: any) {
+  if (context?.browser) return context.browser;
+  return isBrowserRequired({ test: context }) && !isMobileTargetPlatform(context?.platform)
+    ? getDefaultBrowser({ runnerDetails })
+    : undefined;
 }
 
 // `webkit` is the runtime alias for Safari (context resolution rewrites it),
@@ -1214,7 +1417,7 @@ function buildFallbackCandidates({
   const fallbackAllowed =
     policy === "auto" || (policy === "explicit" && !explicit);
   if (fallbackAllowed) {
-    for (const name of ["firefox", "chrome", "safari"]) {
+    for (const name of DEFAULT_BROWSER_ORDER) {
       if (name === requestedNorm) continue;
       if (available.has(name)) candidates.push(name);
     }
@@ -1290,15 +1493,20 @@ function driverSkipDiagnostic({
   platformMatches,
   attemptedFallback,
   lastError,
+  targetPlatform,
 }: {
   requestedName: string;
   platform: string;
   platformMatches: boolean;
   attemptedFallback: boolean;
   lastError?: string;
+  // The context's platform, for the mismatch message. `platform` is the host's.
+  targetPlatform?: string;
 }): string {
   if (!platformMatches) {
-    return `Skipping context on '${platform}': this context targets a different platform.`;
+    return targetPlatform
+      ? `Skipped: this context targets \`${targetPlatform}\`, not this host.`
+      : "Skipped: this context targets another platform, not this host.";
   }
   // Name the driver for the actual requested engine so the hint doesn't always
   // point users at geckodriver when Chrome or Safari is the broken one.
@@ -1310,34 +1518,202 @@ function driverSkipDiagnostic({
         : normalizeBrowserName(requestedName) === "safari"
           ? "safaridriver"
           : "driver";
-  let msg = `Skipping context: could not start a browser session for '${requestedName}' on '${platform}'`;
+  let msg = `Skipped: couldn't start a browser session for \`${requestedName}\` on \`${platform}\``;
   msg += attemptedFallback
     ? `, and no other available browser could start either.`
-    : ` and cross-browser fallback is disabled or unavailable.`;
-  if (lastError) msg += ` Last error: ${lastError}`;
-  msg += ` A present-but-broken driver (for example a partially downloaded ${driverHint}) can cause this; reinstall the driver or its browser.`;
+    : `, and cross-browser fallback is off or unavailable.`;
+  msg += ` A present-but-broken driver, such as a partially downloaded ${driverHint}, can cause this. Reinstall the driver or its browser.`;
+  if (lastError) msg += ` Last error: ${String(lastError).replace(/\.?\s*$/, ".")}`;
   return msg;
 }
 
+// Only config turns on unsafe steps. The Docker images set it in their user
+// config, the lowest layer, so a project can still turn it off (ADR 01165).
 async function allowUnsafeSteps({ config }: { config: any }) {
-  // If allowUnsafeSteps is set to true, return true
-  if (config.allowUnsafeSteps === true) return true;
-  // If allowUnsafeSteps is set to false, return false
-  if (config.allowUnsafeSteps === false) return false;
-  // if DOC_DETECTIVE.container is set to true, return true
-  if (process.env.DOC_DETECTIVE) {
-    try {
-      if (JSON.parse(process.env.DOC_DETECTIVE).container) return true;
-    } catch {
-      // Invalid JSON in DOC_DETECTIVE env var; treat as unset
-    }
-  }
-  // Default: return false
-  return false;
+  return config.allowUnsafeSteps === true;
 }
 
-// Run specifications via API.
-async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests: any; apiKey: any; config?: any }): Promise<any> {
+// A run's `affected` object in its results (ADR 01295).
+export type AffectedInfo = {
+  base: string | null;
+  mergeBase: string | null;
+  changedFiles: string[];
+  relatedFiles: string[];
+  all: null | "config" | "setup" | "no-base" | "no-citations";
+  specs: number;
+  runSpecs: number;
+  // Specs `changed` can't see code changes for: they reach your app or run
+  // commands, from pages with no citation. `changed` marks the ones this
+  // change touched, so CI can require citations on new tests.
+  uncited?: { specId: string; page: string; reaches: string[]; changed: boolean }[];
+};
+export type AffectedResult = { specs: any[]; affected: AffectedInfo; empty: boolean };
+
+// The specs `changed` or `related` select from already-filtered specs (ADR
+// 01295), or undefined when neither is set. `empty` means the run has specs
+// but the change reaches none of them.
+async function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { configFiles?: string[] } = {}): Promise<AffectedResult | undefined> {
+  const changed = config?.changed === true || typeof config?.changed === "string";
+  if (!changed && config?.related !== true && !Array.isArray(config?.related)) return undefined;
+  const found = findChanges(config);
+  const runSpecs = specs.filter((spec) => phaseOf(spec) === "main").length;
+  const n = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+  const affected: AffectedInfo = {
+    base: found.fallback ? null : found.base,
+    mergeBase: found.fallback ? null : found.mergeBase,
+    changedFiles: found.changedFiles,
+    relatedFiles: found.relatedFiles,
+    all: null,
+    specs: runSpecs,
+    runSpecs,
+  };
+  // Fail open: no base means every spec runs (behavior 7).
+  if (found.fallback) {
+    const key = changed ? "changed" : "related";
+    log(
+      config,
+      "warning",
+      found.fallback === "no-git"
+        ? `\`${key}\` needs a git repository, and this isn't one. Running all specs.`
+        : found.fallback === "no-diff"
+        ? `Couldn't list the changed files, because ${found.error}. Running all specs.`
+        : `Couldn't find \`${found.base}\` to compare against. Fetch it, for example with \`fetch-depth: 0\`, to run only affected specs. Running all specs.`
+    );
+    return { specs, affected: { ...affected, all: "no-base" }, empty: false };
+  }
+  if (found.wholeFiles) {
+    log(
+      config,
+      "warning",
+      `Couldn't read the changed lines, because ${found.wholeFiles}. A citation matches any change to its file, so more specs may run than the change needs.`
+    );
+  }
+  let citationsFor: CitationsFor;
+  try {
+    citationsFor = await loadCitations(specs.flatMap(pagesOf), { cacheDir: config?.cacheDir });
+  } catch (error: any) {
+    // Without citations, a skip could be wrong: every spec runs.
+    log(config, "warning", `Couldn't read citations with manni: ${String(error?.message ?? error).replace(/\.$/, "")}. Running all specs.`);
+    return { specs, affected: { ...affected, all: "no-citations" }, empty: false };
+  }
+  const failed: string[] = (config?._failedDescriptions ?? []).filter((file: string) => !/^https?:/i.test(file));
+  const selection = selectAffected(specs, {
+    changed: found.files,
+    // A description that didn't load has no spec to belong to, so a change to
+    // it, or to a file it refers to, runs everything.
+    configPaths: [...configFiles, ...[...new Set<string>(failed.map((file) => path.resolve(file)))].flatMap(referencedFiles)],
+    setupPaths: [config?.beforeAll, config?.afterAll]
+      .flat()
+      .filter((file): file is string => typeof file === "string" && file !== "" && !/^https?:/i.test(file))
+      .map((file) => path.resolve(file)),
+    citationsFor,
+    outputDir: config?.outputDir,
+    baseText: found.baseText,
+  });
+  affected.all = selection.all;
+  affected.specs = selection.mainCount;
+  const relative = (file: string) => path.relative(process.cwd(), file).split(path.sep).join("/");
+  const uncited = uncitedSpecs(specs, { citationsFor, origin: config?.origin, changed: found.files, outputDir: config?.outputDir });
+  affected.uncited = uncited.map((u) => ({ ...u, page: relative(u.page), changed: u.changed === true }));
+  if (uncited.length > 0) {
+    const pages = [...new Set(affected.uncited.map((u) => u.page))].sort();
+    const shown = pages.slice(0, 5).join(", ") + (pages.length > 5 ? `, and ${pages.length - 5} more` : "");
+    const specsWord =
+      uncited.length === 1
+        ? "1 spec runs commands or reaches your app from a page that cites no source code, so `changed` runs it"
+        : `${uncited.length} specs run commands or reach your app from pages that cite no source code, so \`changed\` runs them`;
+    log(
+      config,
+      "warning",
+      `${specsWord} on every change: ${shown}. ` +
+        `Cite the code each one exercises, for example with \`${CITE_COMMAND}\`, so \`changed\` can skip it when that code didn't change. See ${CITATIONS_DOCS}.`
+    );
+  }
+  // When every spec runs anyway, the encrypted pages need no warning.
+  if (selection.encryptedPages > 0 && !selection.all) {
+    const pages = selection.encryptedPages === 1 ? "1 page cites encrypted sources, so its specs" : `${selection.encryptedPages} pages cite encrypted sources, so their specs`;
+    log(config, "warning", `${pages} always run.`);
+  }
+  if (selection.repoPages > 0 && !selection.all) {
+    const pages = selection.repoPages === 1 ? "1 page cites sources in another repository, so its specs" : `${selection.repoPages} pages cite sources in another repository, so their specs`;
+    log(config, "warning", `${pages} always run.`);
+  }
+  const since = found.base ? ` since \`${found.base}\`` : "";
+  const reasons = [
+    found.base !== null ? `${n(found.changedFiles.length, "changed file")}${since}` : "",
+    found.relatedFiles.length > 0 ? n(found.relatedFiles.length, "related file") : "",
+  ].filter(Boolean);
+  const empty = selection.mainCount === 0 && runSpecs > 0;
+  // Not logLevelEnabled: the skip lines survive `-q`, like a verdict.
+  const skip = (text: string) => config.logLevel !== "silent" && diag(text);
+  if (selection.all) {
+    const file = path.relative(process.cwd(), selection.allFile ?? "").split(path.sep).join("/");
+    log(config, "info", `Affected: running all ${n(runSpecs, "spec")}, because \`${file}\` ${selection.unmatchedSetup === "encrypted" ? "cites an encrypted source" : selection.unmatchedSetup === "repo" ? "cites a source in another repository" : "changed"}.`);
+  } else if (empty && found.files.size === 0 && found.base !== null) {
+    skip(`Skipped: no files changed${since}.`);
+  } else if (empty) {
+    skip(`Skipped: no specs are affected by ${reasons.join(" and ")}.`);
+  } else if (runSpecs > 0) {
+    log(config, "info", `Affected: running ${selection.mainCount} of ${n(runSpecs, "spec")}, for ${reasons.join(" and ")}.`);
+  }
+  return { specs: selection.specs, affected, empty };
+}
+
+// A run that tested nothing still returns a report (ADR 01152), with the
+// metadata every report has (ADR 01186).
+function emptyReport(runStart = Date.now()) {
+  const zero = () => ({ pass: 0, fail: 0, warning: 0, skipped: 0 });
+  return {
+    summary: { specs: zero(), tests: zero(), contexts: zero(), steps: zero() },
+    startedAt: new Date(runStart).toISOString(),
+    environment: getEnvironment(),
+    durationMs: Date.now() - runStart,
+    specs: [],
+  };
+}
+
+// A sharded run's results always carry `shard` (ADR 01275), even when the
+// filters left no specs to deal out. Both counts are then 0, so it exits 2.
+function filteredOutShard(config: any, presharded?: ShardResult) {
+  if (presharded?.shard) return { shard: presharded.shard };
+  if (!config?.shard) return {};
+  return { shard: { ...parseShard(config.shard), specs: 0, runSpecs: 0, specKeys: [], specDigests: [], runKey: shardRunKey([]), configKey: shardConfigKey(config) } };
+}
+
+// This shard's slice of already-filtered specs (ADR 01275). Unsharded, the
+// specs pass through and `shard` is undefined. An empty slice of a non-empty
+// run prints its skip line here, so it survives -q like a verdict.
+function shardSpecs(specs: any[], config: any): ShardResult {
+  if (!config?.shard) return { specs };
+  const { index, total } = parseShard(config.shard);
+  const selected = selectShard(specs, { index, total }, config._remoteFiles);
+  const shard = {
+    index,
+    total,
+    specs: selected.mainCount,
+    runSpecs: selected.runSpecs,
+    specKeys: selected.specKeys,
+    specDigests: selected.specDigests,
+    runKey: selected.runKey,
+    configKey: shardConfigKey(config),
+  };
+  const n = (count: number) => `${count} spec${count === 1 ? "" : "s"}`;
+  if (shard.specs === 0 && shard.runSpecs > 0) {
+    // Not logLevelEnabled: this line survives `-q`, like a verdict.
+    if (config.logLevel !== "silent") {
+      diag(`Skipped: shard \`${index}/${total}\` got no specs, because the run has ${n(shard.runSpecs)} for ${total} shards.`);
+    }
+    return { specs: [], shard, empty: true };
+  }
+  // A run with no main specs, such as one the filters left only setup in,
+  // gets no line: "running 0 of 0" says nothing.
+  if (shard.runSpecs > 0) log(config, "info", `Shard \`${index}/${total}\`: running ${shard.specs} of ${n(shard.runSpecs)}.`);
+  return { specs: selected.specs, shard };
+}
+
+// Run specifications via API. `sharded` is runTests' shardSpecs result, so the
+// slice isn't computed, or announced, twice.
+async function runViaApi({ resolvedTests, apiKey, config = {}, sharded: presharded }: { resolvedTests: any; apiKey: any; config?: any; sharded?: ShardResult }): Promise<any> {
   const axios = await loadAxios();
   // Apply specFilter / testFilter before sending. Without this the API run
   // path silently ignores --test / --spec, since the orchestration server
@@ -1346,28 +1722,24 @@ async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests
   const filtersActive =
     (Array.isArray(runConfig?.specFilter) && runConfig.specFilter.length > 0) ||
     (Array.isArray(runConfig?.testFilter) && runConfig.testFilter.length > 0);
+  if (presharded?.empty) return { ...emptyReport(), shard: presharded.shard };
   if (filtersActive) {
-    const filteredSpecs = selectSpecsForRun(resolvedTests?.specs ?? [], runConfig);
+    // A presharded slice is already filtered; filtering it again could only
+    // mislead. It's empty here only when the filters matched nothing.
+    const filteredSpecs = presharded ? presharded.specs : selectSpecsForRun(resolvedTests?.specs ?? [], runConfig);
     if (filteredSpecs.length === 0) {
       log(
         runConfig,
         "warning",
         "No specs or tests matched the configured filters. Nothing was sent to the Doc Detective API."
       );
-      return {
-        summary: {
-          specs: { pass: 0, fail: 0, warning: 0, skipped: 0 },
-          tests: { pass: 0, fail: 0, warning: 0, skipped: 0 },
-          contexts: { pass: 0, fail: 0, warning: 0, skipped: 0 },
-          steps: { pass: 0, fail: 0, warning: 0, skipped: 0 },
-        },
-        // Nothing ran, but the shape stays parity with runSpecs' short-circuit.
-        durationMs: 0,
-        specs: [],
-      };
+      return { ...emptyReport(), ...filteredOutShard(runConfig, presharded) };
     }
     resolvedTests = { ...resolvedTests, specs: filteredSpecs };
   }
+  const sharded = presharded ?? shardSpecs(resolvedTests?.specs ?? [], runConfig);
+  if (sharded.empty) return { ...emptyReport(), shard: sharded.shard };
+  if (sharded.shard) resolvedTests = { ...resolvedTests, specs: sharded.specs };
 
   const baseUrl =
     process.env.DOC_DETECTIVE_API_URL || "https://api.doc-detective.com";
@@ -1385,40 +1757,32 @@ async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests
     httpsAgent: new https.Agent({ keepAlive: false }),
   };
 
+  // A failure throws (ADR 01186): a `{status, error}` object would reach the
+  // reporters as if it were a report.
+  const apiError = (cause: string) => new Error(`Couldn't run tests through the Doc Detective API: ${cause}.`);
+  const request = async (what: string, expected: number, send: () => Promise<any>) => {
+    let response: any;
+    try {
+      response = await send();
+    } catch (error: any) {
+      response = error.response;
+      if (!response) throw apiError(`couldn't reach it (${error.code ?? "no response"})`);
+    }
+    if (response.status !== expected) {
+      const detail = typeof response.data?.error === "string" ? ` (${response.data.error})` : "";
+      throw apiError(`${what} returned HTTP ${response.status}${detail}`);
+    }
+    return response;
+  };
+
   // Create run
-  let createResponse;
-  try {
-    createResponse = await axios.post(apiUrl, resolvedTests, axiosConfig);
-  } catch (error: any) {
-    return {
-      status: error.response?.status,
-      error: error.response?.data?.error,
-    };
-  }
-  if (createResponse.status !== 201) {
-    return { status: createResponse.status, error: createResponse.data.error };
-  }
+  const createResponse = await request("creating the run", 201, () => axios.post(apiUrl, resolvedTests, axiosConfig));
   const runId = createResponse.data.run.runId;
 
   // TODO: Add file uploads, if any
 
   // Start run
-  let startResponse;
-  try {
-    startResponse = await axios.post(
-      `${apiUrl}/${runId}/start`,
-      {},
-      axiosConfig
-    );
-  } catch (error: any) {
-    return {
-      status: error.response?.status,
-      error: error.response?.data?.error,
-    };
-  }
-  if (startResponse.status !== 200) {
-    return { status: startResponse.status, error: startResponse.data.error };
-  }
+  await request("starting the run", 200, () => axios.post(`${apiUrl}/${runId}/start`, {}, axiosConfig));
 
   // Poll for results
   const pollInterval = 5000; // 5 seconds in milliseconds
@@ -1430,28 +1794,11 @@ async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests
   while (true) {
     // Check if we've exceeded the max wait time
     if (Date.now() - startTime > maxWaitTime) {
-      return {
-        status: 408,
-        type: "TIMEOUT",
-        error: `Test execution exceeded maximum wait time of ${
-          maxWaitTime / 1000
-        } seconds`,
-      };
+      throw apiError(`the run didn't finish in ${maxWaitTime / 1000} seconds`);
     }
 
     // Poll for results
-    try {
-      response = await axios.get(`${apiUrl}/${runId}`, axiosConfig);
-    } catch (error: any) {
-      return {
-        status: error.response?.status,
-        error: error.response?.data?.error,
-      };
-    }
-
-    if (response.status !== 200) {
-      return { status: response.status, error: response.data.error };
-    }
+    response = await request("checking the run", 200, () => axios.get(`${apiUrl}/${runId}`, axiosConfig));
 
     // Check if the test run is complete
     if (response.data.status === "completed") {
@@ -1467,15 +1814,14 @@ async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests
 
   // TODO: Handle file downloads/placement, if any
 
+  let report: any;
   try {
-    const results = JSON.parse(response.data.report);
-    return results;
-  } catch (error: any) {
-    return {
-      status: "PARSE_ERROR",
-      error: `Failed to parse API response: ${error.message}`,
-    };
+    report = JSON.parse(response.data.report);
+  } catch {
+    throw apiError("its report isn't valid JSON");
   }
+  if (sharded.shard && report && typeof report === "object") report.shard = sharded.shard;
+  return report;
 }
 
 /**
@@ -1496,7 +1842,7 @@ async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests
  *    specs: [ { specId, description, contentPath, result, tests: [ { testId, description, contentPath, result, contexts: [ { platform, browser, result, steps: [...] } ] } ] } ]
  *  }
  */
-async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
+async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests: any; sharded?: ShardResult }) {
   const config: any = resolvedTests.config;
   // Run-level wall clock, scoped to the EXECUTION phase — detection,
   // resolution, and JIT dependency installs happen in runTests before this
@@ -1512,8 +1858,10 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
   const filtersActive =
     (Array.isArray(config?.specFilter) && config.specFilter.length > 0) ||
     (Array.isArray(config?.testFilter) && config.testFilter.length > 0);
-  const specs = selectSpecsForRun(resolvedTests.specs, config);
-  if (filtersActive && specs.length === 0) {
+  // runTests' presharded slice is already filtered.
+  const filtered = presharded ? presharded.specs : selectSpecsForRun(resolvedTests.specs, config);
+  if (presharded?.empty) return { ...emptyReport(runStart), shard: presharded.shard };
+  if (filtersActive && filtered.length === 0) {
     log(
       config,
       "warning",
@@ -1524,17 +1872,14 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     // getAvailableApps and friends — wasted work, plus an avoidable error
     // path if discovery fails on the host. Mirrors the runViaApi early
     // return so both run paths behave the same way.
-    return {
-      summary: {
-        specs: { pass: 0, fail: 0, warning: 0, skipped: 0 },
-        tests: { pass: 0, fail: 0, warning: 0, skipped: 0 },
-        contexts: { pass: 0, fail: 0, warning: 0, skipped: 0 },
-        steps: { pass: 0, fail: 0, warning: 0, skipped: 0 },
-      },
-      durationMs: Date.now() - runStart,
-      specs: [],
-    };
+    return { ...emptyReport(runStart), ...filteredOutShard(config, presharded) };
   }
+  // Shard after filtering (ADR 01275), before anything sizes the run, so the
+  // worker pool, warm-up, and Appium pool see only this shard's slice.
+  // runTests passes the slice it already took for its preflight.
+  const sharded = presharded ?? shardSpecs(filtered, config);
+  if (sharded.empty) return { ...emptyReport(runStart), shard: sharded.shard };
+  const specs = sharded.specs;
 
   // Get runner details. Browser detection is skipped when no context can use
   // its result (ADR 01133); APPIUM_HOME is still set, as detection would have.
@@ -1585,6 +1930,12 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
   const report: any = {
     runId,
     runDir,
+    // Run metadata (ADR 01163): when execution started and the host that ran
+    // it, so a consumer can tell product drift from environment drift.
+    startedAt: new Date(runStart).toISOString(),
+    environment: runnerDetails.environment,
+    // Only a sharded run carries it (ADR 01275).
+    ...(sharded.shard && { shard: sharded.shard }),
     summary: {
       specs: {
         pass: 0,
@@ -1651,6 +2002,36 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
   const markAutoRecord = () => {
     autoRecordFlag.injected = true;
   };
+  // Recording preflight (ADR 01177, DA3): once per run, before any test, for
+  // the engines the run will record with — none, and no probe runs.
+  const plannedRecordings = plannedRecordingEngines({
+    config,
+    specs,
+    runnerDetails,
+  });
+  const recordingPreflight = await planRecordingPreflight({
+    platform: process.platform,
+    plans: plannedRecordings.plans,
+    deps: createRecordingProbes({
+      cacheDir: config?.cacheDir,
+      macScreenRecording: probeMacScreenRecording,
+    }),
+  });
+  // An unset autoRecord whose check failed records nothing there, with one
+  // warning per distinct cause.
+  const warnedCauses = new Set<string>();
+  for (const engine of plannedRecordings.unset) {
+    const check = recordingPreflight[engine];
+    if (!check || check.ok || warnedCauses.has(check.reason)) continue;
+    warnedCauses.add(check.reason);
+    log(
+      config,
+      "warning",
+      `Not recording automatically: ${check.reason}. To record, ${check.fix}, or set \`autoRecord: false\` to stop checking.`
+    );
+  }
+  // Headless Firefox contexts autoRecord runs headed (DA1a), counted once.
+  const forcedHeaded = new Set<any>();
   for (const spec of specs) {
     log(config, "debug", `SPEC: ${spec.specId}`);
     // Create-if-missing: specIds (and testIds) aren't guaranteed unique
@@ -1666,18 +2047,13 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     // `if` is byte-identical (no evaluation, `specGuardSkip` stays false).
     let specGuardSkip = false;
     if (spec.if) {
-      if (guardReferencesSteps(spec.if)) {
-        log(
-          config,
-          "warning",
-          `Spec '${spec.specId}': 'if' references '$$steps.*', which is not available at spec scope — the guard will always fail closed (the spec is always skipped). Use '$$steps.*' only in step-level 'if'.`
-        );
-      }
-      const guardPassed = await evaluateGuard(
-        spec.if,
-        buildConditionContext({ platform })
-      );
-      specGuardSkip = !guardPassed;
+      specGuardSkip = !(await scopeGuardPasses({
+        scope: "Spec",
+        id: spec.specId,
+        guard: spec.if,
+        platform,
+        warn: (message) => log(config, "warning", message),
+      }));
     }
     const specReport: any = {
       specId: spec.specId,
@@ -1708,6 +2084,8 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
             test,
             specGuardSkip,
             platform,
+            // A variable guard can turn true after beforeAll, so size for it.
+            deferEnvGuard: true,
           });
         test.contexts.forEach((context: any, slot: number) => {
           const result = prepareContextSlot({
@@ -1723,6 +2101,8 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
             runnerDetails,
             contexts: new Array(test.contexts.length),
             onAutoRecord: markAutoRecord,
+            onForcedHeaded: () => forcedHeaded.add(context),
+            recordingPreflight,
           });
           if (result.kind === "job") routedSizingJobs.push(result.job);
         });
@@ -1748,13 +2128,14 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
         contexts: new Array(test.contexts.length),
       };
       specReport.tests.push(testReport);
-      const { testGuardSkip, recordingNameConflict, usedContextIds } =
+      const { testGuardSkip, deferredGuard, recordingNameConflict, usedContextIds } =
         await prepareTestPreflight({
           config,
           spec,
           test,
           specGuardSkip,
           platform,
+          deferEnvGuard: true,
         });
       test.contexts.forEach((context: any, slot: number) => {
         const result = prepareContextSlot({
@@ -1770,25 +2151,34 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
           runnerDetails,
           contexts: testReport.contexts,
           onAutoRecord: markAutoRecord,
+          onForcedHeaded: () => forcedHeaded.add(context),
+          recordingPreflight,
         });
         if (result.kind === "skipped") {
           testReport.contexts[slot] = result.contextReport;
+
+          noteContextDone(specReport.specId, testReport.testId, result.contextReport);
         } else {
+          if (deferredGuard) result.job.deferredGuard = true;
           jobs.push(result.job);
         }
       });
     }
   }
+  if (forcedHeaded.size > 0) {
+    log(config, "info", forcedHeadedMessage(forcedHeaded.size));
+  }
 
   // Recording concurrency. The browser (Chrome getDisplayMedia) engine is
   // concurrency-safe via per-context capture titles, but the ffmpeg engine
   // grabs the whole physical display and must own it — so concurrent ffmpeg
-  // recordings are only safe on Linux with per-runner Xvfb displays. Probe
-  // Xvfb only when it could matter, then let computeEffectiveConcurrency
+  // recordings are only safe on Linux with per-runner Xvfb displays. The
+  // recording preflight already probed Xvfb when an ffmpeg recording was
+  // planned; probe here only for one it couldn't foresee (a second browser
+  // recording that falls back to ffmpeg). Then let computeEffectiveConcurrency
   // decide the effective limit.
-  // Only ffmpeg-engine recordings need Xvfb; a browser-engine-only run
-  // shouldn't pay for an `Xvfb -help` spawn. Contexts are already coerced
-  // above, so resolveRecordPlan reflects the engine that will actually run.
+  // Contexts already carry their default browser (prepareContextSlot), so
+  // resolveRecordPlan reflects the engine that will actually run.
   // Sizing view: the flat (non-routed) jobs PLUS every routed context. Routed
   // contexts execute in the sequencer, not the flat pool, but they still need
   // the Appium pool / recording concurrency / warm-up to account for them.
@@ -1797,7 +2187,11 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
   const anyFfmpegRecording = sizingJobs.some(jobIsFfmpegRecording);
   let xvfbAvailable = false;
   if (anyFfmpegRecording && process.platform === "linux") {
-    xvfbAvailable = await checkSystemBinary("Xvfb");
+    const check = recordingPreflight.ffmpeg;
+    xvfbAvailable =
+      check?.ok === true && typeof check.xvfb === "boolean"
+        ? check.xvfb
+        : await checkSystemBinary("Xvfb");
   }
   // "Parallel anyway" is an autoRecord-only opt-in: only bypass the forced-serial
   // safeguard when every ffmpeg recording in the run is a synthetic autoRecord
@@ -1887,6 +2281,7 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
   // and the port→display map so a context that acquires a server records the
   // same display its browser renders on.
   const xvfbProcesses: any[] = [];
+  const xvfbDisplaysTaken = new Set<string>();
   const useXvfbDisplays = concurrency.xvfbContexts.length > 0;
   let portToDisplay: Map<number, string> | undefined;
   // Set only when this run takes and hands back idle servers (ADR 01125).
@@ -1910,6 +2305,8 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     }
     const serverCount = Math.min(limit, browserPoolJobCount);
     log(config, "debug", `Starting ${serverCount} Appium server(s).`);
+    let stopping = false;
+    const appiumHome = process.env.APPIUM_HOME!;
     // Start servers one at a time rather than all at once: concurrent
     // findFreePort() calls share a close-to-rebind window (two could hand out
     // the same port), and spawning every Appium at once spikes CPU during
@@ -1921,7 +2318,7 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
       // protection + avoids a CPU spike), but collect their readiness polls and
       // await them together so the waits OVERLAP — total ≈ max(readiness)
       // instead of the sum of serial waits.
-      const readinessWaits: Promise<boolean>[] = [];
+      const readinessWaits: Promise<void>[] = [];
       // Load only the desktop browser drivers (ADR 01117): the shared home
       // also holds the mobile drivers, which roughly doubled startup.
       const poolDriverPackages = browserPoolDriverPackages(process.platform);
@@ -1959,23 +2356,29 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
         }
         let display: string | undefined;
         if (useXvfbDisplays) {
-          display = xvfbDisplay(i);
-          xvfbProcesses.push(await startXvfb(display));
+          const started = await startFreeXvfb({ index: i, taken: xvfbDisplaysTaken });
+          display = started.display;
+          xvfbProcesses.push(started.proc);
           log(config, "debug", `Started Xvfb on ${display} for recording.`);
         }
         // A reusable server exits once this process dies (ADR 01125).
-        const server = await spawnAppiumServer(
-          appiumEntry,
-          config,
-          display,
-          undefined,
-          serverArgs,
-          reuseKey ? ["--import", APPIUM_WATCHDOG_IMPORT] : undefined
-        );
+        const start = () =>
+          spawnAppiumServer(
+            appiumEntry,
+            config,
+            display,
+            { APPIUM_HOME: appiumHome },
+            serverArgs,
+            reuseKey ? ["--import", APPIUM_WATCHDOG_IMPORT] : undefined
+          );
+        const server = await start();
         appiumServerCache.resetPort(server.port);
         appiumServers.push(server);
-        const wait = appiumIsReady(server.port, undefined, {
-          pollMs: APPIUM_READY_POLL_MS,
+        const wait = awaitAppiumServer(server, start, {
+          config,
+          appiumHome,
+          onRestart: (port) => appiumServerCache.resetPort(port),
+          cancelled: () => stopping,
         });
         // Attach a no-op catch so that once Promise.all rejects on the FIRST
         // failing server, the other still-pending readiness rejections don't
@@ -1992,6 +2395,7 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
         log(config, "debug", `Appium is ready on port ${server.port}.`);
       }
     } catch (error) {
+      stopping = true;
       await Promise.all(
         appiumServers.map((server) => {
           log(
@@ -2072,7 +2476,7 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
         }
         if (entry?.tempPath) {
           try {
-            fs.unlinkSync(entry.tempPath);
+            fs.rmSync(entry.tempPath, { recursive: true, force: true });
           } catch {
             // best-effort
           }
@@ -2086,11 +2490,11 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
   // repeated programmatic runSpecs calls don't accumulate listeners. Without
   // this, an interrupt mid-run leaked Appium and any background process. The
   // handler awaits the tree-kills before exiting so children don't outlive it.
-  let signalHandled = false;
-  const onSignal = (signal: NodeJS.Signals) => {
-    if (signalHandled) return;
-    signalHandled = true;
-    (async () => {
+  const onSignal = createInterruptHandler({
+    cleanup: async () => {
+      // A first-use WebDriverAgent build (ADR 01214) runs `xcodebuild` in its
+      // own process group, which a terminal's Ctrl-C doesn't reach.
+      const wdaBuildsStopped = stopWdaBuilds();
       await killAllRegistered();
       await Promise.all(
         [...appiumServers, ...appServerPool.drain()].map((server) =>
@@ -2104,8 +2508,9 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
           // best-effort
         }
       }
-    })().finally(() => process.exit(signal === "SIGINT" ? 130 : 143));
-  };
+      await wdaBuildsStopped;
+    },
+  });
   process.on("SIGINT", onSignal);
   process.on("SIGTERM", onSignal);
 
@@ -2170,15 +2575,39 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     }
 
     // Phase 2: run context jobs through the worker pool, gated into three
-    // sequential phases. Config-level `beforeAny` specs all finish before any
+    // sequential phases. Config-level `beforeAll` specs all finish before any
     // `main` test starts, and `afterAll` specs run only after every `main` test
     // finishes. Within a phase, jobs still run concurrently up to `limit`.
     // Warm-up / recording-concurrency / Appium-pool sizing above intentionally
     // stay computed over the full `jobs[]`. Untagged jobs (programmatic callers
     // that bypass detection) default to "main". With limit===1 this is identical
     // ordering to a single pool over input-ordered jobs.
+    // A test guard that reads `$VAR` is checked when the test's first context
+    // starts, once per test so every context agrees (ADR 01264).
+    const deferredGuards = new Map<any, Promise<boolean>>();
     const runJob = async (job: any) => {
       try {
+        if (job.deferredGuard) {
+          if (!deferredGuards.has(job.test)) {
+            deferredGuards.set(
+              job.test,
+              evaluateGuard(job.test.if, buildConditionContext({ platform }))
+            );
+          }
+          if (!(await deferredGuards.get(job.test))) {
+            const { context } = job;
+            job.contexts[job.slot] = {
+              contextId: context.contextId,
+              platform: context.platform,
+              browser: context.browser,
+              ...(context.matrix && { matrix: context.matrix }),
+              result: "SKIPPED",
+              resultDescription: "Skipped: test guard `if` condition not met.",
+              steps: [],
+            };
+            return;
+          }
+        }
         job.contexts[job.slot] = await runContextWithRetries({
           config,
           spec: job.spec,
@@ -2211,32 +2640,32 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
           contextId: job.context.contextId,
           platform: job.context.platform,
           browser: job.context.browser,
+          ...(job.context.matrix && { matrix: job.context.matrix }),
           result: "FAIL",
           resultDescription: `Unexpected error: ${detail}`,
           steps: [],
         };
+      } finally {
+        noteContextDone(job.spec.specId, job.test.testId, job.contexts[job.slot]);
       }
     };
 
-    const PHASES = ["beforeAny", "main", "afterAll"];
+    const PHASES = ["beforeAll", "main", "afterAll"];
+    // phaseOf constrains to the known set before indexing: a programmatic caller
+    // could set `_phase` to a prototype key (e.g. "__proto__" / "toString")
+    // where jobsByPhase[phase] is truthy-but-not-an-array and .push would throw.
     const jobsByPhase: { [phase: string]: any[] } = {
-      beforeAny: [],
+      beforeAll: [],
       main: [],
       afterAll: [],
     };
     for (const job of jobs) {
-      // Constrain to the known set before indexing: a programmatic caller could
-      // set `_phase` to a prototype key (e.g. "__proto__" / "toString") where
-      // jobsByPhase[phase] is truthy-but-not-an-array and .push would throw.
-      const phase = PHASES.includes(job.spec?._phase)
-        ? job.spec._phase
-        : "main";
-      jobsByPhase[phase].push(job);
+      jobsByPhase[phaseOf(job.spec)].push(job);
     }
     // Routed specs are conceptually main-phase work too, so bucket them by the
     // same `_phase` and run each phase's routed specs right after that phase's
     // flat jobs. This keeps #377's ordering guarantee intact under routing: all
-    // `beforeAny` work (flat + routed) finishes before any `main` test, and all
+    // `beforeAll` work (flat + routed) finishes before any `main` test, and all
     // `afterAll` work runs after every `main` test — a routed main spec can't
     // slip past the teardown. Within a phase, routed specs still run
     // sequentially AFTER the flat jobs (unchanged relative order), reusing the
@@ -2245,18 +2674,15 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     // in order with test-level routing evaluated between them; the sequencer
     // only pushes onto the already-registered specReport — it never touches the
     // summary (Phase-3 below remains the sole tally site). With no
-    // beforeAny/afterAll specs (the common case) this is identical to running
+    // beforeAll/afterAll specs (the common case) this is identical to running
     // the main flat pool and then every routed spec.
     const routedByPhase: { [phase: string]: typeof routedSpecs } = {
-      beforeAny: [],
+      beforeAll: [],
       main: [],
       afterAll: [],
     };
     for (const entry of routedSpecs) {
-      const phase = PHASES.includes(entry.spec?._phase)
-        ? entry.spec._phase
-        : "main";
-      routedByPhase[phase].push(entry);
+      routedByPhase[phaseOf(entry.spec)].push(entry);
     }
     for (const phase of PHASES) {
       if (limit > 1) {
@@ -2414,35 +2840,55 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     process.off("SIGTERM", onSignal);
   }
 
-  // Upload changed files back to source integrations (best-effort)
-  // This automatically syncs any changed screenshots back to their source CMS
-  // Only upload if uploadOnChange is enabled (defaults to true for backward compatibility)
-  // Check both global config.uploadOnChange and per-integration uploadOnChange settings
-  const herettoConfigs = config?.integrations?.heretto || [];
-  const hasUploadEnabledIntegration = herettoConfigs.some(
-    (h: any) => h.uploadOnChange !== false // Default to true if not explicitly set to false
-  );
-  const globalUploadOnChange = config?.uploadOnChange ?? true;
-  if (globalUploadOnChange && hasUploadEnabledIntegration && herettoConfigs.length > 0) {
-    try {
-      const uploadResults = await uploadChangedFiles({ config, report, log });
-      report.uploadResults = uploadResults;
-    } catch (error: any) {
-      log(config, "warning", `Failed to upload changed files: ${error.message}`);
-      report.uploadResults = {
-        total: 0,
-        successful: 0,
-        failed: 0,
-        skipped: 0,
-        error: error.message,
-      };
-    }
-  }
+  // An absent `report.uploadResults` means no integration opted in, so no
+  // upload was attempted.
+  const uploadResults = await uploadChangedFilesIfEnabled({ config, report, log });
+  if (uploadResults) report.uploadResults = uploadResults;
 
   // Stamped last, after teardown and any Heretto upload, so the number matches
   // the elapsed time a user actually observes.
   report.durationMs = Date.now() - runStart;
   return report;
+}
+
+/**
+ * Upload changed files back to their source integrations (best-effort). Opt-in:
+ * runs only when some integration, of any type, sets `uploadOnChange: true`
+ * (schema default false); uploadChangedFiles then skips files from
+ * integrations that didn't. Returns undefined when nothing opted in. A thrown
+ * upload still returns the success shape, with empty `details` and `error`.
+ * `upload` is injectable for tests.
+ */
+export async function uploadChangedFilesIfEnabled({
+  config,
+  report,
+  log: logFn,
+  upload = uploadChangedFiles,
+}: {
+  config: any;
+  report: any;
+  log: any;
+  upload?: typeof uploadChangedFiles;
+}): Promise<any> {
+  const integrationEntries = Object.values(config?.integrations ?? {}).flatMap(
+    (entries: any) => (Array.isArray(entries) ? entries : [])
+  );
+  if (!integrationEntries.some((entry: any) => entry?.uploadOnChange === true)) {
+    return undefined;
+  }
+  try {
+    return await upload({ config, report, log: logFn });
+  } catch (error: any) {
+    logFn(config, "warning", `Failed to upload changed files: ${error.message}`);
+    return {
+      total: 0,
+      successful: 0,
+      failed: 0,
+      skipped: 0,
+      details: [],
+      error: error.message,
+    };
+  }
 }
 
 /**
@@ -2471,7 +2917,6 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
  *     next test. This is the FAIL default, so a FAILing test with no handler
  *     does NOT stop its siblings — exactly like the flat pool.
  *   - `stop:spec`  -> stop the spec's remaining tests (recorded SKIPPED).
- *   - `stop:run`   -> deferred this phase: warn once per spec and treat as `spec`.
  *
  * goToTest jumps the cursor to the target test within this spec (first-occurrence
  * wins). An unknown target emits a FAIL marker and stops; a runaway cycle is
@@ -2528,11 +2973,9 @@ async function runRoutedSpec({
     runHasDisplayRecording: boolean;
   };
 }): Promise<void> {
-  // Set once a `stop:spec` (or deferred `stop:run`) decision halts the spec; the
-  // remaining tests are recorded SKIPPED with the stop reason and not executed.
+  // Set once a `stop:spec` decision halts the spec; the remaining tests are
+  // recorded SKIPPED with the stop reason and not executed.
   let stopRest = false;
-  // Warn only once per spec if a deferred `stop:run` is encountered.
-  let warnedRunStop = false;
   // Map testId -> first index within this spec, for `goToTest` jumps.
   // First-occurrence wins (testIds aren't guaranteed unique within a spec),
   // mirroring the step loop's `indexByStepId`.
@@ -2633,6 +3076,7 @@ async function runRoutedSpec({
           contextId: context.contextId,
           platform: context.platform,
           browser: context.browser,
+          ...(context.matrix && { matrix: context.matrix }),
           result: "SKIPPED",
           resultDescription:
             "Skipped: a prior test stopped the spec (routing).",
@@ -2671,6 +3115,8 @@ async function runRoutedSpec({
       });
       if (result.kind === "skipped") {
         testReport.contexts[slot] = result.contextReport;
+
+        noteContextDone(specReport.specId, testReport.testId, result.contextReport);
       } else {
         contextJobs.push(result.job);
       }
@@ -2721,10 +3167,13 @@ async function runRoutedSpec({
           contextId: job.context.contextId,
           platform: job.context.platform,
           browser: job.context.browser,
+          ...(job.context.matrix && { matrix: job.context.matrix }),
           result: "FAIL",
           resultDescription: `Unexpected error: ${detail}`,
           steps: [],
         };
+      } finally {
+        noteContextDone(job.spec.specId, job.test.testId, job.contexts[job.slot]);
       }
     };
     if (limit > 1) {
@@ -2746,7 +3195,7 @@ async function runRoutedSpec({
     testReport.result = testResult;
     // Spec-guard skip SUBSUMES routing: a spec whose `if` was false never ran,
     // so its tests are SKIPPED with the spec-guard reason and their onSkip
-    // handlers must NOT change flow (no stopRest, no deferred stop:run warning).
+    // handlers must NOT change flow (no stopRest).
     // Only evaluate test-level routing for a reached spec.
     if (!specGuardSkip) {
       const decision = await resolveTestRouting({
@@ -2759,18 +3208,6 @@ async function runRoutedSpec({
 
       if (decision.action === "stop") {
         if (decision.scope === "spec") {
-          stopRest = true;
-        } else if (decision.scope === "run") {
-          // DEFER a true run-stop this phase: warn once PER SPEC (the flag is
-          // scoped to this runRoutedSpec call) and treat as spec.
-          if (!warnedRunStop) {
-            log(
-              config,
-              "warning",
-              `Test '${test.testId}': routing requested 'stop: run', which is not yet implemented at test scope — treating it as 'stop: spec' (stopping this spec's remaining tests).`
-            );
-            warnedRunStop = true;
-          }
           stopRest = true;
         }
         // scope === "test": no-op — the test already finished; continue to the
@@ -3571,14 +4008,17 @@ async function prepareTestPreflight({
   test,
   specGuardSkip,
   platform,
+  deferEnvGuard = false,
 }: {
   config: any;
   spec: any;
   test: any;
   specGuardSkip: boolean;
   platform: string | undefined;
+  deferEnvGuard?: boolean;
 }): Promise<{
   testGuardSkip: boolean;
+  deferredGuard: boolean;
   recordingNameConflict: string | null;
   usedContextIds: Set<string>;
 }> {
@@ -3590,19 +4030,17 @@ async function prepareTestPreflight({
   // presence: a test with no `if` is byte-identical (no evaluation,
   // `testGuardSkip` stays false).
   let testGuardSkip = false;
+  let deferredGuard = false;
   if (!specGuardSkip && test.if) {
-    if (guardReferencesSteps(test.if)) {
-      log(
-        config,
-        "warning",
-        `Test '${test.testId}': 'if' references '$$steps.*', which is not available at test scope — the guard will always fail closed (the test is always skipped). Use '$$steps.*' only in step-level 'if'.`
-      );
+    // A guard that reads `$VAR` waits for the test to start (the flat pool's
+    // runJob), so it sees variables earlier phases set (ADR 01264).
+    const warning = scopeGuardWarning("Test", test.testId, test.if);
+    if (warning) log(config, "warning", warning);
+    if (deferEnvGuard && guardReferencesEnv(test.if)) {
+      deferredGuard = true;
+    } else {
+      testGuardSkip = !(await evaluateGuard(test.if, buildConditionContext({ platform })));
     }
-    const guardPassed = await evaluateGuard(
-      test.if,
-      buildConditionContext({ platform })
-    );
-    testGuardSkip = !guardPassed;
   }
   // Preflight: a `record` step that reuses a recording `name` while one is still
   // active makes a later `stopRecord: "<name>"` ambiguous. Catch it statically
@@ -3626,7 +4064,7 @@ async function prepareTestPreflight({
     log(
       config,
       "warning",
-      `Skipping test '${test.testId}': recording name '${recordingNameConflict}' is reused while a recording with that name is still active. Names must be unique among recordings that overlap in time.`
+      `Skipped: test \`${test.testId}\` reuses recording name \`${recordingNameConflict}\` while a recording with that name is still active. Names must be unique among recordings that overlap in time.`
     );
   }
   // Track contextIds within this test so the deterministic fallback can suffix
@@ -3634,7 +4072,7 @@ async function prepareTestPreflight({
   const usedContextIds = new Set<string>(
     test.contexts.map((c: any) => c.contextId).filter(Boolean)
   );
-  return { testGuardSkip, recordingNameConflict, usedContextIds };
+  return { testGuardSkip, deferredGuard, recordingNameConflict, usedContextIds };
 }
 
 /**
@@ -3655,8 +4093,10 @@ type ContextSlotResult =
  *   2. Apply the three skip precedences (spec guard > test guard >
  *      recording-name conflict), returning a SKIPPED contextReport with the
  *      exact same wording as before.
- *   3. Otherwise inject the synthetic autoRecord step (idempotent) and coerce a
- *      record context's browser, then return a runnable job descriptor.
+ *   3. Otherwise give a context that names no browser the default browser,
+ *      run headless Firefox headed when autoRecord can record it, inject the
+ *      synthetic autoRecord step (idempotent), then return a runnable job
+ *      descriptor.
  *
  * Mutates `context` in place (contextId, steps, browser) exactly as the original
  * inline code did — idempotent, so the routed sequencer can call it per visit.
@@ -3677,6 +4117,8 @@ function prepareContextSlot({
   runnerDetails,
   contexts,
   onAutoRecord,
+  onForcedHeaded,
+  recordingPreflight,
 }: {
   config: any;
   spec: any;
@@ -3690,6 +4132,10 @@ function prepareContextSlot({
   runnerDetails: any;
   contexts: any[];
   onAutoRecord: () => void;
+  // Called when autoRecord runs a headless Firefox context headed (DA1a).
+  onForcedHeaded?: () => void;
+  // The run's recording preflight, by engine (ADR 01177).
+  recordingPreflight?: Record<string, RecordingPreflightResult>;
 }): ContextSlotResult {
   // Derive a stable contextId from platform/browser when unset (the resolver
   // normally assigns one) so the same context keeps the same ID across runs for
@@ -3719,6 +4165,7 @@ function prepareContextSlot({
         contextId: context.contextId,
         platform: context.platform,
         browser: context.browser,
+        ...(context.matrix && { matrix: context.matrix }),
         result: "SKIPPED",
         resultDescription: "Skipped: spec guard `if` condition not met.",
         steps: [],
@@ -3735,6 +4182,7 @@ function prepareContextSlot({
         contextId: context.contextId,
         platform: context.platform,
         browser: context.browser,
+        ...(context.matrix && { matrix: context.matrix }),
         result: "SKIPPED",
         resultDescription: "Skipped: test guard `if` condition not met.",
         steps: [],
@@ -3749,18 +4197,52 @@ function prepareContextSlot({
         contextId: context.contextId,
         platform: context.platform,
         browser: context.browser,
+        ...(context.matrix && { matrix: context.matrix }),
         result: "SKIPPED",
-        resultDescription: `Skipped — recording name '${recordingNameConflict}' is reused while still active; names must be unique among overlapping recordings.`,
+        resultDescription: `Skipped: recording name \`${recordingNameConflict}\` is reused while a recording with that name is still active. Names must be unique among recordings that overlap in time.`,
         steps: [],
       },
     };
   }
-  // autoRecord: prepend a synthetic full-context ffmpeg recording step (even
-  // when the author also has explicit record steps — overlapping is intended).
-  // Done before the concurrency calc so the synthetic ffmpeg recording is
-  // counted by jobIsFfmpegRecording.
-  if (resolveAutoRecord({ config, spec, test })) {
-    const autoStep = buildAutoRecordStep({ config, spec, test, context });
+  // The run's recording preflight travels with the context, so startRecording
+  // can SKIP a recording whose engine failed it (ADR 01177, DA4), and so the
+  // routed sequencer's re-preparation sees the same result.
+  if (recordingPreflight && Object.keys(recordingPreflight).length > 0) {
+    context.__recordingPreflight = recordingPreflight;
+  }
+  recordingPreflight = context.__recordingPreflight;
+  // A context that names no browser gets the default one here, before the
+  // concurrency calc, so a record step's engine resolves to what will run:
+  // headless Chrome records its tab with no display (ADR 01176). runContext
+  // applies the same default.
+  const browser = contextBrowser(context, runnerDetails);
+  if (browser) context.browser = browser;
+  // autoRecord (on unless `false`): prepend a synthetic full-context recording
+  // step (even when the author also has explicit record steps — overlapping
+  // is intended). Done before the concurrency calc so a synthetic ffmpeg
+  // recording is counted by jobIsFfmpegRecording.
+  if (resolveAutoRecord({ config, spec, test }) !== false) {
+    // DA1a: headless Firefox draws nothing ffmpeg can capture, so run it
+    // headed — on Linux, on the context's Xvfb display — when the preflight
+    // says the host can capture. Before the browser launches; `browser` is in
+    // RUN_CONTEXT_MUTATED_KEYS, so a retry re-resolves it.
+    if (
+      context.browser?.name === "firefox" &&
+      context.browser.headless !== false &&
+      recordingPreflight?.ffmpeg?.ok === true &&
+      runsOnHost(context, runnerDetails) &&
+      isDriverRequired({ test: context })
+    ) {
+      context.browser = { ...context.browser, headless: false };
+      onForcedHeaded?.();
+    }
+    const autoStep = buildAutoRecordStep({
+      config,
+      spec,
+      test,
+      context,
+      preflight: recordingPreflight,
+    });
     if (autoStep) {
       // Idempotent: strip any prior synthetic step before prepending, so a
       // resolved context that's reused (e.g. runSpecs invoked twice) can't
@@ -3769,25 +4251,18 @@ function prepareContextSlot({
         ? context.steps.filter((s: any) => !s?.__autoRecord)
         : [];
       context.steps = [autoStep, ...authored];
-      onAutoRecord();
+      // Only an explicit `autoRecord: true` opts the run into overlapping
+      // ffmpeg captures; a defaulted one keeps the safe serial display.
+      if (!autoStep.__autoRecordDefaulted) onAutoRecord();
     }
   }
-  // Auto-resolution: when a record step has no explicit engine and the user
-  // never chose a browser, prefer the concurrency-safe browser engine by
-  // coercing to headed Chrome (when available). Done here, before the
-  // concurrency calc, so each job's engine is settled. Non-record contexts keep
-  // runContext's normal browser defaulting.
-  const coercedBrowser = coerceRecordContextBrowser({
-    context,
-    availableApps: runnerDetails.availableApps,
-  });
-  if (coercedBrowser) context.browser = coercedBrowser;
   return { kind: "job", job: { spec, test, context, contexts, slot } };
 }
 
 // Effective autoScreenshot setting for a test: the test level wins over the
 // spec level, which wins over the global config. Levels left unset defer
-// down the chain.
+// down the chain. Unset everywhere returns undefined, which callers treat as
+// on (ADR 01177); only `false` turns it off.
 function resolveAutoScreenshot({
   config,
   spec,
@@ -3796,42 +4271,13 @@ function resolveAutoScreenshot({
   config: any;
   spec: any;
   test: any;
-}): boolean {
-  return Boolean(
-    test?.autoScreenshot ?? spec?.autoScreenshot ?? config?.autoScreenshot
-  );
-}
-
-/**
- * Resolve the `onSkip` routing decision for a REACHED-but-skipped step
- * (unsafe-blocked or guard-`if`-false). Default onSkip is continue, so an
- * unrouted step resolves to `{ action: "continue" }` — keeping today's behavior.
- * The selector context has no own `$$outputs.*` (the step didn't run) but can
- * read prior steps via `$$steps.<id>.outputs.*`.
- *
- * `stop` and `goToStep` are the meaningful decisions for a skipped step; the
- * caller applies them. `continue` is the no-op default, and `retry` is
- * meaningless for a step that never ran (there is nothing to re-run) — both
- * leave execution flowing. (An in-runner SKIPPED *result* from a step that DID
- * run — e.g. a no-op action — goes through the normal retry loop, where its
- * onSkip `retry` would re-run it.) `skipRetry` is passed so a `retry` entry is
- * treated as a non-match and a later `goToStep`/`stop` entry can apply.
- */
-async function resolveStepSkipRouting(
-  step: any,
-  platform: string | undefined,
-  stepOutputsById: Record<string, any>
-): Promise<RoutingDecision> {
-  return await resolveStepRouting({
-    status: "SKIPPED",
-    step,
-    context: buildConditionContext({ platform, steps: stepOutputsById }),
-    skipRetry: true,
-  });
+}): boolean | undefined {
+  return test?.autoScreenshot ?? spec?.autoScreenshot ?? config?.autoScreenshot;
 }
 
 // Effective autoRecord setting for a test: same precedence as autoScreenshot
-// (test > spec > config; unset levels defer down the chain).
+// (test > spec > config; unset levels defer down the chain). undefined means
+// unset, which records what the host can (ADR 01177); `true` is strict.
 function resolveAutoRecord({
   config,
   spec,
@@ -3840,30 +4286,68 @@ function resolveAutoRecord({
   config: any;
   spec: any;
   test: any;
-}): boolean {
-  return Boolean(test?.autoRecord ?? spec?.autoRecord ?? config?.autoRecord);
+}): boolean | undefined {
+  return test?.autoRecord ?? spec?.autoRecord ?? config?.autoRecord;
+}
+
+// The engine autoRecord's synthetic step uses in a context (ADR 01177, DA2),
+// or null when the context gets none: "device" on Android and iOS, the
+// browser engine for headless Chrome (whose tab it captures), and ffmpeg for
+// everything else on a desktop. Headless Chrome with an authored `record`
+// gets none — the browser engine allows one recording per context, and the
+// author's wins. So does a macOS context with an authored screen recording:
+// only the first of two screen captures there gets frames, and the automatic
+// one starts first (ADR 01253). `context.browser` is already the default
+// browser when the context names none (prepareContextSlot).
+function autoRecordEngine(context: any): "device" | "browser" | "ffmpeg" | null {
+  if (isMobileTargetPlatform(context?.platform)) return "device";
+  const browser = context?.browser;
+  const authored = (Array.isArray(context?.steps) ? context.steps : []).filter(
+    (s: any) => !s?.__autoRecord
+  );
+  if (browser?.name === "chrome" && browser.headless !== false) {
+    return authored.some((s: any) => s?.record !== undefined && s.record !== false)
+      ? null
+      : "browser";
+  }
+  const onMac = context?.platform
+    ? context.platform === "mac"
+    : process.platform === "darwin";
+  return onMac && isFfmpegRecordingForScheduling({ context: { ...context, steps: authored } })
+    ? null
+    : "ffmpeg";
 }
 
 // Build the synthetic full-context recording step for an autoRecord run, or
-// null when the context shouldn't be recorded (no driver-required authored
-// steps). Always uses the ffmpeg engine, and a deterministic path under the
-// run's artifact folder following the REST resource tree
+// null when the context shouldn't be recorded: no driver-required authored
+// steps, no engine (autoRecordEngine), or — when autoRecord is unset — a
+// failed preflight for that engine (ADR 01177). A deterministic path under the
+// run's artifact folder follows the REST resource tree
 // (specs/<specId>/tests/<testId>/contexts/<contextId>/recordings/<contextId>.mp4)
 // so the same context lands on the same relative path every run for comparison.
 // The `__autoRecord` marker tags the started handle as synthetic so an
 // untargeted user `stopRecord` won't end it (only end-of-context cleanup does).
+// `__autoRecordDefaulted` marks a step autoRecord added while unset, so
+// startRecording turns its start failure into SKIPPED.
 function buildAutoRecordStep({
   config,
   spec,
   test,
   context,
+  preflight,
 }: {
   config: any;
   spec: any;
   test: any;
   context: any;
+  preflight?: Record<string, RecordingPreflightResult>;
 }): any | null {
   if (!isDriverRequired({ test: context })) return null;
+  const engine = autoRecordEngine(context);
+  if (!engine) return null;
+  const defaulted = resolveAutoRecord({ config, spec, test }) === undefined;
+  const key = preflightKey(engine, context?.platform);
+  if (defaulted && key && preflight?.[key]?.ok === false) return null;
   // Compute the path only — runSpecs reserves the run folder up front when
   // runArchivesArtifacts is true (autoRecord counts), so creating it here would
   // be redundant. (startRecording also mkdirs the recording's target dir up
@@ -3891,16 +4375,308 @@ function buildAutoRecordStep({
     record: {
       path: recordPath,
       overwrite: "true",
-      ...(isMobileTargetPlatform(context?.platform)
-        ? {}
-        : { engine: "ffmpeg" }),
+      ...(engine === "device" ? {} : { engine }),
     },
     description: "Automatic full-context recording",
     stepId: `${sanitizeFilesystemName(String(test.testId ?? ""), "test")}~autorecord`,
     // Internal marker — the runStep record dispatch flags the started handle as
     // synthetic so it survives untargeted stopRecord and is swept by cleanup.
     __autoRecord: true,
+    ...(defaulted ? { __autoRecordDefaulted: true } : {}),
   };
+}
+
+// Whether a desktop context runs on this host: it names no platform, or the
+// host's. Mobile contexts run against a device from any host, and other
+// desktop platforms are SKIPPED by runContext. With no known host platform it
+// says yes, so the preflight may check an engine a SKIPPED context needed.
+function runsOnHost(context: any, runnerDetails: any): boolean {
+  const host = runnerDetails?.environment?.platform;
+  return (
+    !context?.platform ||
+    !host ||
+    context.platform === host ||
+    Boolean(isMobileTargetPlatform(context.platform))
+  );
+}
+
+// The info line for headless Firefox contexts autoRecord runs headed (DA1a).
+function forcedHeadedMessage(count: number): string {
+  return count === 1
+    ? "Running 1 headless Firefox context headed so autoRecord can record it. Set `autoRecord: false` to keep it headless."
+    : `Running ${count} headless Firefox contexts headed so autoRecord can record them. Set \`autoRecord: false\` to keep them headless.`;
+}
+
+// The recording engines a run will use, found before any context is prepared
+// so the recording preflight can run once (ADR 01177, DA3): each authored
+// `record` step's engine, plus autoRecord's per context. `unset` holds the
+// engines contexts with autoRecord unset would use, for the one warning a
+// failed check prints. It reads each context's browser through contextBrowser,
+// as prepareContextSlot does, without writing it.
+function plannedRecordingEngines({
+  config,
+  specs,
+  runnerDetails,
+}: {
+  config: any;
+  specs: any[];
+  runnerDetails: any;
+}): { plans: Set<string>; unset: Set<string> } {
+  const plans = new Set<string>();
+  const unset = new Set<string>();
+  for (const spec of specs ?? []) {
+    for (const test of spec?.tests ?? []) {
+      for (const raw of test?.contexts ?? []) {
+        if (!runsOnHost(raw, runnerDetails)) continue;
+        const context = { ...raw, browser: contextBrowser(raw, runnerDetails) };
+        for (const step of Array.isArray(context.steps) ? context.steps : []) {
+          if (step?.__autoRecord || !step?.record) continue;
+          const key = preflightKey(resolveRecordPlan({ step, context }).name, context.platform);
+          if (key) plans.add(key);
+        }
+        const setting = resolveAutoRecord({ config, spec, test });
+        if (setting === false || !isDriverRequired({ test: context })) continue;
+        const engine = autoRecordEngine(context);
+        if (!engine) continue;
+        const key = preflightKey(engine, context.platform);
+        if (!key) continue;
+        plans.add(key);
+        if (setting === undefined) unset.add(key);
+      }
+    }
+  }
+  return { plans, unset };
+}
+
+// A context's `screenshots/` folder in the run folder, which creates the run
+// folder. Auto screenshots and URL-reference captures (ADR 01173) land here.
+function contextScreenshotsDir(ids: { config: any; spec: any; test: any; context: any }) {
+  return contextArtifactDir(ids, "screenshots");
+}
+
+// A context's `downloads/` folder in the run folder (ADR 01231). Resolving it
+// doesn't create the run folder: the browser creates the folder when it saves
+// a file, and a run with a `checkFile` `download` step reserves the run folder
+// up front (runArchivesArtifacts).
+function contextDownloadsDir(ids: { config: any; spec: any; test: any; context: any }) {
+  return contextArtifactDir(ids, "downloads", { create: false });
+}
+
+function contextArtifactDir(
+  { config, spec, test, context }: { config: any; spec: any; test: any; context: any },
+  leaf: string,
+  { create = true }: { create?: boolean } = {}
+) {
+  return path.join(
+    getRunOutputDir(config, { create }),
+    "specs",
+    capPathSegment(sanitizeFilesystemName(String(spec.specId ?? ""), "spec")),
+    "tests",
+    capPathSegment(sanitizeFilesystemName(String(test.testId ?? ""), "test")),
+    "contexts",
+    capPathSegment(sanitizeFilesystemName(String(context.contextId ?? ""), "context")),
+    leaf
+  );
+}
+
+// The surface a step drove, for its automatic screenshot (ADR 01177, DA1b):
+// the step's own `surface`, or the context's active surface — the same
+// resolution the handler used — when that's a browser or an app (desktop app,
+// device app, or device browser). null for a step that drives no UI (runShell,
+// httpRequest, wait), a background process, a surface that doesn't resolve,
+// an authored screenshot (it already produced an image), and the synthetic
+// autoRecord step.
+function autoScreenshotSurface({
+  step,
+  driver,
+  appSession,
+  processRegistry,
+  surfaceTracker,
+}: {
+  step: any;
+  driver?: any;
+  appSession?: any;
+  processRegistry?: Map<string, any>;
+  surfaceTracker?: ActiveSurfaceTracker;
+}): { kind: "browser" | "app"; surface?: any } | null {
+  if (!step || typeof step !== "object" || isSyntheticAutoRecordStart(step)) return null;
+  if (typeof step.screenshot !== "undefined") return null;
+  // The capture would queue behind a stuck navigate command (ADR 01252).
+  if (driver?.state?.navigationTimedOut) return null;
+  return stepDrivenSurface({ step, driver, appSession, processRegistry, surfaceTracker });
+}
+
+// Whether a cleanup step would drive a browser session whose navigation
+// outlived its `timeout` (ADR 01252). It would queue behind that navigation,
+// so the runner skips it. Resolves the session the step targets: a named
+// session, or the active one.
+function cleanupBlockedByStuckNavigation({
+  step,
+  registry,
+  driver,
+  appSession,
+  processRegistry,
+  surfaceTracker,
+}: {
+  step: any;
+  registry?: BrowserSessionRegistry;
+  driver?: any;
+  appSession?: any;
+  processRegistry?: Map<string, any>;
+  surfaceTracker?: ActiveSurfaceTracker;
+}): boolean {
+  const active = activeDriver(registry) ?? driver;
+  const target = stepDrivenSurface({ step, driver: active, appSession, processRegistry, surfaceTracker });
+  if (target?.kind !== "browser") return false;
+  // Match the reference the way the browser path does: a name, or a unique
+  // session of an engine. No match, or a conflict, falls back to the active one.
+  const ref = reinterpretForSessions(active, parseSurfaceRef(target.surface));
+  const found = ref.kind === "browser" && registry ? findSession(registry, ref) : undefined;
+  const session = found?.ok ? found.entry?.driver : undefined;
+  return Boolean((session ?? active)?.state?.navigationTimedOut);
+}
+
+// The surface a step drives: its own `surface`, or the context's active
+// surface when it follows it. null for a step that drives no UI, a background
+// process, or a surface that doesn't resolve.
+function stepDrivenSurface({
+  step,
+  driver,
+  appSession,
+  processRegistry,
+  surfaceTracker,
+}: {
+  step: any;
+  driver?: any;
+  appSession?: any;
+  processRegistry?: Map<string, any>;
+  surfaceTracker?: ActiveSurfaceTracker;
+}): { kind: "browser" | "app"; surface?: any } | null {
+  const drivesUi =
+    driverActions.some((action) => typeof step[action] !== "undefined") ||
+    startSurfaceDescriptors(step).some(
+      (d: any) =>
+        d && typeof d === "object" && (typeof d.app === "string" || typeof d.browser === "string")
+    );
+  if (!drivesUi) return null;
+  const surface = Object.values(step).find(
+    (payload: any) =>
+      payload && typeof payload === "object" && !Array.isArray(payload) && payload.surface !== undefined
+  ) as any;
+  // Only steps whose handler resolves surfaces — the surface-sensitive
+  // actions, startSurface, or a step that names `surface` — follow the active
+  // surface. goTo, runBrowserScript, and the other browser-only actions always
+  // drive the browser, so that's what they capture.
+  const followsActiveSurface =
+    surface !== undefined ||
+    SURFACE_SENSITIVE_STEP_KEYS.some((key) => typeof step[key] !== "undefined") ||
+    typeof step.startSurface !== "undefined";
+  if (!followsActiveSurface) return driver ? { kind: "browser", surface: undefined } : null;
+  const target = resolveTargetSurface({
+    surface: surface?.surface,
+    tracker: surfaceTracker,
+    driver,
+    appSession,
+    processRegistry,
+  });
+  if (target.kind === "app") return { kind: "app", surface: surface?.surface };
+  if (target.kind === "browser" && driver) return { kind: "browser", surface: surface?.surface };
+  return null;
+}
+
+// Whether a test takes automatic screenshots: on unless `false` (test > spec >
+// config), and off for the whole run when their packages couldn't install
+// (ADR 01177).
+function autoScreenshotsOn({
+  config,
+  spec,
+  test,
+}: {
+  config: any;
+  spec: any;
+  test: any;
+}): boolean {
+  return (
+    resolveAutoScreenshot({ config, spec, test }) !== false &&
+    !config?._autoScreenshotsUnavailable
+  );
+}
+
+// Install the packages only automatic screenshots need (sharp, pngjs,
+// pixelmatch) on their own, so a failure turns automatic screenshots off for
+// the run, with one warning, instead of failing it (ADR 01177). `config` must
+// be the config runSpecs reads (resolvedTests.config), not the caller's copy.
+async function installAutoScreenshotPackages({
+  config,
+  packages,
+  install,
+}: {
+  config: any;
+  packages: string[];
+  install: (packages: string[]) => Promise<unknown>;
+}): Promise<void> {
+  if (packages.length === 0) return;
+  try {
+    await install(packages);
+  } catch (error: any) {
+    config._autoScreenshotsUnavailable = true;
+    log(
+      config,
+      "warning",
+      `Not taking automatic screenshots: couldn't install sharp (${error?.message ?? error}). Run \`doc-detective install runtime sharp pngjs pixelmatch\`, or set \`autoScreenshot: false\`.`
+    );
+  }
+}
+
+// The synthetic autoRecord start (`<testId>~autorecord`) in `context.steps`. It
+// runs through the step loop but reports as the context's `autoRecording`, not
+// a step (ADR 01179). The runner's marker decides, so an authored step with a
+// stepId like it still counts.
+function isSyntheticAutoRecordStart(step: any): boolean {
+  return Boolean(step?.__autoRecord);
+}
+
+// What a context's result rolls up from: its steps, and its automatic recording
+// when that's a FAIL or WARNING. A PASS or SKIPPED recording doesn't count, so an
+// all-SKIPPED context stays SKIPPED (ADR 01179, DR1).
+function contextResultSources(contextReport: any): Array<{ result?: string }> {
+  const recording = contextReport.autoRecording;
+  const counts = recording?.result === "FAIL" || recording?.result === "WARNING";
+  return [...contextReport.steps, ...(counts ? [recording] : [])];
+}
+
+// SKIPPED ranks above PASS: a start that passed and a stop that skipped saved no
+// video.
+const AUTO_RECORDING_RANK: Record<string, number> = { PASS: 0, SKIPPED: 1, WARNING: 2, FAIL: 3 };
+
+// Merge the automatic recording's start or stop into the context's
+// `autoRecording`: `fields` always land, and the worse result wins with its
+// description (ADR 01179). The merged field is masked like a step report
+// (ADR 01178).
+function mergeAutoRecording(
+  contextReport: { autoRecording?: AutomaticRecording },
+  { result, resultDescription, ...fields }: AutomaticRecording
+): void {
+  const current = contextReport.autoRecording;
+  const worse = !current || AUTO_RECORDING_RANK[result] > AUTO_RECORDING_RANK[current.result];
+  // A worse result replaces the description, so it can't keep a milder result's.
+  // The failure fields are recomputed from what wins (ADR 01194).
+  const { resultDescription: previous, resultCode, resultHint, ...kept } = current ?? ({ result } as AutomaticRecording);
+  const description = worse ? (result !== "PASS" ? resultDescription : undefined) : previous;
+  const merged = {
+    ...kept,
+    ...(worse ? { result } : {}),
+    ...(description ? { resultDescription: description } : {}),
+    ...fields,
+  };
+  contextReport.autoRecording = maskDeep({ ...merged, ...classifyStepFailure(merged) });
+}
+
+// A file's path relative to the run folder, with forward slashes, so the same
+// artifact has the same report value in every run. Consumers resolve it against
+// the report's `runDir`.
+function runRelativePath(config: any, file: string): string {
+  return path.relative(getRunOutputDir(config), file).split(path.sep).join("/");
 }
 
 // Capture a post-step screenshot for `autoScreenshot` runs. The relative
@@ -3920,6 +4696,10 @@ async function captureAutoScreenshot({
   step,
   stepIndex,
   stepCount,
+  surface,
+  appSession,
+  processRegistry,
+  surfaceTracker,
 }: {
   config: any;
   driver: any;
@@ -3929,23 +4709,15 @@ async function captureAutoScreenshot({
   step: any;
   stepIndex: number;
   stepCount: number;
+  // The surface the step drove (autoScreenshotSurface), so an app or device
+  // step's shot comes from its app driver, not the browser (ADR 01177).
+  surface?: any;
+  appSession?: any;
+  processRegistry?: Map<string, any>;
+  surfaceTracker?: ActiveSurfaceTracker;
 }): Promise<string | null> {
   try {
-    const runDir = getRunOutputDir(config);
-    const dir = path.join(
-      runDir,
-      "specs",
-      capPathSegment(sanitizeFilesystemName(String(spec.specId ?? ""), "spec")),
-      "tests",
-      capPathSegment(
-        sanitizeFilesystemName(String(test.testId ?? ""), "test")
-      ),
-      "contexts",
-      capPathSegment(
-        sanitizeFilesystemName(String(context.contextId ?? ""), "context")
-      ),
-      "screenshots"
-    );
+    const dir = contextScreenshotsDir({ config, spec, test, context });
     const fileName = stepArtifactFileName({
       step,
       stepIndex,
@@ -3958,12 +4730,16 @@ async function captureAutoScreenshot({
       screenshot: {
         path: path.join(dir, fileName),
         overwrite: "true",
+        ...(surface !== undefined ? { surface } : {}),
       },
     };
     const captureResult = await saveScreenshot({
       config,
       step: screenshotStep,
       driver,
+      appSession,
+      processRegistry,
+      surfaceTracker,
     });
     if (captureResult.status !== "PASS") {
       log(
@@ -3973,14 +4749,9 @@ async function captureAutoScreenshot({
       );
       return null;
     }
-    // Report the path relative to the run folder (normalized to forward
-    // slashes) so the same step produces an identical report value in every
+    // Relative, so the same step produces an identical report value in every
     // run — absolute, timestamped paths would defeat run-over-run diffing.
-    // Consumers resolve it against the report's `runDir`.
-    return path
-      .relative(runDir, screenshotStep.screenshot.path)
-      .split(path.sep)
-      .join("/");
+    return runRelativePath(config, screenshotStep.screenshot.path);
   } catch (error: any) {
     log(
       config,
@@ -4069,7 +4840,7 @@ async function runContext({
   }
 
   // If "browser" isn't defined but is required by the test, set it to the
-  // first available browser in the sequence of Firefox, Chrome, Safari.
+  // first available browser in the sequence of Chrome, Firefox, Safari.
   // App-targeted steps don't count: they run on the app session, so an
   // app-only test never boots a browser it won't use. Mobile contexts don't
   // count either: their browser is the device's (chrome/safari), resolved by
@@ -4088,6 +4859,7 @@ async function runContext({
     contextId: context.contextId,
     platform: context.platform,
     browser: context.browser,
+    ...(context.matrix && { matrix: context.matrix }),
     steps: [],
   };
   // Set meta values (create-if-missing — ids aren't guaranteed unique)
@@ -4122,8 +4894,29 @@ async function runContext({
   let mobileWebBrowserName: string | undefined;
 
   const mobileTarget = isMobileTargetPlatform(context.platform);
+  // Page emulation the browser can't do skips the context rather than run it
+  // unemulated (ADR 01223). Only for a context that runs here and opens a
+  // browser; another platform keeps its platform-mismatch reason.
+  if (
+    (context.platform === platform || mobileTarget) &&
+    Array.isArray(context.steps) &&
+    isBrowserRequired({ test: context })
+  ) {
+    const emulationSkip = unsupportedEmulation(
+      context.browser,
+      mobileTarget || platform
+    );
+    if (emulationSkip) {
+      clog("warning", emulationSkip);
+      contextReport.result = "SKIPPED";
+      contextReport.resultDescription = emulationSkip;
+      return contextReport;
+    }
+  }
   if (mobileTarget) {
-    const requirementsSkip = contextRequirementsSkipMessage({ context });
+    const requirements = await resolveContextRequirements({ context, config });
+    if (requirements.env) contextToolchainEnv.set(context, requirements.env);
+    const requirementsSkip = requirements.skip;
     if (requirementsSkip) {
       clog("warning", requirementsSkip);
       contextReport.result = "SKIPPED";
@@ -4169,7 +4962,7 @@ async function runContext({
       /* c8 ignore stop */
     } else {
       // iOS (phase A4): on ok, prime the app session with the simulator layer.
-      const pre = await iosContextPreflight({ config, context });
+      const pre = await iosContextPreflight({ config, context, clog });
       if (!pre.ok) return gateOutcome(pre);
       /* c8 ignore start */
       // The ok path only runs on a capable macOS host (CI fixture legs).
@@ -4179,6 +4972,9 @@ async function runContext({
       appSession.iosSimulatorRegistry = simulatorRegistry;
       appSession.iosSimulatorDeps = pre.simulatorDeps;
       appSession.appServerPool = appServerPool;
+      // A first-use WebDriverAgent build goes in the report too (ADR 01214).
+      // Contexts that waited on one build share its array, so copy it.
+      if (pre.warnings.length) contextReport.warnings = [...pre.warnings];
       gateBrowserName = pre.mobileWebBrowserName;
       /* c8 ignore stop */
     }
@@ -4203,7 +4999,9 @@ async function runContext({
   // targets — a different-platform context keeps its platform skip reason, and
   // requirements are host facts that would be meaningless to probe elsewhere.
   if (context.platform === platform) {
-    const requirementsSkip = contextRequirementsSkipMessage({ context });
+    const requirements = await resolveContextRequirements({ context, config });
+    if (requirements.env) contextToolchainEnv.set(context, requirements.env);
+    const requirementsSkip = requirements.skip;
     if (requirementsSkip) {
       clog("warning", requirementsSkip);
       contextReport.result = "SKIPPED";
@@ -4242,7 +5040,7 @@ async function runContext({
   // browser object with no name), skip with an explicit reason instead of
   // letting it fail later as "Failed to start context 'undefined'".
   if (isBrowserRequired({ test: context }) && !context.browser?.name) {
-    const errorMessage = `Skipping context on '${context.platform}': no supported browser is available in the current environment.`;
+    const errorMessage = `Skipped: no supported browser is available on \`${context.platform}\`.`;
     clog("warning", errorMessage);
     contextReport.result = "SKIPPED";
     contextReport.resultDescription = errorMessage;
@@ -4337,7 +5135,11 @@ async function runContext({
           explicit: explicitlyRequested,
           policy: fallbackPolicy,
           availableApps,
-        })
+        }).filter(
+          // A fallback engine must set the same page emulation (ADR 01223).
+          (name: string) =>
+            !unsupportedEmulation({ ...context.browser, name }, platform)
+        )
       : [];
 
   // A driver context with no startable engine is skipped with a diagnostic that
@@ -4347,8 +5149,8 @@ async function runContext({
   if (driverRequired && !mobileWebBrowserName && candidateEngines.length === 0) {
     const errorMessage = freshInstallRedetected
       ? freshInstallOutcome === "installed"
-        ? `Skipping context '${requestedBrowserName}' on '${context.platform}': the missing browser dependency was installed but still could not be detected.`
-        : `Skipping context '${requestedBrowserName}' on '${context.platform}': the on-demand install/repair of its browser dependency failed.`
+        ? `Skipped: Doc Detective installed \`${requestedBrowserName}\`'s missing browser dependency, but still couldn't detect it.`
+        : `Skipped: couldn't install or repair \`${requestedBrowserName}\`'s browser dependency.`
       : driverSkipDiagnostic({
           requestedName: requestedBrowserName ?? "<none>",
           // driverSkipDiagnostic treats `platform` as the *current* runner
@@ -4357,6 +5159,7 @@ async function runContext({
           platform,
           platformMatches,
           attemptedFallback: false,
+          targetPlatform: context.platform,
         });
     clog(platformMatches ? "warning" : "info", errorMessage);
     contextReport.result = "SKIPPED";
@@ -4368,9 +5171,7 @@ async function runContext({
   // (android) different from the host and already primed its app session in the
   // mobile branch above.
   if (!driverRequired && !platformMatches && !appSession) {
-    const errorMessage = `Skipping context. The current system doesn't support this context: {"platform": "${
-      context.platform
-    }", "apps": ${JSON.stringify(context.apps)}}`;
+    const errorMessage = `Skipped: this system can't run a \`${context.platform}\` context.`;
     clog("info", errorMessage);
     contextReport.result = "SKIPPED";
     contextReport.resultDescription = errorMessage;
@@ -4394,6 +5195,20 @@ async function runContext({
   // session was found dead mid-run. The caller (runContextWithRetries) reads
   // this off the returned report to decide whether to retry on a fresh session.
   let sessionDiedMidRun = false;
+  // The goTo targets of the step reports, read before masking, for the retry
+  // probe (ADR 01233).
+  const goToTargets: string[] = [];
+  const recordGoToTarget = (rep: any) => {
+    const target = goToTargetOf(rep);
+    if (target !== null) goToTargets.push(target);
+  };
+  // Every step report goes through this. The step loop below replaces it with
+  // the full version; this one serves the cleanup sweep in `finally` when the
+  // context threw before the loop began.
+  let pushStepReport = (rep: any) => {
+    recordGoToTarget(rep);
+    contextReport.steps.push(maskDeep(rep));
+  };
   if (driverRequired && !appiumPool) {
     throw new Error(
       "Browser driver requested but no Appium server pool was created; " +
@@ -4481,7 +5296,7 @@ async function runContext({
                 deps: appSession!.iosSimulatorDeps,
               });
       } catch (error: any) {
-        const errorMessage = `Skipping context on '${mobileTarget}': couldn't prepare the device for the ${mobileWebBrowserName} session (${error?.message ?? error}). Check the emulator/simulator toolchain (\`doc-detective install ${mobileTarget}\`).`;
+        const errorMessage = `Skipped: couldn't prepare the \`${mobileTarget}\` device for the ${mobileWebBrowserName} session (${error?.message ?? error}). Check the emulator or simulator toolchain with \`doc-detective install ${mobileTarget}\`.`;
         clog("warning", errorMessage);
         contextReport.result = "SKIPPED";
         contextReport.resultDescription = errorMessage;
@@ -4527,7 +5342,7 @@ async function runContext({
           mobileTarget === "android"
             ? " Chrome may not be present on this emulator image — managed Android mobile-web needs a `google_apis` system image (see `doc-detective install android`)."
             : " Check that the simulator runtime includes Safari and that WebDriverAgent can build (see `doc-detective install ios`).";
-        const errorMessage = `Skipping context on '${mobileTarget}': couldn't start the ${mobileWebBrowserName} session on device '${acquired.entry.name}' (${error?.message ?? error}).${hint}`;
+        const errorMessage = `Skipped: couldn't start the ${mobileWebBrowserName} session on the \`${mobileTarget}\` device \`${acquired.entry.name}\` (${error?.message ?? error}).${hint}`;
         clog("warning", errorMessage);
         contextReport.result = "SKIPPED";
         contextReport.resultDescription = errorMessage;
@@ -4550,6 +5365,15 @@ async function runContext({
         engine: String(mobileWebBrowserName).toLowerCase(),
         driver,
       });
+      // Device browser versions, as far as the session reports them (ADR
+      // 01163); there's no desktop app entry to fall back on.
+      const versions = sessionVersions({ capabilities: driver?.capabilities });
+      if (versions.browserVersion)
+        contextReport.browser = {
+          ...contextReport.browser,
+          version: versions.browserVersion,
+        };
+      if (versions.driver) contextReport.driver = versions.driver;
       /* c8 ignore stop */
     } else if (driverRequired) {
       // Check out a server for this context's lifetime — released in the
@@ -4568,11 +5392,15 @@ async function runContext({
         }
       }
 
-      // Per-context recording identifiers so concurrent Chrome recordings
-      // auto-select their own window and download to their own dir.
+      // Per-context recording title, so concurrent Chrome recordings
+      // auto-select their own window, and the context's download folder
+      // (ADR 01231). A context that checks a download gets the folder up
+      // front; otherwise the browser creates it when it saves a file.
+      const downloadDir = contextDownloadsDir({ config, spec, test, context });
+      if (stepsCheckDownloads(context.steps)) fs.mkdirSync(downloadDir, { recursive: true });
       const recordOptions = {
         captureSourceTitle: browserCaptureTitle(context.contextId),
-        downloadDir: browserDownloadDir(context.contextId),
+        downloadDir,
       };
 
       // Start a session for one engine, headed first then (on failure) headless.
@@ -4599,6 +5427,8 @@ async function runContext({
             options: {
               headless,
               ...recordOptions,
+              // Every session in the context gets its page emulation.
+              emulation: { ...context.browser, name: browserName },
             },
           });
           // Merge the authored escape hatch, minus the capabilities that are
@@ -4610,6 +5440,12 @@ async function runContext({
             applyDriverOptions(caps, overrides.driverOptions, (message) =>
               log(config, "warning", message)
             );
+            // Authored browser options replace the computed ones; put the
+            // context's emulation args and prefs back (ADR 01223).
+            keepEmulationCapabilities(caps, {
+              ...context.browser,
+              name: browserName,
+            });
           }
           return caps;
         };
@@ -4748,6 +5584,20 @@ async function runContext({
         };
         clog("warning", fellBackNote);
       }
+      // The browser and driver that actually ran, for the report (ADR 01163).
+      // A copy, so the version never feeds back into the context's settings.
+      const versions = sessionVersions({
+        capabilities: driver?.capabilities,
+        app: availableApps.find(
+          (app: any) => app.name === normalizeBrowserName(startedName)
+        ),
+      });
+      if (versions.browserVersion)
+        contextReport.browser = {
+          ...contextReport.browser,
+          version: versions.browserVersion,
+        };
+      if (versions.driver) contextReport.driver = versions.driver;
 
       // Multi-surface Phase 4 (ADR 01019): register the default session in the
       // context's session registry under its engine name, so it resolves like
@@ -4760,6 +5610,14 @@ async function runContext({
       if (driver) {
         browserSessions = createSessionRegistry({
           open: async (engine: string, overrides?: BrowserOpenOverrides) => {
+            // A later session gets the context's page emulation too, so an
+            // engine that can't set a key fails rather than run unemulated.
+            const emulationError = emulationOpenError(
+              engine,
+              context.browser,
+              platform
+            );
+            if (emulationError) throw new Error(emulationError);
             const res = await startDriverForBrowser(engine, overrides);
             if (!res.ok) throw new Error(res.error);
             // A later session takes the context's size unless its
@@ -4781,6 +5639,15 @@ async function runContext({
                 "warning",
                 `Couldn't size the new ${engine} session: ${error?.message ?? error}`
               );
+            }
+            try {
+              await applyEmulation(res.driver, {
+                ...context.browser,
+                name: engine,
+              });
+            } catch (error) {
+              await res.driver.deleteSession().catch(() => {});
+              throw error;
             }
             return res.driver;
           },
@@ -4816,10 +5683,22 @@ async function runContext({
       ) {
         contextReport.viewportFloored = true;
       }
+      // Page emulation that needs BiDi: timezone and clock (ADR 01223). A
+      // rejected command fails the context rather than run unemulated.
+      try {
+        await applyEmulation(driver, context.browser);
+      } catch (error: any) {
+        clog("error", error.message);
+        contextReport.result = "FAIL";
+        contextReport.resultDescription = error.message;
+        return contextReport;
+      }
     }
 
-    // Effective autoScreenshot for this context (test > spec > config).
-    const autoScreenshotEnabled = resolveAutoScreenshot({ config, spec, test });
+    // Effective autoScreenshot for this context (test > spec > config); on
+    // unless `false` (ADR 01177), and off for the run when its packages
+    // couldn't install.
+    const autoScreenshotEnabled = autoScreenshotsOn({ config, spec, test });
 
     // Effective annotation theme for this context, same precedence. Resolved
     // here because spec/test are only in scope at this level; steps get it
@@ -4830,243 +5709,113 @@ async function runContext({
       test?.annotationDefaults,
     ]);
 
-    // Iterates steps
-    let stepExecutionFailed = false;
-    // The reason recorded on steps skipped after execution stopped. Defaults to
-    // the failure wording (the only way execution stopped before routing); a
-    // non-failure routing `stop` (e.g. onPass/onSkip stop) overwrites it with an
-    // accurate message so a passing step's stop isn't mislabeled as a failure.
-    let stopReason = "Skipped due to previous failure in context.";
-    const usedStepIds = new Set(
-      context.steps.map((s: any) => s.stepId).filter(Boolean)
-    );
-    // Pre-assign stepIds for every step BEFORE the loop. `goToStep` routing
-    // needs a stepId -> index map up front so a jump can target a not-yet-run
-    // step. Safe because the same derivation + order-preserving de-dup is used
-    // as the (previous) in-loop assignment, and `contentHash` excludes `stepId`
-    // (stepId is in detectTests' HASH_EXCLUDED_KEYS) — so existing specs get
-    // byte-identical ids. Derived from the test ID and a hash of the step's
-    // authored definition so the same step keeps the same ID (and any
-    // `screenshot: true` default filename) across runs. Sanitized because the
-    // ID doubles as a screenshot filename; identical steps in one test get an
-    // ordinal suffix.
-    for (const step of context.steps as any[]) {
-      if (!step.stepId) {
-        const baseId = sanitizeFilesystemName(
-          `${test.testId}~s${contentHash(step)}`,
-          `step-${randomUUID()}`
-        );
-        let stepId = baseId;
-        let suffix = 2;
-        while (usedStepIds.has(stepId)) {
-          stepId = `${baseId}-${suffix++}`;
-        }
-        step.stepId = stepId;
+    // Stable stepIds and effective steps before the loop (ADR 01300), then the
+    // Node-only capture paths.
+    prepareSteps(context.steps, test.testId);
+    for (const step of context.steps as any[]) placeCapturePaths(step, config);
+    const visits = visitStamper();
+    // Push a step report, stamping `visit` once a goToStep loop records a step
+    // more than once. Used for EVERY step-report push — ran, skipped, routing
+    // failures, and the end-of-context recording stops — so re-visited steps
+    // are stamped consistently.
+    pushStepReport = (rep: any) => {
+      // The automatic recording isn't a step: its start reports on the context
+      // (ADR 01179), and stopAllRecordings merges its stop there.
+      if (rep.__autoRecord) {
+        mergeAutoRecording(contextReport, {
+          result: rep.result,
+          resultDescription: rep.resultDescription,
+          // The step loop stamps every step's `startedAt`, so keep it only when the
+          // recording started: a start that failed or skipped has no start time.
+          ...(rep.result === "PASS" && rep.startedAt ? { startedAt: rep.startedAt } : {}),
+        });
+        return;
       }
-      usedStepIds.add(step.stepId);
-    }
-    // Map each stepId to its index for `goToStep` jumps (first occurrence wins,
-    // so a duplicated stepId routes to the earliest one).
-    const indexByStepId = new Map<string, number>();
-    context.steps.forEach((s: any, idx: number) => {
-      if (s.stepId && !indexByStepId.has(s.stepId)) {
-        indexByStepId.set(s.stepId, idx);
-      }
-    });
-    // Tracks how many times each stepId's report has been produced, so a step
-    // re-run by a backward `goToStep` jump can record its visit number.
-    const visitCountById = new Map<string, number>();
-    // Push a step report, stamping `visit` (1-based count of times this stepId
-    // has been recorded) once a goToStep loop produces more than one. Additive:
-    // a single-visit report omits `visit` and stays byte-identical (mirrors
-    // `attempts`). Used for EVERY step-report push in the loop — ran, skipped,
-    // and routing-error markers — so re-visited steps are stamped consistently.
-    const pushStepReport = (rep: any) => {
-      if (rep.stepId) {
-        const n = (visitCountById.get(rep.stepId) ?? 0) + 1;
-        visitCountById.set(rep.stepId, n);
-        if (n > 1) rep.visit = n;
-      }
+      visits.stamp(rep);
       // The internal cleanup marker (`_fromAfter`) is non-enumerable, so a
       // `{...step}` report spread already drops it; delete defensively here so
       // it can never leak into a report through any push site.
       delete rep._fromAfter;
-      contextReport.steps.push(rep);
+      // A FAIL gets its `resultCode` and, from near matches, its `resultHint`
+      // (ADR 01194). Before the mask, so the hint is masked like the rest.
+      Object.assign(rep, classifyStepFailure(rep));
+      // The report gets a masked copy; routing, `$$`, and `variables` keep
+      // reading the real outputs (ADR 01178).
+      recordGoToTarget(rep);
+      contextReport.steps.push(maskDeep(rep));
     };
-    // Per-step outputs accumulator: maps each completed step's stepId to its
-    // computed `outputs` bag, so later steps' guard `if` conditions can read a
-    // prior step's outputs via `$$steps.<stepId>.outputs.*`. Additive
-    // bookkeeping local to this context — it does not change any existing path.
-    const stepOutputsById: Record<string, any> = {};
-    // Apply an onSkip routing decision for a reached-but-skipped step (unsafe or
-    // guard-`if` false). Returns true when it JUMPED (goToStep moved the cursor)
-    // so the caller `continue`s without `i++`; returns false otherwise (the
-    // caller advances normally). `stop` and an unknown-target `goToStep` both
-    // fail-safe to stopping execution.
-    const applySkipRouting = (decision: RoutingDecision): boolean => {
-      if (decision.action === "stop") {
-        stepExecutionFailed = true;
-        stopReason =
-          "Skipped because a prior step stopped execution (routing).";
-        return false;
-      }
-      if (decision.action === "goToStep") {
-        const target = indexByStepId.get(decision.stepId);
-        if (target === undefined) {
-          clog(
-            "error",
-            `Routing goToStep target '${decision.stepId}' not found in this test; stopping.`
-          );
-          // An unknown target is a routing misconfiguration. Push a FAIL marker
-          // so the verdict reflects the broken routing — mirrors the run-path.
-          pushStepReport({
-            result: "FAIL",
-            resultDescription: `Routing goToStep target '${decision.stepId}' does not exist.`,
-          });
-          stepExecutionFailed = true;
-          stopReason = `Skipped because routing goToStep target '${decision.stepId}' does not exist.`;
-          return false;
-        }
-        i = target; // JUMP (no stepExecutionFailed — flow != verdict)
-        return true;
-      }
-      // continue / retry (no-op for a never-run step): advance normally.
-      return false;
+    // A routing failure belongs to the step that routed (ADR 01186). Its report
+    // goes FAIL, keeps any reason it already had, and gains this one. It goes
+    // back through pushStepReport, so whatever that does to a report applies to
+    // the merged one too. A separate marker step would fail report_v3 (no
+    // action) and count in `summary.steps`.
+    const failRoutedStep = (reason: string) => {
+      clog("error", reason);
+      const last = contextReport.steps.pop();
+      if (!last) return;
+      visits.unstamp(last.stepId);
+      pushStepReport({
+        ...last,
+        result: "FAIL",
+        resultDescription: [last.resultDescription, reason].filter(Boolean).join(" "),
+      });
     };
-    // Indexed loop (not for…of) so `goToStep` routing can move the cursor.
-    // `totalVisits` + `MAX_TOTAL_VISITS` is a fail-safe against a goToStep loop:
-    // linear execution can never reach the cap, but a backward jump that never
-    // makes progress would, and we stop rather than hang.
-    let i = 0;
-    let totalVisits = 0;
-    const MAX_TOTAL_VISITS = context.steps.length * 1000 + 1000;
-    while (i < context.steps.length) {
-      const stepIndex = i; // keep this name (autoScreenshot reads it)
-      const step = context.steps[i];
-
-      totalVisits++;
-      if (totalVisits > MAX_TOTAL_VISITS) {
-        clog(
-          "error",
-          `Routing exceeded ${MAX_TOTAL_VISITS} step executions in this context; stopping (possible goToStep loop).`
-        );
-        // Surface the runaway as a FAIL so the verdict reflects the abnormal
-        // termination — a force-terminated goToStep cycle must not report green.
-        pushStepReport({
-          result: "FAIL",
-          resultDescription: `Routing exceeded the maximum of ${MAX_TOTAL_VISITS} step executions in this context (possible goToStep loop).`,
-        });
-        stepExecutionFailed = true;
-        break;
-      }
-
-      if (logLevelEnabled(config, "debug")) clog("debug", `STEP:\n${JSON.stringify(step, null, 2)}`);
-
-      if (step.unsafe && runnerDetails.allowUnsafeSteps === false) {
-        clog(
-          "warning",
-          `Skipping unsafe step: ${step.description} in test ${test.testId} context ${context.contextId}`
-        );
-        // Mark as skipped
-        const stepReport = {
-          ...step,
-          result: "SKIPPED",
-          resultDescription: "Skipped because unsafe steps aren't allowed.",
-        };
-        pushStepReport(stepReport);
-        // onSkip fires only for a REACHED step. The unsafe check precedes the
-        // `stepExecutionFailed` gate below, so an unsafe step DOWNSTREAM of a
-        // prior stop reaches here too — but it is not reached, so its onSkip
-        // must NOT fire (the `!stepExecutionFailed` guard). For a genuinely
-        // reached unsafe-skip, onSkip runs (default continue; `stop` halts the
-        // test; `goToStep` jumps). The unsafe gate also precedes the cleanup
-        // (`_fromAfter`) exception below, so an unsafe cleanup step is still
-        // skipped — the safety gate wins over the hard-route.
-        if (!stepExecutionFailed) {
-          const decision = await resolveStepSkipRouting(
+    // A cleanup step that drives the stuck browser would queue behind its
+    // navigation (ADR 01252). Cleanup on a process, an app, or a healthy
+    // session still runs.
+    const navigationStuck = () =>
+      sessionDrivers(browserSessions, driver).some((d: any) => d?.state?.navigationTimedOut);
+    // The shared step loop (ADR 01300): guards, the unsafe gate, routing,
+    // retries, and `goToStep`. The hooks add what only Node has.
+    await runStepLoop(context.steps, {
+      platform: context.platform,
+      allowUnsafe: runnerDetails.allowUnsafeSteps !== false,
+      unsafeDescription: "Skipped: unsafe steps aren't allowed. Pass `--allow-unsafe` to run them.",
+      push: pushStepReport,
+      failRouted: failRoutedStep,
+      onStepStart: (step) => {
+        if (logLevelEnabled(config, "debug")) clog("debug", `STEP:\n${JSON.stringify(step, null, 2)}`);
+      },
+      onUnsafeSkip: (step) =>
+        clog("warning", `Skipped: unsafe step \`${step.stepId}\` in test \`${test.testId}\`, context \`${context.contextId}\`.`),
+      blockedReason: (step) =>
+        step._fromAfter &&
+        navigationStuck() &&
+        cleanupBlockedByStuckNavigation({
+          step,
+          registry: browserSessions,
+          driver,
+          appSession,
+          processRegistry,
+          surfaceTracker,
+        })
+          ? "Skipped: the browser is stuck on a navigation that outlived `timeout`."
+          : undefined,
+      beforeRun: (step) => {
+        metaValues.specs[spec.specId].tests[test.testId].contexts[context.contextId].steps[step.stepId] = {};
+      },
+      // Surface-less steps act on the ACTIVE browser surface, re-resolved per
+      // attempt, since a step can change the active session. The `?? driver`
+      // fallback keeps `state.sessionRegistry` reachable after every session
+      // closed, so a later goTo can re-open a browser through it.
+      runStep: async (step) => {
+        // Narrated recordings (ADR 01311): give the step its line before it
+        // runs, so a voiced line's length is known and the hold can follow.
+        const narrationHosts = [...sessionDrivers(browserSessions, driver), appSession?.recordingHost];
+        try {
+          await narrateBeforeStep({
+            config,
             step,
-            context.platform,
-            stepOutputsById
-          );
-          const jumped = applySkipRouting(decision);
-          if (jumped) continue; // goToStep moved the cursor — don't i++
-        }
-        i++;
-        continue;
-      }
-
-      // Skip remaining steps once execution has stopped (downstream of a prior
-      // failure or a routing `stop`). These steps are NOT reached, so no routing
-      // fires for them, and the reason reflects why execution stopped.
-      // EXCEPTION: cleanup (`_fromAfter`) steps are hard-routed — they run after
-      // the test no matter what stopped execution, so they're not skipped here.
-      if (stepExecutionFailed && !step._fromAfter) {
-        const stepReport = {
-          ...step,
-          result: "SKIPPED",
-          resultDescription: stopReason,
-        };
-        pushStepReport(stepReport);
-        i++;
-        continue;
-      }
-
-      // Step-level guard `if`: evaluated BEFORE the action runs. The guard sees
-      // `$$platform` and prior steps' outputs via `$$steps.<stepId>.outputs.*`
-      // (the current step's own `$$outputs.*` is NOT available — it hasn't run
-      // yet). `if` is `string | string[]` (array = AND, all must be truthy) and
-      // fails CLOSED (an unresolvable `$$` -> false). When the guard is not all
-      // true the step is SKIPPED: the action is NOT run, and this does NOT trip
-      // `stepExecutionFailed`, so later steps still run.
-      if (step.if) {
-        const guardContext = buildConditionContext({
-          platform: context.platform,
-          steps: stepOutputsById,
-        });
-        const guardPassed = await evaluateGuard(step.if, guardContext);
-        if (!guardPassed) {
-          const stepReport = {
-            ...step,
-            result: "SKIPPED",
-            resultDescription: "Skipped: guard `if` condition not met.",
+            contentPath: test.contentPath ?? spec.contentPath,
+            hosts: narrationHosts,
+          });
+        } catch (error: any) {
+          return {
+            status: "FAIL",
+            description: `Couldn't narrate this step: ${error?.message ?? error}`,
+            outputs: {},
           };
-          pushStepReport(stepReport);
-          // Reached-but-skipped: the onSkip handler fires (default continue;
-          // `stop` halts; `goToStep` jumps). This branch is already past the
-          // `stepExecutionFailed` gate above, so it is unreachable when stopped;
-          // the `!stepExecutionFailed` guard keeps the "not reached -> no
-          // routing" invariant explicit and robust if the branch order ever
-          // changes.
-          if (!stepExecutionFailed) {
-            const decision = await resolveStepSkipRouting(
-              step,
-              context.platform,
-              stepOutputsById
-            );
-            const jumped = applySkipRouting(decision);
-            if (jumped) continue; // goToStep moved the cursor — don't i++
-          }
-          i++;
-          continue;
         }
-      }
-
-      // Set meta values
-      metaValues.specs[spec.specId].tests[test.testId].contexts[
-        context.contextId
-      ].steps[step.stepId] = {};
-
-      // Run the step once: execute it, normalize the result, and build the
-      // step report. Used by the initial run and each retry attempt.
-      // Surface-less steps act on the ACTIVE browser surface (Phase 4) —
-      // re-resolved per attempt, since a step can change the active session.
-      // The `?? driver` fallback matters when every session has been explicitly
-      // closed: `driver` is then deleted, but it still carries
-      // `state.sessionRegistry`, so a later goTo can re-open a browser through
-      // it. Surface-less browser steps in that (pathological) state fail on the
-      // dead session — acceptable; the run closed its own browser mid-test.
-      const runStepOnce = async () => {
-        const stepStart = Date.now();
         const r = await runStep({
           config: config,
           context: context,
@@ -5076,200 +5825,90 @@ async function runContext({
           options: {
             openApiDefinitions: context.openApi || [],
             annotationTheme,
+            screenshotsDir: () => contextScreenshotsDir({ config, spec, test, context }),
+            downloadsDir: () => contextDownloadsDir({ config, spec, test, context }),
           },
           processRegistry: processRegistry,
           appSession: appSession,
           surfaceTracker: surfaceTracker,
         });
-        if (logLevelEnabled(config, "debug")) clog(
-          "debug",
-          `RESULT: ${r.status}\n${JSON.stringify(r, null, 2)}`
-        );
-        r.result = r.status;
-        r.resultDescription = r.description;
-        delete r.status;
-        delete r.description;
-        // Stamp AFTER the spread: `step` may carry an authored `duration`
-        // input (a click's press duration, an annotation's display duration),
-        // and `r` is the runStep result — neither may clobber the timing.
-        // On retry the loop below discards this report wholesale, so the
-        // surviving value is the FINAL attempt's, per ADR 01083.
-        return { ...step, ...r, durationMs: Date.now() - stepStart } as any;
-      };
-
-      // Run the step, then resolve routing. A `retry` decision re-runs the step
-      // (up to `limit` retries — so `limit + 1` total runs — waiting `delay`
-      // with `fixed`/`exponential`
-      // backoff) until the result no longer routes `retry` or the limit is hit;
-      // once exhausted, routing is re-resolved with retry entries skipped to get
-      // the terminal action (so `onFail:[{retry},{continue}]` = "retry then
-      // continue"; `onFail:[{retry}]` = "retry then the default stop"). Each
-      // attempt re-runs the whole step (assertions included), so a transient
-      // failure can recover to PASS. flow != verdict: routing only chooses flow;
-      // the step's reported result is the final attempt's.
-      let stepReport = await runStepOnce();
-      let attempts = 1;
-      let routingDecision: RoutingDecision;
-      while (true) {
-        // Record this attempt's outputs so the routing selector can read the
-        // step's own `$$steps.<id>.outputs.*` (and so the FINAL value lands in
-        // the accumulator for later steps). Reached only for steps that ran.
-        if (step.stepId) {
-          stepOutputsById[step.stepId] = { outputs: stepReport.outputs ?? {} };
-        }
-        const routingContext = buildConditionContext({
-          platform: context.platform,
-          outputs: stepReport.outputs,
-          steps: stepOutputsById,
-        });
-        routingDecision = await resolveStepRouting({
-          status: stepReport.result,
-          step,
-          context: routingContext,
-        });
-        if (routingDecision.action !== "retry") break;
-        if (attempts > routingDecision.limit) {
-          // Retries exhausted: re-resolve ignoring retry entries to get the
-          // terminal action (a later entry, or the status default).
-          routingDecision = await resolveStepRouting({
-            status: stepReport.result,
+        if (logLevelEnabled(config, "debug")) clog("debug", `RESULT: ${r.status}\n${JSON.stringify(r, null, 2)}`);
+        return r;
+      },
+      onRetry: (_step, _index, attempt, limit) => clog("debug", `Retrying step (attempt ${attempt}, limit ${limit})`),
+      // A navigation that outlived its `timeout` leaves the session stuck, and
+      // any later step would queue behind it (ADR 01252). Stop the test
+      // whatever the routing said, so the context retries on a fresh session.
+      forceStop: navigationStuck,
+      afterRun: async (step, stepIndex, stepReport) => {
+        // Hold until a narrated line has been spoken (ADR 01311). A FAILed
+        // step leaves every live span short of its later lines.
+        const narrationHosts = [...sessionDrivers(browserSessions, driver), appSession?.recordingHost];
+        markNarrationsDirty(narrationHosts, stepReport);
+        await narrateAfterStep(narrationHosts);
+        // A post-step screenshot for autoScreenshot runs (final attempt only),
+        // from the surface the step drove (ADR 01177). Failed steps too: the
+        // failure frame is often the most useful. A capture failure only warns.
+        // The filename derives from `stepIndex`, so a `goToStep` re-visit
+        // overwrites the prior image; the report's `visit` marks re-runs. The
+        // synthetic autoRecord step isn't counted.
+        const autoScreenshotDriver = activeDriver(browserSessions) ?? driver;
+        const shotSurface = autoScreenshotEnabled
+          ? autoScreenshotSurface({
+              step,
+              driver: autoScreenshotDriver,
+              appSession,
+              processRegistry,
+              surfaceTracker,
+            })
+          : null;
+        if (shotSurface) {
+          const synthetic = context.steps.filter(isSyntheticAutoRecordStart).length;
+          const capturedPath = await captureAutoScreenshot({
+            config,
+            driver: autoScreenshotDriver,
+            spec,
+            test,
+            context,
             step,
-            context: routingContext,
-            skipRetry: true,
+            stepIndex: stepIndex - synthetic,
+            stepCount: context.steps.length - synthetic,
+            surface: shotSurface.surface,
+            appSession,
+            processRegistry,
+            surfaceTracker,
           });
-          break;
+          if (capturedPath) stepReport.autoScreenshotPath = capturedPath;
         }
-        const waitMs = computeRetryDelay(
-          routingDecision.delay,
-          routingDecision.backoff,
-          attempts - 1
-        );
-        if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
-        clog(
-          "debug",
-          `Retrying step (attempt ${attempts + 1}, limit ${routingDecision.limit})`
-        );
-        attempts++;
-        stepReport = await runStepOnce();
-      }
-      // Record the total run count when the step was retried (additive — absent
-      // for an un-retried step, so its report is byte-identical).
-      if (attempts > 1) stepReport.attempts = attempts;
-
-      // Capture a post-step screenshot for autoScreenshot runs (final attempt
-      // only). Applies to browser steps (explicit `screenshot` steps already
-      // produce an image); failed steps are captured too — the failure frame is
-      // often the most useful. A capture failure logs a warning, never fails.
-      // Note: the filename derives from `stepIndex`, so a backward `goToStep`
-      // re-visit of the same step overwrites the prior visit's image
-      // (latest-visit-wins) — acceptable; the report's `visit` marks re-runs.
-      const autoScreenshotDriver = activeDriver(browserSessions) ?? driver;
-      if (
-        autoScreenshotEnabled &&
-        autoScreenshotDriver &&
-        typeof step.screenshot === "undefined" &&
-        isDriverRequired({ test: { steps: [step] } })
-      ) {
-        const capturedPath = await captureAutoScreenshot({
-          config,
-          driver: autoScreenshotDriver,
-          spec,
-          test,
-          context,
-          step,
-          stepIndex,
-          stepCount: context.steps.length,
-        });
-        if (capturedPath) stepReport.autoScreenshot = capturedPath;
-      }
-
-      // Recording checkpoints (ADR 01075): while a checkpoint-enabled
-      // recording is active, capture a compare-only screenshot per handle
-      // after every step (final attempt only, same placement rationale as
-      // autoScreenshot — retry frames would poison the staged captures).
-      // The record step's own post-step capture is the opening bookend.
-      // The host is the ACTIVE session's driver — the same driver runStep
-      // pushed the handle onto — falling back to the app session's host for
-      // app-only contexts (which skip capture inside the helper: no browser
-      // driver to capture with).
-      // Recordings live per SESSION, so sweep every live session driver the
-      // way stopAllRecordings does — not just the active one. A span started
-      // on a second browser surface keeps its handle on that session's
-      // driver; checking only the active session would silently capture
-      // nothing for it. Each driver is both the host (whose recordings we
-      // read) and the capture source, so a checkpoint always photographs the
-      // surface its own recording is filming.
-      for (const checkpointDriver of sessionDrivers(browserSessions, driver)) {
-        await captureRecordingCheckpoints({
-          config,
-          driver: checkpointDriver,
-          recordingHost: checkpointDriver,
-          step,
-          stepStatus: stepReport.result,
-          stepIndex,
-          stepCount: context.steps.length,
-          testId: test.testId,
-          appSession,
-        });
-      }
-
-      pushStepReport(stepReport);
-
-      // Apply the terminal routing decision. `continue` runs the next step; a
-      // `stop` halts the remaining steps in this context (`spec`/`run` scope —
-      // skipping later tests/specs — is deferred to the test-routing phase);
-      // `goToStep` jumps the cursor to the target step. flow != verdict: a
-      // FAILed step routed `continue`/`goToStep` still leaves the test FAILed
-      // via rollUpResults. EXCEPTION: a cleanup (`_fromAfter`) step never stops
-      // execution — cleanup is best-effort and must not cascade-skip later
-      // cleanup steps; its FAIL still counts in the rollup so failures surface.
-      if (routingDecision.action === "stop" && !step._fromAfter) {
-        if (routingDecision.scope !== "test") {
-          clog(
-            "warning",
-            `Routing stop scope '${routingDecision.scope}' is not yet propagated beyond the current test; it currently behaves as 'test'. Later tests/specs are not skipped.`
-          );
-        }
-        stepExecutionFailed = true;
-        // Preserve the historical wording when a FAIL stops the test (the
-        // default onFail:stop); otherwise record that routing stopped it.
-        stopReason =
-          stepReport.result === "FAIL"
-            ? "Skipped due to previous failure in context."
-            : "Skipped because a prior step stopped execution (routing).";
-        i++;
-      } else if (routingDecision.action === "goToStep") {
-        const target = indexByStepId.get(routingDecision.stepId);
-        if (target === undefined) {
-          clog(
-            "error",
-            `Routing goToStep target '${routingDecision.stepId}' not found in this test; stopping.`
-          );
-          // An unknown target is a routing misconfiguration (e.g. a typo'd
-          // stepId). Surface a FAIL so it can't silently report green, then
-          // stop the rest of the context.
-          pushStepReport({
-            result: "FAIL",
-            resultDescription: `Routing goToStep target '${routingDecision.stepId}' does not exist.`,
+        // Recording checkpoints (ADR 01075): a compare-only screenshot per
+        // handle after every step, final attempt only. Recordings live per
+        // SESSION, so sweep every live session driver, not just the active one;
+        // each driver is both the host whose recordings are read and the
+        // capture source.
+        for (const checkpointDriver of sessionDrivers(browserSessions, driver)) {
+          await captureRecordingCheckpoints({
+            config,
+            driver: checkpointDriver,
+            recordingHost: checkpointDriver,
+            step,
+            stepStatus: stepReport.result,
+            stepIndex,
+            stepCount: context.steps.length,
+            testId: test.testId,
+            appSession,
           });
-          stepExecutionFailed = true;
-          stopReason = `Skipped because routing goToStep target '${routingDecision.stepId}' does not exist.`;
-          i++;
-        } else {
-          i = target; // JUMP (no stepExecutionFailed — flow != verdict)
         }
-      } else {
-        i++; // continue
-      }
-    }
+      },
+    });
 
     // Stop every recording still active at the end of the context (the
     // synthetic autoRecord capture plus any explicit record steps the author
-    // didn't stop). Each produces an ordered stopRecord step report.
+    // didn't stop). An authored one's stop is an ordered stopRecord step
+    // report; the synthetic one's merges into the context's autoRecording.
     // Recordings live per session, so sweep every registered driver — and the
     // app session's recordingHost, which holds app-only-context recordings.
     for (const d of sessionDrivers(browserSessions, driver)) {
-      await stopAllRecordings({ config, context, driver: d, contextReport });
+      await stopAllRecordings({ config, context, driver: d, contextReport, pushStepReport });
     }
     if (appSession?.recordingHost.state.recordings.length) {
       await stopAllRecordings({
@@ -5277,6 +5916,7 @@ async function runContext({
         context,
         driver: appSession.recordingHost,
         contextReport,
+        pushStepReport,
       });
     }
 
@@ -5287,8 +5927,9 @@ async function runContext({
     // registered, before the finally tears it down. A dead session means the
     // FAIL is spurious and the whole context can be retried on a fresh session; a
     // live session means the FAIL is real and stands. Recording sweeps already
-    // ran above, so the probe never races an in-flight capture.
-    if (contextReport.steps.some((s: any) => s.result === "FAIL")) {
+    // ran above, so the probe never races an in-flight capture. A failed
+    // automatic stop counts: its report is the context's autoRecording.
+    if (contextResultSources(contextReport).some((s) => s.result === "FAIL")) {
       // Collect EVERY session the context holds — a multi-surface browser
       // context plus an app session — not just the first, so a dead app/native
       // session behind a live browser (or vice versa) is still caught. Which of
@@ -5303,9 +5944,8 @@ async function runContext({
       // because "the session responded and we retried anyway" is otherwise
       // surprising in a log.
       const retryReason = await classifyContextRetry(probeDrivers, {
-        navigated: contextReport.steps.some(
-          (s: any) => s.goTo !== undefined && s.result !== "SKIPPED"
-        ),
+        navigated: goToTargets.length > 0,
+        aboutBlankIsInitial: !goToTargets.includes("about:blank"),
       });
       if (retryReason) {
         sessionDiedMidRun = true;
@@ -5313,6 +5953,11 @@ async function runContext({
           clog(
             "debug",
             "Context session is alive but on a browser error page; treating it as a broken context for retry."
+          );
+        } else if (retryReason === "navigation-timed-out") {
+          clog(
+            "debug",
+            "Context navigation outlived its goTo `timeout`; retrying on a fresh session."
           );
         } else if (retryReason === "unnavigated") {
           clog(
@@ -5357,7 +6002,7 @@ async function runContext({
       // so this is a no-op; it only does work when the context threw before the
       // in-loop sweep, finalizing recordings before deleteSession kills them.
       for (const d of sessionDrivers(browserSessions, driver)) {
-        await stopAllRecordings({ config, context, driver: d, contextReport });
+        await stopAllRecordings({ config, context, driver: d, contextReport, pushStepReport });
       }
       if (appSession?.recordingHost.state.recordings.length) {
         await stopAllRecordings({
@@ -5365,11 +6010,14 @@ async function runContext({
           context,
           driver: appSession.recordingHost,
           contextReport,
+          pushStepReport,
         });
       }
     } catch (error: any) {
       clog("error", `Failed to stop recordings during cleanup: ${error?.message ?? error}`);
     }
+    // The test is over: restore its request mocks (ADR 01225). Best-effort.
+    for (const d of sessionDrivers(browserSessions, driver)) await restoreMocks(d);
     // Close every session still registered (the default driver registers at
     // start, so the sweep covers it; sessions a closeSurface step already
     // ended are gone from the registry). In a finally so an unexpected throw
@@ -5420,7 +6068,7 @@ async function runContext({
     }
   }
 
-  contextReport.result = rollUpResults(contextReport.steps);
+  contextReport.result = rollUpResults(contextResultSources(contextReport));
   // Layer 5: a context that ran on a fallback engine is annotated so the
   // substitution is never silent. When the requested engine was explicitly
   // pinned and the run otherwise passed, downgrade PASS → WARNING so a degraded
@@ -5494,6 +6142,7 @@ async function runContextWithRetries(
     const start = Date.now();
     const report = await runContextFn(a);
     if (report && typeof report === "object") {
+      report.startedAt = new Date(start).toISOString();
       report.durationMs = Date.now() - start;
     }
     return report;
@@ -5518,8 +6167,16 @@ async function runContextWithRetries(
 
   let report: any;
   let attempt = 0;
+  // Preflight warnings from the attempts so far. A retry's preflight finds
+  // what an earlier attempt installed or built (the Android toolchain,
+  // WebDriverAgent), so it warns about nothing. The report keeps them.
+  let warnings: string[] = [];
   for (; ; attempt++) {
     report = await timedRunContext(args);
+    if (report && typeof report === "object") {
+      warnings = [...new Set([...warnings, ...(report.warnings ?? [])])];
+      if (warnings.length) report.warnings = warnings;
+    }
     const retryable = report?.result === "FAIL" && report?._sessionDied === true;
     if (!retryable || attempt >= retries) break;
     log(
@@ -5561,7 +6218,9 @@ function sessionDrivers(
 }
 
 // Stop every recording still active on the driver, pushing an ordered
-// stopRecord step report for each. Drains the per-context stack (LIFO) by
+// stopRecord step report for each, except the synthetic autoRecord recording,
+// whose stop merges into the context's autoRecording (ADR 01179). Drains the
+// per-context stack (LIFO) by
 // synthesizing `{ stopRecord: true, __stopAny: true }` steps — `__stopAny`
 // lets the generic stop also end the synthetic autoRecord recording (a plain
 // user `stopRecord: true` deliberately skips it). Each stop removes its handle
@@ -5574,15 +6233,20 @@ async function stopAllRecordings({
   context,
   driver,
   contextReport,
+  pushStepReport = (rep: any) => contextReport.steps.push(maskDeep(rep)),
 }: {
   config: any;
   context: any;
   driver: any;
   contextReport: any;
+  pushStepReport?: (rep: any) => void;
 }): Promise<void> {
   if (!Array.isArray(driver?.state?.recordings)) return;
   let guard = driver.state.recordings.length + 1;
   while (driver.state.recordings.length > 0 && guard-- > 0) {
+    const next = selectRecordingToStop(driver.state.recordings, true, {
+      includeSynthetic: true,
+    });
     const stopRecordStep: any = {
       stopRecord: true,
       __stopAny: true,
@@ -5607,9 +6271,21 @@ async function stopAllRecordings({
       delete stepResult.description;
       // Don't leak the internal routing marker into the report.
       delete stopRecordStep.__stopAny;
-      contextReport.steps.push({
+      if (next?.synthetic) {
+        const { result, resultDescription, outputs = {} } = stepResult;
+        const metadata = ["format", "duration", "width", "height", "fps"].filter((key) => outputs[key] !== undefined);
+        mergeAutoRecording(contextReport, {
+          result,
+          resultDescription,
+          ...(outputs.recordingPath ? { recordingPath: runRelativePath(config, outputs.recordingPath) } : {}),
+          ...Object.fromEntries(metadata.map((key) => [key, outputs[key]])),
+        });
+        continue;
+      }
+      pushStepReport({
         ...stopRecordStep,
         ...stepResult,
+        startedAt: new Date(stopStart).toISOString(),
         durationMs: Date.now() - stopStart,
       });
     } catch (error: any) {
@@ -5617,13 +6293,46 @@ async function stopAllRecordings({
       // Drop the top handle so the loop can't spin, and record the failure.
       delete stopRecordStep.__stopAny;
       driver.state.recordings.pop();
-      contextReport.steps.push({
+      const failure = `Couldn't stop recording. ${error?.message ?? error}`;
+      if (next?.synthetic) {
+        // A defaulted recording never fails a test, even when its stop throws.
+        mergeAutoRecording(
+          contextReport,
+          next.defaulted
+            ? { result: "SKIPPED", resultDescription: defaultedStopSkip(failure) }
+            : { result: "FAIL", resultDescription: failure }
+        );
+        continue;
+      }
+      pushStepReport({
         ...stopRecordStep,
         result: "FAIL",
-        resultDescription: `Couldn't stop recording. ${error?.message ?? error}`,
+        resultDescription: failure,
+        startedAt: new Date(stopStart).toISOString(),
         durationMs: Date.now() - stopStart,
       });
     }
+  }
+}
+
+// Place a capture's relative path under its `directory`, else outputDir, in
+// place (ADR 01173). That's a file the normalizer named for its step, or a path
+// with no spec file behind it: a path written in a spec file is already
+// absolute. A URL stays. A path or directory with a `$VAR` in it waits: the
+// pass before substitution would bake the variable's name into an absolute
+// path that the pass after it then skips. One still unset after substitution
+// stays relative, and the handler reports it.
+function placeCapturePaths(step: any, config: any) {
+  for (const capture of [step.screenshot, step.record]) {
+    const file = capture?.path;
+    if (typeof file !== "string" || path.isAbsolute(file) || /^https?:\/\//i.test(file)) continue;
+    if (hasVariable(file) || hasVariable(capture.directory)) continue;
+    // A spec file's `directory` is already absolute (resolvePaths ran during
+    // detection), so path.resolve drops outputDir and the file goes in that
+    // directory. outputDir applies only when `directory` is unset or relative: a
+    // runner-named capture, or a getRunner() step. An unset `directory` is an
+    // empty segment, which path.resolve skips.
+    capture.path = path.resolve(config?.outputDir ?? ".", capture.directory ?? "", file);
   }
 }
 
@@ -5644,14 +6353,36 @@ async function runStep({
   step: any;
   driver: any;
   metaValues?: any;
-  options?: any;
+  // The context's artifact folders, resolved lazily. Without `downloadsDir`,
+  // a `checkFile` `download` step skips (ADR 01231).
+  options?: {
+    screenshotsDir?: () => string;
+    downloadsDir?: () => string;
+    [key: string]: any;
+  };
   processRegistry?: Map<string, any>;
   appSession?: AppSessionState;
   surfaceTracker?: ActiveSurfaceTracker;
 }): Promise<any> {
   let actionResult: any;
-  // Load values from environment variables
-  step = replaceEnvs(step);
+  // The shared pipeline (src/core/portable/pipeline.ts): substitution with
+  // conditions held, then the effective step.
+  try {
+    step = prepareStep(step);
+  } catch (error: any) {
+    return { status: "FAIL", description: error.message };
+  }
+  placeCapturePaths(step, config);
+  // The portable actions run through the shared registry, the same code every
+  // host runs. The active host is the Node host here.
+  const portable = (action: string) =>
+    PORTABLE_REGISTRY[action]({
+      config,
+      step,
+      host: getHost(),
+      driver,
+      openApiDefinitions: options?.openApiDefinitions,
+    });
   if (typeof step.click !== "undefined") {
     actionResult = await clickElement({
       config: config,
@@ -5668,7 +6399,15 @@ async function runStep({
       driver: driver,
     });
   } else if (typeof step.checkLink !== "undefined") {
-    actionResult = await checkLink({ config: config, step: step });
+    actionResult = await portable("checkLink");
+  } else if (typeof step.checkFile !== "undefined") {
+    actionResult = await checkFile({
+      config,
+      step,
+      driver,
+      context,
+      downloadsDir: options?.downloadsDir,
+    });
   } else if (typeof step.find !== "undefined") {
     actionResult = await findElement({ config: config, step: step, driver, appSession, processRegistry, surfaceTracker });
   } else if (typeof step.stopRecord !== "undefined") {
@@ -5681,7 +6420,7 @@ async function runStep({
   } else if (typeof step.goTo !== "undefined") {
     actionResult = await goTo({ config: config, step: step, driver: driver });
   } else if (typeof step.loadVariables !== "undefined") {
-    actionResult = await loadVariables({ step: step });
+    actionResult = await portable("loadVariables");
   } else if (typeof step.saveCookie !== "undefined") {
     actionResult = await saveCookie({
       config: config,
@@ -5694,26 +6433,48 @@ async function runStep({
       step: step,
       driver: driver,
     });
-  } else if (typeof step.httpRequest !== "undefined") {
-    actionResult = await httpRequest({
-      config: config,
-      step: step,
-      openApiDefinitions: options?.openApiDefinitions,
+  } else if (typeof step.mockRequest !== "undefined") {
+    actionResult = await mockRequest({
+      config,
+      step,
+      driver,
+      browserName: context?.browser?.name,
+      hasBidi,
     });
+  } else if (typeof step.upload !== "undefined") {
+    actionResult = await upload({ config, step, driver, appSession, processRegistry, surfaceTracker });
+  } else if (typeof step.saveState !== "undefined") {
+    actionResult = await saveState({ config, step, driver });
+  } else if (typeof step.loadState !== "undefined") {
+    actionResult = await loadState({ config, step, driver });
+  } else if (typeof step.httpRequest !== "undefined") {
+    actionResult = await portable("httpRequest");
   } else if (typeof step.record !== "undefined") {
     // App-only contexts have no browser driver: recordings live on the app
     // session's recordingHost (same `.state.recordings` shape) instead.
     // Threaded into startRecording too, so its already-recording dedupe
     // checks consult the same store this block pushes into.
     const recordingHost = driver ?? appSession?.recordingHost;
-    actionResult = await startRecording({
-      config: config,
-      context: context,
-      step: step,
-      driver: driver,
-      recordingHost,
-      appSession,
-    });
+    // Captions and voice (ADR 01311): resolved, and the voice loaded, before
+    // the recording starts, so the first narrated step doesn't stall in it.
+    let narration: Awaited<ReturnType<typeof prepareNarration>> = null;
+    let narrationError: string | undefined;
+    try {
+      const recordPath = typeof (step.record as any)?.path === "string" ? (step.record as any).path : "out.mp4";
+      narration = await prepareNarration({ config, context, step, targetPath: recordPath });
+    } catch (error: any) {
+      narrationError = String(error?.message ?? error);
+    }
+    actionResult = narrationError
+      ? { status: "FAIL", description: narrationError, outputs: {} }
+      : await startRecording({
+          config: config,
+          context: context,
+          step: step,
+          driver: driver,
+          recordingHost,
+          appSession,
+        });
     // Push the started recording onto the per-context stack so several can
     // overlap. Carry the step's `id`/`name` so a later stopRecord can target
     // it (by name) and end-of-context cleanup can identify the synthetic one.
@@ -5727,9 +6488,17 @@ async function runStep({
         // best-effort
       }
       delete actionResult.recording;
-      actionResult.status = "FAIL";
-      actionResult.description =
-        "A recording started with no driver session or app session to own it; it was stopped. This context cannot record.";
+      if (step.__autoRecord) {
+        // Backstop for a handle startRecording returns without spawning (a
+        // phantom span): with no session, the automatic recording is SKIPPED
+        // (ADR 01177); an authored `record` still FAILs.
+        actionResult.status = "SKIPPED";
+        actionResult.description = NO_SESSION_SKIP;
+      } else {
+        actionResult.status = "FAIL";
+        actionResult.description =
+          "A recording started with no driver session or app session to own it; it was stopped. This context cannot record.";
+      }
     } else if (actionResult.recording) {
       if (!Array.isArray(recordingHost.state.recordings))
         recordingHost.state.recordings = [];
@@ -5767,10 +6536,22 @@ async function runStep({
           handle.pendingAppWindowCrop = true;
         }
       }
+      if (narration) {
+        handle.narration = startNarration(narration, handle.type === "phantom");
+        if (narration.warnings.length && actionResult.status === "PASS") {
+          actionResult.status = "WARNING";
+          actionResult.description = [actionResult.description, ...narration.warnings].filter(Boolean).join(" ");
+        }
+      }
       recordingHost.state.recordings.push(handle);
+      // The host owns the live handle now. Take it off the result, which the
+      // step loop logs as JSON and reports: a device handle holds its driver,
+      // and on a mobile-web context that driver is this host, so the two
+      // point at each other (issue #1007). Like `rawElement` below.
+      delete actionResult.recording;
     }
   } else if (typeof step.runCode !== "undefined") {
-    actionResult = await runCode({ config: config, step: step, driver, processRegistry });
+    actionResult = await runCode({ config: config, step: step, driver, processRegistry, env: contextToolchainEnv.get(context) });
   } else if (typeof step.runBrowserScript !== "undefined") {
     actionResult = await runBrowserScript({
       config: config,
@@ -5778,7 +6559,7 @@ async function runStep({
       driver: driver,
     });
   } else if (typeof step.runShell !== "undefined") {
-    actionResult = await runShell({ config: config, step: step, driver, processRegistry });
+    actionResult = await runShell({ config: config, step: step, driver, processRegistry, env: contextToolchainEnv.get(context) });
   } else if (typeof step.closeSurface !== "undefined") {
     actionResult = await closeSurface({ config: config, step: step, driver, processRegistry, appSession });
   } else if (typeof step.startSurface !== "undefined") {
@@ -5794,6 +6575,7 @@ async function runStep({
         driver,
         processRegistry,
         surfaceTracker,
+        env: contextToolchainEnv.get(context),
         platform: context?.platform ?? "",
         serverDeps: {
           startServer: async (appiumEntry: string, appiumHome: string) => {
@@ -5894,6 +6676,7 @@ async function runStep({
       processRegistry,
       surfaceTracker,
       annotationTheme: options?.annotationTheme,
+      screenshotsDir: options?.screenshotsDir,
     });
   } else if (typeof step.annotate !== "undefined") {
     actionResult = await annotate({
@@ -5921,7 +6704,7 @@ async function runStep({
       surfaceTracker,
     });
   } else if (typeof step.wait !== "undefined") {
-    actionResult = await wait({ step: step, driver: driver });
+    actionResult = await portable("wait");
   } else {
     actionResult = {
       status: "FAIL",
@@ -5944,7 +6727,9 @@ async function runStep({
   const recordingActive = isRecordingActive(driver);
   if (
     (recordingActive || persistedAnnotations.length > 0) &&
-    typeof driver?.getUrl === "function"
+    typeof driver?.getUrl === "function" &&
+    // `getUrl` would queue behind a stuck navigate command (ADR 01252).
+    !driver.state?.navigationTimedOut
   ) {
     const currentUrl = await driver.getUrl();
     if (currentUrl !== driver.state.url) {
@@ -5976,46 +6761,8 @@ async function runStep({
     delete actionResult.outputs.rawElement;
   }
 
-  // Evaluate author-written custom assertions (`step.assertions`). Strictly
-  // additive: with no usable `assertions` field this is a no-op and the
-  // actionResult is byte-identical. Folds custom records into
-  // actionResult.assertions and re-rolls actionResult.status. See
-  // evaluateCustomAssertions for the execution-error -> SKIPPED and
-  // implicit-FAIL short-circuit semantics.
-  if (step.assertions && actionResult) {
-    // Custom assertions are evaluated with an empty `steps` map (cross-step
-    // `$$steps.*` is deferred), so a `$$steps.*` reference always fails closed —
-    // turning a passing step into a FAIL with no explanation. Warn the author
-    // (parity with the spec/test-scope `guardReferencesSteps` warning) rather
-    // than letting the misuse silently fail the step.
-    if (customAssertionsReferenceSteps(step)) {
-      log(
-        config,
-        "warning",
-        `Step '${step.stepId || "(unnamed)"}': a custom assertion references '$$steps.*', which is not available to custom assertions yet — the assertion will always fail closed (the step fails). Remove the '$$steps.*' reference or assert on '$$outputs.*' instead.`
-      );
-    }
-    await evaluateCustomAssertions({
-      step,
-      actionResult,
-      platform: context?.platform,
-    });
-  }
-
-  // If variables are defined, resolve and set them
-  if (step.variables) {
-    await Promise.all(
-      Object.keys(step.variables).map(async (key: string) => {
-        const expression = step.variables[key];
-        const value = await resolveExpression({
-          expression: expression,
-          context: { ...metaValues, ...actionResult.outputs },
-        });
-        process.env[key] = value;
-      })
-    );
-  }
-  return actionResult;
+  // The shared pipeline: custom assertions, then the `variables` export.
+  return finishStep({ config, step, actionResult, metaValues, platform: context?.platform });
 }
 
 // Start one Appium server on a free port and resolve once it answers /status.
@@ -6065,7 +6812,10 @@ async function spawnAppiumServer(
     ],
     {
       windowsHide: true,
-      cwd: path.join(__dirname, "../.."),
+      // Appium finds its drivers through APPIUM_HOME and its own module paths,
+      // so cwd is incidental. An unknown package root (undefined) makes spawn
+      // use process.cwd(), which still runs; failing here would only add a failure.
+      cwd: packageRoot(),
       env,
     }
   );
@@ -6076,11 +6826,60 @@ async function spawnAppiumServer(
       `Appium process error: ${err?.stack ?? err?.message ?? String(err)}`
     );
   });
-  proc.stdout.on("data", () => {});
-  proc.stderr.on("data", () => {});
   // Overlap webdriverio's ~350 ms import with Appium's boot (ADR 01135).
   prefetchHeavyDep("webdriverio", { cacheDir: config?.cacheDir });
-  return { port, process: proc, display };
+  return trackAppiumStartup({ port, process: proc, display });
+}
+
+// Wait for a spawned server. One that exits first is replaced once, in place,
+// so the caller's `server` always names the live process (ADR 01305).
+async function awaitAppiumServer(
+  server: AppiumServer,
+  respawn: () => Promise<AppiumServer>,
+  {
+    config,
+    appiumHome,
+    onRestart,
+    cancelled = () => false,
+    probe,
+    timeoutMs,
+  }: {
+    config: any;
+    appiumHome?: string;
+    onRestart?: (port: number) => void;
+    // True once the caller is tearing down: the process was ended on purpose,
+    // and nothing would end a replacement.
+    cancelled?: () => boolean;
+    probe?: (port: number) => Promise<boolean>;
+    timeoutMs?: number;
+  }
+): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    const ready = await appiumIsReady(server.port, timeoutMs, {
+      pollMs: APPIUM_READY_POLL_MS,
+      probe,
+      server,
+      clearLock: async () => {
+        const lock = appiumHome && (await clearAbandonedAppiumLock(appiumHome));
+        if (lock)
+          log(config, "warning", `Removed an abandoned Appium lock file: \`${lock}\`.`);
+      },
+    });
+    if (ready) {
+      server.startup = undefined;
+      return;
+    }
+    const problem = `Couldn't start Appium: the process ${server.startup?.ended} before it was ready.`;
+    if (attempt === 2 || cancelled())
+      throw new Error(problem + startupOutput(server));
+    log(config, "warning", `${problem} Trying once more.`);
+    Object.assign(server, await respawn());
+    if (cancelled()) {
+      await killTree(server.process?.pid);
+      throw new Error(problem);
+    }
+    onRestart?.(server.port);
+  }
 }
 
 async function startAppiumServer(
@@ -6092,19 +6891,19 @@ async function startAppiumServer(
   // chromedriver-autodownload opt-in for android mobile-web sessions.
   extraArgs?: string[]
 ): Promise<AppiumServer> {
-  const server = await spawnAppiumServer(
-    appiumEntry,
-    config,
-    display,
-    extraEnv,
-    extraArgs
-  );
+  // Fixed here: another runner in this process can change the variable before a
+  // restart (ADR 01305).
+  const env = { APPIUM_HOME: process.env.APPIUM_HOME!, ...extraEnv };
+  const start = () =>
+    spawnAppiumServer(appiumEntry, config, display, env, extraArgs);
+  const server = await start();
   try {
-    await appiumIsReady(server.port, undefined, {
-      pollMs: APPIUM_READY_POLL_MS,
+    await awaitAppiumServer(server, start, {
+      config,
+      appiumHome: env.APPIUM_HOME,
     });
   } catch (error) {
-    // appiumIsReady threw or timed out — the spawned child is still alive and
+    // awaitAppiumServer threw or timed out — the spawned child is still alive and
     // would leak (orphan process, port still bound). Tear it down before
     // propagating so subsequent runs don't trip on the stale state. Awaited
     // so the process is confirmed gone before this function returns control
@@ -6123,8 +6922,9 @@ const STATUS_PROBE_TIMEOUT_MS = 10000;
 
 // Delay execution until Appium server is available. Probe `/status`
 // IMMEDIATELY, then poll on a short 250ms interval until ready or the overall
-// timeout — a server that is already up returns in ~one round-trip instead of
+// timeout. A server that is already up returns in ~one round-trip instead of
 // paying a fixed leading 1s sleep (the old loop slept before its first probe).
+// Returns false as soon as `server`'s process ends (ADR 01305).
 // `probe`/`sleep` are injectable for hermetic unit tests; the overall timeout
 // cap (default 120s) is unchanged.
 async function appiumIsReady(
@@ -6134,8 +6934,11 @@ async function appiumIsReady(
     probe?: (port: number) => Promise<boolean>;
     sleep?: (ms: number) => Promise<void>;
     pollMs?: number;
+    server?: AppiumServer;
+    // Runs before the first probe and then about once a second.
+    clearLock?: () => Promise<void>;
   } = {}
-) {
+): Promise<boolean> {
   const pollMs = deps.pollMs ?? 250;
   const probe =
     deps.probe ??
@@ -6155,11 +6958,17 @@ async function appiumIsReady(
   const sleep =
     deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const start = Date.now();
+  let lockCheckedAt = -Infinity;
   while (true) {
+    if (deps.clearLock && Date.now() - lockCheckedAt >= 1000) {
+      lockCheckedAt = Date.now();
+      await deps.clearLock();
+    }
+    if (deps.server?.startup?.ended) return false;
     if (await probe(port)) return true;
     if (Date.now() - start > timeoutMs) {
       throw new Error(
-        `Appium server on port ${port} failed to start within ${timeoutMs / 1000} seconds`
+        `Couldn't start Appium: the server on port ${port} wasn't ready within ${timeoutMs / 1000} seconds.${deps.server ? startupOutput(deps.server) : ""}`
       );
     }
     await sleep(pollMs);
@@ -6247,7 +7056,16 @@ async function driverStart(
       // stack of active recording handles (LIFO) so several can overlap within
       // one context (e.g. an autoRecord full-context capture plus an explicit
       // record/stopRecord sub-section).
-      driver.state = { url: "", x: null, y: null, recordings: [] };
+      //
+      // Non-enumerable: with a BiDi socket open, webdriverio deep-clones the
+      // live Browser on every `$` (via `_bidiHandler.client`), and this graph
+      // (session registry, recording handles) overflows the stack (ADR 01219).
+      Object.defineProperty(driver, "state", {
+        value: { url: "", x: null, y: null, recordings: [] },
+        writable: true,
+        configurable: true,
+        enumerable: false,
+      });
       return driver;
     } catch (err: any) {
       lastError = err;
@@ -6297,18 +7115,29 @@ async function driverStart(
  * ensureBrowserInstalled calls the runTests pre-flight makes. Heavy deps are
  * imported dynamically so a pure HTTP/CLI consumer never loads them.
  */
-async function provisionChromeRuntime(config: any): Promise<void> {
+// Bridge runtime modules' (msg, level) logger to core/utils.ts#log. Typed as
+// Logger: its LogLevel has no "warn", which log() would drop.
+function chromeRuntimeLogger(config: any): Logger {
+  return (msg, level = "info") => log(config, level, msg);
+}
+
+/**
+ * Install the npm half of the Chrome runtime, or reinstall any cached package
+ * whose version no longer matches its pin. A no-op when the cache is current.
+ */
+async function refreshChromeNpmRuntime(config: any): Promise<void> {
   const { ensureRuntimeInstalled } = await import("../runtime/loader.js");
-  const { ensureBrowserInstalled } = await import("../runtime/browsers.js");
-  const ctx = { cacheDir: config?.cacheDir };
-  // Bridge runtime modules' (msg, level) logger to core/utils.ts#log, mapping
-  // "warn" → "warning" the same way the runTests pre-flight does.
-  const logger = (msg: string, level: string = "info") =>
-    log(config, level === "warn" ? "warning" : level, msg);
   await ensureRuntimeInstalled(
     ["webdriverio", "appium", "@puppeteer/browsers", "appium-chromium-driver"],
-    { ctx, deps: { logger } }
+    { ctx: { cacheDir: config?.cacheDir }, deps: { logger: chromeRuntimeLogger(config) } }
   );
+}
+
+async function provisionChromeRuntime(config: any): Promise<void> {
+  const { ensureBrowserInstalled } = await import("../runtime/browsers.js");
+  const ctx = { cacheDir: config?.cacheDir };
+  const logger = chromeRuntimeLogger(config);
+  await refreshChromeNpmRuntime(config);
   await ensureBrowserInstalled("chrome", { ctx, deps: { logger } });
   await ensureBrowserInstalled("chromedriver", { ctx, deps: { logger } });
 }
@@ -6330,12 +7159,26 @@ async function ensureChromeAvailable(
   deps: {
     detect: (config: any) => Promise<any[]>;
     provision: (config: any) => Promise<void>;
+    /** Bring cached npm packages up to their pins when Chrome is already present. */
+    refresh?: (config: any) => Promise<void>;
     invalidate: (config: any) => void;
     log?: (config: any, level: string, msg: string) => void;
   }
 ): Promise<any[]> {
   let availableApps = await deps.detect(config);
   if (availableApps.some((app: any) => app.name === "chrome")) {
+    try {
+      await deps.refresh?.(config);
+    } catch (err: any) {
+      // Offline or a failed install: the cached versions still run.
+      deps.log?.(
+        config,
+        "warning",
+        `Couldn't update the cached browser runtime, so this run uses the cached versions: ${
+          err?.message ?? err
+        }`
+      );
+    }
     return availableApps;
   }
   // Chrome not detected — attempt to provision it, then re-detect.
@@ -6415,10 +7258,9 @@ async function ensureContextBrowserInstalled({
   }
 
   const ctx = { cacheDir: config?.cacheDir };
-  // Bridge runtime modules' (msg, level) logger to core/utils.ts#log, mapping
-  // "warn" → "warning" the same way provisionChromeRuntime does.
-  const logger = (msg: string, level: string = "info") =>
-    deps.log?.(config, level === "warn" ? "warning" : level, msg);
+  // Bridge runtime modules' (msg, level) logger to core/utils.ts#log, typed as
+  // Logger like the one above.
+  const logger: Logger = (msg, level = "info") => deps.log?.(config, level, msg);
   try {
     deps.log?.(
       config,
@@ -6464,6 +7306,7 @@ async function getRunner(options: any = {}) {
     availableApps: await ensureChromeAvailable(config, {
       detect: (c: any) => getAvailableApps({ config: c }),
       provision: provisionChromeRuntime,
+      refresh: refreshChromeNpmRuntime,
       invalidate: clearAppCache,
       log,
     }),
@@ -6472,58 +7315,25 @@ async function getRunner(options: any = {}) {
   // Set Appium home directory
   setAppiumHome({ cacheDir: config?.cacheDir });
 
-  // Start Appium server on a free ephemeral port. Same `node <entry>`
-  // pattern as the runSpecs spawn above — see comment there.
-  const appiumPort = await findFreePort();
   const appiumEntry = resolveHeavyDepPath("appium", { cacheDir: config?.cacheDir });
   if (!appiumEntry) {
     throw new Error(
       "appium is not installed. Run `doc-detective install runtime appium` to install it."
     );
   }
-  const appium = spawn(
-    process.execPath,
-    [
-      appiumEntry,
-      "-a",
-      "127.0.0.1",
-      "-p",
-      String(appiumPort),
-      // Load only the desktop browser drivers (ADR 01117).
-      ...useDriversArgs(
-        process.env.APPIUM_HOME!,
-        browserPoolDriverPackages(process.platform)
-      ),
-    ],
-    {
-      windowsHide: true,
-      cwd: path.join(__dirname, "../.."),
-    }
+  const server = await startAppiumServer(
+    appiumEntry,
+    config,
+    undefined,
+    undefined,
+    // Load only the desktop browser drivers (ADR 01117).
+    useDriversArgs(
+      process.env.APPIUM_HOME!,
+      browserPoolDriverPackages(process.platform)
+    )
   );
-  // Without a listener an "error" event from spawn (e.g. ENOENT, EACCES)
-  // would crash the process before appiumIsReady's timeout could surface
-  // a meaningful failure.
-  appium.on("error", (err: any) => {
-    log(config, "warning", `Appium process error: ${err?.stack ?? err?.message ?? String(err)}`);
-  });
-  prefetchHeavyDep("webdriverio", { cacheDir: config?.cacheDir }); // ADR 01135
-
-  // Wait for Appium to be ready. Same kill-on-throw guard as in
-  // runSpecs above — without it, a startup timeout would leave an
-  // orphan Appium child holding the ephemeral port.
-  try {
-    await appiumIsReady(appiumPort, undefined, {
-      pollMs: APPIUM_READY_POLL_MS,
-    });
-  } catch (error) {
-    try {
-      if (appium && appium.pid) kill(appium.pid);
-    } catch {
-      // best-effort cleanup; the parent error is what matters
-    }
-    throw error;
-  }
-  log(config, "debug", `Appium is ready for external driver on port ${appiumPort}.`);
+  const appium = server.process!;
+  const appiumPort = server.port;
 
   // Get Chrome driver capabilities
   const caps: any = getDriverCapabilities({

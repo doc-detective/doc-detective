@@ -120,7 +120,7 @@ describe("lazy available-apps detection", function () {
 
   function capturedLogs() {
     const lines = [];
-    sinon.stub(console, "log").callsFake((...a) => lines.push(a.join(" ")));
+    sinon.stub(console, "error").callsFake((...a) => lines.push(a.join(" ")));
     return lines;
   }
   const SKIP = /No context in this run uses a browser/;
@@ -189,43 +189,43 @@ describe("lazy available-apps detection", function () {
     }
   });
 
-  // willRunViaApi must read the EFFECTIVE config: an API key that only arrives
-  // through setConfig (here the DOC_DETECTIVE env override) still dispatches
-  // the run to the API, and so still skips local detection and installs. A
-  // non-matching testFilter makes runViaApi short-circuit offline, and the
-  // dispatch shows up as its debug line.
-  const API_DISPATCH = /dispatched via Doc Detective Orchestration API/;
-  it("an API key supplied only through the DOC_DETECTIVE env override dispatches to the API", async function () {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-apps-lazy-envkey-"));
-    const savedApi = process.env.DOC_DETECTIVE_API;
-    const savedEnv = process.env.DOC_DETECTIVE;
+  // ADR 01275: an empty shard sends nothing to the API, so it has no use for
+  // the environment.apps an API-dispatched run would otherwise carry.
+  it("an empty shard of an API-dispatched run doesn't detect browsers", async function () {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-apps-lazy-shard-"));
+    const saved = process.env.DOC_DETECTIVE_API;
     delete process.env.DOC_DETECTIVE_API;
-    process.env.DOC_DETECTIVE = JSON.stringify({
-      config: { integrations: { docDetectiveApi: { apiKey: "env-only-key" } } },
-    });
+    const freshCache = fs.mkdtempSync(path.join(os.tmpdir(), "dd-apps-lazy-cache-"));
     try {
       const input = path.join(dir, "shell.spec.json");
       fs.writeFileSync(input, JSON.stringify({ tests: [{ steps: [{ runShell: "echo hi" }] }] }));
-      const lines = capturedLogs();
-      await runTests({
+      const chdir = sinon.spy(process, "chdir");
+      const results = await runTests({
         input: [input],
         output: path.join(dir, "out"),
-        logLevel: "debug",
-        cacheDir,
+        logLevel: "silent",
+        cacheDir: freshCache,
         telemetry: { send: false },
-        testFilter: ["definitely-not-a-real-test-id"],
+        shard: "2/2",
+        integrations: { docDetectiveApi: { apiKey: "test-key" } },
       });
+      const probed = chdir.getCalls().length;
       sinon.restore();
-      assert.ok(lines.some((l) => API_DISPATCH.test(l)), "run wasn't dispatched to the API");
+      const { specKeys, specDigests, runKey, configKey, ...counts } = results.shard;
+      assert.deepEqual(counts, { index: 2, total: 2, specs: 0, runSpecs: 1 });
+      assert.deepEqual(specKeys, []);
+      assert.equal(probed, 0, "browser detection ran for an empty shard");
     } finally {
-      sinon.restore();
-      if (savedApi === undefined) delete process.env.DOC_DETECTIVE_API;
-      else process.env.DOC_DETECTIVE_API = savedApi;
-      if (savedEnv === undefined) delete process.env.DOC_DETECTIVE;
-      else process.env.DOC_DETECTIVE = savedEnv;
+      if (saved !== undefined) process.env.DOC_DETECTIVE_API = saved;
       fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(freshCache, { recursive: true, force: true });
     }
   });
+
+  // An API key in the effective config dispatches the run to the API, and so
+  // skips local detection and installs. A non-matching testFilter makes
+  // runViaApi short-circuit offline, and the dispatch shows up as its debug line.
+  const API_DISPATCH = /dispatched via Doc Detective Orchestration API/;
 
   it("an API key supplied only in a config file dispatches to the API (CLI)", function () {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-apps-lazy-filekey-"));

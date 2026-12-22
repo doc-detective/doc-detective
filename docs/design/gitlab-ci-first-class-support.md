@@ -1,6 +1,7 @@
 # First-class GitLab CI support
 
 **Status:** accepted as a component-first design, with the key decisions settled in §9. **Phase 1, `exitOnFail` and `--exit-on-fail`, is implemented** and disabled by default. Phases 2–4 are pending. Per-primitive ADRs follow at implementation
+**Superseded in part:** [ADR 01146](../../adrs/01146-cli-v5-contract.md) changes three things for 5.0. Failing tests exit `1` by default, and crashes and setup errors exit `2`. The parser also moves to commander. The default and exit-code decisions in §4.1 describe 4.x. Build the component on the 5.0 contract, with no need to pass `--exit-on-fail`.
 **Date:** 2026-07-15
 **Owners:** doc-detective maintainers
 **Related:** [GitHub Action](https://github.com/doc-detective/github-action), `docs/fern/pages/docs/ci/github-action.mdx`, `docs/fern/pages/docs/ci/reporters-and-artifacts.mdx`, `docs/content-strategy/information-architecture.md` (Priya track, CUJ P1)
@@ -37,8 +38,11 @@ From `action.yml` and `docs/ci/github-action.mdx`:
 | Version / working dir / config / input | `version`, `working_directory`, `config`, `input` | Plumbing. |
 | iOS WDA + runtime caching | `ios`, `DOC_DETECTIVE_CACHE_DIR` | Build-speed; not result-facing. |
 
-Notably the Action does **not** do PR comments, annotations, or step summaries. Those are therefore
-*net-new* opportunities on GitLab, not parity requirements.
+Notably the Action does **not** do annotations or step summaries. Those are therefore *net-new*
+opportunities on GitLab, not parity requirements. When this design was written, it didn't do PR
+comments either. Since [github-action#120](https://github.com/doc-detective/github-action/pull/120),
+it comments a run's results on the pull request whenever the job has `pull-requests: write`. No input
+turns the comment off.
 
 ## 3. Key architectural fact
 
@@ -190,7 +194,8 @@ include:
 
 - `artifacts: reports: junit: junit.xml` → MR test-summary widget.
 - An optional **MR note**, meaning a comment, on failure, through `/merge_requests/:iid/notes`. The
-  Action doesn't do this. Gate it behind a `comment_on_mr` input, defaulting to off, since the JUnit
+  Action's PR comment, added later, has no input and is on whenever the job can write to pull
+  requests. Gate the MR note behind a `comment_on_mr` input, defaulting to off, since the JUnit
   widget may make it redundant. `CI_MERGE_REQUEST_IID` is populated **only** in `merge_request_event`
   pipelines, so `comment_on_mr` requires one. On a branch or tag pipeline where the IID is absent, the
   component **skips the note with a logged notice**. It does not fail the job, and does not attempt a
@@ -218,7 +223,7 @@ split, and keeps this repo CI-agnostic.
 ## 6. The AI-integration handoff on GitLab (explicit requirement)
 
 This is the subtle part. The Action's integrations are **GitHub-app bots** that react to the **created
-issue** by one of three mechanisms (`docs/get-started/integrations.mdx`):
+issue** by one of three mechanisms (`docs/ci/issue-mentions.mdx`):
 
 | Integration | GitHub mechanism | GitLab reality |
 |---|---|---|
@@ -280,7 +285,7 @@ Per `CLAUDE.md` this feature has clear user-facing impact, so docs travel with i
 - **Update:** `docs/ci/reporters-and-artifacts.mdx`. Add `junit` to the reporter table. Add
   **`--exit-on-fail`** as a third and simplest way to "fail CI when tests fail", alongside the Action
   and the JSON-parse recipe.
-- **Update:** `docs/get-started/integrations.mdx`. It's currently GitHub-issue-specific. Generalize it
+- **Update:** `docs/ci/issue-mentions.mdx`. It's currently GitHub-issue-specific. Generalize it
   to a per-platform support matrix, document the GitLab handoff strategies, and call out `copilot` as
   GitHub-only and `duo` as GitLab-native.
 - **Update the source-of-truth row:** `information-architecture.md`'s "Reporters and artifacts →

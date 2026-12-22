@@ -1,3 +1,4 @@
+const originalConsoleError = console.error;
 // Unit-coverage tests for src/core/utils.ts (imported from the compiled
 // dist/core/utils.js). These exercise the pure / cleanly-mockable helpers:
 // URL/SSRF guards, filesystem-name sanitizers, filter compilation, log-level
@@ -14,7 +15,6 @@ import dnsPromises from "node:dns/promises";
 import {
   log,
   logLevelEnabled,
-  outputResults,
   replaceEnvs,
   timestamp,
   inContainer,
@@ -25,9 +25,13 @@ import {
   appendQueryParams,
   computeSettleCeiling,
   redactUrlForOutput,
-  assertUrlHostIsPublic,
+  privateAddressOf,
   sanitizeFilesystemName,
   compileFilter,
+  isGlobPattern,
+  globBase,
+  ignoredBy,
+  isBuiltInExcluded,
   isRetryableSessionError,
   isSessionAlive,
   isPageBroken,
@@ -36,19 +40,145 @@ import {
   probeStuckOnBlankDocument,
   guardBlankDocumentNavigation,
   classifyContextRetry,
+  goToTargetOf,
   isTransientProcessInitError,
   matchesFilter,
   selectSpecsForRun,
   shouldFailRun,
   findFreePort,
   evaluateContextRequirements,
+  classifyStepFailure,
+  invalidStepMessage,
 } from "../dist/core/utils.js";
+
+// ADR 01195: one message for every action whose step doesn't validate.
+describe("invalidStepMessage", function () {
+  it("names the problem the way spec validation does", function () {
+    assert.equal(
+      invalidStepMessage({ goTo: { url: "https://example.com", timeout: -1 } }),
+      "Couldn't run the step: its definition isn't valid. goTo.timeout: must be >= 1."
+    );
+  });
+
+  it("names a missing action", function () {
+    assert.equal(
+      invalidStepMessage({ description: "no action" }),
+      "Couldn't run the step: its definition isn't valid. No action, such as checkFile, checkLink, click."
+    );
+  });
+});
+
+// ADR 01194: every FAIL step gets a resultCode, and near matches become a hint.
+describe("classifyStepFailure", function () {
+  it("adds nothing to a step that didn't fail", function () {
+    for (const result of ["PASS", "WARNING", "SKIPPED"]) {
+      assert.deepEqual(classifyStepFailure({ result, outputs: { nearMatches: [{ text: "Save" }] } }), {});
+    }
+  });
+
+  it("calls a failure with near matches drift, and names them in the hint", function () {
+    assert.deepEqual(
+      classifyStepFailure({
+        result: "FAIL",
+        resultDescription: "Element not found within timeout",
+        outputs: { nearMatches: [{ text: "Save changes", tag: "button" }, { tag: "button", ariaLabel: "Saved" }] },
+      }),
+      { resultCode: "drift", resultHint: "Closest matches: `Save changes`, `Saved`." }
+    );
+    assert.deepEqual(
+      classifyStepFailure({ result: "FAIL", outputs: { nearMatches: [{ tag: "div", id: "save" }] } }),
+      { resultCode: "drift", resultHint: "Closest match: `save`." }
+    );
+  });
+
+  it("names a near match by its tag when that's all it has", function () {
+    assert.deepEqual(
+      classifyStepFailure({ result: "FAIL", outputs: { nearMatches: [{ tag: "button" }] } }),
+      { resultCode: "drift", resultHint: "Closest match: `button`." }
+    );
+  });
+
+  it("calls network, session, and blank-page failures environment", function () {
+    for (const resultDescription of [
+      "getaddrinfo ENOTFOUND docs.example.invalid",
+      "net::ERR_CONNECTION_REFUSED at http://localhost:3000",
+      "connect ECONNREFUSED 127.0.0.1:4723",
+      "invalid session id",
+      "The browser never left its initial blank document (data:,): navigation didn't take.",
+      "Couldn't find `go`, which `go` code needs. Install Go and add it to your PATH.",
+      "Couldn't run `csharp` code. It needs the .NET SDK 10 or later, and `dotnet` is 8.0.100. Update it.",
+      "Couldn't download Go 1.27.4 from `https://go.dev/dl/go.tar.gz`: the connection timed out. Check your network, or install Go and add it to your PATH.",
+      "Couldn't install Go 1.27.4. The download's checksum doesn't match the expected one, so Doc Detective deleted it.",
+      "Couldn't install `lua@5.4` with mise: lua not found in mise tool registry.",
+      "Couldn't find `cc`, which Rust needs on macOS to link programs. Install the Xcode command line tools with `xcode-select --install`.",
+    ]) {
+      assert.deepEqual(classifyStepFailure({ result: "FAIL", resultDescription }), { resultCode: "environment" }, resultDescription);
+    }
+  });
+
+  it("calls anything else assertion, including a find with no near matches", function () {
+    assert.deepEqual(
+      classifyStepFailure({ result: "FAIL", resultDescription: "No elements matched selector or text.", outputs: { nearMatches: [] } }),
+      { resultCode: "assertion" }
+    );
+    assert.deepEqual(classifyStepFailure({ result: "FAIL" }), { resultCode: "assertion" });
+  });
+});
 
 describe("core/utils coverage", function () {
   let sandbox;
   afterEach(function () {
     if (sandbox) sandbox.restore();
     sandbox = undefined;
+  });
+
+  // ADR 01278.
+  describe("glob input helpers", function () {
+    const root = path.resolve("/work/docs");
+    const at = (...parts) => path.join(root, ...parts);
+
+    it("isGlobPattern spots *, ?, [ and {", function () {
+      for (const p of ["docs/**/*.md", "a?.md", "[ab].md", "*.{md,mdx}"]) assert.equal(isGlobPattern(p), true, p);
+      for (const p of ["docs/a.md", "docs", ""]) assert.equal(isGlobPattern(p), false, p);
+    });
+
+    it("globBase is the literal folder before the first glob character", function () {
+      assert.equal(globBase(at("**", "*.md")), root);
+      assert.equal(globBase(at("guide*", "a.md")), root);
+      assert.equal(globBase(root.split(path.sep).join("/") + "/x/*.md"), path.join(root, "x"));
+      // A relative pattern searches from the working directory, not the file system root.
+      assert.equal(globBase("*.md"), process.cwd());
+      assert.equal(globBase("docs/**/*.md"), path.resolve("docs"));
+    });
+
+    it("ignoredBy returns the first matching pattern, for / and \\ patterns", function () {
+      const patterns = [at("drafts", "**"), root.split(path.sep).join("/") + "/**/*.draft.md"];
+      assert.equal(ignoredBy(at("drafts", "a.md"), patterns), patterns[0]);
+      assert.equal(ignoredBy(at("x", "y.draft.md"), patterns), patterns[1]);
+      assert.equal(ignoredBy(at("a.md"), patterns), undefined);
+      assert.equal(ignoredBy(at("a.md"), undefined), undefined);
+      assert.equal(ignoredBy(at("a.md"), []), undefined);
+    });
+
+    it("ignoredBy prunes a folder that a trailing /** names, but not on a file pattern", function () {
+      const patterns = [at("drafts", "**")];
+      assert.equal(ignoredBy(at("drafts"), patterns, true), patterns[0]);
+      assert.equal(ignoredBy(at("drafts"), patterns, false), undefined);
+      assert.equal(ignoredBy(at("drafts"), [at("drafts", "*.md")], true), undefined);
+      assert.equal(ignoredBy(at("x", "drafts"), [at("**", "drafts")], true), at("**", "drafts"));
+    });
+
+    it("ignoredBy resolves a relative pattern against the working directory", function () {
+      assert.equal(ignoredBy(path.resolve("drafts", "a.md"), ["drafts/**"]), "drafts/**");
+    });
+
+    it("isBuiltInExcluded matches node_modules and .doc-detective segments below the root only", function () {
+      assert.equal(isBuiltInExcluded(root, at("node_modules", "x", "a.md")), true);
+      assert.equal(isBuiltInExcluded(root, at(".doc-detective", "runs")), true);
+      assert.equal(isBuiltInExcluded(root, at("my-node_modules-notes.md")), false);
+      assert.equal(isBuiltInExcluded(at("node_modules", "pkg"), at("node_modules", "pkg", "README.md")), false);
+      assert.equal(isBuiltInExcluded(root, path.dirname(root)), false);
+    });
   });
 
   describe("compileFilter", function () {
@@ -243,80 +373,51 @@ describe("core/utils coverage", function () {
     });
   });
 
-  describe("assertUrlHostIsPublic (IP literal + scheme + allow-list paths)", function () {
-    let prevAllow;
-    beforeEach(function () {
-      prevAllow = process.env.DOC_DETECTIVE_ALLOW_LOCAL_URLS;
-    });
-    afterEach(function () {
-      if (prevAllow === undefined) delete process.env.DOC_DETECTIVE_ALLOW_LOCAL_URLS;
-      else process.env.DOC_DETECTIVE_ALLOW_LOCAL_URLS = prevAllow;
-    });
-
-    it("short-circuits when DOC_DETECTIVE_ALLOW_LOCAL_URLS=true", async function () {
-      process.env.DOC_DETECTIVE_ALLOW_LOCAL_URLS = "true";
-      // would otherwise reject (loopback) — must resolve
-      await assertUrlHostIsPublic("http://127.0.0.1/x");
-    });
+  describe("privateAddressOf (IP literal + scheme + hostname paths)", function () {
     it("throws on an invalid URL", async function () {
-      await assert.rejects(() => assertUrlHostIsPublic("::not a url::"), /Invalid URL/);
+      await assert.rejects(() => privateAddressOf("::not a url::"), /Invalid URL/);
     });
     it("throws on an unsupported scheme", async function () {
       await assert.rejects(
-        () => assertUrlHostIsPublic("ftp://example.com/x"),
+        () => privateAddressOf("ftp://example.com/x"),
         /Unsupported URL scheme/
       );
     });
-    it("rejects a private IPv4 literal", async function () {
-      await assert.rejects(
-        () => assertUrlHostIsPublic("http://10.0.0.5/x"),
-        /private\/loopback/
-      );
+    it("returns a private IPv4 literal", async function () {
+      assert.equal(await privateAddressOf("http://10.0.0.5/x"), "10.0.0.5");
     });
-    it("rejects a loopback IPv6 literal in brackets", async function () {
-      await assert.rejects(
-        () => assertUrlHostIsPublic("http://[::1]/x"),
-        /private\/loopback/
-      );
+    it("returns a loopback IPv6 literal in brackets", async function () {
+      assert.equal(await privateAddressOf("http://[::1]/x"), "::1");
     });
-    it("allows a public IP literal without DNS", async function () {
-      await assertUrlHostIsPublic("https://8.8.8.8/x");
+    it("returns undefined for a public IP literal without DNS", async function () {
+      assert.equal(await privateAddressOf("https://8.8.8.8/x"), undefined);
     });
-    it("rejects localhost and *.localhost hostnames before any DNS lookup", async function () {
-      // Stub dns.lookup so we can prove the guard short-circuits *before* it.
+    it("returns localhost and *.localhost hostnames before any DNS lookup", async function () {
+      // Stub dns.lookup so we can prove the check short-circuits *before* it.
       sandbox = sinon.createSandbox();
       const lookup = sandbox
         .stub(dnsPromises, "lookup")
         .resolves([{ address: "8.8.8.8" }]);
-      await assert.rejects(
-        () => assertUrlHostIsPublic("http://localhost/x"),
-        /Refusing to fetch localhost/
-      );
-      await assert.rejects(
-        () => assertUrlHostIsPublic("http://app.localhost/x"),
-        /Refusing to fetch localhost/
-      );
+      assert.equal(await privateAddressOf("http://localhost/x"), "localhost");
+      assert.equal(await privateAddressOf("http://app.localhost/x"), "app.localhost");
       assert.equal(lookup.callCount, 0);
     });
 
     // The DNS-resolution branch is covered hermetically by stubbing
     // dns.lookup (the utils module shares this exact promises-API object).
-    it("resolves when a hostname's resolved addresses are all public", async function () {
+    it("returns undefined when a hostname's resolved addresses are all public", async function () {
       sandbox = sinon.createSandbox();
       sandbox
         .stub(dnsPromises, "lookup")
         .resolves([{ address: "93.184.216.34" }]);
-      await assertUrlHostIsPublic("https://example.test/x");
+      assert.equal(await privateAddressOf("https://example.test/x"), undefined);
     });
-    it("rejects when a hostname resolves to a private address", async function () {
+    it("returns the private address a hostname resolves to", async function () {
       sandbox = sinon.createSandbox();
       sandbox
         .stub(dnsPromises, "lookup")
-        .resolves([{ address: "10.1.2.3" }]);
-      await assert.rejects(
-        () => assertUrlHostIsPublic("https://internal.test/x"),
-        /resolves to a private\/loopback address/
-      );
+        .resolves([{ address: "93.184.216.34" }, { address: "10.1.2.3" }]);
+      assert.equal(await privateAddressOf("https://internal.test/x"), "10.1.2.3");
     });
     it("rejects with a resolution error when DNS lookup fails", async function () {
       sandbox = sinon.createSandbox();
@@ -324,15 +425,15 @@ describe("core/utils coverage", function () {
         .stub(dnsPromises, "lookup")
         .rejects(new Error("ENOTFOUND"));
       await assert.rejects(
-        () => assertUrlHostIsPublic("https://nonexistent.test/x"),
+        () => privateAddressOf("https://nonexistent.test/x"),
         /Couldn't resolve host .* ENOTFOUND/
       );
     });
   });
 
-  // isPrivateOrLoopbackAddress is exercised indirectly through assertUrlHostIsPublic,
+  // isPrivateOrLoopbackAddress is exercised indirectly through privateAddressOf,
   // covering its many branches: IPv4 ranges, IPv6 forms, IPv4-mapped recursion.
-  describe("assertUrlHostIsPublic IP-literal branch coverage", function () {
+  describe("privateAddressOf IP-literal branch coverage", function () {
     const privateLiterals = [
       "127.0.0.1", // loopback
       "0.0.0.0", // 0.x
@@ -345,13 +446,25 @@ describe("core/utils coverage", function () {
       "fc00::1", // unique local fc
       "fd00::1", // unique local fd
       "fe80::1", // IPv6 link-local
+      "fe90::1", // link-local is fe80::/10, so fe80 through febf
+      "febf::1",
+      "::a9fe:a9fe", // IPv4-compatible 169.254.169.254
+      "::169.254.169.254", // same, dotted (the parser normalizes it to hex)
+      "::a00:1", // IPv4-compatible 10.0.0.1
+      "64:ff9b::a9fe:a9fe", // NAT64 169.254.169.254
+      "64:ff9b::10.0.0.1", // NAT64, dotted
+      "64:ff9b::7f00:1", // NAT64 127.0.0.1
+      "::ffff:0:a00:1", // IPv4-translated (::ffff:0:0/96) 10.0.0.1
+      "2002:a00:1::1", // 6to4 (2002::/16) 10.0.0.1
+      "2002:a9fe:a9fe::1", // 6to4 169.254.169.254
+      "fec0::1", // site-local fec0::/10 (deprecated, still internal)
       // IPv4-mapped IPv6 private addresses are asserted in the mappedPrivate
       // set below (the #427 fix); historically they bypassed the guard.
     ];
     for (const ip of privateLiterals) {
-      it(`rejects private literal ${ip}`, async function () {
+      it(`flags private literal ${ip}`, async function () {
         const url = ip.includes(":") ? `http://[${ip}]/x` : `http://${ip}/x`;
-        await assert.rejects(() => assertUrlHostIsPublic(url), /refusing|private\/loopback/i);
+        assert.ok(await privateAddressOf(url));
       });
     }
     const publicLiterals = [
@@ -361,11 +474,17 @@ describe("core/utils coverage", function () {
       "::ffff:8.8.8.8", // dotted public mapped (parser normalizes to hex)
       "::ffff:808:808", // hex public mapped form (8.8.8.8) stays allowed
       "::ffff:1", // a normal IPv6 address, not IPv4-mapped → not private
+      "ff02::1", // multicast: not a unicast destination
+      "::808:808", // IPv4-compatible 8.8.8.8
+      "::ffff:0:808:808", // IPv4-translated 8.8.8.8
+      "2002:808:808::1", // 6to4 8.8.8.8
+      "64:ff9b::808:808", // NAT64 8.8.8.8
+      "64:ff9b:1::a00:1", // outside 64:ff9b::/96
     ];
     for (const ip of publicLiterals) {
       it(`allows public literal ${ip}`, async function () {
         const url = ip.includes(":") ? `http://[${ip}]/x` : `http://${ip}/x`;
-        await assertUrlHostIsPublic(url);
+        assert.equal(await privateAddressOf(url), undefined);
       });
     }
 
@@ -380,11 +499,17 @@ describe("core/utils coverage", function () {
       "::ffff:0:1", // 0.0.0.1 (real mapped form of 0.0.0.x, high group is 0)
     ];
     for (const ip of mappedPrivate) {
-      it(`rejects IPv4-mapped private literal [${ip}]`, async function () {
-        await assert.rejects(
-          () => assertUrlHostIsPublic(`http://[${ip}]/x`),
-          /private\/loopback/
-        );
+      it(`flags IPv4-mapped private literal [${ip}]`, async function () {
+        assert.equal(await privateAddressOf(`http://[${ip}]/x`), ip);
+      });
+    }
+
+    // DNS answers aren't URL-normalized, so embedded IPv4 can arrive dotted.
+    for (const answer of ["::ffff:10.0.0.1", "::169.254.169.254", "64:ff9b::127.0.0.1", "febf::1"]) {
+      it(`flags the DNS answer ${answer}`, async function () {
+        sandbox = sinon.createSandbox();
+        sandbox.stub(dnsPromises, "lookup").resolves([{ address: answer }]);
+        assert.equal(await privateAddressOf("https://rebind.test/x"), answer);
       });
     }
   });
@@ -394,7 +519,7 @@ describe("core/utils coverage", function () {
     beforeEach(function () {
       sandbox = sinon.createSandbox();
       logged = [];
-      sandbox.stub(console, "log").callsFake((m) => logged.push(m));
+      sandbox.stub(console, "error").callsFake((m) => logged.push(m));
     });
     afterEach(function () {
       sandbox.restore();
@@ -405,27 +530,26 @@ describe("core/utils coverage", function () {
       await log({ logLevel: "error" }, "error", "boom");
       await log({ logLevel: "error" }, "info", "quiet");
       assert.equal(logged.length, 1);
-      assert.equal(logged[0], "(ERROR) boom");
+      assert.equal(logged[0], "Error: boom");
     });
     it("warning level logs error + warning, not info", async function () {
       await log({ logLevel: "warning" }, "warning", "w");
       await log({ logLevel: "warning" }, "error", "e");
       await log({ logLevel: "warning" }, "info", "i");
-      assert.deepEqual(logged, ["(WARNING) w", "(ERROR) e"]);
+      assert.deepEqual(logged, ["Warning: w", "Error: e"]);
     });
     it("info level logs error/warning/info, not debug", async function () {
       await log({ logLevel: "info" }, "info", "i");
       await log({ logLevel: "info" }, "debug", "d");
-      assert.deepEqual(logged, ["(INFO) i"]);
+      assert.deepEqual(logged, ["i"]);
     });
     it("debug level logs everything including debug", async function () {
       await log({ logLevel: "debug" }, "debug", "d");
-      assert.deepEqual(logged, ["(DEBUG) d"]);
+      assert.match(logged[0], /^\S+ \(DEBUG\) d$/);
     });
     it("logs objects as pretty JSON on a second line", async function () {
       await log({ logLevel: "info" }, "info", { a: 1 });
-      assert.equal(logged[0], "(INFO)");
-      assert.equal(logged[1], JSON.stringify({ a: 1 }, null, 2));
+      assert.equal(logged[0], JSON.stringify({ a: 1 }, null, 2));
     });
     it("2-arg form log(message, level) defaults an undefined logLevel to info and emits", async function () {
       // config defaults to {} so logLevel is undefined → treated as "info" (parity
@@ -434,7 +558,7 @@ describe("core/utils coverage", function () {
       await log("just a message", "info");
       await log("an error", "error");
       await log("a warning", "warning");
-      assert.deepEqual(logged, ["(INFO) just a message", "(ERROR) an error", "(WARNING) a warning"]);
+      assert.deepEqual(logged, ["just a message", "Error: an error", "Warning: a warning"]);
     });
     it("2-arg form still suppresses debug under the info default", async function () {
       // The info default surfaces error/warning/info but NOT debug — matching the
@@ -455,7 +579,7 @@ describe("core/utils coverage", function () {
     beforeEach(function () {
       sandbox = sinon.createSandbox();
       logged = [];
-      sandbox.stub(console, "log").callsFake((m) => logged.push(m));
+      sandbox.stub(console, "error").callsFake((m) => logged.push(m));
     });
     afterEach(function () {
       sandbox.restore();
@@ -512,32 +636,7 @@ describe("core/utils coverage", function () {
       assert.equal(logged.length, 0);
       const dbgCfg = { logLevel: "debug" };
       if (logLevelEnabled(dbgCfg, "debug")) await log(dbgCfg, "debug", "X");
-      assert.deepEqual(logged, ["(DEBUG) X"]);
-    });
-  });
-
-  describe("outputResults", function () {
-    let tmpDir;
-    beforeEach(function () {
-      sandbox = sinon.createSandbox();
-      sandbox.stub(console, "log");
-      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-utils-out-"));
-    });
-    afterEach(function () {
-      sandbox.restore();
-      sandbox = undefined;
-      try {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-      } catch {}
-    });
-    it("writes pretty-printed JSON results to the given path", async function () {
-      const outPath = path.join(tmpDir, "results.json");
-      const results = { summary: { passed: 2 }, nested: [1, 2, 3] };
-      await outputResults(outPath, results, { logLevel: "info" });
-      const written = JSON.parse(fs.readFileSync(outPath, "utf8"));
-      assert.deepEqual(written, results);
-      // pretty-printed (2-space indent → contains newlines)
-      assert.ok(fs.readFileSync(outPath, "utf8").includes("\n  "));
+      assert.match(logged[0], /^\S+ \(DEBUG\) X$/);
     });
   });
 
@@ -552,6 +651,11 @@ describe("core/utils coverage", function () {
       else process.env.DD_TEST_VAL = prevVal;
       if (prevObj === undefined) delete process.env.DD_TEST_OBJ;
       else process.env.DD_TEST_OBJ = prevObj;
+    });
+    it("inserts a value with $& / $$ / $` / $' literally", function () {
+      process.env.DD_TEST_VAL = "a$&b$$c$`d$'e";
+      assert.equal(replaceEnvs("$DD_TEST_VAL"), "a$&b$$c$`d$'e");
+      assert.equal(replaceEnvs("x-$DD_TEST_VAL-y"), "x-a$&b$$c$`d$'e-y");
     });
     it("returns falsy input unchanged", function () {
       assert.equal(replaceEnvs(""), "");
@@ -606,6 +710,15 @@ describe("core/utils coverage", function () {
     });
     it("leaves an undefined env var reference in place", function () {
       assert.equal(replaceEnvs("$DD_DOES_NOT_EXIST_123"), "$DD_DOES_NOT_EXIST_123");
+    });
+    it("reads only real env vars, never process.env's inherited members", function () {
+      // process.env["__proto__"] is an object and process.env["constructor"] a
+      // function, so a lookup that isn't own-property-only hands a spec or
+      // config a prototype object it could then write through.
+      assert.equal(replaceEnvs("$__proto__"), "$__proto__");
+      const out = replaceEnvs({ a: "$__proto__", b: "x $constructor" });
+      assert.equal(out.a, "$__proto__");
+      assert.equal(out.b, "x $constructor");
     });
     it("module-hoisted regex is safe across multiple matches and repeated calls (1.5)", function () {
       // The matcher is now a single module-scoped /g RegExp reused on every
@@ -1316,7 +1429,7 @@ describe("core/utils coverage", function () {
       guardBlankDocumentNavigation(runner, {});
       const written = [];
       const originalLog = console.log;
-      console.log = (...args) => written.push(args.join(" "));
+      console.error = console.log = (...args) => written.push(args.join(" "));
       try {
         await assert.rejects(
           () => runner.url("https://admin:hunter2@localhost:8092/index.html"),
@@ -1331,6 +1444,7 @@ describe("core/utils coverage", function () {
         );
       } finally {
         console.log = originalLog;
+        console.error = originalConsoleError;
       }
       const warning = written.join("\n");
       assert.match(warning, /still on its initial blank document/);
@@ -1423,6 +1537,44 @@ describe("core/utils coverage", function () {
         await classifyContextRetry([alive("data:,")], { navigated: true }),
         "unnavigated"
       );
+    });
+
+    it("retries a primary still on `about:blank` when no goTo targeted it", async function () {
+      // A Chrome session with a BiDi socket (ADR 01219) starts on about:blank,
+      // not `data:,`. A goTo that never left it, like a navigation Chrome left
+      // paused under a request mock, retries on a fresh session (ADR 01233).
+      assert.equal(
+        await classifyContextRetry([alive("about:blank")], { aboutBlankIsInitial: true }),
+        "unnavigated"
+      );
+      // A context that navigated to about:blank on purpose keeps its FAIL.
+      assert.equal(await classifyContextRetry([alive("about:blank")]), null);
+      assert.equal(
+        await classifyContextRetry([alive("about:blank")], {
+          navigated: false,
+          aboutBlankIsInitial: true,
+        }),
+        null
+      );
+    });
+
+    it("retries a session whose navigation timed out without probing it", async function () {
+      // A goTo whose navigation outlived its `timeout` marks the session
+      // (ADR 01252). Its probes would queue behind the stuck navigate command,
+      // so they must not run.
+      const hangs = () => new Promise(() => {});
+      const stalled = { state: { navigationTimedOut: true }, getPageSource: hangs, getUrl: hangs };
+      assert.equal(await classifyContextRetry([stalled]), "navigation-timed-out");
+      assert.equal(await classifyContextRetry([alive(REAL), stalled]), "navigation-timed-out");
+    });
+
+    it("reads a goTo step's target, normalized, unless the step was skipped", function () {
+      // Read from the unmasked step report, so a target that equals a secret
+      // value still reads as `about:blank`.
+      assert.equal(goToTargetOf({ goTo: { url: " About:Blank " }, result: "FAIL" }), "about:blank");
+      assert.equal(goToTargetOf({ goTo: "http://localhost:8092/", result: "PASS" }), "http://localhost:8092/");
+      assert.equal(goToTargetOf({ goTo: "about:blank", result: "SKIPPED" }), null);
+      assert.equal(goToTargetOf({ find: "x", result: "PASS" }), null);
     });
 
     it("prefers a dead session over an unnavigated primary", async function () {

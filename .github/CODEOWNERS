@@ -1,0 +1,26 @@
+# The High risk tier (ADR 01292). The `main` ruleset requires code-owner
+# review, so a PR touching a path below needs a maintainer's approval on top of
+# the Claude bot's. Every other path is Low or Medium: the bot's approval is
+# enough. Don't add a catch-all `*` line, which would make every PR High.
+
+# CI and release: a bad change skips gates or publishes a broken package.
+/.github/workflows/                 @hawkeyexl @jstjoe
+/.github/actions/                   @hawkeyexl @jstjoe
+/.github/CODEOWNERS                 @hawkeyexl @jstjoe
+/.releaserc.json                    @hawkeyexl @jstjoe
+
+# The merge gate itself: who the bot may approve, and whether CI passed. Both
+# run from the PR's own branch. The rest of scripts/ is Medium.
+/scripts/review-context.cjs         @hawkeyexl @jstjoe
+/scripts/all-checks.cjs             @hawkeyexl @jstjoe
+
+# Installers and entry points: run on every user's machine.
+/bin/                               @hawkeyexl @jstjoe
+/src/runtime/                       @hawkeyexl @jstjoe
+
+# Public contract: what config files and specs validate against.
+/src/common/src/schemas/            @hawkeyexl @jstjoe
+
+# Telemetry: what leaves a user's machine.
+/src/core/telem.ts                  @hawkeyexl @jstjoe
+/src/core/telemLite.ts              @hawkeyexl @jstjoe

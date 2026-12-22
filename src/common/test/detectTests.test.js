@@ -49,6 +49,21 @@ function readFixture(filename) {
   };
     // ========== parseXmlAttributes ==========
     describe("parseXmlAttributes", function () {
+      // CodeQL js/polynomial-redos (alert 102): the key pattern restarted
+      // inside every run of `[\w.]`, so a long dotted run with no `=` took
+      // quadratic time.
+      it("parses a long run of dots with no `=` in linear time", function () {
+        const start = Date.now();
+        expect(parseXmlAttributes({ stringifiedObject: ".".repeat(50000) })).to.be.null;
+        expect(Date.now() - start).to.be.below(100);
+      });
+
+      it("still matches a dotted key that follows other text", function () {
+        expect(
+          parseXmlAttributes({ stringifiedObject: 'x httpRequest.url="https://example.com"' })
+        ).to.deep.equal({ httpRequest: { url: "https://example.com" } });
+      });
+
       it("should return null for non-string input", function () {
         expect(parseXmlAttributes({ stringifiedObject: 123 })).to.be.null;
         expect(parseXmlAttributes({ stringifiedObject: null })).to.be.null;
@@ -994,6 +1009,18 @@ function readFixture(filename) {
         // Test survives because of seeded step; markup checkLink with origin is invalid v3
         expect(result).to.have.lengthOf(1);
         expect(result[0].steps).to.have.lengthOf(1);
+      });
+
+      it("accepts a markup `actions` string as a single action", async function () {
+        const fileType = { ...markdownFileType, markup: [{ regex: ["\\[[^\\]]+\\]\\(([^)]+)\\)"], actions: "checkLink" }] };
+        const result = await parseContent({
+          config: { detectSteps: true },
+          content: "[Link](https://other.com)",
+          filePath: "test.md",
+          fileType,
+        });
+        expect(result).to.have.lengthOf(1);
+        expect(result[0].steps.map((s) => s.checkLink)).to.deep.equal(["https://other.com"]);
       });
 
       it("should skip runCode actions in markup", async function () {
@@ -2078,8 +2105,8 @@ function readFixture(filename) {
           const checkLinkSteps = steps.filter((s) => s.checkLink);
           expect(checkLinkSteps.length).to.be.greaterThanOrEqual(3);
           expect(checkLinkSteps.map((s) => s.checkLink)).to.include("https://doc-detective.com");
-          expect(checkLinkSteps.map((s) => s.checkLink)).to.include("https://doc-detective.com/docs/get-started/intro");
-          expect(checkLinkSteps.map((s) => s.checkLink)).to.include("https://doc-detective.com/docs/get-started/actions/type");
+          expect(checkLinkSteps.map((s) => s.checkLink)).to.include("https://docs.doc-detective.com/docs/get-started/introduction");
+          expect(checkLinkSteps.map((s) => s.checkLink)).to.include("https://docs.doc-detective.com/docs/actions/type");
 
           // Should detect bold text as find steps
           const findSteps = steps.filter((s) => s.find);
@@ -2104,7 +2131,7 @@ function readFixture(filename) {
           // "If you open [type](url)" should match goToUrl pattern
           const goToSteps = steps.filter((s) => s.goTo);
           expect(goToSteps.length).to.be.greaterThanOrEqual(1);
-          expect(goToSteps.map((s) => s.goTo)).to.include("https://doc-detective.com/docs/get-started/actions/type");
+          expect(goToSteps.map((s) => s.goTo)).to.include("https://docs.doc-detective.com/docs/actions/type");
         });
       });
 
@@ -2139,7 +2166,7 @@ function readFixture(filename) {
           // Should have the inline goTo step
           const goToSteps = steps.filter((s) => s.goTo);
           expect(goToSteps.length).to.equal(1);
-          expect(goToSteps[0].goTo).to.equal("https://doc-detective.com/docs/get-started/actions/type");
+          expect(goToSteps[0].goTo).to.equal("https://docs.doc-detective.com/docs/actions/type");
 
           // Should have the inline find step
           const findSteps = steps.filter((s) => s.find);
@@ -2512,6 +2539,61 @@ function readFixture(filename) {
         });
       });
 
+      describe("default Markdown runCode fences", function () {
+        for (const language of ["bash", "python", "py", "javascript", "js"]) {
+          it(`turns a ${language} fence into a runCode step`, async function () {
+            const result = await parseContent({
+              config: { detectSteps: true },
+              content: "```" + language + "\nx\n```\n",
+              filePath: "fence.md",
+              fileType: defaultFileTypes.markdown,
+            });
+            expect(result).to.have.lengthOf(1);
+            const languages = result[0].steps.filter((s) => s.runCode).map((s) => s.runCode.language);
+            expect(languages).to.deep.equal([language]);
+          });
+        }
+
+        // ADR 01259: languages added to runCode don't make existing docs run code.
+        const newLanguages = ["typescript", "ts", "go", "java", "csharp", "cs", "ruby", "rb", "php", "rust", "rs", "powershell", "pwsh", "kotlin", "kt", "c", "cpp", "c++"];
+        for (const language of newLanguages) {
+          it(`leaves a ${language} fence unrun by default`, async function () {
+            const result = await parseContent({
+              config: { detectSteps: true, codeLanguages: { lua: { file: "main.lua", run: "lua {file}" } } },
+              content: "```" + language + "\nx\n```\n",
+              filePath: "fence.md",
+              fileType: defaultFileTypes.markdown,
+            });
+            const steps = result.flatMap((t) => t.steps ?? []).filter((s) => s.runCode);
+            expect(steps).to.deep.equal([]);
+          });
+        }
+
+        it("runs new-language fences that a fileTypes rule opts in", async function () {
+          const fileType = {
+            ...defaultFileTypes.markdown,
+            markup: [
+              ...defaultFileTypes.markdown.markup,
+              {
+                name: "runSdkSamples",
+                codeBlock: { language: newLanguages, metaExcludes: "testIgnore" },
+                captures: ["language", "content"],
+                actions: [{ unsafe: true, runCode: { language: "$1", code: "$2" } }],
+              },
+            ],
+          };
+          const result = await parseContent({
+            config: { detectSteps: true },
+            content: newLanguages.map((l) => "```" + l + "\nx\n```\n").join("\n"),
+            filePath: "fence.md",
+            fileType,
+          });
+          const languages = result[0].steps.filter((s) => s.runCode).map((s) => s.runCode.language);
+          expect(languages).to.deep.equal(newLanguages);
+          expect(result[0].steps.every((s) => !s.runCode || s.unsafe)).to.be.true;
+        });
+      });
+
       describe("dita-data-inline-tests.dita (DITA <data> element inline tests)", function () {
         it("should detect test with <data name='doc-detective' value='test ...'/> testStart", async function () {
           const content = readFixture("dita-data-inline-tests.dita");
@@ -2702,13 +2784,13 @@ function readFixture(filename) {
       it("should detect DITA from <?xml declaration with DITA DOCTYPE", function () {
         const content = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE topic PUBLIC "-//OASIS//DTD DITA Topic//EN" "topic.dtd">\n<topic id="test"><title>Test</title><body/></topic>`;
         const result = detectFileTypeFromContent(content);
-        expect(result).to.equal(defaultFileTypes.dita);
+        expect(result).to.deep.equal(defaultFileTypes.dita);
       });
 
       it("should detect DITA from <!DOCTYPE topic> without xml declaration", function () {
         const content = `<!DOCTYPE topic PUBLIC "-//OASIS//DTD DITA Topic//EN" "topic.dtd">\n<topic id="t"><title>T</title><body/></topic>`;
         const result = detectFileTypeFromContent(content);
-        expect(result).to.equal(defaultFileTypes.dita);
+        expect(result).to.deep.equal(defaultFileTypes.dita);
       });
 
       it("should NOT detect DITA from bare <topic> root element without XML declaration or DOCTYPE (defaults to markdown)", function () {
@@ -2716,57 +2798,57 @@ function readFixture(filename) {
         // an XML declaration or DOCTYPE, to avoid false positives on generic XML.
         const content = `<topic id="test">\n  <title>My Topic</title>\n  <body><p>Content</p></body>\n</topic>`;
         const result = detectFileTypeFromContent(content);
-        expect(result).to.equal(defaultFileTypes.markdown);
+        expect(result).to.deep.equal(defaultFileTypes.markdown);
       });
 
       it("should NOT detect DITA from bare <map> root element without XML declaration or DOCTYPE (defaults to markdown)", function () {
         const content = `<map>\n  <title>My Map</title>\n  <topicref href="topic1.dita"/>\n</map>`;
         const result = detectFileTypeFromContent(content);
-        expect(result).to.equal(defaultFileTypes.markdown);
+        expect(result).to.deep.equal(defaultFileTypes.markdown);
       });
 
       it("should detect HTML from <!DOCTYPE html>", function () {
         const content = `<!DOCTYPE html>\n<html lang="en"><head><title>Test</title></head><body><p>Hello</p></body></html>`;
         const result = detectFileTypeFromContent(content);
-        expect(result).to.equal(defaultFileTypes.html);
+        expect(result).to.deep.equal(defaultFileTypes.html);
       });
 
       it("should detect HTML from <html> tag (case-insensitive)", function () {
         const content = `<HTML>\n<HEAD><TITLE>Test</TITLE></HEAD>\n<BODY><p>Hello</p></BODY></HTML>`;
         const result = detectFileTypeFromContent(content);
-        expect(result).to.equal(defaultFileTypes.html);
+        expect(result).to.deep.equal(defaultFileTypes.html);
       });
 
       it("should detect AsciiDoc from = Document Title without # headings", function () {
         const content = `= Getting Started\n\nThis is an AsciiDoc document.\n\n== Section 1\n\nSome content.`;
         const result = detectFileTypeFromContent(content);
-        expect(result).to.equal(defaultFileTypes.asciidoc);
+        expect(result).to.deep.equal(defaultFileTypes.asciidoc);
       });
 
       it("should NOT detect AsciiDoc if = Title style appears alongside # headings", function () {
         const content = `= Title\n\n# Markdown heading\n\nSome content.`;
         const result = detectFileTypeFromContent(content);
         // Falls back to Markdown because # headings are present
-        expect(result).to.equal(defaultFileTypes.markdown);
+        expect(result).to.deep.equal(defaultFileTypes.markdown);
       });
 
       it("should default to Markdown for plain prose", function () {
         const content = `To search for kittens, go to [DuckDuckGo](https://www.duckduckgo.com) and type "kittens".`;
         const result = detectFileTypeFromContent(content);
-        expect(result).to.equal(defaultFileTypes.markdown);
+        expect(result).to.deep.equal(defaultFileTypes.markdown);
       });
 
       it("should default to Markdown for content with # headings", function () {
         const content = `# My Document\n\nSome content with a [link](https://example.com).`;
         const result = detectFileTypeFromContent(content);
-        expect(result).to.equal(defaultFileTypes.markdown);
+        expect(result).to.deep.equal(defaultFileTypes.markdown);
       });
 
       it("should NOT treat generic XML as DITA if it has no DITA root elements", function () {
         const content = `<?xml version="1.0"?>\n<configuration>\n  <setting name="foo">bar</setting>\n</configuration>`;
         const result = detectFileTypeFromContent(content);
         // Not DITA — no DITA root elements — so falls through to Markdown
-        expect(result).to.equal(defaultFileTypes.markdown);
+        expect(result).to.deep.equal(defaultFileTypes.markdown);
       });
     });
 

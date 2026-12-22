@@ -5,17 +5,21 @@
  */
 
 /**
- * Start recording. Must be followed by a `stopRecord` step. The `browser` engine captures the Chrome viewport (works under concurrency); the `ffmpeg` engine captures the screen and supports any application. On Android/iOS contexts, recording captures the device screen through the device itself — `engine` doesn't apply. Supported extensions: [ '.mp4', '.webm', '.gif' ]
+ * Start recording. A later `stopRecord` step stops it, and Doc Detective stops any recording still running when the test context ends. The `browser` engine captures the Chrome viewport (works under concurrency); the `ffmpeg` engine captures the screen and supports any application. On Android/iOS contexts, recording captures the device screen through the device itself — `engine` doesn't apply. Supported extensions, in any case: `.mp4`, `.webm`, and `.gif`.
  */
-export type Record = RecordSimple | RecordDetailed | RecordBoolean;
+export type Record = RecordBoolean | RecordSimple | RecordDetailed;
 /**
- * File path of the recording. Supports the `.mp4`, `.webm`, and `.gif` extensions. If not specified, the file name is the ID of the step, and the extension is `.mp4`.
+ * If `true`, records to `<stepId>.mp4` in `outputDir` — auto-selecting the `browser` engine for a Chrome context, headed or headless, the device screen on Android/iOS contexts, and the `ffmpeg` engine otherwise. If `false`, doesn't record.
+ */
+export type RecordBoolean = boolean;
+/**
+ * File path of the recording. Supports the `.mp4`, `.webm`, and `.gif` extensions, in any case. A relative path resolves against the spec file, or against `outputDir` for a spec loaded from a URL.
  */
 export type RecordSimple = string;
 /**
  * Browser engine keyword. Targets that browser. Steps that can only ever act on a browser (not a background process) restrict the bare-string form to this enum, so a process name here is rejected at validation time instead of failing at runtime.
  */
-export type SurfaceByBrowserEngine = "chrome" | "firefox" | "safari" | "webkit" | "edge";
+export type SurfaceByBrowserEngine = "chrome" | "firefox" | "safari" | "webkit";
 /**
  * Which window to act on. Omit to use the active window.
  */
@@ -53,7 +57,7 @@ export type ByIndex2 = number;
  */
 export type ByName2 = string;
 /**
- * Recording engine to use. Either a string shorthand selecting the engine with defaults, or an object for full control. If unset, defaults to the `browser` engine when a visible Chrome context is available and to `ffmpeg` otherwise.
+ * Recording engine to use. Either a string shorthand selecting the engine with defaults, or an object for full control. If unset, defaults to the `browser` engine for a Chrome context, headed or headless, and to `ffmpeg` otherwise.
  */
 export type RecordingEngine = RecordingEngineSimple | RecordingEngineDetailed;
 /**
@@ -62,6 +66,35 @@ export type RecordingEngine = RecordingEngineSimple | RecordingEngineDetailed;
 export type RecordingEngineSimple = "browser" | "ffmpeg";
 export type VerifyResolutionBoolean = boolean;
 /**
+ * Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voiceover` implies captions.
+ */
+export type Captions = CaptionsBoolean | CaptionsDetailed;
+/**
+ * If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voiceover` is set.
+ */
+export type CaptionsBoolean = boolean;
+/**
+ * Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voiceover` settings, or the defaults. A voice name, such as `"michael"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.
+ */
+export type Voiceover = VoiceoverBoolean | Voice | Voiceover1;
+export type VoiceoverBoolean = boolean;
+/**
+ * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
+ */
+export type Voice = "heart" | "michael";
+/**
+ * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
+ */
+export type Voice1 = "heart" | "michael";
+/**
+ * Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.
+ */
+export type PronunciationFile = string;
+/**
+ * Ordinary words that sound right, such as `cube control` for `kubectl`.
+ */
+export type Respelling = string;
+/**
  * Capture a checkpoint screenshot after every step while this recording is active and compare each against a persistent baseline stored beside the recording (`<path>.checkpoints/` by default). Baselines seed on the first run; on later runs, per-checkpoint variation is reported in the `stopRecord` step's outputs, and variation beyond `maxVariation` surfaces as a WARNING. If `false` or unset, no checkpoints are captured.
  */
 export type RecordingCheckpoints = RecordingCheckpointsBoolean | RecordingCheckpointsDetailed;
@@ -69,10 +102,6 @@ export type RecordingCheckpoints = RecordingCheckpointsBoolean | RecordingCheckp
  * If `true`, enables checkpoints with default settings.
  */
 export type RecordingCheckpointsBoolean = boolean;
-/**
- * If `true`, starts recording — auto-selecting the `browser` engine for a visible Chrome context, the device screen on Android/iOS contexts, and the `ffmpeg` engine otherwise. If `false`, doesn't record.
- */
-export type RecordBoolean = boolean;
 
 export interface RecordDetailed {
   /**
@@ -80,7 +109,7 @@ export interface RecordDetailed {
    */
   surface?: SurfaceByBrowserEngine | BrowserSurface | AppSurface;
   /**
-   * File path of the recording. Supports the `.mp4`, `.webm`, and `.gif` extensions. If not specified, the file name is the ID of the step, and the extension is `.mp4`.
+   * File path of the recording. Supports the `.mp4`, `.webm`, and `.gif` extensions, in any case. A relative path resolves against `directory` if set, else against the spec file, or against `outputDir` for a spec loaded from a URL. If not specified, the file is `<stepId>.mp4`, in `directory` if set, else in `outputDir`.
    */
   path?: string;
   /**
@@ -97,14 +126,15 @@ export interface RecordDetailed {
   name?: string;
   engine?: RecordingEngine;
   verify?: RecordingVerifyGuards;
+  captions?: Captions;
+  voiceover?: Voiceover;
   checkpoints?: RecordingCheckpoints;
-  [k: string]: unknown;
 }
 export interface BrowserSurface {
   /**
-   * Browser engine. Selects the browser surface with that engine (or the one named by `name`). A goTo step opens the browser if it isn't open yet — you can also open one explicitly with `startSurface`; other steps require it to already be open.
+   * Browser engine. Selects the browser surface with that engine (or the one named by `name`). A goTo step opens the browser if it isn't already open — you can also open one explicitly with `startSurface`; other steps require it to already be open.
    */
-  browser: "chrome" | "firefox" | "safari" | "webkit" | "edge";
+  browser: "chrome" | "firefox" | "safari" | "webkit";
   /**
    * Name of the browser surface. Defaults to the engine name (the context's default browser registers under its engine). Assign distinct names to drive multiple browsers at once, including several of the same engine.
    */
@@ -207,6 +237,56 @@ export interface RecordingVerifyGuards {
 export interface VerifyResolutionDetailed {
   width: number;
   height: number;
+}
+export interface CaptionsDetailed {
+  /**
+   * Sidecar format: WebVTT, which browsers play through the HTML `<track>` element, or SubRip.
+   */
+  format?: "vtt" | "srt";
+  /**
+   * Embed a caption track in `.mp4` and `.webm` recordings.
+   */
+  embed?: boolean;
+  /**
+   * Draw the captions into the video frames, for players that ignore caption tracks.
+   */
+  burn?: boolean;
+}
+/**
+ * Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.
+ */
+export interface Voiceover1 {
+  voice?: Voice1;
+  /**
+   * Speaking speed. `1` is normal.
+   */
+  speed?: number;
+  /**
+   * The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher and, on a CPU, synthesizes about three times slower.
+   */
+  quality?: "full" | "int8";
+  /**
+   * How to speak words the voice would otherwise guess, such as product names. A path to a JSON file of entries, or the entries inline. Entries merge over a built-in list of tech terms; on `record`, they also merge over the config's entries. Pronunciations change only the audio, never the captions.
+   */
+  pronunciations?: PronunciationFile | PronunciationEntries;
+}
+/**
+ * Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.
+ */
+export interface PronunciationEntries {
+  [k: string]: Respelling | RespellingObject | Phonemes;
+}
+export interface RespellingObject {
+  /**
+   * Ordinary words that sound right.
+   */
+  say: string;
+}
+export interface Phonemes {
+  /**
+   * Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.
+   */
+  phonemes: string;
 }
 export interface RecordingCheckpointsDetailed {
   /**

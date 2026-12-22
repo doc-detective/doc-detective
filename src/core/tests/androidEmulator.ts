@@ -7,6 +7,7 @@
 
 import { execFile, spawn, spawnSync } from "node:child_process";
 import treeKill from "tree-kill";
+import { maskString } from "../masking.js";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -270,7 +271,8 @@ function effectiveHeadless(desc: DeviceDescriptor): boolean {
 type ToolchainPlan =
   | { action: "ready" }
   | { action: "skip"; reason: string }
-  | { action: "install"; osVersion?: string; reason: string };
+  // `toolsOnly`: install the SDK tools and stop, with no image and no AVD.
+  | { action: "install"; osVersion?: string; toolsOnly?: boolean; reason: string };
 
 // Decide whether an android run's toolchain is ready, needs a lazy install, or
 // the host simply can't run the emulator. `requiredOsVersions` are the versions
@@ -278,18 +280,21 @@ type ToolchainPlan =
 //
 // - Not capable (no hardware acceleration) -> SKIP; never install on a host
 //   that couldn't use the emulator anyway (don't waste a multi-GB download).
-// - Capable but the SDK is absent, or an image for a requested version is
-//   missing -> INSTALL (the caller warns loudly and runs the installer).
+// - Capable but the SDK is absent, an image for a requested version is
+//   missing, or the SDK has no emulator package -> INSTALL (the caller warns
+//   loudly and runs the installer).
 // - Otherwise -> READY.
 function planAndroidToolchain({
   capable,
   sdkPresent,
+  emulatorPresent,
   requiredOsVersions,
   installedImages,
   abi,
 }: {
   capable: boolean;
   sdkPresent: boolean;
+  emulatorPresent: boolean;
   requiredOsVersions: (string | undefined)[];
   installedImages: string[];
   abi: string;
@@ -297,7 +302,7 @@ function planAndroidToolchain({
   if (!capable) {
     return {
       action: "skip",
-      reason: `Skipping context on 'android': this host can't run the Android emulator (no KVM/HVF/WHPX hardware acceleration detected, and no emulator is already running). Android tests run on hosts with virtualization enabled (e.g. a Linux CI runner with KVM).`,
+      reason: `Skipped: this host can't run the Android emulator (no KVM/HVF/WHPX hardware acceleration detected, and no emulator is already running). Android tests run on hosts with virtualization enabled, such as a Linux CI runner with KVM.`,
     };
   }
   const versions = requiredOsVersions.length ? requiredOsVersions : [undefined];
@@ -317,6 +322,23 @@ function planAndroidToolchain({
       action: "install",
       osVersion: missingVersion,
       reason: `Android tests require the Android SDK toolchain and a system image, which aren't fully installed. Doc Detective is installing them now — this is a one-time, multi-GB download. Pre-install with \`doc-detective install android\` to avoid this delay at test time.`,
+    };
+  }
+  // An SDK can hold the images without the emulator package: `detectAndroidSdk`
+  // accepts platform-tools alone, and a CI cache can restore `system-images/`
+  // on its own. `avdmanager create` refuses there, so the emulator counts as
+  // toolchain too (ADR 01215, issue #1006). Only it downloads, so the reason
+  // doesn't warn about a multi-GB download.
+  //
+  // `toolsOnly` keeps the installer away from its default AVD. It would build
+  // that AVD from the newest image, replacing one that exists, and device
+  // acquisition boots an existing default AVD whatever version the test asked
+  // for. Every requested image is here, so acquisition picks the right one.
+  if (!emulatorPresent) {
+    return {
+      action: "install",
+      toolsOnly: true,
+      reason: `Android tests require the Android SDK's emulator package, which isn't installed. Doc Detective is installing it now. Pre-install with \`doc-detective install android\` to avoid this delay at test time.`,
     };
   }
   return { action: "ready" };
@@ -388,14 +410,14 @@ function planDeviceAcquisition(
     return {
       action: "skip",
       reason: desc.osVersion
-        ? `Skipping context: no installed Android ${desc.osVersion} (${abi}) google_apis system image to create the "${name}" device. Install one with \`doc-detective install android --os-version ${desc.osVersion}\`.`
-        : `Skipping context: no installed Android google_apis system image to create the "${name}" device. Install one with \`doc-detective install android\`.`,
+        ? `Skipped: no installed Android ${desc.osVersion} (${abi}) google_apis system image to create the "${name}" device. Install one with \`doc-detective install android --os-version ${desc.osVersion}\`.`
+        : `Skipped: no installed Android google_apis system image to create the "${name}" device. Install one with \`doc-detective install android\`.`,
     };
   }
   if (!javaPresent) {
     return {
       action: "skip",
-      reason: `Skipping context: creating the "${name}" AVD needs a Java runtime (JRE 17+) for avdmanager. Install one and rerun, or create the AVD ahead of time.`,
+      reason: `Skipped: creating the "${name}" AVD needs a Java runtime (JRE 17+) for avdmanager. Install one and rerun, or create the AVD ahead of time.`,
     };
   }
   const device =
@@ -893,7 +915,8 @@ async function bootEmulatorOnce(
   });
   let diag = "";
   const capture = (d: Buffer) => {
-    diag = (diag + d.toString()).slice(-1500);
+    // Masked before each cut, so no fragment of a secret is left (ADR 01178).
+    diag = maskString(diag + d.toString()).slice(-1500);
   };
   child.stdout?.on("data", capture);
   child.stderr?.on("data", capture);

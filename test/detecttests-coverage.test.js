@@ -2,12 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import sinon from "sinon";
 import {
   detectTests,
   parseTests,
   generateSpecId,
+  skipInvalidSpec,
+  substituteFilePath,
 } from "../dist/core/detectTests.js";
 import { setConfig } from "../dist/core/config.js";
+import { validate } from "../dist/common/src/index.js";
+import { captureConsoleError } from "./capture-errors.js";
 
 // Exercises currently-uncovered paths in src/core/detectTests.ts:
 // qualifyFiles (dir recursion, dedup, missing input, glob), isValidSourceFile
@@ -49,13 +55,39 @@ describe("detectTests coverage", function () {
     });
   }
 
+  describe("default Markdown detection", function () {
+    it("turns typing instructions into type steps, whatever the verb's case", async function () {
+      const doc = write(
+        "typing.md",
+        [
+          'Type "kittens" into the box.',
+          "",
+          'Then type "puppies" into the box.',
+          "",
+          'Enter "bunnies" in the box.',
+          "",
+          'Press "Enter".',
+          "",
+        ].join("\n")
+      );
+      const config = await makeConfig({ input: [doc], detectSteps: true });
+      const specs = await detectTests({ config });
+      const typed = specs
+        .flatMap((spec) => spec.tests)
+        .flatMap((test) => test.steps)
+        .filter((step) => step.type)
+        .map((step) => step.type.keys ?? step.type);
+      assert.deepEqual(typed, ["kittens", "puppies", "bunnies", "Enter"]);
+    });
+  });
+
   describe("qualifyFiles", function () {
     it("returns [] and warns when no input sources are specified", async function () {
       // Build a valid config first, then blank out input so the
-      // sequence-empty short-circuit (no beforeAny/input/afterAll) runs.
+      // sequence-empty short-circuit (no beforeAll/input/afterAll) runs.
       const config = await makeConfig({ input: ["./README.md"] });
       config.input = [];
-      config.beforeAny = [];
+      config.beforeAll = [];
       config.afterAll = [];
       const specs = await detectTests({ config });
       assert.deepEqual(specs, []);
@@ -69,10 +101,45 @@ describe("detectTests coverage", function () {
       assert.equal(specs.length, 2);
     });
 
+    // The digest describes the text the run parsed, even if the file changes
+    // after qualification read it (ADR 01275).
+    it("digests the text it parsed, not a later read of the file", async function () {
+      const file = write("digest.json", specJSON("https://a.com"));
+      const parsed = fs.readFileSync(file, "utf8");
+      const resolved = path.resolve(file);
+      const realRead = fs.readFileSync;
+      const stub = sinon.stub(fs, "readFileSync").callsFake((target, ...rest) =>
+        path.resolve(String(target)) === resolved ? '{"changed":true}' : realRead.call(fs, target, ...rest)
+      );
+      let specs;
+      try {
+        specs = await detectTests({ config: await makeConfig({ input: [file] }) });
+      } finally {
+        stub.restore();
+      }
+      assert.equal(specs.length, 1);
+      assert.equal(specs[0]._specDigest, crypto.createHash("sha256").update(parsed.replace(/\r\n/g, "\n")).digest("hex"));
+    });
+
     it("skips node_modules entries during directory recursion", async function () {
       write("keep.json", specJSON("https://a.com"));
       write("node_modules/pkg.json", specJSON("https://b.com"));
       const config = await makeConfig({ input: [tmpDir] });
+      const specs = await detectTests({ config });
+      assert.equal(specs.length, 1);
+    });
+
+    it("skips .doc-detective folders during directory recursion, so a run doesn't test an earlier run's artifacts", async function () {
+      write("keep.json", specJSON("https://a.com"));
+      write(".doc-detective/runs/r1/old.json", specJSON("https://b.com"));
+      const config = await makeConfig({ input: [tmpDir] });
+      const specs = await detectTests({ config });
+      assert.equal(specs.length, 1);
+    });
+
+    it("still reads a .doc-detective folder passed as the input itself", async function () {
+      write(".doc-detective/runs/r1/old.json", specJSON("https://b.com"));
+      const config = await makeConfig({ input: [path.join(tmpDir, ".doc-detective")] });
       const specs = await detectTests({ config });
       assert.equal(specs.length, 1);
     });
@@ -101,17 +168,23 @@ describe("detectTests coverage", function () {
       assert.equal(specs.length, 1);
     });
 
-    it("skips an unstattable input path (e.g. a glob pattern) with a warning", async function () {
-      // qualifyFiles fs.statSync's the raw source string; a glob pattern is not
-      // a real path, so statSync throws and the source is skipped (catch branch).
+    it("skips an unstattable input path with a warning", async function () {
+      // qualifyFiles fs.statSync's the raw source string; a missing path that
+      // isn't a pattern throws and is skipped (catch branch).
+      const real = write("two.json", specJSON("https://b.com"));
+      const config = await makeConfig({ input: [path.join(tmpDir, "missing.json"), real] });
+      const specs = await detectTests({ config });
+      assert.equal(specs.length, 1);
+    });
+
+    it("expands a glob input, deduplicated against a listed file (ADR 01278)", async function () {
       write("one.json", specJSON("https://a.com"));
       const real = write("two.json", specJSON("https://b.com"));
       const config = await makeConfig({
         input: [path.join(tmpDir, "*.json").split(path.sep).join("/"), real],
       });
       const specs = await detectTests({ config });
-      // Only the real explicit file resolves; the glob string is skipped.
-      assert.equal(specs.length, 1);
+      assert.equal(specs.length, 2);
     });
 
     it("processes a single explicit file path", async function () {
@@ -121,18 +194,18 @@ describe("detectTests coverage", function () {
       assert.equal(specs.length, 1);
     });
 
-    it("stamps the beforeAny / main / afterAll phase onto detected specs", async function () {
+    it("stamps the beforeAll / main / afterAll phase onto detected specs", async function () {
       const before = write("before.md", "# B\n\n<!-- step {\"goTo\": \"https://b.com\"} -->\n");
       const main = write("main.json", specJSON("https://m.com"));
       const after = write("after.md", "# A\n\n<!-- step {\"goTo\": \"https://a.com\"} -->\n");
       const config = await makeConfig({
         input: [main],
-        beforeAny: [before],
+        beforeAll: [before],
         afterAll: [after],
       });
       const specs = await detectTests({ config });
       const phases = specs.map((s) => s._phase).sort();
-      assert.deepEqual(phases, ["afterAll", "beforeAny", "main"]);
+      assert.deepEqual(phases, ["afterAll", "beforeAll", "main"]);
     });
   });
 
@@ -248,6 +321,37 @@ describe("detectTests coverage", function () {
       // 1 before + 1 original + 1 after = 3 steps merged.
       assert.equal(specs[0].tests[0].steps.length, 3);
     });
+
+    it("merges before/after files into an inline test statement's steps", async function () {
+      write(
+        "setup.spec.json",
+        JSON.stringify({ tests: [{ steps: [{ runShell: { command: "echo", args: ["before"] } }] }] })
+      );
+      write(
+        "cleanup.spec.json",
+        JSON.stringify({ tests: [{ steps: [{ runShell: { command: "echo", args: ["after"] } }] }] })
+      );
+      const md = write(
+        "doc.md",
+        [
+          '<!-- test {"testId":"t","before":"setup.spec.json","after":"cleanup.spec.json"} -->',
+          '<!-- step {"goTo": "https://example.com"} -->',
+          "<!-- test end -->",
+          "",
+        ].join("\n")
+      );
+      const config = await makeConfig({ input: [md], relativePathBase: "file" });
+      const specs = await parseTests({ config, files: [md] });
+      assert.equal(specs.length, 1);
+      const steps = specs[0].tests[0].steps;
+      assert.deepEqual(
+        steps.map((s) => s.runShell?.args?.[0] ?? s.goTo),
+        ["before", "https://example.com", "after"]
+      );
+      // The cleanup marker reaches the runner; the setup marker doesn't.
+      assert.equal(steps[2]._fromAfter, true);
+      assert.equal("_fromBefore" in steps[0], false);
+    });
   });
 
   describe("parseTests text/markdown branches", function () {
@@ -289,15 +393,59 @@ describe("detectTests coverage", function () {
     it("skips a file when its runShell template produces an invalid step", async function () {
       // An empty runShell object (no `command`) builds a step that fails
       // test_v3 validation, so the file is skipped (warning) and no spec emits.
+      // The config schema rejects it, so set it after setConfig, as a caller
+      // of parseTests could.
       const script = write("bad.task", "echo task");
-      const config = await makeConfig({
-        input: [script],
-        fileTypes: [
-          { name: "task", extensions: ["task"], runShell: {} },
-        ],
-      });
+      const config = await makeConfig({ input: [script] });
+      config.fileTypes = [{ name: "task", extensions: ["task"], runShell: {} }];
       const specs = await parseTests({ config, files: [script] });
       assert.deepEqual(specs, []);
+    });
+
+    it("matches a fileType whose `extensions` is a string, by whole extension", async function () {
+      // Without `extends`. A string must not substring-match: "cjs" isn't "js".
+      write("run.cjs", "");
+      write("run.js", "");
+      const config = await makeConfig({
+        input: [tmpDir],
+        fileTypes: [
+          { name: "cjs", extensions: "cjs", runShell: { command: "echo", args: ["cjs"] } },
+          { name: "js", extensions: "js", runShell: { command: "echo", args: ["js"] } },
+        ],
+      });
+      const specs = await detectTests({ config });
+      const ran = Object.fromEntries(
+        specs.map((s) => [path.basename(s.contentPath), s.tests[0].steps[0].runShell.args[0]])
+      );
+      assert.deepEqual(ran, { "run.cjs": "cjs", "run.js": "js" });
+    });
+
+    it("substitutes a path with backslashes into a runShell fileType's `$1`", async function () {
+      // On Windows this is sub\run.task; elsewhere a file named `sub\run.task`.
+      const script = write("sub\\run.task", "");
+      const config = await makeConfig({
+        input: [script],
+        fileTypes: [{ name: "task", extensions: ["task"], runShell: { command: "echo", args: ["$1"] } }],
+      });
+      const specs = await parseTests({ config, files: [script] });
+      assert.equal(specs.length, 1);
+      const expected = process.platform === "win32" ? script.replace(/\\/g, "/") : script;
+      assert.equal(specs[0].tests[0].steps[0].runShell.args[0], expected);
+    });
+
+    it("substitutes `$1` with forward slashes on Windows and keeps quotes", function () {
+      const step = { command: "node $1", args: ["'$1'", '"$1"'], exitCodes: [0] };
+      assert.deepEqual(substituteFilePath(step, "C:\\docs\\a.cjs", "win32"), {
+        command: "node C:/docs/a.cjs",
+        args: ["'C:/docs/a.cjs'", '"C:/docs/a.cjs"'],
+        exitCodes: [0],
+      });
+    });
+
+    it("leaves `$1`'s path untouched on other platforms", function () {
+      assert.deepEqual(substituteFilePath({ command: "node $1" }, "/docs/a\\b.cjs", "linux"), {
+        command: "node /docs/a\\b.cjs",
+      });
     });
   });
 
@@ -309,6 +457,21 @@ describe("detectTests coverage", function () {
       assert.equal(specs.length, 1);
       assert.ok(specs[0].specId, "specId should be assigned");
       assert.equal(specs[0].contentPath, f);
+    });
+
+    // A v2-shaped spec upgrades through spec_v2 (doc-detective#1207). Its
+    // authored `id` stays its specId; with none, the path-derived specId
+    // stays the same on every run, so `--shard` deals it the same everywhere.
+    it("keeps a v2 spec's authored id as its specId, and a path ID without one", async function () {
+      const steps = [{ action: "runShell", command: "echo dev", output: "dev" }];
+      const authored = write("legacy-id.spec.json", JSON.stringify({ id: "authored", tests: [{ steps }] }));
+      const unnamed = write("legacy-none.spec.json", JSON.stringify({ tests: [{ steps }] }));
+      const config = await makeConfig({ input: [authored, unnamed] });
+      const run = async () => (await parseTests({ config, files: [authored, unnamed] })).map((s) => s.specId);
+      const [first, second] = [await run(), await run()];
+      assert.equal(first[0], "authored");
+      assert.match(first[1], /legacy-none\.spec\.json$/);
+      assert.deepEqual(second, first);
     });
 
     it("parses a valid YAML spec file", async function () {
@@ -375,6 +538,43 @@ describe("detectTests coverage", function () {
   });
 
   describe("generateSpecId", function () {
+    // The query and fragment are kept apart by a hash of the URL without its
+    // credentials: `~` plus 12 hex characters.
+    const tag = (url) => `~${crypto.createHash("sha256").update(url).digest("hex").slice(0, 12)}`;
+
+    it("keeps a URL's credentials, query, and fragment out of the ID", function () {
+      const id = generateSpecId("https://user:s3cret@example.com:8443/docs/spec.md?token=abc123&x=1#frag");
+      assert.equal(id, `https_//example.com_8443/docs/spec.md${tag("https://example.com:8443/docs/spec.md?token=abc123&x=1#frag")}`);
+      for (const secret of ["user", "s3cret", "token", "x=1", "frag"]) {
+        assert.ok(!id.includes(secret), `id ${id} holds ${secret}`);
+      }
+    });
+
+    it("tells URLs that differ only in their query or fragment apart", function () {
+      const a = generateSpecId("https://example.com/spec.json?variant=a");
+      const b = generateSpecId("https://example.com/spec.json?variant=b");
+      const frag = generateSpecId("https://example.com/spec.json#part");
+      const plain = generateSpecId("https://example.com/spec.json");
+      assert.equal(plain, "https_//example.com/spec.json");
+      assert.equal(new Set([a, b, frag, plain]).size, 4);
+      assert.equal(generateSpecId("https://example.com/spec.json?variant=a"), a);
+      for (const id of [a, b]) assert.ok(!id.includes("variant"), `id ${id} holds the query`);
+    });
+
+    it("gives a URL the same ID whatever credentials it carries", function () {
+      const plain = generateSpecId("https://example.com/spec.json?variant=a");
+      for (const url of ["https://user:s3cret@example.com/spec.json?variant=a", "https://other@example.com/spec.json?variant=a"]) {
+        assert.equal(generateSpecId(url), plain);
+      }
+    });
+
+    it("keeps secrets out of the ID for a URL that doesn't parse", function () {
+      const id = generateSpecId("https://user:s3cret@bad host/spec.md?token=abc123");
+      for (const secret of ["s3cret", "abc123"]) {
+        assert.ok(!id.includes(secret), `id ${id} holds ${secret}`);
+      }
+    });
+
     it("relativizes a path inside cwd", function () {
       const inside = path.join(process.cwd(), "sub", "spec.json");
       const id = generateSpecId(inside);
@@ -410,5 +610,41 @@ describe("detectTests coverage", function () {
       const inside = path.join(process.cwd(), "stable", "x.json");
       assert.equal(generateSpecId(inside), generateSpecId(inside));
     });
+  });
+});
+
+// Every spec that fails its schema check after detection (a before/after
+// merge, inline statements, a runShell file type) is skipped the same way.
+describe("skipInvalidSpec", function () {
+  const RAW = /errorObjects|instancePath/;
+  const invalid = () => {
+    const object = { tests: [] };
+    return { object, validation: validate({ schemaKey: "spec_v3", object, addDefaults: false, structuredErrors: true }) };
+  };
+  const MESSAGE = "Tests from doc.md don't create a valid test specification. Skipping.";
+
+  it("warns with the formatted lines, not the raw errors, outside a strict run", async function () {
+    const config = { logLevel: "info" };
+    const { object, validation } = invalid();
+    const { lines } = await captureConsoleError(() => skipInvalidSpec(config, "doc.md", MESSAGE, validation, object));
+    const output = lines.join("\n");
+    assert.match(output, /Skipping\.\ntests: must NOT have fewer than 1 items\./);
+    assert.doesNotMatch(output, RAW);
+    assert.equal(config._invalidSpecs.length, 1);
+  });
+
+  it("leaves the reason to a strict run's error", async function () {
+    const config = { logLevel: "info", _strictSpecs: true };
+    const { object, validation } = invalid();
+    const { lines } = await captureConsoleError(() => skipInvalidSpec(config, "doc.md", MESSAGE, validation, object));
+    assert.deepEqual(lines, []);
+    assert.equal(config._invalidSpecs[0].path, "doc.md");
+    assert.match(config._invalidSpecs[0].reason, /tests: must NOT have fewer than 1 items\./);
+  });
+
+  it("logs the raw errors at debug", async function () {
+    const { object, validation } = invalid();
+    const { lines } = await captureConsoleError(() => skipInvalidSpec({ logLevel: "debug" }, "doc.md", MESSAGE, validation, object));
+    assert.match(lines.join("\n"), RAW);
   });
 });

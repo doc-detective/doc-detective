@@ -12,6 +12,8 @@ This is a dependency package, not a standalone application. Changes here affect 
 
 > Schema changes are user-facing, because they alter the test and config contract. A change here that adds, renames, or constrains a field owes a **docs-impact assessment**. See ["Documentation impact"](../../CLAUDE.md#documentation-impact-required) and the [content strategy](../../docs/content-strategy/) in the root guide.
 
+> Schema keys and descriptions follow ["Plans and interfaces"](../../CLAUDE.md#plans-and-interfaces-required) in the root guide. That means shared values, present-tense descriptions, a deprecated alias for every rename, and units kept in names.
+
 ## Architecture
 
 ### Schema System (Core Component)
@@ -26,8 +28,14 @@ This is a dependency package, not a standalone application. Changes here affect 
 - Updates `$ref` paths to absolute file paths
 - Dereferences all references using `@apidevtools/json-schema-ref-parser`
 - Removes `$id` properties
-- Generates `schemas.json` (all schemas as single object)
-- Publishes v3 schemas to `dist/schemas/` for external consumption
+- Generates `schemas.json` (all schemas as single object), pretty-printed because it's committed and reviewed
+
+`generate:types` then writes `src/types/generated/` and `src/stepActions.ts` (the exported
+`stepActions` list, derived from `step_v3`). Both are committed. `compile` then cleans `dist/`, and
+`scripts/generateValidators.js` minifies the `dist/schemas/schemas.json` that `tsc` emits and writes
+every v3 schema beside it as `dist/schemas/<name>_v3.schema.json`. Published `$schema` URLs on unpkg
+point at those files. The package's `files` allowlist ships only `dist/`, and the CJS bundle
+`require`s `schemas.json` instead of inlining it ([ADR 01183](../../adrs/01183-ship-minified-schemas-and-only-dist-in-common.md)).
 
 **Schema versioning:**
 - v2 schemas: Legacy, supported via `compatibleSchemas` transformation map
@@ -52,8 +60,49 @@ When `validate()` is called:
 - Property renames: `typeKeys.delay` → `type.inputDelay`, `maxVariation` (0-100) → (0-1), etc.
 
 **AJV configuration** (in `validate.js`):
-- `coerceTypes: true` - Auto-converts strings to numbers, etc.
-- `useDefaults: true` - Applies default values from schema
+- `coerceTypes: true` - Auto-converts strings to numbers, etc. Inside an `anyOf`, Ajv coerces into the
+  first branch that can take the value, so `anyOf: [{ type: "string" }, { const: true }]` turns `true` into
+  `"true"`. List the untyped `const: true` branch first, as `selectorAttributes` in `config_v3` does.
+- `useDefaults: true` - Applies schema defaults, but only outside unions. Ajv skips defaults under
+  `anyOf`/`oneOf`, so it applies none inside a step: `step_v3` is a `oneOf`, and every action root is an
+  `anyOf` of shorthand and object. Step defaults come from the normalization pass below.
+
+**Step normalization ([ADR 01167](../../adrs/01167-validate-returns-the-effective-step.md)):**
+after the schema check passes, `validate()` normalizes every step in a `step_v3`, `test_v3`, or `spec_v3`
+object on its own clone, never the caller's. A test's resolved `contexts`, configs (including markup
+templates), and reports aren't walked.
+- `addDefaults: true` (the default) returns the effective object. `addDefaults: false` returns the caller's
+  object unchanged when it's valid, except that a v2 object comes back upgraded to v3, not normalized.
+  `transformToSchemaKey`'s own validation calls use `validateObject(..., false)` for the same reason: IDs are
+  hashed from what detection gets back.
+- Normalization runs in both modes, so validity doesn't depend on `addDefaults`. A `NormalizeError` makes the
+  object invalid, with its message as `errors`. With `structuredErrors`, it's one `errorObjects` entry with the
+  keyword `normalize` at the error's path.
+- Each action has one normalizer, `src/normalize/<action>.ts`, registered in `src/normalize/index.ts`. Edit
+  only your action's file. In order, it expands shorthand to the object form, renames deprecated aliases with
+  `renameAliases`, canonicalizes scalars, and applies defaults. Plain defaults come from the schema's object
+  branch via `applyDefaults`. Conditional ones are coded, often as `applyDefaults`'s `skip` list.
+- A normalizer gets the action's value, its path, `literal`, and the step, which it only reads. It's idempotent
+  and pure: it `structuredClone`s an object value before it changes anything, since `applyDefaults` fills nested
+  objects in place. The parametrized purity test in `test/normalize.test.js` needs a sample for each action. It
+  never touches `$VAR` or `$$` values, paths, config, or runtime state. The one path it writes is a capture's
+  default file name, `<stepId>.png` or `<stepId>.mp4`. The runner then places it under `outputDir`
+  ([ADR 01173](../../adrs/01173-capture-paths-default-under-outputdir.md)). Step-level `unsafe`,
+  `outputs`, and `variables` stay as authored.
+- A normalizer gets a value from `validate()`'s own clone, never the caller's object, so it may change that value
+  in place and return it. The runner's literal pass after substitution also works on the object `validate()`
+  returned.
+- A whole-variable action value (`isWholeVariable`, such as `"goTo": "$URL"`) never reaches its normalizer.
+  `validate()` leaves it as authored, because the variable can hold the whole action, even an object. The runner
+  normalizes it after `$VAR` substitution with `normalize(..., { literal: true })`, which treats a variable left
+  unset as text. A `$VAR` inside an object field or inside a longer string still normalizes around it.
+- When you move an action, delete its handler's shorthand and default handling. Add its minimal step to the
+  parity test in `test/normalize.test.js`, and lower `CEILING` in the root `test/shorthand-ratchet.test.js`.
+  An action without a `components.schemas.object`, like `startSurface`'s descriptors, lists
+  `[component, minimal step]` pairs there. Defaults inside a nested object with required keys, like
+  `background.tty`, are conditional, so the parity test skips them and the normalizer codes them.
+- A plain default the handler never applied is a wrong default. Remove it from the schema, as
+  `httpRequest.response.body` did.
 - Dynamic defaults: `uuid` generates unique IDs for `stepId`, `configId`
 - Custom errors via `ajv-errors`
 - Formats via `ajv-formats`, keywords via `ajv-keywords`
@@ -94,7 +143,7 @@ Two hazards come with generation:
 - Object type: `config` or `spec` (different path properties)
 
 **Properties resolved:**
-- Config: `input`, `output`, `loadVariables`, `beforeAny`, `afterAll`, `mediaDirectory`, etc.
+- Config: `input`, `output`, `loadVariables`, `beforeAll`, `afterAll`, `mediaDirectory`, etc.
 - Spec: `file`, `path`, `directory`, `before`, `after`, `workingDirectory`, etc.
 - Skips: HTTP(S) URLs, already-absolute paths, user data properties (e.g., `requestData`)
 
@@ -122,7 +171,9 @@ Two hazards come with generation:
 2. Add/update `examples` array (required for tests)
 3. If adding new file, add to `files` array in `dereferenceSchemas.js`
 4. Run `npm run build`, which sequences `dereferenceSchemas`, `generate:types`, and `compile`. It does NOT run tests. Run `npm run test:coverage` separately, per ADR 01057.
-5. If creating v3 schema, add to published list in `dereferenceSchemas.js` (line ~130)
+5. A new v3 schema is published to `dist/schemas/` automatically. A new step action lands in `stepActions` automatically; commit the regenerated `src/stepActions.ts`.
+
+**Lines in a widely used schema multiply.** Dereferencing inlines a schema everywhere it's referenced, so one source line can generate thousands. In `elementImage_v3`, a 3-line `pattern` change added 14,000 generated lines, and a 10-line `examples` block added 60,000 lines and 2.3 MB. Both were reverted. After building, check `git diff --shortstat $(git merge-base origin/main HEAD)`, which counts committed changes too. It skips untracked files, so list those with `git status --short --untracked-files=all`. Very large diffs also fail the `vale` job (see the flake playbook in [test/AGENTS.md](../../test/AGENTS.md)).
 
 ### Dual-build requirement (schema edits aren't live until BOTH builds run)
 
@@ -134,9 +185,8 @@ are regenerated:
 2. **Root `dist/common`**, a separate copy the **runner** imports `validate` from. Regenerate
    it from the repo root with `npm run build`. That sequences `build:common`, which rebuilds
    `src/common`, then `compile`, which runs `copy:schemas` between `tsc` and the CJS bundle.
-   Running `compile` alone can copy a **stale** `src/common/src/schemas/schemas.json`. It can
-   also copy stale precompiled validators from `src/common/dist/schemas/validators*.cjs`, if
-   `src/common` wasn't rebuilt first. It fails outright when `src/common` was never built.
+   It copies `schemas.json` and the precompiled validators from `src/common/dist/schemas/`.
+   Running `compile` alone can copy **stale** ones, if `src/common` wasn't rebuilt first. It fails outright when `src/common` was never built.
    Root `npm run watch` builds `src/common` once at startup, then reruns only `compile` on `.ts`
    changes. A schema edit during watch leaves the schemas and validators stale. Rerun
    `npm run build:common`, or restart watch, after editing a schema.
@@ -179,6 +229,12 @@ When creating new schema version (e.g., v4):
 - `test/resolvePaths.test.js`: Tests for path resolution
 
 **Run tests:** `npm test` (or `mocha`)
+
+**Keep Maglev off.** `.mocharc.yml` runs mocha with `node-option: no-maglev`. `test/schemasReferenced.test.js`
+compiles the dereferenced schemas, and each compiles to one huge function. V8's Maglev JIT has no size cap.
+Once the corpus loop makes the `step_v3` and `spec_v3` validators hot, it peaks at about 11 GB optimizing them.
+That kills the 16 GB CI runner with a "shutdown signal" and no test error. Without Maglev the coverage run
+peaks under 2 GB. The suite's `before` hook fails fast if the flag is missing.
 
 **Example pattern:**
 ```javascript
@@ -237,25 +293,17 @@ Releases are driven end-to-end by **semantic-release** from conventional-commit 
 
 #### Release channels
 
-Each branch maps to an npm dist-tag:
-
-| Branch | Version shape | npm dist-tag | Install |
-|---|---|---|---|
-| `main` | `X.Y.Z` | `latest` | `npm i doc-detective-common` |
-| `next` | `X.Y.Z-next.N` | `next` | `npm i doc-detective-common@next` |
-| `feat/**` (any depth) | `X.Y.Z-<slug>.N` | `<slug>` | `npm i doc-detective-common@<slug>` |
-
-Dist-tags for `feat/**` branches are **automatically removed** when the branch is deleted, through [.github/workflows/cleanup-dist-tag.yml](../../.github/workflows/cleanup-dist-tag.yml). The pattern matches any depth, such as `feat/foo` and `feat/team/foo-bar`. Slug normalization lowercases the name and replaces any non-`[a-z0-9-]` character with `-`, so the resulting dist-tag is npm-safe.
+Only `main` publishes, as `X.Y.Z` on the `latest` dist-tag. `4.x`, `next`, and feature branches publish nothing ([ADR 01325](../../adrs/01325-publish-only-from-main.md)). Dist-tags that `feat/**` branches published before that are removed when the branch is deleted, through [.github/workflows/cleanup-dist-tag.yml](../../.github/workflows/cleanup-dist-tag.yml).
 
 #### Release pipeline (`.github/workflows/release.yml`)
 
-Triggered by push to `main`, `next`, or any `feat/**` branch. Steps:
+Triggered by push to `main`. Steps:
 1. `npm ci` → `npm run build` → `npm test`
 2. `npx semantic-release` analyzes commits since the last tag, then:
    - Computes the next semver from commit types (`fix` → patch, `feat` → minor, `!` or `BREAKING CHANGE` → major)
    - Updates `CHANGELOG.md` (root)
    - Runs [scripts/sync-common-version.js](../../scripts/sync-common-version.js) to mirror the new version into this package's `package.json`. It then rebuilds `src/common/package-lock.json` so its dependency tree matches that manifest, and verifies the root lockfile still installs. See [ADR 01091](../../adrs/01091-rebuild-the-common-lockfile-during-release.md).
-   - Publishes both `doc-detective` (root) and `doc-detective-common` (this package) to the channel's dist-tag
+   - Publishes both `doc-detective` (root) and `doc-detective-common` (this package) to a staging dist-tag, which `promote.yml` moves to `latest`
    - Commits the version bump + changelog back to the branch with `chore(release): X.Y.Z [skip ci]`
    - Creates the git tag `vX.Y.Z` and a GitHub Release
 
@@ -265,7 +313,7 @@ Triggered by push to `main`, `next`, or any `feat/**` branch. Steps:
 
 #### Downstream (`.github/workflows/npm-test.yaml`)
 
-Runs the reusable test matrix (Ubuntu/Windows/macOS × Node 20/22/24) on pull requests as the PR gate. All release-side jobs (pre-publish matrix, publish, smoke test, promote to `@latest`, Docker build) live in `release.yml`.
+Runs the reusable test matrix (Ubuntu/Windows/macOS on Node 24, plus Ubuntu on Node 26) on pull requests as the PR gate. All release-side jobs (pre-publish matrix, publish, smoke test, promote to `@latest`, Docker build) live in `release.yml`.
 
 #### Commit message enforcement
 
@@ -297,13 +345,51 @@ coerces values to make a branch pass. With a string branch first, an authored in
 runtime as a name rather than an index. String branches accept coercion from nearly everything,
 so whichever branch is first wins.
 
-**Rule:** in schema `anyOf` unions, order narrow scalar types (integer, boolean) BEFORE string
-branches, and note the reasoning in the schema description.
+Order alone can't fix every union, because scalars coerce into each other. A leading
+`type: boolean` branch turns `"true"` into `true` and `1` into `true`. A leading `type: number`
+branch turns `true` into `1`. Ajv coerces only through `type`, and only when a value matches none
+of the listed types. So make the first branches non-coercing
+([ADR 01161](../../adrs/01161-keep-authored-scalar-types-through-coercion.md)):
 
-Also, `useDefaults: true` means shared/`$ref`'d schemas inject their `default:` values into every
-consumer's validated objects. Keep shared schemas default-free unless every consumer wants the
-default (this is why `waitUntil_v3` carries no defaults while goTo's inline waitUntil keeps its
-own).
+- **Scalar-only union: one `type` array**, such as `{"type": ["boolean", "number", "string"]}`
+  for `elementAttribute` values. Every listed type survives as authored.
+- **Scalar branches without their own constraints: merge them into one leading `type` array.**
+  `wait` uses `["number", "boolean"]` ahead of its `$VAR` string branch. Order inside the array
+  doesn't change what an authored value becomes. The LSP offers the first listed type as the
+  value kind, so list the usual one first.
+- **A boolean branch ahead of a free-form string branch: write it as `enum: [true, false]`**,
+  with no `type`. It matches only real booleans and coerces nothing, so `"true"` stays a string.
+  `click_v3` did this on 4.x. Version 5 rejects a boolean `click` with the `allOf` guard below.
+- **A plain `type: boolean` first is fine** when no later branch accepts `"true"`, `"false"`,
+  `0`, or `1`, such as a string branch with a file-extension `pattern` (`record_v3`,
+  `screenshot_v3`).
+
+Say why in a `$comment` on the branch. The ratchet in `test/schema.test.js` fails on any
+`anyOf`/`oneOf` where a branch's `type` would coerce a scalar meant for a later branch. That
+includes a `type: boolean` branch ahead of a string branch with no `pattern`, `enum`, or `const`. Pair a
+schema change with a `validate.test.js` case that checks the validated value, not only validity.
+
+Also, a shared/`$ref`'d schema's `default:` values reach every consumer. Outside unions, Ajv's
+`useDefaults: true` injects them. Inside a step, `applyDefaults` reads them from the action's object
+branch. Keep shared schemas default-free unless every consumer wants the default (this is why
+`waitUntil_v3` carries no defaults while goTo's inline waitUntil keeps its own).
+
+Sometimes a value that a later branch would coerce must be rejected, such as a boolean `click`. Make
+the root an `allOf`. Its first member is a `not: {enum: [true, false]}` guard, and its second is the
+union. `allOf` checks its members in order, so the guard sees the authored value. Give the guard an
+ajv-errors `errorMessage` that says how to fix it. In that member, `${0}` renders the authored
+value, JSON-encoded. A guard beside the union instead renders after `anyOf` has coerced the value, so
+`${0}` shows `"true"`, not `true`
+([ADR 01175](../../adrs/01175-reject-boolean-click-and-constrain-find-click.md)). Leave the
+trailing period off an `errorMessage`: the error summary adds it, and `src/core/utils.ts` keeps
+`errorMessage` text whole.
+
+### Selector match spans
+
+In `src/detect/selectors.ts`, a selector definition with `regex` gives each occurrence its own span
+only on `text` nodes, whose main text is raw source. On every other kind, the match spans the whole
+node. That's because a main text such as a code block's content isn't at a fixed source offset.
+Anything that maps a detected step back to a range, such as a future LSP hover, gets the node's span.
 
 ### Error Handling
 
@@ -353,13 +439,6 @@ Use `escapeRegExp()` helper when converting user strings to regex patterns (see 
 - Merge a PR into `main` whose commits include at least one `fix:`, `feat:`, or breaking change (`!`/`BREAKING CHANGE`).
 - `release.yml` runs semantic-release, which bumps both packages, publishes to `@latest`, tags, and cuts a GitHub Release.
 - Triggers the Docker build downstream once `@latest` has been promoted.
-
-**Cut a prerelease from `next`:**
-- Merge to `next` (or push to `next` directly). Same flow, but publishes to the `next` dist-tag as `X.Y.Z-next.N`.
-
-**Cut a per-feature prerelease:**
-- Push to a branch matching `feat/**` (any depth, e.g., `feat/new-api` or `feat/team/new-api`). The dist-tag is the slugified + lowercased branch suffix (e.g., `feat/new-api` → `@new-api`, `feat/team/New-API` → `@team-new-api`).
-- When the branch is deleted, the dist-tag is cleaned up automatically.
 
 **Preview the next release locally (no publish):**
 ```bash

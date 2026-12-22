@@ -5,9 +5,9 @@
   "anyOf": [
     {
       "title": "HTTP request (simple)",
+      "description": "Send a GET request to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable. A path is joined to `origin` from the config.",
       "type": "string",
-      "description": "URL for the HTTP request.",
-      "pattern": "(^(http://|https://).*|\\$[A-Za-z0-9_]+)",
+      "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
       "transform": [
         "trim"
       ]
@@ -30,10 +30,10 @@
       "additionalProperties": false,
       "properties": {
         "url": {
-          "title": "HTTP request (simple)",
+          "title": "Target URL",
+          "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
           "type": "string",
-          "description": "URL for the HTTP request.",
-          "pattern": "(^(http://|https://).*|\\$[A-Za-z0-9_]+)",
+          "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
           "transform": [
             "trim"
           ]
@@ -95,7 +95,7 @@
                     },
                     "server": {
                       "type": "string",
-                      "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description."
+                      "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from."
                     },
                     "validateAgainstSchema": {
                       "type": "string",
@@ -110,17 +110,17 @@
                     },
                     "mockResponse": {
                       "type": "boolean",
-                      "description": "If `true`, doesn't make the HTTP request, but instead uses the response example or schema from the OpenAPI description as the response data. Useful for creating tests when an API isn't fully implemented yet. If `statusCode` isn't specified, uses the first defined response code."
+                      "description": "If `true`, doesn't make the HTTP request, but instead uses the response example or schema from the OpenAPI description as the response data. Useful for writing tests before the API is built. If `statusCode` isn't specified, uses the first defined response code."
                     },
                     "statusCode": {
                       "type": "integer",
-                      "description": "Response code to use for validation, examples, and status code checking. If the response code doesn't match, the step fails. `statusCodes` overrides this value when specified."
+                      "description": "Response code to use for validation, examples, and status code checking. If the response code doesn't match, the step fails. An httpRequest's `statusCodes` adds more accepted codes."
                     },
                     "useExample": {
                       "type": [
                         "string"
                       ],
-                      "description": "Uses the example from the OpenAPI description as the request and response data. If the request or response has multiple examples, specify `exampleKey`. If `statusCode` isn't specified, uses the first defined response code. `requestData`, `requestParams`, and `requestHeaders` override portions of request examples when specified. `responseData` overrides portions of response examples when specified.",
+                      "description": "Uses the example from the OpenAPI description as the request and response data. If the request or response has multiple examples, specify `exampleKey`. If `statusCode` isn't specified, uses the first defined response code. An httpRequest's `request.body`, `request.parameters`, and `request.headers` override portions of request examples when specified. Its `response.body` and `response.headers` override portions of response examples when specified.",
                       "enum": [
                         "request",
                         "response",
@@ -135,12 +135,28 @@
                       "default": ""
                     },
                     "headers": {
-                      "type": "object",
-                      "description": "Request headers to add to requests. For example, to set `Authorization` headers for all requests from the specified OpenAPI document. If specified in both a config and a step, the step value overrides the config value.",
-                      "additionalProperties": {
-                        "type": "string"
-                      },
-                      "title": "OpenAPI request headers"
+                      "description": "Request headers to add to requests: an object with string values, or a string with one `Name: value` header per line. For example, to set `Authorization` headers for all requests from the specified OpenAPI document. If specified in both a config and a step, the step value overrides the config value. An httpRequest's `request.headers` override these headers by name.",
+                      "title": "OpenAPI request headers",
+                      "anyOf": [
+                        {
+                          "title": "Request headers (object)",
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        {
+                          "title": "Request headers (string)",
+                          "type": "string"
+                        }
+                      ],
+                      "examples": [
+                        {
+                          "Content-Type": "application/json",
+                          "Authorization": "Bearer $TOKEN"
+                        },
+                        "Content-Type: application/json\nAuthorization: Bearer $TOKEN"
+                      ]
                     }
                   },
                   "components": {
@@ -162,6 +178,11 @@
                     {
                       "name": "Reqres",
                       "operationId": "getUserById"
+                    },
+                    {
+                      "name": "Reqres",
+                      "operationId": "getUserById",
+                      "headers": "Authorization: Bearer $TOKEN\nX-Request-Source: docs"
                     },
                     {
                       "descriptionPath": "https://api.example.com/openapi.json",
@@ -228,15 +249,22 @@
           ]
         },
         "statusCodes": {
-          "description": "Accepted status codes. If the specified URL returns a code other than what is specified here, the action fails.",
-          "type": "array",
-          "items": {
-            "anyOf": [
-              {
-                "type": "integer"
+          "description": "Accepted status codes. If the specified URL returns a code other than what is specified here, the action fails. A single integer is treated as a one-item list.",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  }
+                ]
               }
-            ]
-          },
+            }
+          ],
           "default": [
             200,
             201
@@ -260,29 +288,37 @@
         },
         "timeout": {
           "type": "integer",
-          "description": "Timeout for the HTTP request, in milliseconds.",
-          "default": 60000
+          "description": "Maximum time in milliseconds to wait for the response. If exceeded, the step fails. At least 1.",
+          "default": 60000,
+          "minimum": 1
         },
         "request": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "headers": {
-              "description": "Headers to include in the HTTP request.",
+              "description": "Headers to include in the HTTP request: an object with string values, or a string with one `Name: value` header per line. With `openApi`, these override the OpenAPI `headers` with the same name.",
               "default": {},
+              "title": "Request headers",
               "anyOf": [
                 {
                   "title": "Request headers (object)",
-                  "description": "Headers to include in the HTTP request, in key/value format.",
                   "type": "object",
-                  "additionalProperties": true,
-                  "properties": {}
+                  "additionalProperties": {
+                    "type": "string"
+                  }
                 },
                 {
                   "title": "Request headers (string)",
-                  "description": "Headers to include in the HTTP request, as return-separated values. For example, `Content-Type: application/json\nAuthorization: Bearer token`.",
                   "type": "string"
                 }
+              ],
+              "examples": [
+                {
+                  "Content-Type": "application/json",
+                  "Authorization": "Bearer $TOKEN"
+                },
+                "Content-Type: application/json\nAuthorization: Bearer $TOKEN"
               ]
             },
             "parameters": {
@@ -291,7 +327,12 @@
               "additionalProperties": true,
               "default": {},
               "properties": {},
-              "title": "Request parameters"
+              "title": "Request parameters",
+              "examples": [
+                {
+                  "page": 2
+                }
+              ]
             },
             "body": {
               "description": "The body of the HTTP request.",
@@ -301,7 +342,13 @@
                   "description": "JSON object to include as the body of the HTTP request.",
                   "type": "object",
                   "additionalProperties": true,
-                  "properties": {}
+                  "properties": {},
+                  "examples": [
+                    {
+                      "name": "Example user",
+                      "role": "admin"
+                    }
+                  ]
                 },
                 {
                   "title": "Request body (array)",
@@ -318,29 +365,55 @@
               "default": {}
             }
           },
-          "title": "Request"
+          "title": "Request",
+          "examples": [
+            {
+              "headers": {
+                "Content-Type": "application/json",
+                "Authorization": "Bearer $TOKEN"
+              },
+              "parameters": {
+                "page": 2
+              },
+              "body": {
+                "name": "Example user",
+                "role": "admin"
+              }
+            }
+          ]
         },
         "response": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "headers": {
-              "description": "Headers expected in the response, in key/value format. If one or more `responseHeaders` entries aren't present in the response, the step fails.",
+              "description": "Headers expected in the response, in key/value format. If one or more `response.headers` entries aren't present in the response, the step fails.",
               "type": "object",
               "additionalProperties": true,
               "properties": {},
               "default": {},
-              "title": "Response headers"
+              "title": "Response headers",
+              "examples": [
+                {
+                  "Content-Type": "application/json"
+                }
+              ]
             },
             "body": {
-              "description": "JSON object expected in the response. If one or more key/value pairs aren't present in the response, the step fails.",
+              "description": "JSON object expected in the response. If one or more key/value pairs aren't present in the response, the step fails. Omit it to skip the body check.",
               "anyOf": [
                 {
                   "type": "object",
                   "additionalProperties": true,
                   "properties": {},
                   "title": "Response body object",
-                  "description": "JSON key/value pairs expected in the response."
+                  "description": "JSON key/value pairs expected in the response.",
+                  "examples": [
+                    {
+                      "id": 42,
+                      "name": "Example user"
+                    }
+                  ]
                 },
                 {
                   "title": "Response body array",
@@ -353,8 +426,7 @@
                   "description": "String expected in the response.",
                   "type": "string"
                 }
-              ],
-              "default": {}
+              ]
             },
             "required": {
               "type": "array",
@@ -363,26 +435,47 @@
                 "type": "string"
               },
               "default": []
+            },
+            "schema": {
+              "type": "object",
+              "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
+              "additionalProperties": true,
+              "title": "Response schema"
             }
           },
-          "title": "Response"
+          "title": "Response",
+          "examples": [
+            {
+              "headers": {
+                "Content-Type": "application/json"
+              },
+              "body": {
+                "id": 42,
+                "name": "Example user"
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            }
+          ]
         },
         "allowAdditionalFields": {
           "type": "boolean",
-          "description": "If `false`, the step fails when the response data contains fields not specified in the response body.",
+          "description": "If `false`, the step fails when the response data contains fields not specified in the response body, in objects and in the objects inside arrays. Extra array items aren't fields.",
           "default": true
         },
         "path": {
           "type": "string",
-          "description": "File path to save the command's output, relative to `directory`. Specify a file extension that matches the expected response type, such as `.json` for JSON content or `.txt` for strings."
+          "description": "File path to save the response body, relative to `directory`. Specify a file extension that matches the expected response type, such as `.json` for JSON content or `.txt` for strings."
         },
         "directory": {
           "type": "string",
-          "description": "Directory to save the command's output. If the directory doesn't exist, creates the directory. If not specified, the directory is your media directory."
+          "description": "Directory to save the response in. If the directory doesn't exist, creates the directory. A relative `directory`, or a relative `path` without one, resolves against the spec file's folder."
         },
         "maxVariation": {
           "type": "number",
-          "description": "Allowed variation in percentage of text different between the current output and previously saved output. If the difference between the current output and the previous output is greater than `maxVariation`, the step fails. If output doesn't exist at `path`, this value is ignored.",
+          "description": "Allowed variation as a fraction (0 to 1) of text different between the current output and previously saved output. For example, 0.1 means 10%. If the difference between the current output and the previous output is greater than `maxVariation`, the step returns a warning. If output doesn't exist at `path`, this value is ignored.",
           "default": 0,
           "minimum": 0,
           "maximum": 1
@@ -404,11 +497,35 @@
     "schemas": {
       "url": {
         "title": "HTTP request (simple)",
+        "description": "Send a GET request to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable. A path is joined to `origin` from the config.",
         "type": "string",
-        "description": "URL for the HTTP request.",
-        "pattern": "(^(http://|https://).*|\\$[A-Za-z0-9_]+)",
+        "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
         "transform": [
           "trim"
+        ]
+      },
+      "requestHeaders": {
+        "title": "Request headers",
+        "description": "Headers to send with the request: an object of header names and string values, or a string with one `Name: value` header per line, such as `X-Api-Key: abc123\nAuthorization: Bearer token`. A line without a colon or a value is ignored.",
+        "anyOf": [
+          {
+            "title": "Request headers (object)",
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          {
+            "title": "Request headers (string)",
+            "type": "string"
+          }
+        ],
+        "examples": [
+          {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer $TOKEN"
+          },
+          "Content-Type: application/json\nAuthorization: Bearer $TOKEN"
         ]
       },
       "object": {
@@ -429,10 +546,10 @@
         "additionalProperties": false,
         "properties": {
           "url": {
-            "title": "HTTP request (simple)",
+            "title": "Target URL",
+            "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
             "type": "string",
-            "description": "URL for the HTTP request.",
-            "pattern": "(^(http://|https://).*|\\$[A-Za-z0-9_]+)",
+            "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
             "transform": [
               "trim"
             ]
@@ -494,7 +611,7 @@
                       },
                       "server": {
                         "type": "string",
-                        "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description."
+                        "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from."
                       },
                       "validateAgainstSchema": {
                         "type": "string",
@@ -509,17 +626,17 @@
                       },
                       "mockResponse": {
                         "type": "boolean",
-                        "description": "If `true`, doesn't make the HTTP request, but instead uses the response example or schema from the OpenAPI description as the response data. Useful for creating tests when an API isn't fully implemented yet. If `statusCode` isn't specified, uses the first defined response code."
+                        "description": "If `true`, doesn't make the HTTP request, but instead uses the response example or schema from the OpenAPI description as the response data. Useful for writing tests before the API is built. If `statusCode` isn't specified, uses the first defined response code."
                       },
                       "statusCode": {
                         "type": "integer",
-                        "description": "Response code to use for validation, examples, and status code checking. If the response code doesn't match, the step fails. `statusCodes` overrides this value when specified."
+                        "description": "Response code to use for validation, examples, and status code checking. If the response code doesn't match, the step fails. An httpRequest's `statusCodes` adds more accepted codes."
                       },
                       "useExample": {
                         "type": [
                           "string"
                         ],
-                        "description": "Uses the example from the OpenAPI description as the request and response data. If the request or response has multiple examples, specify `exampleKey`. If `statusCode` isn't specified, uses the first defined response code. `requestData`, `requestParams`, and `requestHeaders` override portions of request examples when specified. `responseData` overrides portions of response examples when specified.",
+                        "description": "Uses the example from the OpenAPI description as the request and response data. If the request or response has multiple examples, specify `exampleKey`. If `statusCode` isn't specified, uses the first defined response code. An httpRequest's `request.body`, `request.parameters`, and `request.headers` override portions of request examples when specified. Its `response.body` and `response.headers` override portions of response examples when specified.",
                         "enum": [
                           "request",
                           "response",
@@ -534,12 +651,28 @@
                         "default": ""
                       },
                       "headers": {
-                        "type": "object",
-                        "description": "Request headers to add to requests. For example, to set `Authorization` headers for all requests from the specified OpenAPI document. If specified in both a config and a step, the step value overrides the config value.",
-                        "additionalProperties": {
-                          "type": "string"
-                        },
-                        "title": "OpenAPI request headers"
+                        "description": "Request headers to add to requests: an object with string values, or a string with one `Name: value` header per line. For example, to set `Authorization` headers for all requests from the specified OpenAPI document. If specified in both a config and a step, the step value overrides the config value. An httpRequest's `request.headers` override these headers by name.",
+                        "title": "OpenAPI request headers",
+                        "anyOf": [
+                          {
+                            "title": "Request headers (object)",
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            }
+                          },
+                          {
+                            "title": "Request headers (string)",
+                            "type": "string"
+                          }
+                        ],
+                        "examples": [
+                          {
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer $TOKEN"
+                          },
+                          "Content-Type: application/json\nAuthorization: Bearer $TOKEN"
+                        ]
                       }
                     },
                     "components": {
@@ -561,6 +694,11 @@
                       {
                         "name": "Reqres",
                         "operationId": "getUserById"
+                      },
+                      {
+                        "name": "Reqres",
+                        "operationId": "getUserById",
+                        "headers": "Authorization: Bearer $TOKEN\nX-Request-Source: docs"
                       },
                       {
                         "descriptionPath": "https://api.example.com/openapi.json",
@@ -627,15 +765,22 @@
             ]
           },
           "statusCodes": {
-            "description": "Accepted status codes. If the specified URL returns a code other than what is specified here, the action fails.",
-            "type": "array",
-            "items": {
-              "anyOf": [
-                {
-                  "type": "integer"
+            "description": "Accepted status codes. If the specified URL returns a code other than what is specified here, the action fails. A single integer is treated as a one-item list.",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    }
+                  ]
                 }
-              ]
-            },
+              }
+            ],
             "default": [
               200,
               201
@@ -659,29 +804,37 @@
           },
           "timeout": {
             "type": "integer",
-            "description": "Timeout for the HTTP request, in milliseconds.",
-            "default": 60000
+            "description": "Maximum time in milliseconds to wait for the response. If exceeded, the step fails. At least 1.",
+            "default": 60000,
+            "minimum": 1
           },
           "request": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
               "headers": {
-                "description": "Headers to include in the HTTP request.",
+                "description": "Headers to include in the HTTP request: an object with string values, or a string with one `Name: value` header per line. With `openApi`, these override the OpenAPI `headers` with the same name.",
                 "default": {},
+                "title": "Request headers",
                 "anyOf": [
                   {
                     "title": "Request headers (object)",
-                    "description": "Headers to include in the HTTP request, in key/value format.",
                     "type": "object",
-                    "additionalProperties": true,
-                    "properties": {}
+                    "additionalProperties": {
+                      "type": "string"
+                    }
                   },
                   {
                     "title": "Request headers (string)",
-                    "description": "Headers to include in the HTTP request, as return-separated values. For example, `Content-Type: application/json\nAuthorization: Bearer token`.",
                     "type": "string"
                   }
+                ],
+                "examples": [
+                  {
+                    "Content-Type": "application/json",
+                    "Authorization": "Bearer $TOKEN"
+                  },
+                  "Content-Type: application/json\nAuthorization: Bearer $TOKEN"
                 ]
               },
               "parameters": {
@@ -690,7 +843,12 @@
                 "additionalProperties": true,
                 "default": {},
                 "properties": {},
-                "title": "Request parameters"
+                "title": "Request parameters",
+                "examples": [
+                  {
+                    "page": 2
+                  }
+                ]
               },
               "body": {
                 "description": "The body of the HTTP request.",
@@ -700,7 +858,13 @@
                     "description": "JSON object to include as the body of the HTTP request.",
                     "type": "object",
                     "additionalProperties": true,
-                    "properties": {}
+                    "properties": {},
+                    "examples": [
+                      {
+                        "name": "Example user",
+                        "role": "admin"
+                      }
+                    ]
                   },
                   {
                     "title": "Request body (array)",
@@ -717,29 +881,55 @@
                 "default": {}
               }
             },
-            "title": "Request"
+            "title": "Request",
+            "examples": [
+              {
+                "headers": {
+                  "Content-Type": "application/json",
+                  "Authorization": "Bearer $TOKEN"
+                },
+                "parameters": {
+                  "page": 2
+                },
+                "body": {
+                  "name": "Example user",
+                  "role": "admin"
+                }
+              }
+            ]
           },
           "response": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
               "headers": {
-                "description": "Headers expected in the response, in key/value format. If one or more `responseHeaders` entries aren't present in the response, the step fails.",
+                "description": "Headers expected in the response, in key/value format. If one or more `response.headers` entries aren't present in the response, the step fails.",
                 "type": "object",
                 "additionalProperties": true,
                 "properties": {},
                 "default": {},
-                "title": "Response headers"
+                "title": "Response headers",
+                "examples": [
+                  {
+                    "Content-Type": "application/json"
+                  }
+                ]
               },
               "body": {
-                "description": "JSON object expected in the response. If one or more key/value pairs aren't present in the response, the step fails.",
+                "description": "JSON object expected in the response. If one or more key/value pairs aren't present in the response, the step fails. Omit it to skip the body check.",
                 "anyOf": [
                   {
                     "type": "object",
                     "additionalProperties": true,
                     "properties": {},
                     "title": "Response body object",
-                    "description": "JSON key/value pairs expected in the response."
+                    "description": "JSON key/value pairs expected in the response.",
+                    "examples": [
+                      {
+                        "id": 42,
+                        "name": "Example user"
+                      }
+                    ]
                   },
                   {
                     "title": "Response body array",
@@ -752,8 +942,7 @@
                     "description": "String expected in the response.",
                     "type": "string"
                   }
-                ],
-                "default": {}
+                ]
               },
               "required": {
                 "type": "array",
@@ -762,26 +951,47 @@
                   "type": "string"
                 },
                 "default": []
+              },
+              "schema": {
+                "type": "object",
+                "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
+                "additionalProperties": true,
+                "title": "Response schema"
               }
             },
-            "title": "Response"
+            "title": "Response",
+            "examples": [
+              {
+                "headers": {
+                  "Content-Type": "application/json"
+                },
+                "body": {
+                  "id": 42,
+                  "name": "Example user"
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              }
+            ]
           },
           "allowAdditionalFields": {
             "type": "boolean",
-            "description": "If `false`, the step fails when the response data contains fields not specified in the response body.",
+            "description": "If `false`, the step fails when the response data contains fields not specified in the response body, in objects and in the objects inside arrays. Extra array items aren't fields.",
             "default": true
           },
           "path": {
             "type": "string",
-            "description": "File path to save the command's output, relative to `directory`. Specify a file extension that matches the expected response type, such as `.json` for JSON content or `.txt` for strings."
+            "description": "File path to save the response body, relative to `directory`. Specify a file extension that matches the expected response type, such as `.json` for JSON content or `.txt` for strings."
           },
           "directory": {
             "type": "string",
-            "description": "Directory to save the command's output. If the directory doesn't exist, creates the directory. If not specified, the directory is your media directory."
+            "description": "Directory to save the response in. If the directory doesn't exist, creates the directory. A relative `directory`, or a relative `path` without one, resolves against the spec file's folder."
           },
           "maxVariation": {
             "type": "number",
-            "description": "Allowed variation in percentage of text different between the current output and previously saved output. If the difference between the current output and the previous output is greater than `maxVariation`, the step fails. If output doesn't exist at `path`, this value is ignored.",
+            "description": "Allowed variation as a fraction (0 to 1) of text different between the current output and previously saved output. For example, 0.1 means 10%. If the difference between the current output and the previous output is greater than `maxVariation`, the step returns a warning. If output doesn't exist at `path`, this value is ignored.",
             "default": 0,
             "minimum": 0,
             "maximum": 1
@@ -802,8 +1012,16 @@
   },
   "examples": [
     "https://reqres.in/api/users",
+    "$API_URL/users",
     {
       "url": "https://reqres.in/api/users"
+    },
+    {
+      "url": "/api/users",
+      "statusCodes": 200,
+      "request": {
+        "headers": "Accept: application/json\nAuthorization: Bearer $TOKEN"
+      }
     },
     {
       "url": "https://reqres.in/api/users/2",
@@ -986,6 +1204,28 @@
           "status": "success",
           "user": {
             "role": "admin"
+          }
+        }
+      }
+    },
+    {
+      "url": "https://api.example.com/invoices/42",
+      "response": {
+        "schema": {
+          "type": "object",
+          "required": [
+            "id",
+            "code"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "code": {
+              "type": "string",
+              "pattern": "^INV-\\d+$"
+            }
           }
         }
       }

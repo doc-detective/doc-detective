@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "startSurface",
-  "description": "Open (provision) one or more surfaces and register them by name so later steps can target them with `surface`. Three kinds: a native APP (Windows/macOS desktop by executable path, `.app` path, bundle ID, or UWP AppUserModelID; Android/iOS apps on managed emulators/simulators — macOS desktop additionally requires the Accessibility permission for the process that runs Doc Detective), a BROWSER session (opens blank and ready on the context's automation server; navigate it with a `goTo` step), or a background PROCESS (equivalent to `runShell` with `background` — both forms stay valid). An ARRAY of descriptors opens them all concurrently — the step completes when every one is ready, and device boots overlap. See docs/design/multi-surface-targeting.md and docs/design/native-app-surfaces.md.",
+  "description": "Open (provision) one or more surfaces and register them by name so later steps can target them with `surface`. Three kinds: a native APP (Windows/macOS desktop by executable path, `.app` path, bundle ID, or UWP AppUserModelID; Android/iOS apps on managed emulators/simulators — macOS desktop additionally requires the Accessibility permission for the process that runs Doc Detective), a BROWSER session (opens blank and ready on the context's automation server; navigate it with a `goTo` step), or a background PROCESS (equivalent to `runShell` with `background` — both forms stay valid). An ARRAY of descriptors opens them all concurrently — the step completes when every one is ready, and device boots overlap.",
   "anyOf": [
     {
       "title": "App descriptor",
@@ -36,18 +36,16 @@
           },
           "description": "Launch arguments (desktop apps). On macOS they pass to the app as a real argument array. On Windows they join into a single shell-style argument string for the driver, so an argument with embedded spaces must carry its own quotes (e.g. \"\\\"My File.txt\\\"\")."
         },
-        "workingDirectory": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Working directory for the launched app. Not honored by the current desktop app drivers, so a non-default value fails with guidance: on Windows the NovaWindows driver ignores it (the app inherits the driver's own working directory), and on macOS the driver launches apps through LaunchServices, which offers no working-directory control. Launch the app via runShell if the cwd matters. Reserved for when a driver gains support. Default: the run's working directory.",
-          "default": "."
-        },
         "env": {
           "type": "object",
           "additionalProperties": {
             "type": "string"
           },
           "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+        },
+        "workingDirectory": {
+          "type": "string",
+          "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
         },
         "install": {
           "type": "string",
@@ -111,23 +109,6 @@
                     "headless": {
                       "type": "boolean",
                       "description": "Run the Android emulator without a window. No-op on iOS (simulators boot without the Simulator UI on CI) and ignored where not applicable."
-                    },
-                    "orientation": {
-                      "type": "string",
-                      "enum": [
-                        "portrait",
-                        "landscape"
-                      ],
-                      "description": "Initial orientation. Reserved; validated now, not yet implemented."
-                    },
-                    "udid": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "Pin a specific device/emulator instance by UDID. Reserved; validated now, not yet implemented."
-                    },
-                    "provider": {
-                      "type": "object",
-                      "description": "Cloud device farm configuration, keyed by provider. Reserved; validated now, not yet implemented."
                     }
                   }
                 },
@@ -154,7 +135,7 @@
             "delayMs": {
               "type": "integer",
               "minimum": 0,
-              "description": "Fixed delay (ms)."
+              "description": "Wait at least this many milliseconds."
             },
             "find": {
               "description": "Wait for a specific element to exist on the app surface. Fields with no accessibility mapping on the target platform fail at runtime with the supported alternative named.",
@@ -196,6 +177,11 @@
                   "required": [
                     "elementAria"
                   ]
+                },
+                {
+                  "required": [
+                    "elementImage"
+                  ]
                 }
               ],
               "properties": {
@@ -233,18 +219,132 @@
                   "type": "object",
                   "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                   "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "boolean"
-                      }
+                    "type": [
+                      "boolean",
+                      "number",
+                      "string"
                     ]
                   }
+                },
+                "elementImage": {
+                  "$schema": "http://json-schema.org/draft-07/schema#",
+                  "title": "elementImage",
+                  "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                  "anyOf": [
+                    {
+                      "title": "Image path",
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                    },
+                    {
+                      "title": "Image (detailed)",
+                      "type": "object",
+                      "additionalProperties": false,
+                      "oneOf": [
+                        {
+                          "required": [
+                            "path"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "base64"
+                          ]
+                        }
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                        },
+                        "base64": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                        },
+                        "threshold": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "maximum": 1,
+                          "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                        },
+                        "color": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-fA-F]{6}$",
+                          "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                        }
+                      }
+                    }
+                  ],
+                  "components": {
+                    "schemas": {
+                      "path": {
+                        "title": "Image path",
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                      },
+                      "object": {
+                        "title": "Image (detailed)",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "oneOf": [
+                          {
+                            "required": [
+                              "path"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "base64"
+                            ]
+                          }
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                          },
+                          "base64": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                          },
+                          "threshold": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 1,
+                            "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                          },
+                          "color": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$",
+                            "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "examples": [
+                    "icons/save.svg",
+                    {
+                      "path": "icons/save.svg"
+                    },
+                    {
+                      "path": "chart.png",
+                      "threshold": 0.99
+                    },
+                    {
+                      "path": "icons/save.svg",
+                      "color": "#1a5fb4"
+                    },
+                    {
+                      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                    }
+                  ]
                 },
                 "elementAria": {
                   "type": "string",
@@ -256,7 +356,7 @@
         },
         "timeout": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "description": "Startup ceiling in milliseconds (launch + install + readiness).",
           "default": 60000
         }
@@ -276,10 +376,9 @@
             "chrome",
             "firefox",
             "safari",
-            "webkit",
-            "edge"
+            "webkit"
           ],
-          "description": "Browser engine to open. The session opens on the context's automation server with a blank page and registers as a surface; use a goTo step (with `surface`) to navigate it. No cross-engine fallback — the one exception is `edge`, which is Chromium and opens on the same Chrome/chromedriver stack (it registers under the `chrome` engine, and defaults its surface name to `chrome` when you don't set one)."
+          "description": "Browser engine to open. The session opens on the context's automation server with a blank page and registers as a surface; use a goTo step (with `surface`) to navigate it. There's no cross-engine fallback."
         },
         "name": {
           "type": "string",
@@ -369,13 +468,37 @@
         },
         "workingDirectory": {
           "type": "string",
-          "default": ".",
-          "description": "Working directory for the process."
+          "description": "Folder to run the process in. Omit to run in the folder you ran Doc Detective from. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead."
         },
         "tty": {
-          "type": "boolean",
           "default": false,
-          "description": "Run the process in a pseudo-terminal (PTY) instead of a pipe, so full-screen/interactive TUIs (those that check `isTTY`) render and accept keystrokes. Requires the PTY backend `@homebridge/node-pty-prebuilt-multiarch` to be installed (`npm install @homebridge/node-pty-prebuilt-multiarch`); it is not bundled, and if it is unavailable the descriptor is skipped. `stdout` and `stderr` are merged into one stream in PTY mode. PTY output includes raw ANSI escape sequences (colors, cursor movement); `waitUntil.stdio` patterns should target text that renders without interleaved control codes, or use a regex that tolerates them."
+          "description": "Run the process in a pseudo-terminal (PTY) instead of a pipe, so full-screen/interactive TUIs (those that check `isTTY`) render and accept keystrokes. `true` or `{}` uses a terminal 120 columns wide by 30 rows tall. An object with `cols` and `rows` sets the size, for TUIs whose layout depends on the width. Requires the PTY backend `@homebridge/node-pty-prebuilt-multiarch` to be installed (`npm install @homebridge/node-pty-prebuilt-multiarch`); it is not bundled, and if it is unavailable the descriptor is skipped. `stdout` and `stderr` are merged into one stream in PTY mode. PTY output includes raw ANSI escape sequences (colors, cursor movement); `waitUntil.stdio` patterns should target text that renders without interleaved control codes, or use a regex that tolerates them.",
+          "$comment": "Same shape as runShell_v3's background.tty. The boolean branch comes first so Ajv's coerceTypes keeps `\"true\"` a boolean. Ajv skips `default` inside `anyOf`, so the normalizer applies the 120/30 defaults (ADR 01167).",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "cols": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000,
+                  "default": 120,
+                  "description": "Terminal width in columns (what the process reads as `process.stdout.columns`)."
+                },
+                "rows": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000,
+                  "default": 30,
+                  "description": "Terminal height in rows (what the process reads as `process.stdout.rows`)."
+                }
+              }
+            }
+          ]
         },
         "waitUntil": {
           "$comment": "Intentionally identical to runShell_v3's background.waitUntil — both are executed by the shared waitForReady. NOT a $ref to waitUntil_v3's process shape: that shape (stdio/delayMs only) is consumed by `type`, and extending it would leak conditions `type` can't execute.",
@@ -408,7 +531,7 @@
         },
         "timeout": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "default": 60000,
           "description": "Max time in milliseconds to wait for `waitUntil` before the descriptor fails."
         }
@@ -453,18 +576,16 @@
                 },
                 "description": "Launch arguments (desktop apps). On macOS they pass to the app as a real argument array. On Windows they join into a single shell-style argument string for the driver, so an argument with embedded spaces must carry its own quotes (e.g. \"\\\"My File.txt\\\"\")."
               },
-              "workingDirectory": {
-                "type": "string",
-                "minLength": 1,
-                "description": "Working directory for the launched app. Not honored by the current desktop app drivers, so a non-default value fails with guidance: on Windows the NovaWindows driver ignores it (the app inherits the driver's own working directory), and on macOS the driver launches apps through LaunchServices, which offers no working-directory control. Launch the app via runShell if the cwd matters. Reserved for when a driver gains support. Default: the run's working directory.",
-                "default": "."
-              },
               "env": {
                 "type": "object",
                 "additionalProperties": {
                   "type": "string"
                 },
                 "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+              },
+              "workingDirectory": {
+                "type": "string",
+                "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
               },
               "install": {
                 "type": "string",
@@ -528,23 +649,6 @@
                           "headless": {
                             "type": "boolean",
                             "description": "Run the Android emulator without a window. No-op on iOS (simulators boot without the Simulator UI on CI) and ignored where not applicable."
-                          },
-                          "orientation": {
-                            "type": "string",
-                            "enum": [
-                              "portrait",
-                              "landscape"
-                            ],
-                            "description": "Initial orientation. Reserved; validated now, not yet implemented."
-                          },
-                          "udid": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "Pin a specific device/emulator instance by UDID. Reserved; validated now, not yet implemented."
-                          },
-                          "provider": {
-                            "type": "object",
-                            "description": "Cloud device farm configuration, keyed by provider. Reserved; validated now, not yet implemented."
                           }
                         }
                       },
@@ -571,7 +675,7 @@
                   "delayMs": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "Fixed delay (ms)."
+                    "description": "Wait at least this many milliseconds."
                   },
                   "find": {
                     "description": "Wait for a specific element to exist on the app surface. Fields with no accessibility mapping on the target platform fail at runtime with the supported alternative named.",
@@ -613,6 +717,11 @@
                         "required": [
                           "elementAria"
                         ]
+                      },
+                      {
+                        "required": [
+                          "elementImage"
+                        ]
                       }
                     ],
                     "properties": {
@@ -650,18 +759,132 @@
                         "type": "object",
                         "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                         "additionalProperties": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "boolean"
-                            }
+                          "type": [
+                            "boolean",
+                            "number",
+                            "string"
                           ]
                         }
+                      },
+                      "elementImage": {
+                        "$schema": "http://json-schema.org/draft-07/schema#",
+                        "title": "elementImage",
+                        "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                        "anyOf": [
+                          {
+                            "title": "Image path",
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                          },
+                          {
+                            "title": "Image (detailed)",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "oneOf": [
+                              {
+                                "required": [
+                                  "path"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "base64"
+                                ]
+                              }
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                              },
+                              "base64": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                              },
+                              "threshold": {
+                                "type": "number",
+                                "exclusiveMinimum": 0,
+                                "maximum": 1,
+                                "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                              },
+                              "color": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-fA-F]{6}$",
+                                "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                              }
+                            }
+                          }
+                        ],
+                        "components": {
+                          "schemas": {
+                            "path": {
+                              "title": "Image path",
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                            },
+                            "object": {
+                              "title": "Image (detailed)",
+                              "type": "object",
+                              "additionalProperties": false,
+                              "oneOf": [
+                                {
+                                  "required": [
+                                    "path"
+                                  ]
+                                },
+                                {
+                                  "required": [
+                                    "base64"
+                                  ]
+                                }
+                              ],
+                              "properties": {
+                                "path": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                                },
+                                "base64": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                                },
+                                "threshold": {
+                                  "type": "number",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 1,
+                                  "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                                },
+                                "color": {
+                                  "type": "string",
+                                  "pattern": "^#[0-9a-fA-F]{6}$",
+                                  "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "examples": [
+                          "icons/save.svg",
+                          {
+                            "path": "icons/save.svg"
+                          },
+                          {
+                            "path": "chart.png",
+                            "threshold": 0.99
+                          },
+                          {
+                            "path": "icons/save.svg",
+                            "color": "#1a5fb4"
+                          },
+                          {
+                            "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                          }
+                        ]
                       },
                       "elementAria": {
                         "type": "string",
@@ -673,7 +896,7 @@
               },
               "timeout": {
                 "type": "integer",
-                "minimum": 0,
+                "minimum": 1,
                 "description": "Startup ceiling in milliseconds (launch + install + readiness).",
                 "default": 60000
               }
@@ -693,10 +916,9 @@
                   "chrome",
                   "firefox",
                   "safari",
-                  "webkit",
-                  "edge"
+                  "webkit"
                 ],
-                "description": "Browser engine to open. The session opens on the context's automation server with a blank page and registers as a surface; use a goTo step (with `surface`) to navigate it. No cross-engine fallback — the one exception is `edge`, which is Chromium and opens on the same Chrome/chromedriver stack (it registers under the `chrome` engine, and defaults its surface name to `chrome` when you don't set one)."
+                "description": "Browser engine to open. The session opens on the context's automation server with a blank page and registers as a surface; use a goTo step (with `surface`) to navigate it. There's no cross-engine fallback."
               },
               "name": {
                 "type": "string",
@@ -786,13 +1008,37 @@
               },
               "workingDirectory": {
                 "type": "string",
-                "default": ".",
-                "description": "Working directory for the process."
+                "description": "Folder to run the process in. Omit to run in the folder you ran Doc Detective from. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead."
               },
               "tty": {
-                "type": "boolean",
                 "default": false,
-                "description": "Run the process in a pseudo-terminal (PTY) instead of a pipe, so full-screen/interactive TUIs (those that check `isTTY`) render and accept keystrokes. Requires the PTY backend `@homebridge/node-pty-prebuilt-multiarch` to be installed (`npm install @homebridge/node-pty-prebuilt-multiarch`); it is not bundled, and if it is unavailable the descriptor is skipped. `stdout` and `stderr` are merged into one stream in PTY mode. PTY output includes raw ANSI escape sequences (colors, cursor movement); `waitUntil.stdio` patterns should target text that renders without interleaved control codes, or use a regex that tolerates them."
+                "description": "Run the process in a pseudo-terminal (PTY) instead of a pipe, so full-screen/interactive TUIs (those that check `isTTY`) render and accept keystrokes. `true` or `{}` uses a terminal 120 columns wide by 30 rows tall. An object with `cols` and `rows` sets the size, for TUIs whose layout depends on the width. Requires the PTY backend `@homebridge/node-pty-prebuilt-multiarch` to be installed (`npm install @homebridge/node-pty-prebuilt-multiarch`); it is not bundled, and if it is unavailable the descriptor is skipped. `stdout` and `stderr` are merged into one stream in PTY mode. PTY output includes raw ANSI escape sequences (colors, cursor movement); `waitUntil.stdio` patterns should target text that renders without interleaved control codes, or use a regex that tolerates them.",
+                "$comment": "Same shape as runShell_v3's background.tty. The boolean branch comes first so Ajv's coerceTypes keeps `\"true\"` a boolean. Ajv skips `default` inside `anyOf`, so the normalizer applies the 120/30 defaults (ADR 01167).",
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "cols": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000,
+                        "default": 120,
+                        "description": "Terminal width in columns (what the process reads as `process.stdout.columns`)."
+                      },
+                      "rows": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000,
+                        "default": 30,
+                        "description": "Terminal height in rows (what the process reads as `process.stdout.rows`)."
+                      }
+                    }
+                  }
+                ]
               },
               "waitUntil": {
                 "$comment": "Intentionally identical to runShell_v3's background.waitUntil — both are executed by the shared waitForReady. NOT a $ref to waitUntil_v3's process shape: that shape (stdio/delayMs only) is consumed by `type`, and extending it would leak conditions `type` can't execute.",
@@ -825,7 +1071,7 @@
               },
               "timeout": {
                 "type": "integer",
-                "minimum": 0,
+                "minimum": 1,
                 "default": 60000,
                 "description": "Max time in milliseconds to wait for `waitUntil` before the descriptor fails."
               }
@@ -852,10 +1098,9 @@
               "chrome",
               "firefox",
               "safari",
-              "webkit",
-              "edge"
+              "webkit"
             ],
-            "description": "Browser engine to open. The session opens on the context's automation server with a blank page and registers as a surface; use a goTo step (with `surface`) to navigate it. No cross-engine fallback — the one exception is `edge`, which is Chromium and opens on the same Chrome/chromedriver stack (it registers under the `chrome` engine, and defaults its surface name to `chrome` when you don't set one)."
+            "description": "Browser engine to open. The session opens on the context's automation server with a blank page and registers as a surface; use a goTo step (with `surface`) to navigate it. There's no cross-engine fallback."
           },
           "name": {
             "type": "string",
@@ -945,13 +1190,37 @@
           },
           "workingDirectory": {
             "type": "string",
-            "default": ".",
-            "description": "Working directory for the process."
+            "description": "Folder to run the process in. Omit to run in the folder you ran Doc Detective from. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead."
           },
           "tty": {
-            "type": "boolean",
             "default": false,
-            "description": "Run the process in a pseudo-terminal (PTY) instead of a pipe, so full-screen/interactive TUIs (those that check `isTTY`) render and accept keystrokes. Requires the PTY backend `@homebridge/node-pty-prebuilt-multiarch` to be installed (`npm install @homebridge/node-pty-prebuilt-multiarch`); it is not bundled, and if it is unavailable the descriptor is skipped. `stdout` and `stderr` are merged into one stream in PTY mode. PTY output includes raw ANSI escape sequences (colors, cursor movement); `waitUntil.stdio` patterns should target text that renders without interleaved control codes, or use a regex that tolerates them."
+            "description": "Run the process in a pseudo-terminal (PTY) instead of a pipe, so full-screen/interactive TUIs (those that check `isTTY`) render and accept keystrokes. `true` or `{}` uses a terminal 120 columns wide by 30 rows tall. An object with `cols` and `rows` sets the size, for TUIs whose layout depends on the width. Requires the PTY backend `@homebridge/node-pty-prebuilt-multiarch` to be installed (`npm install @homebridge/node-pty-prebuilt-multiarch`); it is not bundled, and if it is unavailable the descriptor is skipped. `stdout` and `stderr` are merged into one stream in PTY mode. PTY output includes raw ANSI escape sequences (colors, cursor movement); `waitUntil.stdio` patterns should target text that renders without interleaved control codes, or use a regex that tolerates them.",
+            "$comment": "Same shape as runShell_v3's background.tty. The boolean branch comes first so Ajv's coerceTypes keeps `\"true\"` a boolean. Ajv skips `default` inside `anyOf`, so the normalizer applies the 120/30 defaults (ADR 01167).",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "cols": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000,
+                    "default": 120,
+                    "description": "Terminal width in columns (what the process reads as `process.stdout.columns`)."
+                  },
+                  "rows": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000,
+                    "default": 30,
+                    "description": "Terminal height in rows (what the process reads as `process.stdout.rows`)."
+                  }
+                }
+              }
+            ]
           },
           "waitUntil": {
             "$comment": "Intentionally identical to runShell_v3's background.waitUntil — both are executed by the shared waitForReady. NOT a $ref to waitUntil_v3's process shape: that shape (stdio/delayMs only) is consumed by `type`, and extending it would leak conditions `type` can't execute.",
@@ -984,7 +1253,7 @@
           },
           "timeout": {
             "type": "integer",
-            "minimum": 0,
+            "minimum": 1,
             "default": 60000,
             "description": "Max time in milliseconds to wait for `waitUntil` before the descriptor fails."
           }
@@ -1052,18 +1321,16 @@
             },
             "description": "Launch arguments (desktop apps). On macOS they pass to the app as a real argument array. On Windows they join into a single shell-style argument string for the driver, so an argument with embedded spaces must carry its own quotes (e.g. \"\\\"My File.txt\\\"\")."
           },
-          "workingDirectory": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Working directory for the launched app. Not honored by the current desktop app drivers, so a non-default value fails with guidance: on Windows the NovaWindows driver ignores it (the app inherits the driver's own working directory), and on macOS the driver launches apps through LaunchServices, which offers no working-directory control. Launch the app via runShell if the cwd matters. Reserved for when a driver gains support. Default: the run's working directory.",
-            "default": "."
-          },
           "env": {
             "type": "object",
             "additionalProperties": {
               "type": "string"
             },
             "description": "Extra environment variables for the launched app (desktop apps). Supported on macOS; not supported by the Windows driver, where any value fails with guidance (set variables in the shell that launches Doc Detective instead)."
+          },
+          "workingDirectory": {
+            "type": "string",
+            "description": "Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance."
           },
           "install": {
             "type": "string",
@@ -1127,23 +1394,6 @@
                       "headless": {
                         "type": "boolean",
                         "description": "Run the Android emulator without a window. No-op on iOS (simulators boot without the Simulator UI on CI) and ignored where not applicable."
-                      },
-                      "orientation": {
-                        "type": "string",
-                        "enum": [
-                          "portrait",
-                          "landscape"
-                        ],
-                        "description": "Initial orientation. Reserved; validated now, not yet implemented."
-                      },
-                      "udid": {
-                        "type": "string",
-                        "minLength": 1,
-                        "description": "Pin a specific device/emulator instance by UDID. Reserved; validated now, not yet implemented."
-                      },
-                      "provider": {
-                        "type": "object",
-                        "description": "Cloud device farm configuration, keyed by provider. Reserved; validated now, not yet implemented."
                       }
                     }
                   },
@@ -1170,7 +1420,7 @@
               "delayMs": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Fixed delay (ms)."
+                "description": "Wait at least this many milliseconds."
               },
               "find": {
                 "description": "Wait for a specific element to exist on the app surface. Fields with no accessibility mapping on the target platform fail at runtime with the supported alternative named.",
@@ -1212,6 +1462,11 @@
                     "required": [
                       "elementAria"
                     ]
+                  },
+                  {
+                    "required": [
+                      "elementImage"
+                    ]
                   }
                 ],
                 "properties": {
@@ -1249,18 +1504,132 @@
                     "type": "object",
                     "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                     "additionalProperties": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "boolean"
-                        }
+                      "type": [
+                        "boolean",
+                        "number",
+                        "string"
                       ]
                     }
+                  },
+                  "elementImage": {
+                    "$schema": "http://json-schema.org/draft-07/schema#",
+                    "title": "elementImage",
+                    "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                    "anyOf": [
+                      {
+                        "title": "Image path",
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                      },
+                      {
+                        "title": "Image (detailed)",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "oneOf": [
+                          {
+                            "required": [
+                              "path"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "base64"
+                            ]
+                          }
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                          },
+                          "base64": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                          },
+                          "threshold": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 1,
+                            "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                          },
+                          "color": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$",
+                            "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                          }
+                        }
+                      }
+                    ],
+                    "components": {
+                      "schemas": {
+                        "path": {
+                          "title": "Image path",
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                        },
+                        "object": {
+                          "title": "Image (detailed)",
+                          "type": "object",
+                          "additionalProperties": false,
+                          "oneOf": [
+                            {
+                              "required": [
+                                "path"
+                              ]
+                            },
+                            {
+                              "required": [
+                                "base64"
+                              ]
+                            }
+                          ],
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                            },
+                            "base64": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                            },
+                            "threshold": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "maximum": 1,
+                              "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                            },
+                            "color": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-fA-F]{6}$",
+                              "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "examples": [
+                      "icons/save.svg",
+                      {
+                        "path": "icons/save.svg"
+                      },
+                      {
+                        "path": "chart.png",
+                        "threshold": 0.99
+                      },
+                      {
+                        "path": "icons/save.svg",
+                        "color": "#1a5fb4"
+                      },
+                      {
+                        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                      }
+                    ]
                   },
                   "elementAria": {
                     "type": "string",
@@ -1272,7 +1641,7 @@
           },
           "timeout": {
             "type": "integer",
-            "minimum": 0,
+            "minimum": 1,
             "description": "Startup ceiling in milliseconds (launch + install + readiness).",
             "default": 60000
           }
@@ -1316,23 +1685,6 @@
           "headless": {
             "type": "boolean",
             "description": "Run the Android emulator without a window. No-op on iOS (simulators boot without the Simulator UI on CI) and ignored where not applicable."
-          },
-          "orientation": {
-            "type": "string",
-            "enum": [
-              "portrait",
-              "landscape"
-            ],
-            "description": "Initial orientation. Reserved; validated now, not yet implemented."
-          },
-          "udid": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Pin a specific device/emulator instance by UDID. Reserved; validated now, not yet implemented."
-          },
-          "provider": {
-            "type": "object",
-            "description": "Cloud device farm configuration, keyed by provider. Reserved; validated now, not yet implemented."
           }
         }
       }

@@ -469,7 +469,7 @@ export async function runSdkInstallWithRetry(
       if (attempt >= maxAttempts || !isTransientSdkError(message)) throw error;
       logger(
         `Transient Android SDK download error (attempt ${attempt}/${maxAttempts}); retrying: ${message}`,
-        "warn"
+        "warning"
       );
       await sleep(sdkRetryBackoffMs(attempt));
     }
@@ -559,7 +559,7 @@ export async function ensureJava(deps: {
 
   log(
     `No Java runtime found for sdkmanager/avdmanager. Downloading a portable Temurin JRE ${JRE_FEATURE_VERSION} into the Doc Detective cache — this is a one-time download.`,
-    "warn"
+    "warning"
   );
   try {
     const javaHome = await deps.bootstrapJava(deps.cacheJreRoot);
@@ -577,11 +577,16 @@ export async function ensureJava(deps: {
  * is printed and the caller exits non-zero, matching Doc Detective's
  * prompt-averse CLI style. Java (JRE 17+) is required for sdkmanager/avdmanager
  * and checked up front.
+ *
+ * `toolsOnly` stops after platform-tools and the emulator: no system image, no
+ * AVD, nothing recorded. The Android preflight uses it to repair an SDK that
+ * has its images but no emulator package (ADR 01215).
  */
 export async function installAndroid({
   yes = false,
   force = false,
   dryRun = false,
+  toolsOnly = false,
   osVersion,
   deviceType,
   ctx = {},
@@ -590,6 +595,7 @@ export async function installAndroid({
   yes?: boolean;
   force?: boolean;
   dryRun?: boolean;
+  toolsOnly?: boolean;
   osVersion?: string;
   deviceType?: string;
   ctx?: CacheDirContext;
@@ -633,7 +639,7 @@ export async function installAndroid({
     for (const action of plan.actions) {
       logger(`  - ${describeAction(action)}`, "info");
     }
-    if (plan.blocked) logger(`  ! ${plan.blocked}`, "warn");
+    if (plan.blocked) logger(`  ! ${plan.blocked}`, "warning");
     if (needAvailable && !plan.systemImage) {
       logger(
         "  (a matching system image may become available after `sdkmanager --list`; rerun with --yes to install)",
@@ -731,6 +737,7 @@ export async function installAndroid({
     await runSdkInstallWithRetry(run, sdkmanager, [sdkArg, pkg], {}, retryDeps);
     reports.push({ kind: "android", assetId: pkg, action: "installed" });
   }
+  if (toolsOnly) return reports;
 
   // 4. Resolve the system image: an installed match first, else query what's
   //    available (`sdkmanager --list`) and install it.
@@ -763,7 +770,7 @@ export async function installAndroid({
     if (!isSystemImageComplete(sdkRoot, systemImage, fsDeps)) {
       logger(
         `Installed system image ${systemImage} looks incomplete; wiping and reinstalling…`,
-        "warn"
+        "warning"
       );
       wipeSystemImage(sdkRoot, systemImage, fsDeps);
       await runSdkInstallWithRetry(run, sdkmanager, [sdkArg, systemImage], {}, retryDeps);

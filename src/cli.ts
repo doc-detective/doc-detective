@@ -1,150 +1,98 @@
 import { runTests, awaitTelemetryFlush } from "./core/index.js";
-import { shouldFailRun } from "./core/utils.js";
+import { localUrlPolicy } from "./core/utils.js";
+import { CommanderError } from "commander";
 import {
-  buildYargs,
   setConfig,
-  outputResults,
   setMeta,
   getVersionData,
   log,
   logLevelEnabled,
   getResolvedTestsFromEnv,
   reportResults,
+  loadProjectEnv,
+  readStdinInputs,
+  writeResultsFile,
+  discoverConfigPath,
   isDebugRequested,
 } from "./utils.js";
-import { installAgentsCommand } from "./agents/command.js";
-import { maybeShowHint } from "./hints/index.js";
-import { installCommand } from "./runtime/installCommand.js";
-import { lspCommand } from "./lsp/command.js";
-import { printDebug, defaultDebugDir } from "./debug/index.js";
-import { debugCommand } from "./debug/command.js";
+import { buildProgram } from "./cliProgram.js";
+import { finishRun, publishResults } from "./finishRun.js";
+import { applyColorFlags, applyInputFlag, diag, reportCrash, showRunProgress } from "./cliOutput.js";
+import { runProgress } from "./core/progress.js";
+import { setRunCacheDir } from "./runtime/cacheDir.js";
+import type { Logger } from "./runtime/loader.js";
+import { updateCheckAllowed } from "./envFlag.js";
 import { argv as processArgv } from "node:process";
-import path from "node:path";
-import fs from "node:fs";
-import { createRequire } from "node:module";
-
-const cliRequire = createRequire(import.meta.url);
+import { ownVersion } from "./runtime/heavyDeps.js";
 
 // Run
-setMeta();
 main(processArgv).catch((err) => {
-  // yargs' .fail handler prints usage + message; this catches anything that
-  // escapes (including our rethrown errors) so the process exits non-zero.
+  // Catches anything main() rethrows, so the process exits non-zero.
   // c8 ignore: the `?? err` / `|| err` fallback branches (err nullish, or a
   // non-Error thrown value without a `.message`) are structurally dead under
-  // every current throw site — setConfig() always rejects with a real Error,
-  // and the yargs `.fail` handler in main() always does `throw new
-  // Error(msg)` — so `err` here is always a real Error with a non-empty
-  // `.message`. Defensive fallback for future throw sites, not reachable today.
-  console.error(err?.message || err); /* c8 ignore line - defensive fallback for a non-Error/nullish rejection; unreachable under every current throw site (see comment above) */
-  process.exit(1);
+  // every current throw site — setConfig() always rejects with a real Error —
+  // so `err` here is always a real Error with a non-empty `.message`. Defensive
+  // fallback for future throw sites, not reachable today.
+  // A mistake in a command gets its message. A bug gets a bug report. Reaching
+  // here with one of these types means a defect in Doc Detective, not bad input.
+  if (err instanceof TypeError || err instanceof ReferenceError || err instanceof RangeError) {
+    reportCrash(err, { version: ownVersion() });
+  } else {
+    diag(`Error: ${err?.message || err}`);
+  }
+  process.exit(2);
 });
 
 async function main(argv: string[]) {
-  await buildYargs(argv)
-    .command({
-      command: "$0",
-      describe: "Run Doc Detective tests (default).",
-      handler: runTestsHandler,
-    })
-    .command({
-      // Preserved for back-compat with the `runTests` npm script and any
-      // existing CI invocations. Runs the same handler as the default.
-      command: "runTests",
-      describe: false,
-      handler: runTestsHandler,
-    })
-    // Hidden alias kept for back-compat with existing scripts and docs:
-    // `doc-detective install-agents` still works, undocumented, and delegates
-    // to the same implementation as `doc-detective install agents`.
-    .command({ ...installAgentsCommand, describe: false } as any)
-    .command(installCommand as any)
-    .command(lspCommand as any)
-    .command(debugCommand)
-    .strict()
-    .demandCommand(0)
-    // Suppress yargs' default help-dump on failure; surface the concrete error
-    // message instead. The top-level .catch() prints it and sets exit code.
-    .fail((msg: string, err: Error | undefined) => {
-      if (err) throw err;
-      throw new Error(msg);
-    })
-    .parseAsync();
-}
-
-// Legacy "run tests" flow — unchanged behavior when no subcommand is given.
-async function runTestsHandler(args: any) {
-  // Get .doc-detective JSON or YAML config, if it exists, preferring a config arg if provided
-  const configPathJSON = path.resolve(process.cwd(), ".doc-detective.json");
-  const configPathYAML = path.resolve(process.cwd(), ".doc-detective.yaml");
-  const configPathYML = path.resolve(process.cwd(), ".doc-detective.yml");
-  // Treat any non-empty `--config` as authoritative (resolved to an
-  // absolute path). A mistyped path then fails deterministically via
-  // setConfig rather than silently falling back to auto-discovery.
-  const hasExplicitConfig =
-    typeof args.config === "string" && args.config.trim().length > 0;
-  const configPath = hasExplicitConfig
-    ? path.resolve(args.config.trim())
-    : fs.existsSync(configPathJSON)
-    ? configPathJSON
-    : fs.existsSync(configPathYAML)
-    ? configPathYAML
-    : fs.existsSync(configPathYML)
-    ? configPathYML
-    : null;
-
-  // Detect env-var debug intent before setConfig so we can still emit
-  // the diagnostic dump when validation fails. `isDebugRequested`
-  // reads `process.env.DOC_DETECTIVE_DEBUG`. Users who want diagnostic
-  // output on the CLI should prefer the dedicated `doc-detective
-  // debug` subcommand (which also supports `--include-env`); this
-  // env-var path stays as the CI-friendly trigger.
-  const debugRequested = isDebugRequested();
-
-  // Set config
-  let config: any;
+  applyColorFlags(argv);
+  setMeta();
+  // Conflicting local-URL switches are a usage error for every command
+  // (ADR 01162). The library throws; the CLI reports it and exits 2. Help
+  // and version still answer, since people reach for them to diagnose it.
+  const args = argv.slice(2);
+  const wantsHelpOrVersion =
+    args[0] === "help" || args.some((arg) => ["--help", "-h", "--version"].includes(arg));
   try {
-    config = await setConfig({ configPath: configPath, args: args });
-  } catch (err: any) {
-    if (debugRequested) {
-      // Build a minimal stub config so the dump can still render.
-      // `printDebug` tolerates undefined fields; the configError banner
-      // surfaces the underlying validation message.
-      const stubConfig: any = {
-        logLevel: typeof args.logLevel === "string" ? args.logLevel : "info",
-        input: typeof args.input === "string" ? args.input : ".",
-      };
-      await printDebug({
-        config: stubConfig,
-        configPath: configPath,
-        configError: err instanceof Error ? err : new Error(String(err)),
-        outDir: defaultDebugDir(),
-        args,
-      });
-      // The env-var dump replaced a real test run; a broken config must
-      // still fail the process so CI doesn't go green on an unran suite.
-      process.exitCode = 1;
+    if (!wantsHelpOrVersion) localUrlPolicy();
+  } catch (error: any) {
+    log(error.message, "error");
+    process.exitCode = 2;
+    return;
+  }
+  try {
+    await buildProgram({ runTests: runTestsHandler }).parseAsync(applyInputFlag(argv));
+  } catch (err) {
+    // exitOverride makes commander throw on every terminating condition,
+    // including --help and --version. Commander has already written any message.
+    // process.exitCode, not process.exit(), so queued stderr writes still flush.
+    if (err instanceof CommanderError) {
+      // Commander exits 1 on usage errors. The contract's usage code is 2.
+      process.exitCode = err.exitCode === 0 ? 0 : 2;
       return;
     }
     throw err;
   }
+}
 
-  // Diagnostic dump — fires when DOC_DETECTIVE_DEBUG is truthy. The
-  // env-var path intentionally does NOT enable --include-env; users
-  // who want the full process.env must run `doc-detective debug
-  // --include-env` explicitly. (There is no config-file equivalent —
-  // the `debug` config field is deprecated and ignored; diagnostics live
-  // behind this env var and the `debug` subcommand.)
-  if (debugRequested) {
-    await printDebug({
-      config,
-      configPath,
-      configError: null,
-      outDir: defaultDebugDir(),
-      args,
-    });
-    return;
-  }
+// Legacy "run tests" flow — unchanged behavior when no subcommand is given.
+async function runTestsHandler(args: any) {
+  await loadProjectEnv(args);
+  await readStdinInputs(args);
+
+  // Set config
+  // An invalid config carries AJV's raw errors as its cause. With -d, they go
+  // out at debug level before the summary the top-level catch prints.
+  const debugConfigErrors = (error: any) => {
+    if (error?.cause && (args.debug || args.logLevel === "debug" || isDebugRequested())) {
+      log(`CLI:CONFIG ERRORS: ${String(error.cause).trim()}`, "debug", { logLevel: "debug" });
+    }
+    throw error;
+  };
+  const config: any = await setConfig({ configPath: discoverConfigPath(args), args: args }).catch(debugConfigErrors);
+  // One cache for every runtime lookup in this run, now that the flag, the
+  // environment, and the config files have had their say. Held in process,
+  // so steps' child processes don't inherit it.
+  setRunCacheDir(config.cacheDir);
 
   // Guard the pretty-print dumps behind a cheap level check so the (large)
   // JSON.stringify only runs when the debug message would actually print.
@@ -158,9 +106,10 @@ async function runTestsHandler(args: any) {
   }
 
   // Self-update on startup. Honors config.autoUpdate (schema default true),
-  // DOC_DETECTIVE_SKIP_AUTO_UPDATE=1 (set by the re-execed child to prevent
-  // loops, and by Docker images), and process.env.CI (CI environments
-  // should pin their version explicitly — surprise updates in CI are bad).
+  // which DOC_DETECTIVE_SKIP_AUTO_UPDATE=1 turns off in setConfig (Docker
+  // images set it), process.env.CI (CI environments should pin their version
+  // explicitly — surprise updates in CI are bad), and the internal re-exec
+  // marker, which no flag overrides, so an updated child never loops.
   //
   // The registry check (`checkForUpdate`, up to a 3s round-trip) is STARTED
   // here but not awaited: it runs concurrently with input detection /
@@ -182,19 +131,13 @@ async function runTestsHandler(args: any) {
   // module's own (separately covered) tests. The join-inside-runTests seam is
   // covered directly in test/cli-index-adapters-coverage.test.js.
   let updateJoin: (() => Promise<void>) | undefined;
-  if (
-    config.autoUpdate !== false &&
-    !process.env.DOC_DETECTIVE_SKIP_AUTO_UPDATE &&
-    !process.env.CI
-  ) {
+  if (updateCheckAllowed(config)) {
     /* c8 ignore start - self-update: real registry HTTP + real process re-exec via process.exit; no injectable seam at this call site (see comment above) */
     // Route the self-update module's logs through the CLI's existing log()
-    // helper so config.logLevel is respected. Map "warn" → "warning".
-    const cliLogger = (msg: string, level: string = "info") => {
-      const mapped = level === "warn" ? "warning" : level;
-      log(msg, mapped, config);
-    };
-    const currentVersion: string = cliRequire("../package.json").version;
+    // helper so config.logLevel is respected.
+    // Typed as the runtime's Logger: its LogLevel has no "warn", which log() would drop.
+    const cliLogger: Logger = (msg, level = "info") => log(msg, level, config);
+    const currentVersion = ownVersion();
     // Kick off the registry check now, concurrently with the detection /
     // resolution work that runTests is about to do. Self-contained error
     // handling so a rejected promise never becomes an unhandled rejection.
@@ -231,15 +174,31 @@ async function runTestsHandler(args: any) {
   const apiConfig = api?.apiConfig || null;
 
   // Run tests
-  const output = config.output;
-  const results = resolvedTests
-    ? await runTests(config, { resolvedTests, updateJoin })
-    : await runTests(config, { updateJoin });
+  // Progress is for people, so it follows the same switch as other info output.
+  const stopProgress = logLevelEnabled("info", config)
+    ? await showRunProgress(runProgress)
+    : () => {};
+  const results = await (resolvedTests
+    ? runTests(config, { resolvedTests, updateJoin })
+    : runTests(config, { updateJoin })
+  )
+    .catch(debugConfigErrors)
+    .finally(stopProgress);
 
-  // Dry-run already emitted the resolved-tests JSON inside runTests().
+  // A dry run prints the resolved test plan here; runTests() only returns it.
   // Skip both reporters (which assume executed-result shape) and the
-  // orchestration-API report-back path.
+  // orchestration-API report-back path. `--output` gets the plan too.
   if (config.dryRun) {
+    writeResultsFile(config.output, results);
+    // An empty shard of a non-empty run still has a plan: its `shard` object.
+    // So does a run whose change affected none of its specs (ADR 01295).
+    if (results?.specs?.length > 0 || results?.shard?.runSpecs > 0 || results?.affected?.runSpecs > 0) {
+      console.log(JSON.stringify(results, null, 2));
+    } else if (config.exitOnFail !== false) {
+      // Dry runs silence logs to keep stdout clean, so say why there's no plan.
+      console.error("No tests found, so there's no test plan to print.");
+      process.exitCode = 2;
+    }
     return;
   }
 
@@ -259,22 +218,12 @@ async function runTestsHandler(args: any) {
     await reportResults({ apiConfig, results });
     /* c8 ignore stop */
   } else {
-    // Output results — config.reporters (populated from args.reporters by
-    // setConfig) is the source of truth for which reporters run.
-    await outputResults(config, output, results, { command: "runTests" });
-    // Optionally print one contextual hint after the reporters finish.
-    // Wrapped in its own try/catch internally — never throws.
-    await maybeShowHint(config, results);
+    await publishResults(config, results, "runTests");
   }
 
-  // Opt-in gate: exit 1 on spec failures. Non-obvious WHY — the CLI otherwise
-  // exits 0 even on FAIL (the fail-the-build call has historically lived in CI
-  // wrappers like the GitHub Action), so this flag is what lets any CI gate on
-  // the exit code. The `!process.exitCode` guard preserves any non-zero code an
-  // earlier stage already set instead of overwriting it with 1.
-  if (config.exitOnFail && !process.exitCode && shouldFailRun(results)) {
-    process.exitCode = 1;
-  }
+  finishRun(config, results, {
+    noInputHint: !results?.shard && !results?.affected && !args.input && !args.inputs?.length,
+  });
 
   // Join the telemetry flush started inside runTests. Awaited only NOW — after
   // reporters + hint — so the PostHog round-trip overlaps that I/O instead of

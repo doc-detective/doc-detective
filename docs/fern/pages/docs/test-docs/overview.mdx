@@ -11,7 +11,9 @@ Doc Detective tests your documentation by running the procedures it describes an
 
 ## Where your tests live
 
-Write your docs however you like. You can keep tests **inline** in a source file, let Doc Detective **detect** them from your prose, or maintain them as **standalone** spec files. Start with these regardless of which interface your procedures drive.
+Write your docs however you like. You can keep tests **inline** in a source file, let Doc Detective **detect** them from your prose, or maintain them as **standalone** spec files. Start with these regardless of which interface your procedures drive. Once a test passes, Doc Detective can [write a "Last verified on" date](/docs/test-docs/last-verified-on) into any page that names the test's `testId` or `specId`.
+
+To find the procedure steps, code blocks, links, and images that no test covers yet, run [`doc-detective audit`](/docs/test-docs/audit-test-coverage). It runs no tests and exits 0 whatever the coverage, so it reports gaps without failing a build.
 
 ## Test UI procedures
 
@@ -23,4 +25,4 @@ For docs that show commands, code samples, and API calls. Run shell and code ste
 
 ## Across formats and surfaces
 
-All of the above works across input formats, including Markdown, DITA, AsciiDoc, HTML, and custom formats. Contexts extend it across platforms and browsers, so the same docs stay correct everywhere they run.
+All of the above works across input formats, including Markdown, DITA, AsciiDoc, HTML, reStructuredText, Gherkin, and custom formats. Contexts extend it across platforms and browsers, so the same docs stay correct everywhere they run.

@@ -1,8 +1,11 @@
-import { log } from "./utils.js";
+import { log } from "./portable/helpers.js";
+import { getHost } from "./portable/host.js";
+import { interpretExpression, UnsupportedExpression } from "./portable/interpretExpression.js";
 // const { JSONPath } = require("jsonpath-plus");
 // const xpath = require("xpath");
 // const { DOMParser } = require("xmldom");
 import jq from "jq-web";
+import { totp, waitForFreshTotpWindow } from "./totp.js";
 
 /**
  * Shared pattern source for a $$ meta-value token (the part after "$$"),
@@ -22,6 +25,10 @@ import jq from "jq-web";
  * token. This is acceptable: conditions use spaced comparison/word operators,
  * so a token-adjacent `-` is intended to be part of the id, not subtraction.
  */
+// What makes a condition more than plain text: a `$$` reference, an operator, or
+// a helper call.
+const CONDITION_SYNTAX = /\$\$|==|!=|<|>|&&|\|\||!|\b(?:contains|oneOf|matches|jq|extract|totp)\b/;
+
 const META_TOKEN_SOURCE = "\\$\\$([\\w.\\[\\]\\-~]+(?:#\\/[\\w\\/\\[\\]]+)*)";
 
 /**
@@ -35,8 +42,8 @@ async function resolveExpression({ expression, context, allowOperators = false }
   try {
     return await resolveExpressionOrThrow({ expression, context, allowOperators });
   } catch (error: any) {
-    // Back-compat swallow for the STANDALONE path (step.variables and any direct
-    // caller): a malformed/failing expression degrades to its literal input text
+    // Back-compat swallow for direct callers. Conditions and step.variables call
+    // resolveExpressionOrThrow instead (ADR 01151). For the rest, a malformed/failing expression degrades to its literal input text
     // rather than crashing the step. Logged at "warning" (an intentional swallow,
     // not a surfaced failure). The embedded {{...}} loop does NOT rely on this —
     // it calls resolveExpressionOrThrow directly so it can preserve the author's
@@ -73,16 +80,19 @@ async function resolveExpressionOrThrow({ expression, context, allowOperators = 
 
   // First check if this is a string with embedded expressions {{...}}
   if (expression.includes("{{") && expression.includes("}}")) {
-    return await resolveEmbeddedExpressions(expression, context);
+    return await resolveEmbeddedExpressions(expression, context, allowOperators);
   }
 
   // For standalone expressions, replace all meta values
   let resolvedExpression = replaceMetaValues(expression, context, allowOperators);
 
-  // Check if the expression is a single meta value with no operators
+  // An expression with meta values and no operators of its own is data: return
+  // what it resolved to. Check the author's expression, not the resolved one,
+  // so operator-like text inside a value, such as `(x = 1) == 1` from a step's
+  // output or an environment variable, is never compiled and run.
   if (
     resolvedExpression !== expression &&
-    !containsOperators(resolvedExpression, allowOperators)
+    !containsOperators(expression, allowOperators)
   ) {
     return resolvedExpression;
   }
@@ -114,11 +124,12 @@ function replaceMetaValues(expression: string, context: any, allowOperators: boo
   // Shares META_TOKEN_SOURCE with hasUnresolvedMetaReference so they can't drift.
   const metaValueRegex = new RegExp(META_TOKEN_SOURCE, "g");
 
-  let result: any = expression;
-  let match;
   const hasOperators = containsOperators(expression, allowOperators);
 
-  while ((match = metaValueRegex.exec(expression)) !== null) {
+  // One pass over the authored expression: an inserted value is never scanned
+  // again, so a value that looks like a `$$` reference can't pull a second
+  // value into the code (ADR 01264).
+  return expression.replace(metaValueRegex, (...match: any[]) => {
     const metaValuePath = match[1];
     const metaValue = getMetaValue(metaValuePath, context);
 
@@ -161,15 +172,12 @@ function replaceMetaValues(expression: string, context: any, allowOperators: boo
         replaceValue = metaValue.toString();
       }
 
-      // Use a function replacer so "$" sequences in the resolved value (e.g. a
-      // string containing "$$foo" or "$&") are inserted literally rather than
-      // being interpreted as String.replace special replacement patterns.
-      const literalReplacement = replaceValue;
-      result = result.replace(match[0], () => literalReplacement);
+      // The function replacer inserts "$" sequences in the value (e.g. "$$foo"
+      // or "$&") literally rather than as String.replace patterns.
+      return replaceValue;
     }
-  }
-
-  return result;
+    return match[0];
+  });
 }
 
 /**
@@ -271,7 +279,7 @@ function resolvePathTemplateVariables(path: string, context: any): string {
  * @param {object} context - Context object containing values for evaluation.
  * @returns {string} - The string with embedded expressions replaced with their evaluated values.
  */
-async function resolveEmbeddedExpressions(str: any, context: any): Promise<any> {
+async function resolveEmbeddedExpressions(str: any, context: any, isCondition: boolean = false): Promise<any> {
   /* c8 ignore next 3 - defensive: the only caller (resolveExpressionOrThrow) already guards typeof !== "string" before reaching here */
   if (typeof str !== "string") {
     return str;
@@ -302,6 +310,9 @@ async function resolveEmbeddedExpressions(str: any, context: any): Promise<any> 
         parts.push(String(resolvedExpression));
       }
     } catch (error: any) {
+      // Kept as text, a condition would read as true. A host that compiles
+      // expressions keeps the text, as it always has (ADR 01303).
+      if (isCondition && !getHost().compileExpression) throw error;
       log(
         `Could not evaluate embedded expression '${m[1]}'; preserving it verbatim: ${error.message}`,
         "warning"
@@ -358,7 +369,7 @@ function containsOperators(expression: string, allowOperators: boolean = false):
   // Function-call operators are ALWAYS active (today's behavior). These are used
   // by the default resolveExpression path (variables, interpolation) and must
   // remain unchanged regardless of allowOperators.
-  const functionOperatorRegex = /jq\(|extract\(/;
+  const functionOperatorRegex = /jq\(|extract\(|totp\(/;
   if (functionOperatorRegex.test(expression)) {
     return true;
   }
@@ -391,12 +402,27 @@ function containsOperators(expression: string, allowOperators: boolean = false):
   return false;
 }
 
-// Compiled-evaluator cache for evaluateExpression. `new Function(...)` is a
-// full parse + JIT compile; the same (argNames, preprocessed-source) pair
+// Compiled-evaluator caches for evaluateExpression, one per host's compiler: the
+// CLI's `new Function`, or the interpreter (ADR 01303). Compiling is a full
+// parse, and in the CLI a JIT compile too; the same (argNames, preprocessed-source) pair
 // always yields an identical function body, so caching it removes the
 // per-evaluation compile cost for conditional/routed steps that re-evaluate
 // the same expressions. See the keying rationale at the construction site.
-const compiledEvaluatorCache = new Map<string, Function>();
+// Logs a failed evaluation. `full` quotes substituted values, which can hold data
+// a page's reader shouldn't find in the console. So only a host that compiles
+// expressions, the CLI, shows it. Another gets the kind of problem, from the error.
+function logFailure(full: string, what: string, error: any): void {
+  const reason =
+    error instanceof SyntaxError
+      ? "a pattern in it isn't a valid regular expression."
+      : error instanceof TypeError
+        ? "a value in it is missing, or isn't the type it needs."
+        : "it failed while running.";
+  log(getHost().compileExpression ? full : `Couldn't ${what}: ${reason}`, "error");
+}
+
+type Compile = (names: string[], source: string) => (...values: any[]) => any;
+const compiledEvaluators = new WeakMap<Compile, Map<string, ReturnType<Compile>>>();
 
 /**
  * Evaluates an expression containing operators.
@@ -405,6 +431,9 @@ const compiledEvaluatorCache = new Map<string, Function>();
  * @returns {*} - The result of the evaluation.
  */
 async function evaluateExpression(expression: string, context: any): Promise<any> {
+  const loadedJq: any = /\bjq\(/.test(expression) ? await jq : undefined;
+  // Like jq above: wait here so totp() below stays synchronous.
+  if (/\btotp\(/.test(expression)) await waitForFreshTotpWindow();
   try {
     // Handle special operators that aren't valid JS syntax
     expression = preprocessExpression(expression);
@@ -453,39 +482,42 @@ async function evaluateExpression(expression: string, context: any): Promise<any
             return match ? match[0] : null; // Full match or null if no match
           }
         } catch (e: any) {
-          log(`Regex extraction error: ${e.message}`, "error");
+          logFailure(`Regex extraction error: ${e.message}`, "run `extract()`", e);
           return null;
         }
       },
-      // jq-web resolves to the module, then jq.json(...) does the query. A bad
-      // query REJECTS asynchronously, so a synchronous try/catch here could never
-      // catch it (it was dead code, #425). Let the rejection propagate: the
-      // awaiting resolveExpressionOrThrow surfaces it, so the embedded loop
-      // preserves the original {{...}}. (The condition path — evaluateAssertion —
-      // still calls the swallowing resolveExpression boundary, so a jq error
-      // there is unchanged by this PR; reconciling that path is out of scope.)
-      jq: (json: any, query: string) =>
-        jq.then((j: any) => {
-          // jq-web is an emscripten/WASM build of jq. On a jq COMPILE error
-          // (e.g. an invalid query) its runtime leaks jq's own exit code (3)
-          // into process.exitCode as a side effect — which would make the host
-          // process exit non-zero even though the rejection is handled and the
-          // original {{...}} is preserved (#423/#424). The clobber happens
-          // during the synchronous j.json() WASM call (as it throws), so snapshot
-          // and restore process.exitCode around it: a gracefully-handled bad
-          // jq() query must never redden the caller's exit code.
-          const prevExitCode = process.exitCode;
-          try {
-            return j.json(json, query);
-          } finally {
-            if (process.exitCode !== prevExitCode) {
-              process.exitCode = prevExitCode;
-            }
+      // jq-web loads asynchronously, so it's awaited above, and this runs
+      // synchronously: `jq(...) == 1` then compares the value, not a Promise. A
+      // bad query throws. It's marked so the catch below rethrows it, which lets
+      // the embedded loop preserve the original {{...}} and a condition be false.
+      jq: (json: any, query: string) => {
+        // jq-web is an emscripten/WASM build of jq. On a jq COMPILE error (e.g.
+        // an invalid query) its runtime leaks jq's own exit code (3) into
+        // process.exitCode as a side effect. A handled bad query must never
+        // redden the caller's exit code, so snapshot and restore it.
+        const proc = (globalThis as any).process;
+        const prevExitCode = proc?.exitCode;
+        try {
+          return loadedJq.json(json, query);
+        } catch (error: any) {
+          throw Object.assign(error, { rethrow: true });
+        } finally {
+          if (proc && proc.exitCode !== prevExitCode) {
+            proc.exitCode = prevExitCode;
           }
-        }),
+        }
+      },
+      // A bad secret throws; rethrown below like jq's so {{...}} stays verbatim.
+      totp: (secret: string) => {
+        try {
+          return totp(secret);
+        } catch (error: any) {
+          throw Object.assign(error, { rethrow: true });
+        }
+      },
     };
 
-    // Use Function constructor for safer evaluation. The expression's string
+    // The expression's string
     // literals are already escaped at construction — masked user literals are
     // restored verbatim as valid JS source, and the `matches /regex/` pattern
     // escapes its own backslashes/quotes. A previous blunt global
@@ -504,17 +536,18 @@ async function evaluateExpression(expression: string, context: any): Promise<any
     // function compiled for a different order.
     const argNames = Object.keys(evalContext);
     const cacheKey = `${argNames.join(",")} ${expression}`;
-    let evaluator = compiledEvaluatorCache.get(cacheKey);
+    const compile = getHost().compileExpression ?? interpretExpression;
+    let cache = compiledEvaluators.get(compile);
+    if (!cache) compiledEvaluators.set(compile, (cache = new Map()));
+    let evaluator = cache.get(cacheKey);
     if (!evaluator) {
-      evaluator = new Function(...argNames, `return ${expression};`);
-      compiledEvaluatorCache.set(cacheKey, evaluator);
+      evaluator = compile(argNames, expression);
+      cache.set(cacheKey, evaluator);
     }
     return evaluator(...Object.values(evalContext));
   } catch (error: any) {
-    log(
-      `Error evaluating expression '${expression}': ${error.message}`,
-      "error"
-    );
+    if (error?.rethrow) throw error;
+    logFailure(`Error evaluating expression '${expression}': ${error.message}`, "evaluate an expression", error);
     return undefined;
   }
 }
@@ -724,7 +757,9 @@ function preprocessExpression(expression: string): string {
   // Handle unquoted identifiers on both sides of comparisons
   // First handle unquoted identifiers on the right side of comparisons
   expression = expression.replace(
-    /(==|!=|>|>=|<|<=)\s+([A-Za-z]\w*)(?!\s*[\(\.\[])/g,
+    // `\w|` in the lookahead stops backtracking into a name: without it,
+    // `== totp(` matched "tot" and became `== "tot"p(`.
+    /(==|!=|>|>=|<|<=)\s+([A-Za-z]\w*)(?!\w|\s*[\(\.\[])/g,
     (match: string, operator: string, word: string) => {
       // Skip JavaScript keywords that might be valid in expressions
       const jsKeywords = [
@@ -799,12 +834,12 @@ async function evaluateAssertion(assertion: any, context: any): Promise<boolean>
     ) {
       log(
         `Condition '${assertion}' has an unresolved meta value; treating as false.`,
-        "debug"
+        "warning"
       );
       return false;
     }
 
-    const resolvedAssertion = await resolveExpression(
+    const resolvedAssertion = await resolveExpressionOrThrow(
       {expression: assertion,
       context: context,
       allowOperators: true}
@@ -819,12 +854,27 @@ async function evaluateAssertion(assertion: any, context: any): Promise<boolean>
     if (resolvedAssertion === "true") return true;
     if (resolvedAssertion === "false") return false;
 
+    // Nothing found.
+    if (resolvedAssertion === null || resolvedAssertion === "null") return false;
+
+    // Text with nothing to evaluate, like an unset `$VAR`, isn't a check.
+    if (typeof assertion === "string" && !CONDITION_SYNTAX.test(assertion)) {
+      log(`Condition '${assertion}' has nothing to evaluate; treating as false.`, "warning");
+      return false;
+    }
+
     // Otherwise evaluate it
     return !!resolvedAssertion;
   } catch (error: any) {
+    if (error instanceof UnsupportedExpression) {
+      // As the author wrote it: a guard binds `$NAME` as `$$env.NAME`.
+      const authored = String(assertion).replace(/\$\$env\.(?=\w)/g, "$$");
+      log(`Couldn't evaluate \`${authored}\`: ${error.message}`, "error");
+      return false;
+    }
     log(`Error evaluating assertion '${assertion}': ${error.message}`, "error");
     return false;
   }
 }
 
-export { resolveExpression, evaluateAssertion, getMetaValue, replaceMetaValues };
+export { resolveExpression, resolveExpressionOrThrow, evaluateAssertion, getMetaValue, replaceMetaValues };

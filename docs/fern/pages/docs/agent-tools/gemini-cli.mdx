@@ -15,10 +15,12 @@ Set up Doc Detective agent tools with Gemini CLI to test your documentation usin
 From any project directory, run:
 
 ```bash
-npx doc-detective install-agents --agent gemini
+npx doc-detective@5 install agents --agent gemini
 ```
 
-This invokes `gemini extensions install ... --auto-update --consent --skip-settings` under the hood, which installs the extension non-interactively and keeps it current on future Gemini CLI launches. Re-run to update to the latest version. The command is idempotent and prints "already up to date" when nothing has changed.
+This invokes `gemini extensions install ... --ref v2 --auto-update --consent --skip-settings` under the hood. It installs the extension non-interactively and keeps it current on future Gemini CLI launches. The `--ref` flag selects the agent-tools ref that matches your Doc Detective version. For which ref that is, see [`install agents`](/reference/reference/cli/install#install-agents). Re-run to update to the latest version. The command is idempotent and prints "already up to date" when nothing has changed.
+
+An extension installed before Doc Detective 5 keeps updating from the agent-tools default branch. To pin it, see [Pin a Gemini CLI or Qwen Code install made before Doc Detective 5](/reference/reference/cli/install#pin-a-gemini-cli-or-qwen-code-install-made-before-doc-detective-5).
 
 Useful flags:
 
@@ -30,14 +32,14 @@ Gemini CLI installs extensions user-globally, so the `--scope` flag has no effec
 
 ### Fallback installation
 
-If `npx doc-detective install-agents` isn't an option, install the extension directly with `gemini extensions install`:
+If `npx doc-detective install agents` isn't an option, install the extension directly with `gemini extensions install`:
 
 ```bash
-gemini extensions install https://github.com/doc-detective/agent-tools.git --auto-update
+gemini extensions install https://github.com/doc-detective/agent-tools.git --ref v2 --auto-update
 gemini
 ```
 
-The `--auto-update` flag keeps the extension current with new releases.
+The `--ref v2` flag pins the same agent-tools ref that `install agents` uses. The `--auto-update` flag keeps the extension current at that ref.
 
 ## Bootstrap a project
 
@@ -56,7 +58,9 @@ The bootstrapping process:
 1. Detects documentation files (`.md`, `.mdx`, `.adoc`, `.rst`, `.html`, `.dita`)
 2. Generates a `.doc-detective.json` configuration file
 3. Creates test specifications for procedures with step-by-step instructions
-4. Runs the tests and fixes failures
+4. Runs the tests and tries to fix any test that doesn't match its doc
+5. In a repository with a `github.com` remote, offers to add the [Doc Detective GitHub Action](/docs/ci/github-action). If your request asks for CI, or you run `/doc-detective-init --ci`, it adds the action without asking.
+6. Reports each test's result, and flags any doc that no longer matches the product, with a proposed edit
 
 ## Generate tests for existing pages
 

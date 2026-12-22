@@ -5,20 +5,12 @@ Shared components for Doc Detective projects.
 ## 📦 Installation
 
 ```bash
-# Install stable version
 npm install doc-detective-common
-
-# Install latest development version
-npm install doc-detective-common@dev
 ```
 
-## 🚀 Development Releases
+## 🚀 Releases
 
-When the monorepo auto-dev-release workflow is enabled, this package publishes development versions from `main` commits. This enables dependent libraries to consume the latest changes without waiting for formal releases.
-
-- **Dev versions** follow the pattern: `3.1.0-dev.1`, `3.1.0-dev.2`, etc.
-- **Available via npm**: `npm install doc-detective-common@dev`
-- **Documentation**: See [Auto Dev Release Guide](./docs/auto-dev-release.md)
+This package publishes in lockstep with `doc-detective`, at the same version and dist-tags. Only `main` publishes, to `latest`.
 
 ## 📚 API
 

@@ -61,19 +61,133 @@
                       "type": "object",
                       "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                       "additionalProperties": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "boolean"
-                          },
-                          {
-                            "type": "string"
-                          }
+                        "type": [
+                          "boolean",
+                          "number",
+                          "string"
                         ]
                       },
-                      "$comment": "Scalar branches precede the string branch: AJV runs with coerceTypes, so a leading string branch would coerce 5 into \"5\" and a number-valued attribute would silently change type before the runtime compared it. (crop_element in screenshot_v3 lists string first and predates this rule.)"
+                      "$comment": "A type array, not an anyOf: AJV runs with coerceTypes and coerces only when a value matches none of the listed types, so 5, true, and \"true\" each keep their authored type. In an anyOf, whichever branch came first rewrote the others' values. See ADR 01161."
+                    },
+                    "elementImage": {
+                      "$schema": "http://json-schema.org/draft-07/schema#",
+                      "title": "elementImage",
+                      "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                      "anyOf": [
+                        {
+                          "title": "Image path",
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                        },
+                        {
+                          "title": "Image (detailed)",
+                          "type": "object",
+                          "additionalProperties": false,
+                          "oneOf": [
+                            {
+                              "required": [
+                                "path"
+                              ]
+                            },
+                            {
+                              "required": [
+                                "base64"
+                              ]
+                            }
+                          ],
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                            },
+                            "base64": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                            },
+                            "threshold": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "maximum": 1,
+                              "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                            },
+                            "color": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-fA-F]{6}$",
+                              "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                            }
+                          }
+                        }
+                      ],
+                      "components": {
+                        "schemas": {
+                          "path": {
+                            "title": "Image path",
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                          },
+                          "object": {
+                            "title": "Image (detailed)",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "oneOf": [
+                              {
+                                "required": [
+                                  "path"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "base64"
+                                ]
+                              }
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                              },
+                              "base64": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                              },
+                              "threshold": {
+                                "type": "number",
+                                "exclusiveMinimum": 0,
+                                "maximum": 1,
+                                "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                              },
+                              "color": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-fA-F]{6}$",
+                                "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "examples": [
+                        "icons/save.svg",
+                        {
+                          "path": "icons/save.svg"
+                        },
+                        {
+                          "path": "chart.png",
+                          "threshold": 0.99
+                        },
+                        {
+                          "path": "icons/save.svg",
+                          "color": "#1a5fb4"
+                        },
+                        {
+                          "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                        }
+                      ]
                     },
                     "elementAria": {
                       "type": "string",
@@ -81,7 +195,8 @@
                     },
                     "timeout": {
                       "type": "integer",
-                      "description": "Max duration in milliseconds to wait for the element to exist.",
+                      "minimum": 0,
+                      "description": "Max duration in milliseconds to wait for the element to exist. `0` checks once.",
                       "default": 5000,
                       "$comment": "Kept identical to find_v3's timeout, deliberately: annotation targets resolve through the same findElement, so a different name, unit, or default here would be a difference without a distinction. NOT listed in target_element_guard — a deadline can't be the only thing identifying an element. The `default` is safe despite the no-defaults rule on the sibling `style` component: that rule protects annotationDefaults' config->spec->test cascade, and annotationDefaults_v3 spells its own properties out rather than referencing this shape. It's inert at runtime either way (Ajv ignores `default` inside anyOf, which is how every target is reached) and exists to document the 5000 ms wait on the generated reference page."
                     }
@@ -131,6 +246,12 @@
                       "type": "object",
                       "required": [
                         "elementAria"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "elementImage"
                       ]
                     }
                   ]
@@ -243,19 +364,133 @@
                       "type": "object",
                       "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                       "additionalProperties": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "boolean"
-                          },
-                          {
-                            "type": "string"
-                          }
+                        "type": [
+                          "boolean",
+                          "number",
+                          "string"
                         ]
                       },
-                      "$comment": "Scalar branches precede the string branch: AJV runs with coerceTypes, so a leading string branch would coerce 5 into \"5\" and a number-valued attribute would silently change type before the runtime compared it. (crop_element in screenshot_v3 lists string first and predates this rule.)"
+                      "$comment": "A type array, not an anyOf: AJV runs with coerceTypes and coerces only when a value matches none of the listed types, so 5, true, and \"true\" each keep their authored type. In an anyOf, whichever branch came first rewrote the others' values. See ADR 01161."
+                    },
+                    "elementImage": {
+                      "$schema": "http://json-schema.org/draft-07/schema#",
+                      "title": "elementImage",
+                      "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                      "anyOf": [
+                        {
+                          "title": "Image path",
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                        },
+                        {
+                          "title": "Image (detailed)",
+                          "type": "object",
+                          "additionalProperties": false,
+                          "oneOf": [
+                            {
+                              "required": [
+                                "path"
+                              ]
+                            },
+                            {
+                              "required": [
+                                "base64"
+                              ]
+                            }
+                          ],
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                            },
+                            "base64": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                            },
+                            "threshold": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "maximum": 1,
+                              "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                            },
+                            "color": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-fA-F]{6}$",
+                              "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                            }
+                          }
+                        }
+                      ],
+                      "components": {
+                        "schemas": {
+                          "path": {
+                            "title": "Image path",
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                          },
+                          "object": {
+                            "title": "Image (detailed)",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "oneOf": [
+                              {
+                                "required": [
+                                  "path"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "base64"
+                                ]
+                              }
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                              },
+                              "base64": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                              },
+                              "threshold": {
+                                "type": "number",
+                                "exclusiveMinimum": 0,
+                                "maximum": 1,
+                                "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                              },
+                              "color": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-fA-F]{6}$",
+                                "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "examples": [
+                        "icons/save.svg",
+                        {
+                          "path": "icons/save.svg"
+                        },
+                        {
+                          "path": "chart.png",
+                          "threshold": 0.99
+                        },
+                        {
+                          "path": "icons/save.svg",
+                          "color": "#1a5fb4"
+                        },
+                        {
+                          "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                        }
+                      ]
                     },
                     "elementAria": {
                       "type": "string",
@@ -263,7 +498,8 @@
                     },
                     "timeout": {
                       "type": "integer",
-                      "description": "Max duration in milliseconds to wait for the element to exist.",
+                      "minimum": 0,
+                      "description": "Max duration in milliseconds to wait for the element to exist. `0` checks once.",
                       "default": 5000,
                       "$comment": "Kept identical to find_v3's timeout, deliberately: annotation targets resolve through the same findElement, so a different name, unit, or default here would be a difference without a distinction. NOT listed in target_element_guard — a deadline can't be the only thing identifying an element. The `default` is safe despite the no-defaults rule on the sibling `style` component: that rule protects annotationDefaults' config->spec->test cascade, and annotationDefaults_v3 spells its own properties out rather than referencing this shape. It's inert at runtime either way (Ajv ignores `default` inside anyOf, which is how every target is reached) and exists to document the 5000 ms wait on the generated reference page."
                     }
@@ -313,6 +549,12 @@
                       "type": "object",
                       "required": [
                         "elementAria"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "elementImage"
                       ]
                     }
                   ]
@@ -425,19 +667,133 @@
                       "type": "object",
                       "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                       "additionalProperties": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "boolean"
-                          },
-                          {
-                            "type": "string"
-                          }
+                        "type": [
+                          "boolean",
+                          "number",
+                          "string"
                         ]
                       },
-                      "$comment": "Scalar branches precede the string branch: AJV runs with coerceTypes, so a leading string branch would coerce 5 into \"5\" and a number-valued attribute would silently change type before the runtime compared it. (crop_element in screenshot_v3 lists string first and predates this rule.)"
+                      "$comment": "A type array, not an anyOf: AJV runs with coerceTypes and coerces only when a value matches none of the listed types, so 5, true, and \"true\" each keep their authored type. In an anyOf, whichever branch came first rewrote the others' values. See ADR 01161."
+                    },
+                    "elementImage": {
+                      "$schema": "http://json-schema.org/draft-07/schema#",
+                      "title": "elementImage",
+                      "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                      "anyOf": [
+                        {
+                          "title": "Image path",
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                        },
+                        {
+                          "title": "Image (detailed)",
+                          "type": "object",
+                          "additionalProperties": false,
+                          "oneOf": [
+                            {
+                              "required": [
+                                "path"
+                              ]
+                            },
+                            {
+                              "required": [
+                                "base64"
+                              ]
+                            }
+                          ],
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                            },
+                            "base64": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                            },
+                            "threshold": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "maximum": 1,
+                              "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                            },
+                            "color": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-fA-F]{6}$",
+                              "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                            }
+                          }
+                        }
+                      ],
+                      "components": {
+                        "schemas": {
+                          "path": {
+                            "title": "Image path",
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                          },
+                          "object": {
+                            "title": "Image (detailed)",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "oneOf": [
+                              {
+                                "required": [
+                                  "path"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "base64"
+                                ]
+                              }
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                              },
+                              "base64": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                              },
+                              "threshold": {
+                                "type": "number",
+                                "exclusiveMinimum": 0,
+                                "maximum": 1,
+                                "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                              },
+                              "color": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-fA-F]{6}$",
+                                "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "examples": [
+                        "icons/save.svg",
+                        {
+                          "path": "icons/save.svg"
+                        },
+                        {
+                          "path": "chart.png",
+                          "threshold": 0.99
+                        },
+                        {
+                          "path": "icons/save.svg",
+                          "color": "#1a5fb4"
+                        },
+                        {
+                          "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                        }
+                      ]
                     },
                     "elementAria": {
                       "type": "string",
@@ -445,7 +801,8 @@
                     },
                     "timeout": {
                       "type": "integer",
-                      "description": "Max duration in milliseconds to wait for the element to exist.",
+                      "minimum": 0,
+                      "description": "Max duration in milliseconds to wait for the element to exist. `0` checks once.",
                       "default": 5000,
                       "$comment": "Kept identical to find_v3's timeout, deliberately: annotation targets resolve through the same findElement, so a different name, unit, or default here would be a difference without a distinction. NOT listed in target_element_guard — a deadline can't be the only thing identifying an element. The `default` is safe despite the no-defaults rule on the sibling `style` component: that rule protects annotationDefaults' config->spec->test cascade, and annotationDefaults_v3 spells its own properties out rather than referencing this shape. It's inert at runtime either way (Ajv ignores `default` inside anyOf, which is how every target is reached) and exists to document the 5000 ms wait on the generated reference page."
                     }
@@ -495,6 +852,12 @@
                       "type": "object",
                       "required": [
                         "elementAria"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "elementImage"
                       ]
                     }
                   ]
@@ -607,19 +970,133 @@
                       "type": "object",
                       "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                       "additionalProperties": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "boolean"
-                          },
-                          {
-                            "type": "string"
-                          }
+                        "type": [
+                          "boolean",
+                          "number",
+                          "string"
                         ]
                       },
-                      "$comment": "Scalar branches precede the string branch: AJV runs with coerceTypes, so a leading string branch would coerce 5 into \"5\" and a number-valued attribute would silently change type before the runtime compared it. (crop_element in screenshot_v3 lists string first and predates this rule.)"
+                      "$comment": "A type array, not an anyOf: AJV runs with coerceTypes and coerces only when a value matches none of the listed types, so 5, true, and \"true\" each keep their authored type. In an anyOf, whichever branch came first rewrote the others' values. See ADR 01161."
+                    },
+                    "elementImage": {
+                      "$schema": "http://json-schema.org/draft-07/schema#",
+                      "title": "elementImage",
+                      "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                      "anyOf": [
+                        {
+                          "title": "Image path",
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                        },
+                        {
+                          "title": "Image (detailed)",
+                          "type": "object",
+                          "additionalProperties": false,
+                          "oneOf": [
+                            {
+                              "required": [
+                                "path"
+                              ]
+                            },
+                            {
+                              "required": [
+                                "base64"
+                              ]
+                            }
+                          ],
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                            },
+                            "base64": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                            },
+                            "threshold": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "maximum": 1,
+                              "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                            },
+                            "color": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-fA-F]{6}$",
+                              "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                            }
+                          }
+                        }
+                      ],
+                      "components": {
+                        "schemas": {
+                          "path": {
+                            "title": "Image path",
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                          },
+                          "object": {
+                            "title": "Image (detailed)",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "oneOf": [
+                              {
+                                "required": [
+                                  "path"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "base64"
+                                ]
+                              }
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                              },
+                              "base64": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                              },
+                              "threshold": {
+                                "type": "number",
+                                "exclusiveMinimum": 0,
+                                "maximum": 1,
+                                "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                              },
+                              "color": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-fA-F]{6}$",
+                                "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "examples": [
+                        "icons/save.svg",
+                        {
+                          "path": "icons/save.svg"
+                        },
+                        {
+                          "path": "chart.png",
+                          "threshold": 0.99
+                        },
+                        {
+                          "path": "icons/save.svg",
+                          "color": "#1a5fb4"
+                        },
+                        {
+                          "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                        }
+                      ]
                     },
                     "elementAria": {
                       "type": "string",
@@ -627,7 +1104,8 @@
                     },
                     "timeout": {
                       "type": "integer",
-                      "description": "Max duration in milliseconds to wait for the element to exist.",
+                      "minimum": 0,
+                      "description": "Max duration in milliseconds to wait for the element to exist. `0` checks once.",
                       "default": 5000,
                       "$comment": "Kept identical to find_v3's timeout, deliberately: annotation targets resolve through the same findElement, so a different name, unit, or default here would be a difference without a distinction. NOT listed in target_element_guard — a deadline can't be the only thing identifying an element. The `default` is safe despite the no-defaults rule on the sibling `style` component: that rule protects annotationDefaults' config->spec->test cascade, and annotationDefaults_v3 spells its own properties out rather than referencing this shape. It's inert at runtime either way (Ajv ignores `default` inside anyOf, which is how every target is reached) and exists to document the 5000 ms wait on the generated reference page."
                     }
@@ -677,6 +1155,12 @@
                       "type": "object",
                       "required": [
                         "elementAria"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "elementImage"
                       ]
                     }
                   ]
@@ -789,19 +1273,133 @@
                       "type": "object",
                       "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                       "additionalProperties": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "boolean"
-                          },
-                          {
-                            "type": "string"
-                          }
+                        "type": [
+                          "boolean",
+                          "number",
+                          "string"
                         ]
                       },
-                      "$comment": "Scalar branches precede the string branch: AJV runs with coerceTypes, so a leading string branch would coerce 5 into \"5\" and a number-valued attribute would silently change type before the runtime compared it. (crop_element in screenshot_v3 lists string first and predates this rule.)"
+                      "$comment": "A type array, not an anyOf: AJV runs with coerceTypes and coerces only when a value matches none of the listed types, so 5, true, and \"true\" each keep their authored type. In an anyOf, whichever branch came first rewrote the others' values. See ADR 01161."
+                    },
+                    "elementImage": {
+                      "$schema": "http://json-schema.org/draft-07/schema#",
+                      "title": "elementImage",
+                      "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                      "anyOf": [
+                        {
+                          "title": "Image path",
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                        },
+                        {
+                          "title": "Image (detailed)",
+                          "type": "object",
+                          "additionalProperties": false,
+                          "oneOf": [
+                            {
+                              "required": [
+                                "path"
+                              ]
+                            },
+                            {
+                              "required": [
+                                "base64"
+                              ]
+                            }
+                          ],
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                            },
+                            "base64": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                            },
+                            "threshold": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "maximum": 1,
+                              "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                            },
+                            "color": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-fA-F]{6}$",
+                              "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                            }
+                          }
+                        }
+                      ],
+                      "components": {
+                        "schemas": {
+                          "path": {
+                            "title": "Image path",
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                          },
+                          "object": {
+                            "title": "Image (detailed)",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "oneOf": [
+                              {
+                                "required": [
+                                  "path"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "base64"
+                                ]
+                              }
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                              },
+                              "base64": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                              },
+                              "threshold": {
+                                "type": "number",
+                                "exclusiveMinimum": 0,
+                                "maximum": 1,
+                                "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                              },
+                              "color": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-fA-F]{6}$",
+                                "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "examples": [
+                        "icons/save.svg",
+                        {
+                          "path": "icons/save.svg"
+                        },
+                        {
+                          "path": "chart.png",
+                          "threshold": 0.99
+                        },
+                        {
+                          "path": "icons/save.svg",
+                          "color": "#1a5fb4"
+                        },
+                        {
+                          "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                        }
+                      ]
                     },
                     "elementAria": {
                       "type": "string",
@@ -809,7 +1407,8 @@
                     },
                     "timeout": {
                       "type": "integer",
-                      "description": "Max duration in milliseconds to wait for the element to exist.",
+                      "minimum": 0,
+                      "description": "Max duration in milliseconds to wait for the element to exist. `0` checks once.",
                       "default": 5000,
                       "$comment": "Kept identical to find_v3's timeout, deliberately: annotation targets resolve through the same findElement, so a different name, unit, or default here would be a difference without a distinction. NOT listed in target_element_guard — a deadline can't be the only thing identifying an element. The `default` is safe despite the no-defaults rule on the sibling `style` component: that rule protects annotationDefaults' config->spec->test cascade, and annotationDefaults_v3 spells its own properties out rather than referencing this shape. It's inert at runtime either way (Ajv ignores `default` inside anyOf, which is how every target is reached) and exists to document the 5000 ms wait on the generated reference page."
                     }
@@ -859,6 +1458,12 @@
                       "type": "object",
                       "required": [
                         "elementAria"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "elementImage"
                       ]
                     }
                   ]
@@ -971,19 +1576,133 @@
                       "type": "object",
                       "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                       "additionalProperties": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "boolean"
-                          },
-                          {
-                            "type": "string"
-                          }
+                        "type": [
+                          "boolean",
+                          "number",
+                          "string"
                         ]
                       },
-                      "$comment": "Scalar branches precede the string branch: AJV runs with coerceTypes, so a leading string branch would coerce 5 into \"5\" and a number-valued attribute would silently change type before the runtime compared it. (crop_element in screenshot_v3 lists string first and predates this rule.)"
+                      "$comment": "A type array, not an anyOf: AJV runs with coerceTypes and coerces only when a value matches none of the listed types, so 5, true, and \"true\" each keep their authored type. In an anyOf, whichever branch came first rewrote the others' values. See ADR 01161."
+                    },
+                    "elementImage": {
+                      "$schema": "http://json-schema.org/draft-07/schema#",
+                      "title": "elementImage",
+                      "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                      "anyOf": [
+                        {
+                          "title": "Image path",
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                        },
+                        {
+                          "title": "Image (detailed)",
+                          "type": "object",
+                          "additionalProperties": false,
+                          "oneOf": [
+                            {
+                              "required": [
+                                "path"
+                              ]
+                            },
+                            {
+                              "required": [
+                                "base64"
+                              ]
+                            }
+                          ],
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                            },
+                            "base64": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                            },
+                            "threshold": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "maximum": 1,
+                              "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                            },
+                            "color": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-fA-F]{6}$",
+                              "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                            }
+                          }
+                        }
+                      ],
+                      "components": {
+                        "schemas": {
+                          "path": {
+                            "title": "Image path",
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                          },
+                          "object": {
+                            "title": "Image (detailed)",
+                            "type": "object",
+                            "additionalProperties": false,
+                            "oneOf": [
+                              {
+                                "required": [
+                                  "path"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "base64"
+                                ]
+                              }
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                              },
+                              "base64": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                              },
+                              "threshold": {
+                                "type": "number",
+                                "exclusiveMinimum": 0,
+                                "maximum": 1,
+                                "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                              },
+                              "color": {
+                                "type": "string",
+                                "pattern": "^#[0-9a-fA-F]{6}$",
+                                "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "examples": [
+                        "icons/save.svg",
+                        {
+                          "path": "icons/save.svg"
+                        },
+                        {
+                          "path": "chart.png",
+                          "threshold": 0.99
+                        },
+                        {
+                          "path": "icons/save.svg",
+                          "color": "#1a5fb4"
+                        },
+                        {
+                          "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                        }
+                      ]
                     },
                     "elementAria": {
                       "type": "string",
@@ -991,7 +1710,8 @@
                     },
                     "timeout": {
                       "type": "integer",
-                      "description": "Max duration in milliseconds to wait for the element to exist.",
+                      "minimum": 0,
+                      "description": "Max duration in milliseconds to wait for the element to exist. `0` checks once.",
                       "default": 5000,
                       "$comment": "Kept identical to find_v3's timeout, deliberately: annotation targets resolve through the same findElement, so a different name, unit, or default here would be a difference without a distinction. NOT listed in target_element_guard — a deadline can't be the only thing identifying an element. The `default` is safe despite the no-defaults rule on the sibling `style` component: that rule protects annotationDefaults' config->spec->test cascade, and annotationDefaults_v3 spells its own properties out rather than referencing this shape. It's inert at runtime either way (Ajv ignores `default` inside anyOf, which is how every target is reached) and exists to document the 5000 ms wait on the generated reference page."
                     }
@@ -1041,6 +1761,12 @@
                       "type": "object",
                       "required": [
                         "elementAria"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "elementImage"
                       ]
                     }
                   ]
@@ -1386,19 +2112,133 @@
                     "type": "object",
                     "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                     "additionalProperties": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "boolean"
-                        },
-                        {
-                          "type": "string"
-                        }
+                      "type": [
+                        "boolean",
+                        "number",
+                        "string"
                       ]
                     },
-                    "$comment": "Scalar branches precede the string branch: AJV runs with coerceTypes, so a leading string branch would coerce 5 into \"5\" and a number-valued attribute would silently change type before the runtime compared it. (crop_element in screenshot_v3 lists string first and predates this rule.)"
+                    "$comment": "A type array, not an anyOf: AJV runs with coerceTypes and coerces only when a value matches none of the listed types, so 5, true, and \"true\" each keep their authored type. In an anyOf, whichever branch came first rewrote the others' values. See ADR 01161."
+                  },
+                  "elementImage": {
+                    "$schema": "http://json-schema.org/draft-07/schema#",
+                    "title": "elementImage",
+                    "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                    "anyOf": [
+                      {
+                        "title": "Image path",
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                      },
+                      {
+                        "title": "Image (detailed)",
+                        "type": "object",
+                        "additionalProperties": false,
+                        "oneOf": [
+                          {
+                            "required": [
+                              "path"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "base64"
+                            ]
+                          }
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                          },
+                          "base64": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                          },
+                          "threshold": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 1,
+                            "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                          },
+                          "color": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$",
+                            "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                          }
+                        }
+                      }
+                    ],
+                    "components": {
+                      "schemas": {
+                        "path": {
+                          "title": "Image path",
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                        },
+                        "object": {
+                          "title": "Image (detailed)",
+                          "type": "object",
+                          "additionalProperties": false,
+                          "oneOf": [
+                            {
+                              "required": [
+                                "path"
+                              ]
+                            },
+                            {
+                              "required": [
+                                "base64"
+                              ]
+                            }
+                          ],
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                            },
+                            "base64": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                            },
+                            "threshold": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "maximum": 1,
+                              "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                            },
+                            "color": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-fA-F]{6}$",
+                              "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "examples": [
+                      "icons/save.svg",
+                      {
+                        "path": "icons/save.svg"
+                      },
+                      {
+                        "path": "chart.png",
+                        "threshold": 0.99
+                      },
+                      {
+                        "path": "icons/save.svg",
+                        "color": "#1a5fb4"
+                      },
+                      {
+                        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                      }
+                    ]
                   },
                   "elementAria": {
                     "type": "string",
@@ -1406,7 +2246,8 @@
                   },
                   "timeout": {
                     "type": "integer",
-                    "description": "Max duration in milliseconds to wait for the element to exist.",
+                    "minimum": 0,
+                    "description": "Max duration in milliseconds to wait for the element to exist. `0` checks once.",
                     "default": 5000,
                     "$comment": "Kept identical to find_v3's timeout, deliberately: annotation targets resolve through the same findElement, so a different name, unit, or default here would be a difference without a distinction. NOT listed in target_element_guard — a deadline can't be the only thing identifying an element. The `default` is safe despite the no-defaults rule on the sibling `style` component: that rule protects annotationDefaults' config->spec->test cascade, and annotationDefaults_v3 spells its own properties out rather than referencing this shape. It's inert at runtime either way (Ajv ignores `default` inside anyOf, which is how every target is reached) and exists to document the 5000 ms wait on the generated reference page."
                   }
@@ -1456,6 +2297,12 @@
                     "type": "object",
                     "required": [
                       "elementAria"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "elementImage"
                     ]
                   }
                 ]
@@ -1560,19 +2407,133 @@
                 "type": "object",
                 "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
                 "additionalProperties": {
-                  "anyOf": [
-                    {
-                      "type": "number"
-                    },
-                    {
-                      "type": "boolean"
-                    },
-                    {
-                      "type": "string"
-                    }
+                  "type": [
+                    "boolean",
+                    "number",
+                    "string"
                   ]
                 },
-                "$comment": "Scalar branches precede the string branch: AJV runs with coerceTypes, so a leading string branch would coerce 5 into \"5\" and a number-valued attribute would silently change type before the runtime compared it. (crop_element in screenshot_v3 lists string first and predates this rule.)"
+                "$comment": "A type array, not an anyOf: AJV runs with coerceTypes and coerces only when a value matches none of the listed types, so 5, true, and \"true\" each keep their authored type. In an anyOf, whichever branch came first rewrote the others' values. See ADR 01161."
+              },
+              "elementImage": {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "title": "elementImage",
+                "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+                "anyOf": [
+                  {
+                    "title": "Image path",
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                  },
+                  {
+                    "title": "Image (detailed)",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "oneOf": [
+                      {
+                        "required": [
+                          "path"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "base64"
+                        ]
+                      }
+                    ],
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                      },
+                      "base64": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                      },
+                      "threshold": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1,
+                        "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                      },
+                      "color": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}$",
+                        "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                      }
+                    }
+                  }
+                ],
+                "components": {
+                  "schemas": {
+                    "path": {
+                      "title": "Image path",
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                    },
+                    "object": {
+                      "title": "Image (detailed)",
+                      "type": "object",
+                      "additionalProperties": false,
+                      "oneOf": [
+                        {
+                          "required": [
+                            "path"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "base64"
+                          ]
+                        }
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                        },
+                        "base64": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                        },
+                        "threshold": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "maximum": 1,
+                          "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                        },
+                        "color": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-fA-F]{6}$",
+                          "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                        }
+                      }
+                    }
+                  }
+                },
+                "examples": [
+                  "icons/save.svg",
+                  {
+                    "path": "icons/save.svg"
+                  },
+                  {
+                    "path": "chart.png",
+                    "threshold": 0.99
+                  },
+                  {
+                    "path": "icons/save.svg",
+                    "color": "#1a5fb4"
+                  },
+                  {
+                    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+                  }
+                ]
               },
               "elementAria": {
                 "type": "string",
@@ -1580,7 +2541,8 @@
               },
               "timeout": {
                 "type": "integer",
-                "description": "Max duration in milliseconds to wait for the element to exist.",
+                "minimum": 0,
+                "description": "Max duration in milliseconds to wait for the element to exist. `0` checks once.",
                 "default": 5000,
                 "$comment": "Kept identical to find_v3's timeout, deliberately: annotation targets resolve through the same findElement, so a different name, unit, or default here would be a difference without a distinction. NOT listed in target_element_guard — a deadline can't be the only thing identifying an element. The `default` is safe despite the no-defaults rule on the sibling `style` component: that rule protects annotationDefaults' config->spec->test cascade, and annotationDefaults_v3 spells its own properties out rather than referencing this shape. It's inert at runtime either way (Ajv ignores `default` inside anyOf, which is how every target is reached) and exists to document the 5000 ms wait on the generated reference page."
               }
@@ -1630,6 +2592,12 @@
                 "type": "object",
                 "required": [
                   "elementAria"
+                ]
+              },
+              {
+                "type": "object",
+                "required": [
+                  "elementImage"
                 ]
               }
             ]
@@ -1681,6 +2649,12 @@
             "required": [
               "elementAria"
             ]
+          },
+          {
+            "type": "object",
+            "required": [
+              "elementImage"
+            ]
           }
         ]
       },
@@ -1723,19 +2697,133 @@
             "type": "object",
             "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
             "additionalProperties": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "string"
-                }
+              "type": [
+                "boolean",
+                "number",
+                "string"
               ]
             },
-            "$comment": "Scalar branches precede the string branch: AJV runs with coerceTypes, so a leading string branch would coerce 5 into \"5\" and a number-valued attribute would silently change type before the runtime compared it. (crop_element in screenshot_v3 lists string first and predates this rule.)"
+            "$comment": "A type array, not an anyOf: AJV runs with coerceTypes and coerces only when a value matches none of the listed types, so 5, true, and \"true\" each keep their authored type. In an anyOf, whichever branch came first rewrote the others' values. See ADR 01161."
+          },
+          "elementImage": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "title": "elementImage",
+            "description": "A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.",
+            "anyOf": [
+              {
+                "title": "Image path",
+                "type": "string",
+                "minLength": 1,
+                "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+              },
+              {
+                "title": "Image (detailed)",
+                "type": "object",
+                "additionalProperties": false,
+                "oneOf": [
+                  {
+                    "required": [
+                      "path"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "base64"
+                    ]
+                  }
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                  },
+                  "base64": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                  },
+                  "threshold": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1,
+                    "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                  },
+                  "color": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                  }
+                }
+              }
+            ],
+            "components": {
+              "schemas": {
+                "path": {
+                  "title": "Image path",
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                },
+                "object": {
+                  "title": "Image (detailed)",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "oneOf": [
+                    {
+                      "required": [
+                        "path"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "base64"
+                      ]
+                    }
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Path to a PNG, JPEG, or SVG file. A relative path resolves against the spec file, unless `relativePathBase` is `cwd`."
+                    },
+                    "base64": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "The image's bytes as base64, with or without a `data:image/png;base64,` prefix. Failure messages call it the `base64` image rather than printing the value."
+                    },
+                    "threshold": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 1,
+                      "description": "The lowest score that counts as a match. A location's score is the lower of its shape score and its color score, and 1 is a perfect match. Defaults to 0.9."
+                    },
+                    "color": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-fA-F]{6}$",
+                      "description": "The icon's color on the page, as a six-digit hex value. Use this for a file drawn in `currentColor`, which renders black, or to find a one-color icon in another color. Works only with a transparent file in one color."
+                    }
+                  }
+                }
+              }
+            },
+            "examples": [
+              "icons/save.svg",
+              {
+                "path": "icons/save.svg"
+              },
+              {
+                "path": "chart.png",
+                "threshold": 0.99
+              },
+              {
+                "path": "icons/save.svg",
+                "color": "#1a5fb4"
+              },
+              {
+                "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
+              }
+            ]
           },
           "elementAria": {
             "type": "string",
@@ -1743,7 +2831,8 @@
           },
           "timeout": {
             "type": "integer",
-            "description": "Max duration in milliseconds to wait for the element to exist.",
+            "minimum": 0,
+            "description": "Max duration in milliseconds to wait for the element to exist. `0` checks once.",
             "default": 5000,
             "$comment": "Kept identical to find_v3's timeout, deliberately: annotation targets resolve through the same findElement, so a different name, unit, or default here would be a difference without a distinction. NOT listed in target_element_guard — a deadline can't be the only thing identifying an element. The `default` is safe despite the no-defaults rule on the sibling `style` component: that rule protects annotationDefaults' config->spec->test cascade, and annotationDefaults_v3 spells its own properties out rather than referencing this shape. It's inert at runtime either way (Ajv ignores `default` inside anyOf, which is how every target is reached) and exists to document the 5000 ms wait on the generated reference page."
           }

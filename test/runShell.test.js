@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawn } from "node:child_process";
 import { runShell } from "../dist/core/tests/runShell.js";
 
 const config = { logLevel: "silent" };
 
 // Helper: find the implicit assertion whose statement CONTAINS `needle`. Under
 // the unified model `statement` is a runtime `$$` expression, so we match on the
-// distinguishing output reference (e.g. "exitCode", "stdioMatched", "variation").
+// distinguishing output reference (e.g. "exitCode", "stdioMatches", "variation").
 function findAssertion(assertions, needle) {
   return (assertions || []).find((a) => a.statement.includes(needle));
 }
@@ -67,13 +68,15 @@ describe("runShell articulated assertions (Phase 4a.1)", function () {
       },
     });
     assert.equal(result.status, "PASS");
-    const stdio = findAssertion(result.assertions, "stdioMatched");
+    const stdio = findAssertion(result.assertions, "stdioMatches");
     assert.ok(stdio, "expected a stdio assertion");
     assert.equal(stdio.source, "implicit");
     assert.equal(stdio.result, "PASS");
-    assert.equal(stdio.statement, "$$outputs.stdioMatched == true");
+    assert.equal(stdio.statement, "$$outputs.stdioMatches == true");
     // The computed boolean is exposed as a new output users can reference.
-    assert.equal(result.outputs.stdioMatched, true);
+    assert.equal(result.outputs.stdioMatches, true);
+    // ADR 01185: renamed with no alias, so the old name is gone.
+    assert.equal("stdioMatched" in result.outputs, false);
   });
 
   it("emits a FAIL stdio assertion when stdio substring does not match", async () => {
@@ -84,10 +87,10 @@ describe("runShell articulated assertions (Phase 4a.1)", function () {
       },
     });
     assert.equal(result.status, "FAIL");
-    const stdio = findAssertion(result.assertions, "stdioMatched");
+    const stdio = findAssertion(result.assertions, "stdioMatches");
     assert.ok(stdio);
     assert.equal(stdio.result, "FAIL");
-    assert.equal(result.outputs.stdioMatched, false);
+    assert.equal(result.outputs.stdioMatches, false);
   });
 
   it("short-circuits: a failing exitCode assertion emits a SKIPPED stdio record (applicable but not reached)", async () => {
@@ -106,11 +109,11 @@ describe("runShell articulated assertions (Phase 4a.1)", function () {
     assert.equal(exit.result, "FAIL");
     // stdio is APPLICABLE (stdio is set) but not reached due to short-circuit:
     // it must appear as a SKIPPED record, carrying its statement/source/expected.
-    const stdio = findAssertion(result.assertions, "stdioMatched");
+    const stdio = findAssertion(result.assertions, "stdioMatches");
     assert.ok(stdio, "applicable-but-not-reached stdio assertion must be present");
     assert.equal(stdio.result, "SKIPPED");
     assert.equal(stdio.source, "implicit");
-    assert.equal(stdio.statement, "$$outputs.stdioMatched == true");
+    assert.equal(stdio.statement, "$$outputs.stdioMatches == true");
     // No saved-file variation check is applicable here (path unset) -> omitted.
     const variation = findAssertion(result.assertions, "variation");
     assert.equal(
@@ -231,7 +234,7 @@ describe("runShell articulated assertions (Phase 4a.1)", function () {
       assert.equal(variation.statement, "$$outputs.variation <= 0.1");
       // stdio is NOT applicable here (unset) -> omitted entirely.
       assert.equal(
-        findAssertion(result.assertions, "stdioMatched"),
+        findAssertion(result.assertions, "stdioMatches"),
         undefined,
         "not-applicable stdio check must be omitted, not SKIPPED"
       );
@@ -265,6 +268,95 @@ describe("runShell articulated assertions (Phase 4a.1)", function () {
     );
   });
 
+  // The descendant (child.js) records its pid in dir/pid at once and writes
+  // dir/marker after MARKER_MS, so a survivor shows up as the marker or a live
+  // pid. The 1.5 s timeout leaves room for the shell and Node to start before
+  // the stop. Paths reach the scripts as arguments, never spliced into code.
+  const MARKER_MS = 4000;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // Runs fn once per entry in `timeouts`, each in a fresh folder, until the
+  // descendant has started. A later, longer timeout covers a runner too slow
+  // to start the shell and Node in time; the stop checks always run.
+  async function withDescendantScripts(fn, timeouts = [undefined]) {
+    for (const [i, timeout] of timeouts.entries()) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-runshell-timeout-"));
+      const pidFile = path.join(dir, "pid");
+      try {
+        const child = path.join(dir, "child.js");
+        const parent = path.join(dir, "parent.js");
+        fs.writeFileSync(
+          child,
+          'const fs = require("fs"), path = require("path"), dir = process.argv[2];\n' +
+            'fs.writeFileSync(path.join(dir, "pid"), String(process.pid));\n' +
+            `setTimeout(() => fs.writeFileSync(path.join(dir, "marker"), "x"), ${MARKER_MS});\n`
+        );
+        fs.writeFileSync(
+          parent,
+          'require("child_process").spawn(process.execPath, [process.argv[2], process.argv[3]], { stdio: "inherit" });\n'
+        );
+        await fn({ dir, child, parent, pidFile }, timeout);
+        if (!fs.existsSync(pidFile) && i < timeouts.length - 1) continue;
+        assert.ok(fs.existsSync(pidFile), "the descendant never started");
+        await sleep(MARKER_MS + 500);
+        assert.equal(fs.existsSync(path.join(dir, "marker")), false, "the descendant kept running");
+        assert.throws(() => process.kill(Number(fs.readFileSync(pidFile, "utf8")), 0));
+        return;
+      } finally {
+        try {
+          process.kill(Number(fs.readFileSync(pidFile, "utf8")), "SIGKILL");
+        } catch {
+          // Already stopped, or never started.
+        }
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  }
+
+  async function expectDescendantStopped(command) {
+    await withDescendantScripts(async ({ dir, child, parent }, timeout) => {
+      const result = await runShell({
+        config,
+        step: { runShell: { command: command(parent, child, dir), timeout } },
+      });
+      assert.equal(result.status, "FAIL");
+    }, [1500, 3000]);
+  }
+
+  it("stops a timed-out command and the processes it started", async () => {
+    await expectDescendantStopped(
+      (parent, child, dir) => `node "${parent}" "${child}" "${dir}"`
+    );
+  });
+
+  it("stops a timed-out command's descendant after its shell has exited", async function () {
+    // Windows has no process groups for this (see the ponytail note in spawnCommand).
+    if (process.platform === "win32") this.skip();
+    await expectDescendantStopped((parent, child, dir) => `node "${child}" "${dir}" &`);
+  });
+
+  it("stops a timed command when the program running it gets SIGINT", async function () {
+    // Its own process group doesn't get a terminal's Ctrl-C, so spawnCommand
+    // stops it on SIGINT for any caller, then lets SIGINT end the program.
+    if (process.platform === "win32") this.skip();
+    const utilsUrl = new URL("../dist/core/utils.js", import.meta.url).href;
+    await withDescendantScripts(async ({ dir, child, pidFile }) => {
+      const host = path.join(dir, "host.mjs");
+      fs.writeFileSync(
+        host,
+        "const [utils, child, dir] = process.argv.slice(2);\n" +
+          "const { spawnCommand } = await import(utils);\n" +
+          "const q = JSON.stringify;\n" +
+          "await spawnCommand(`${q(process.execPath)} ${q(child)} ${q(dir)}`, [], { timeout: 60000 });\n"
+      );
+      const proc = spawn(process.execPath, [host, utilsUrl, child, dir], { stdio: "ignore" });
+      const exited = new Promise((r) => proc.on("exit", (code, signal) => r(signal)));
+      for (let i = 0; i < 100 && !fs.existsSync(pidFile); i++) await sleep(100);
+      proc.kill("SIGINT");
+      assert.equal(await exited, "SIGINT");
+    });
+  });
+
   it("returns FAIL with no assertions on an invalid step (input guard)", async () => {
     const result = await runShell({
       config,
@@ -275,5 +367,33 @@ describe("runShell articulated assertions (Phase 4a.1)", function () {
       result.assertions === undefined || result.assertions.length === 0,
       "input-guard failures must not produce assertion records"
     );
+  });
+});
+
+describe("runShell env (ADR 01260)", function () {
+  this.timeout(30000);
+
+  it("runs the command with the extra variables and PATH entries", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-runshell-env-"));
+    const script = path.join(dir, "print.cjs");
+    fs.writeFileSync(
+      script,
+      "const p = (process.env.PATH || process.env.Path).split(require('path').delimiter);\n" +
+        // Git for Windows' bash puts its own folders ahead and may rewrite
+        // entries as /c/…, so look for the folder name anywhere. Order is
+        // covered by mergeSpawnEnv's tests.
+        "console.log(process.env.DD_TC + ' ' + p.some((e) => e.endsWith(require('path').basename(process.argv[2]))));\n"
+    );
+    try {
+      const result = await runShell({
+        config,
+        step: { runShell: { command: "node", args: [script.replace(/\\/g, "/"), path.basename(dir)] } },
+        env: { DD_TC: "on", PATH: dir },
+      });
+      assert.equal(result.status, "PASS", result.description);
+      assert.equal(result.outputs.stdio.stdout.trim(), "on true");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

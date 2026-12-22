@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import {
   isSupportedContext,
   getDefaultBrowser,
@@ -7,6 +8,10 @@ import {
   combinationKey,
   warmUpDecision,
   contextRequirementsSkipMessage,
+  resolveContextRequirements,
+  prepareContextSlot,
+  forcedHeadedMessage,
+  hasBidi,
 } from "../dist/core/tests.js";
 import {
   GECKODRIVER_EXECUTABLE_ARGS,
@@ -348,10 +353,11 @@ describe("contextRequirementsSkipMessage", function () {
       },
       deps: nothing,
     });
-    assert.ok(message.startsWith("Skipping context on 'windows'"));
-    assert.match(message, /command "adb"/);
-    assert.match(message, /file "\$HOME\/\.config\/app\.toml"/);
-    assert.match(message, /environment variable "API_TOKEN"/);
+    assert.ok(message.startsWith("Skipped: unmet requirements: "), message);
+    assert.ok(message.endsWith("."), message);
+    assert.match(message, /command `adb`/);
+    assert.match(message, /file `\$HOME\/\.config\/app\.toml`/);
+    assert.match(message, /environment variable `API_TOKEN`/);
   });
 
   it("handles the string shorthand as a required command", function () {
@@ -359,26 +365,178 @@ describe("contextRequirementsSkipMessage", function () {
       context: { platform: "mac", requires: "claude" },
       deps: nothing,
     });
-    assert.match(message, /command "claude"/);
+    assert.match(message, /command `claude`/);
   });
 });
 
 describe("getDefaultBrowser", function () {
   it("returns the first available browser by preference order", function () {
     const runnerDetails = {
-      availableApps: [{ name: "chrome" }, { name: "firefox" }],
+      availableApps: [{ name: "firefox" }, { name: "chrome" }],
     };
     // getDefaultBrowser walks its browserNames preference list
-    // (["firefox", "chrome", "safari"] in src/core/tests.ts) and returns the
-    // first available, so firefox wins over chrome here.
+    // (["chrome", "firefox", "safari"] in src/core/tests.ts, ADR 01176) and
+    // returns the first available, so chrome wins over firefox here.
     assert.deepEqual(getDefaultBrowser({ runnerDetails }), {
-      name: "firefox",
+      name: "chrome",
     });
+  });
+
+  it("falls back to firefox, then safari, when chrome isn't available", function () {
+    assert.deepEqual(
+      getDefaultBrowser({
+        runnerDetails: { availableApps: [{ name: "safari" }, { name: "firefox" }] },
+      }),
+      { name: "firefox" }
+    );
+    assert.deepEqual(
+      getDefaultBrowser({ runnerDetails: { availableApps: [{ name: "safari" }] } }),
+      { name: "safari" }
+    );
   });
 
   it("returns an empty object when no supported browser is available", function () {
     const runnerDetails = { availableApps: [{ name: "node" }] };
     assert.deepEqual(getDefaultBrowser({ runnerDetails }), {});
+  });
+});
+
+// prepareContextSlot settles the default browser before the concurrency calc,
+// so a record step's engine resolves to what will run (ADR 01176).
+describe("prepareContextSlot default browser", function () {
+  const runnerDetails = {
+    availableApps: [{ name: "firefox" }, { name: "chrome" }],
+  };
+  const prepare = (context, config = {}) =>
+    prepareContextSlot({
+      config,
+      spec: {},
+      test: {},
+      context,
+      slot: 0,
+      usedContextIds: new Set(),
+      specGuardSkip: false,
+      testGuardSkip: false,
+      recordingNameConflict: null,
+      runnerDetails,
+      contexts: [],
+      onAutoRecord: () => {},
+    });
+
+  it("gives a record context with no browser headless chrome, not headed chrome", function () {
+    const context = { steps: [driverStep, { record: true }, { stopRecord: true }] };
+    const result = prepare(context);
+    assert.equal(result.kind, "job");
+    assert.deepEqual(context.browser, { name: "chrome" });
+  });
+
+  it("gives any browser context with no browser the default browser", function () {
+    const context = { steps: [driverStep] };
+    prepare(context);
+    assert.deepEqual(context.browser, { name: "chrome" });
+  });
+
+  it("keeps an authored browser", function () {
+    const context = {
+      browser: { name: "firefox", headless: true },
+      steps: [driverStep, { record: true }],
+    };
+    prepare(context);
+    assert.deepEqual(context.browser, { name: "firefox", headless: true });
+  });
+
+  it("leaves non-browser and mobile contexts without a browser", function () {
+    const shell = { steps: [nonDriverStep] };
+    prepare(shell);
+    assert.equal(shell.browser, undefined);
+    const mobile = { platform: "android", steps: [driverStep, { record: true }] };
+    prepare(mobile);
+    assert.equal(mobile.browser, undefined);
+  });
+});
+
+// ADR 01177, DA1a: autoRecord runs headless Firefox headed so ffmpeg can
+// record it, but only when the preflight says the host can capture.
+describe("prepareContextSlot forced headed", function () {
+  const runnerDetails = { availableApps: [{ name: "chrome" }, { name: "firefox" }] };
+  const prepare = (context, { config = {}, recordingPreflight } = {}) => {
+    const forced = [];
+    const result = prepareContextSlot({
+      config: { logLevel: "silent", ...config },
+      spec: {},
+      test: {},
+      context,
+      slot: 0,
+      usedContextIds: new Set(),
+      specGuardSkip: false,
+      testGuardSkip: false,
+      recordingNameConflict: null,
+      runnerDetails,
+      contexts: [],
+      onAutoRecord: () => {},
+      onForcedHeaded: () => forced.push(context.contextId),
+      recordingPreflight,
+    });
+    return { result, forced };
+  };
+  const passed = { ffmpeg: { ok: true } };
+  const failed = { ffmpeg: { ok: false, reason: "r", fix: "f" } };
+  const firefox = () => ({ browser: { name: "firefox", headless: true }, steps: [driverStep] });
+
+  it("runs headless Firefox headed when autoRecord is on and the preflight passed", function () {
+    for (const config of [{}, { autoRecord: true }]) {
+      const context = firefox();
+      const { forced } = prepare(context, { config, recordingPreflight: passed });
+      assert.equal(context.browser.headless, false, JSON.stringify(config));
+      assert.equal(forced.length, 1);
+      assert.equal(context.steps[0].record.engine, "ffmpeg");
+    }
+  });
+
+  it("keeps headless Firefox headless when the preflight failed", function () {
+    const context = firefox();
+    const { forced } = prepare(context, { recordingPreflight: failed });
+    assert.equal(context.browser.headless, true);
+    assert.equal(forced.length, 0);
+    // Unset: nothing to record.
+    assert.ok(!context.steps.some((s) => s.__autoRecord));
+  });
+
+  it("leaves headless Firefox alone when autoRecord is false", function () {
+    const context = firefox();
+    const { forced } = prepare(context, {
+      config: { autoRecord: false },
+      recordingPreflight: passed,
+    });
+    assert.equal(context.browser.headless, true);
+    assert.equal(forced.length, 0);
+  });
+
+  it("leaves headless Chrome alone: it records its tab", function () {
+    const context = { browser: { name: "chrome", headless: true }, steps: [driverStep] };
+    const { forced } = prepare(context, { recordingPreflight: passed });
+    assert.equal(context.browser.headless, true);
+    assert.equal(forced.length, 0);
+    assert.equal(context.steps[0].record.engine, "browser");
+  });
+
+  it("hands the preflight to the context for startRecording", function () {
+    const context = firefox();
+    prepare(context, { recordingPreflight: failed });
+    assert.deepEqual(context.__recordingPreflight, failed);
+  });
+});
+
+describe("forcedHeadedMessage", function () {
+  it("says how many headless Firefox contexts run headed", function () {
+    assert.equal(
+      forcedHeadedMessage(2),
+      "Running 2 headless Firefox contexts headed so autoRecord can record them. Set `autoRecord: false` to keep them headless."
+    );
+    assert.equal(
+      forcedHeadedMessage(1),
+      "Running 1 headless Firefox context headed so autoRecord can record it. Set `autoRecord: false` to keep it headless."
+    );
   });
 });
 
@@ -425,16 +583,128 @@ describe("getDriverCapabilities", function () {
     assert.equal(caps.browserName, "chrome");
   });
 
-  it("keeps chrome on classic WebDriver with no BiDi socket", function () {
-    // ADR 01072 (rejected): a BiDi `webSocketUrl` socket for viewport emulation
-    // crashed headed recording contexts, so chrome stays classic with no socket.
+  // Headless Chrome has no window to pick, so the browser engine captures the
+  // tab whose title matches (ADR 01176).
+  it("auto-selects the tab capture source by title when headless", function () {
     const caps = getDriverCapabilities({
       runnerDetails: baseRunner,
       name: "chrome",
-      options,
+      options: { ...options, headless: true, captureSourceTitle: "RECORD_ME_1_ctx" },
     });
-    assert.equal(caps["wdio:enforceWebDriverClassic"], true);
-    assert.equal(caps["webSocketUrl"], undefined);
+    const args = caps["goog:chromeOptions"].args;
+    assert.ok(
+      args.includes("--auto-select-tab-capture-source-by-title=RECORD_ME_1_ctx"),
+      args.join(" ")
+    );
+    assert.ok(args.includes("--headless"));
+  });
+
+  it("falls back to the shared tab capture title when none is given", function () {
+    const caps = getDriverCapabilities({
+      runnerDetails: baseRunner,
+      name: "chrome",
+      options: { ...options, headless: true },
+    });
+    assert.ok(
+      caps["goog:chromeOptions"].args.includes(
+        "--auto-select-tab-capture-source-by-title=RECORD_ME"
+      )
+    );
+  });
+
+  // ADR 01231: Chrome and Firefox save downloads, with no prompt, to the
+  // context's download folder.
+  it("points chrome and firefox downloads at the context's download folder", function () {
+    const runner = {
+      ...baseRunner,
+      availableApps: [
+        ...baseRunner.availableApps,
+        { name: "firefox", path: "/usr/bin/firefox", driver: "/usr/bin/geckodriver" },
+      ],
+    };
+    const downloadDir = "/runs/1/specs/s/tests/t/contexts/c/downloads";
+    const chrome = getDriverCapabilities({
+      runnerDetails: runner,
+      name: "chrome",
+      options: { ...options, downloadDir },
+    })["goog:chromeOptions"].prefs;
+    assert.equal(chrome["download.default_directory"], downloadDir);
+    assert.equal(chrome["download.prompt_for_download"], false);
+    const firefox = getDriverCapabilities({
+      runnerDetails: runner,
+      name: "firefox",
+      options: { ...options, downloadDir },
+    })["moz:firefoxOptions"].prefs;
+    assert.equal(firefox["browser.download.folderList"], 2);
+    assert.equal(firefox["browser.download.dir"], downloadDir);
+    assert.equal(firefox["browser.download.useDownloadDir"], true);
+    assert.equal(firefox["browser.download.always_ask_before_handling_new_types"], false);
+  });
+
+  it("sets no download folder when none is given", function () {
+    const runner = {
+      ...baseRunner,
+      availableApps: [...baseRunner.availableApps, { name: "firefox", path: "/usr/bin/firefox" }],
+    };
+    const chrome = getDriverCapabilities({ runnerDetails: runner, name: "chrome", options })[
+      "goog:chromeOptions"
+    ].prefs;
+    assert.ok(!("download.default_directory" in chrome));
+    const firefox = getDriverCapabilities({ runnerDetails: runner, name: "firefox", options })[
+      "moz:firefoxOptions"
+    ].prefs;
+    assert.ok(!("browser.download.dir" in firefox));
+  });
+
+  it("leaves the tab capture flag off headed chrome", function () {
+    const caps = getDriverCapabilities({
+      runnerDetails: baseRunner,
+      name: "chrome",
+      options: { ...options, headless: false, captureSourceTitle: "T" },
+    });
+    const args = caps["goog:chromeOptions"].args;
+    assert.ok(!args.some((a) => a.startsWith("--auto-select-tab-capture-source-by-title")));
+    assert.ok(args.includes("--auto-select-desktop-capture-source=T"));
+  });
+
+  // ADR 01219: every session of a browser in BIDI_BROWSERS runs fully on
+  // BiDi; every other browser stays classic with no socket.
+  it("runs every chrome session fully on BiDi", function () {
+    for (const headless of [true, false]) {
+      const caps = getDriverCapabilities({
+        runnerDetails: baseRunner,
+        name: "chrome",
+        options: { ...options, headless },
+      });
+      assert.equal(caps["webSocketUrl"], true);
+      assert.equal(caps["wdio:enforceWebDriverClassic"], false);
+    }
+  });
+
+  it("never opens a BiDi socket on firefox or safari", function () {
+    const runner = {
+      ...baseRunner,
+      availableApps: [
+        ...baseRunner.availableApps,
+        { name: "firefox", path: "/usr/bin/firefox", driver: "/usr/bin/geckodriver" },
+      ],
+    };
+    for (const name of ["firefox", "safari", "webkit"]) {
+      const caps = getDriverCapabilities({ runnerDetails: runner, name, options });
+      assert.ok(caps["appium:automationName"], name);
+      assert.equal(caps["webSocketUrl"], undefined, name);
+      assert.equal(caps["wdio:enforceWebDriverClassic"], true, name);
+    }
+  });
+
+  it("hasBidi reports whether a browser runs with the BiDi socket", function () {
+    assert.equal(hasBidi("chrome"), true);
+    assert.equal(hasBidi("Chrome"), true);
+    assert.equal(hasBidi("CHROME"), true);
+    assert.equal(hasBidi("firefox"), false);
+    assert.equal(hasBidi("safari"), false);
+    assert.equal(hasBidi("webkit"), false);
+    assert.equal(hasBidi(undefined), false);
   });
 
   it("builds safari capabilities for the webkit alias", function () {
@@ -725,5 +995,81 @@ describe("withDriverPort (ADR 01039, 01105)", function () {
       a["appium:chromedriverPort"],
       b["appium:chromedriverPort"]
     );
+  });
+});
+
+// `requires` commands that a pinned toolchain ships are downloaded when
+// they're missing (ADR 01260).
+describe("resolveContextRequirements", function () {
+  const goBin = ["", "tc", "go", "bin"].join(path.sep);
+  // Nothing on PATH; the only file that exists is go in the toolchain's bin.
+  const requirements = {
+    commandExists: () => false,
+    existsSync: (p) => p === `${goBin}${path.sep}go` || p === `${goBin}${path.sep}go.exe`,
+    env: {},
+  };
+  const goToolchain = { tool: "go", version: "1.27.4", binDirs: [goBin], env: { GOTOOLCHAIN: "local" }, commands: {} };
+
+  function deps(resolve) {
+    const calls = [];
+    return {
+      calls,
+      deps: {
+        requirements,
+        resolveToolchain: async (tool, options) => {
+          calls.push([tool, options.command, options.cacheDir]);
+          return resolve(tool);
+        },
+      },
+    };
+  }
+
+  it("downloads a missing command's toolchain and returns its env", async function () {
+    const { deps: d, calls } = deps(() => goToolchain);
+    const result = await resolveContextRequirements({
+      context: { requires: ["go"] },
+      config: { cacheDir: "/cache" },
+      deps: d,
+    });
+    assert.deepEqual(result, { skip: null, env: { GOTOOLCHAIN: "local", PATH: goBin } });
+    assert.deepEqual(calls, [["go", "go", "/cache"]]);
+  });
+
+  it("keeps the skip, with the reason, when the download fails", async function () {
+    const error = Object.assign(new Error("Couldn't download Go 1.27.4 from `https://go.dev/x`: the connection timed out. Check your network, or install Go and add it to your PATH."), {
+      code: "DOWNLOAD",
+      reason: "couldn't download Go 1.27.4: the connection timed out",
+    });
+    const { deps: d } = deps(() => {
+      throw error;
+    });
+    const result = await resolveContextRequirements({ context: { requires: ["go"] }, config: {}, deps: d });
+    assert.equal(
+      result.skip,
+      "Skipped: unmet requirements: command `go` (couldn't download Go 1.27.4: the connection timed out)."
+    );
+    assert.equal(result.env, undefined);
+  });
+
+  it("still skips a command the toolchain doesn't ship", async function () {
+    const { deps: d } = deps(() => goToolchain);
+    const result = await resolveContextRequirements({ context: { requires: ["gofmt", "docker"] }, config: {}, deps: d });
+    assert.equal(result.skip, "Skipped: unmet requirements: command `gofmt`, command `docker`.");
+  });
+
+  it("doesn't download with codeToolchains installed", async function () {
+    const { deps: d, calls } = deps(() => goToolchain);
+    const result = await resolveContextRequirements({ context: { requires: ["go"] }, config: { codeToolchains: "installed" }, deps: d });
+    assert.equal(result.skip, "Skipped: unmet requirements: command `go`.");
+    assert.equal(calls.length, 0);
+  });
+
+  it("doesn't download for a command no toolchain ships, or a met requirement", async function () {
+    const { deps: d, calls } = deps(() => goToolchain);
+    const none = await resolveContextRequirements({ context: { requires: ["docker"] }, config: {}, deps: d });
+    assert.equal(none.skip, "Skipped: unmet requirements: command `docker`.");
+    const met = await resolveContextRequirements({ context: {}, config: {}, deps: d });
+    assert.deepEqual(met, { skip: null });
+    assert.equal(calls.length, 0);
   });
 });

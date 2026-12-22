@@ -7,15 +7,19 @@ import {
   issueNavigation,
   probeStuckOnBlankDocument,
   redactUrlForOutput,
+  invalidStepMessage,
 } from "../utils.js";
 import { findElement } from "./findElement.js";
 import { waitForNetworkIdle, waitForDOMStable } from "./browserWait.js";
+import { referenceLabel } from "./imageMatch.js";
 import {
   switchToSurface,
   syncHandles,
   registerOpenedHandle,
   ensureSurfaceState,
+  windowLeadOf,
 } from "./browserSurface.js";
+import { RENDER_SETTLE_MS } from "./timing.js";
 
 export { goTo };
 
@@ -32,14 +36,10 @@ function normalizeOpener(value: any): { name?: string; tab?: string } | null {
   return value;
 }
 
-// Open a URI in the browser
+// Open a URI in the browser. `step` is the effective step (ADR 01167): goTo is
+// an object, and its defaults are filled.
 async function goTo({ config, step, driver }: { config: any; step: any; driver: any }) {
   let result = { status: "PASS", description: "Opened URL." };
-
-  // Resolve to object
-  if (typeof step.goTo === "string") {
-    step.goTo = { url: step.goTo };
-  }
 
   const relative = isRelativeUrl(step.goTo.url);
 
@@ -82,28 +82,12 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
   const isValidStep = validate({ schemaKey: "step_v3", object: step });
   if (!isValidStep.valid) {
     result.status = "FAIL";
-    result.description = `Invalid step definition: ${isValidStep.errors}`;
+    result.description = invalidStepMessage(step);
     return result;
   }
 
   // Use the validated object
   step = isValidStep.object;
-
-  // Apply defaults if not specified
-  step.goTo.timeout = step.goTo.timeout || 30000;
-  if (!step.goTo.waitUntil) {
-    step.goTo.waitUntil = {
-      networkIdleTime: 500,
-      domIdleTime: 1000,
-    };
-  } else {
-    if (step.goTo.waitUntil.networkIdleTime === undefined) {
-      step.goTo.waitUntil.networkIdleTime = 500;
-    }
-    if (step.goTo.waitUntil.domIdleTime === undefined) {
-      step.goTo.waitUntil.domIdleTime = 1000;
-    }
-  }
 
   // Multi-surface Phase 3/4: focus the requested session + window/tab, and
   // open a new tab/window when asked. goTo is the only step that opens
@@ -144,14 +128,10 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
         return result;
       }
       // Record the parent window (the current tab's window lead) for tabs we
-      // open, so `window`-scoped selectors can find them later. A page-opened
-      // current tab has no recorded parent — the new tab is then parentless too.
-      let parentWindow: string | undefined;
-      if (newTab) {
-        const current = await driver.getWindowHandle();
-        const entry = state.windows.find((w) => w.handle === current);
-        parentWindow = entry?.parentWindow ?? (entry?.isWindowLead ? entry.handle : undefined);
-      }
+      // open, so `window`-scoped selectors can find them later.
+      const parentWindow = newTab
+        ? windowLeadOf(state, await driver.getWindowHandle())
+        : undefined;
       const created = await driver.createWindow(newTab ? "tab" : "window");
       registerOpenedHandle(
         driver,
@@ -185,7 +165,24 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
     // evaluated against the real page — retrying afterwards would leave the step
     // reporting "all wait conditions met" for conditions that were only ever
     // checked against the blank document.
-    const retriedNavigation = await issueNavigation(driver, step.goTo.url);
+    // `timeout` bounds the navigation too (ADR 01252). Chrome can leave a
+    // navigation paused under a request intercept, and the navigate command
+    // then waits out the 180-second BiDi timeout (ADR 01233). The flag tells
+    // the runner to retry on a fresh session without probing this one.
+    const navigation = issueNavigation(driver, step.goTo.url);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => resolve("timeout"), step.goTo.timeout);
+    });
+    const outcome = await Promise.race([navigation, timedOut]).finally(() => clearTimeout(timer));
+    if (outcome === "timeout") {
+      navigation.catch(() => {}); // It rejects later, when the session gives up.
+      if (driver.state) driver.state.navigationTimedOut = true;
+      result.status = "FAIL";
+      result.description = `Couldn't open URL: the page didn't load within \`timeout\` (${step.goTo.timeout} ms). Raise \`timeout\` if the page is slow.`;
+      return result;
+    }
+    const retriedNavigation = outcome;
 
     // Wait for page to load with wait logic
     const waitStartTime = Date.now();
@@ -215,7 +212,7 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
       );
       waitResults.documentReady.passed = true;
       waitResults.documentReady.message = "Document ready";
-      await driver.pause(100); // Small pause to allow for rendering
+      await driver.pause(RENDER_SETTLE_MS);
 
       // Calculate remaining time
       const elapsedTime = Date.now() - waitStartTime;
@@ -297,7 +294,6 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
             try {
               // Construct a findElement step with the timeout
               const findStep = {
-                action: "find",
                 find: {
                   ...step.goTo.waitUntil.find,
                   timeout: remainingTimeout,
@@ -308,34 +304,17 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
                 config,
                 step: findStep,
                 driver,
+                nearMatches: false,
               });
 
               if (findResult.status === "PASS") {
                 waitResults.elementFound.passed = true;
-                const selectorMsg = step.goTo.waitUntil.find.selector
-                  ? `selector: "${step.goTo.waitUntil.find.selector}"`
-                  : "";
-                const textMsg = step.goTo.waitUntil.find.elementText
-                  ? `text: "${step.goTo.waitUntil.find.elementText}"`
-                  : "";
-                const combinedMsg = [selectorMsg, textMsg]
-                  .filter((m: any) => m)
-                  .join(", ");
-                waitResults.elementFound.message = `Element found (${combinedMsg})`;
+                waitResults.elementFound.message = `Element found (${describeFind(step.goTo.waitUntil.find)})`;
               } else {
                 throw new Error(findResult.description);
               }
             } catch (error: any) {
-              const selectorMsg = step.goTo.waitUntil.find.selector
-                ? `selector: "${step.goTo.waitUntil.find.selector}"`
-                : "";
-              const textMsg = step.goTo.waitUntil.find.elementText
-                ? `text: "${step.goTo.waitUntil.find.elementText}"`
-                : "";
-              const combinedMsg = [selectorMsg, textMsg]
-                .filter((m: any) => m)
-                .join(", ");
-              waitResults.elementFound.message = `Element not found (${combinedMsg})`;
+              waitResults.elementFound.message = `Element not found (${describeFind(step.goTo.waitUntil.find)}): ${error.message}`;
               throw error;
             }
           })()
@@ -490,4 +469,20 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
 
   // PASS
   return result;
+}
+
+function describeFind(find: any): string {
+  return [
+    find.selector && `selector: "${find.selector}"`,
+    find.elementText && `text: "${find.elementText}"`,
+    find.elementId && `id: "${find.elementId}"`,
+    find.elementTestId && `test ID: "${find.elementTestId}"`,
+    find.elementAria && `accessible name: "${find.elementAria}"`,
+    find.elementClass && `class: "${[].concat(find.elementClass).join(" ")}"`,
+    find.elementAttribute &&
+      `attributes: ${Object.entries(find.elementAttribute).map(([k, v]) => `${k}="${v}"`).join(" ")}`,
+    find.elementImage && `image: ${referenceLabel(find.elementImage)}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }

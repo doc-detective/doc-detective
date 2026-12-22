@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { _resetCacheForTests } from "../dist/runtime/heavyDeps.js";
 import {
   probePtyAllocation,
   assertConptyAllocatable,
@@ -130,6 +132,26 @@ describe("probePtyAllocation (ConPTY watchdog, issue #501)", function () {
     // but would NOT mention our path). This guards against a regression where
     // the worker silently doesn't execute the probe body.
     assert.match(res.detail, new RegExp(marker));
+  });
+
+  it("reports a missing package root as inconclusive, by name", async function () {
+    // Make packageRoot() come back undefined: drop its cache and fail every
+    // package.json read until the walk gives up.
+    _resetCacheForTests();
+    const readFileSync = fs.readFileSync;
+    fs.readFileSync = (p, ...rest) => {
+      if (String(p).endsWith("package.json")) throw new Error("no package.json");
+      return readFileSync(p, ...rest);
+    };
+    let res;
+    try {
+      res = await probePtyAllocation({ ptyModulePath: "unused" });
+    } finally {
+      fs.readFileSync = readFileSync;
+      _resetCacheForTests();
+    }
+    assert.equal(res.outcome, "inconclusive");
+    assert.match(res.detail, /package root/);
   });
 });
 
@@ -272,5 +294,85 @@ describe("assertConptyAllocatable (runShell SKIP gate)", function () {
       },
     });
     assert.equal(probed, false);
+  });
+});
+
+// Release run 47475760723: on Windows, node-pty's WindowsPtyAgent constructor
+// threw at `new net.Socket({ fd: conin })` ("Unsupported fd type: UNKNOWN")
+// before assigning `_inSocket`. pty.spawn threw (the step SKIPPED as designed),
+// but the half-built agent's conout worker still ran the process, and 1s after
+// it exited the agent's deferred `_cleanUpProcess` dereferenced the missing
+// `_inSocket` from a timer: an uncaught TypeError that killed the whole run.
+describe("guardOrphanedPtyAgentCleanup", function () {
+  // Mirrors the deferred-cleanup methods of node-pty 0.15.0's WindowsPtyAgent.
+  function makeAgentClass() {
+    class Agent {}
+    Agent.prototype._cleanUpProcess = function () {
+      if (this._useConptyDll) return;
+      this._inSocket.readable = false;
+      this._outSocket.readable = false;
+      this._outSocket.destroy();
+    };
+    Agent.prototype._failPtyConnection = function () {
+      this._inSocket.destroy();
+      this._outSocket.destroy();
+    };
+    // The only place the command starts (conptyNative.connect).
+    Agent.prototype._completePtyConnection = function () {
+      this.launched = true;
+    };
+    return Agent;
+  }
+
+  // ADR 01263: a spawn that throws is retried, so the orphan from the failed
+  // attempt must never run the command too.
+  it("keeps an agent whose constructor threw from starting the command", async function () {
+    const { guardOrphanedPtyAgentCleanup } = await import("../dist/core/ptyWatchdog.js");
+    const Agent = makeAgentClass();
+    guardOrphanedPtyAgentCleanup(Agent.prototype);
+
+    const orphan = makeOrphan(Agent);
+    orphan._completePtyConnection();
+    assert.equal(orphan.launched, undefined, "the orphan didn't start the command");
+    assert.equal(orphan._outSocket.destroyed, true, "the orphan was torn down");
+
+    const agent = makeOrphan(Agent);
+    agent._inSocket = { destroy() {} };
+    agent._completePtyConnection();
+    assert.equal(agent.launched, true, "a fully built agent still starts");
+  });
+  function makeOrphan(Agent) {
+    // The constructor threw before `_inSocket` was assigned.
+    const orphan = Object.create(Agent.prototype);
+    orphan._useConptyDll = false;
+    orphan._outSocket = { destroyed: false, destroy() { this.destroyed = true; } };
+    return orphan;
+  }
+
+  it("lets an agent whose constructor threw run its deferred cleanup without throwing", async function () {
+    const { guardOrphanedPtyAgentCleanup } = await import("../dist/core/ptyWatchdog.js");
+    const Agent = makeAgentClass();
+    assert.throws(() => makeOrphan(Agent)._cleanUpProcess(), TypeError);
+
+    guardOrphanedPtyAgentCleanup(Agent.prototype);
+    for (const method of ["_cleanUpProcess", "_failPtyConnection"]) {
+      const orphan = makeOrphan(Agent);
+      assert.doesNotThrow(() => orphan[method]());
+      assert.equal(orphan._outSocket.destroyed, true, `${method} still destroys the output socket`);
+    }
+  });
+
+  it("leaves a fully built agent's input socket alone and is idempotent", async function () {
+    const { guardOrphanedPtyAgentCleanup } = await import("../dist/core/ptyWatchdog.js");
+    const Agent = makeAgentClass();
+    guardOrphanedPtyAgentCleanup(Agent.prototype);
+    guardOrphanedPtyAgentCleanup(Agent.prototype);
+    guardOrphanedPtyAgentCleanup(undefined);
+    const agent = makeOrphan(Agent);
+    const inSocket = { readable: true, destroyed: false, destroy() { this.destroyed = true; } };
+    agent._inSocket = inSocket;
+    agent._failPtyConnection();
+    assert.equal(agent._inSocket, inSocket);
+    assert.equal(inSocket.destroyed, true);
   });
 });

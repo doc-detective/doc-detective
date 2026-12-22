@@ -1,5 +1,7 @@
+const originalConsoleError = console.error;
 import { applyVerifiedMarkers, verifiedDate } from "../dist/core/utils.js";
 import { runTests, detectAndResolveTests } from "../dist/core/index.js";
+import { _resetCacheForTests } from "../dist/runtime/heavyDeps.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -61,6 +63,32 @@ describe("Verification metadata — write-back", function () {
         `---\ntitle: Doc\nverified-by:\n  - tool: doc-detective\n    check: test~1\n    version: ${VERSION}\n    passed: ${TODAY}\nlast-verified: ${TODAY}\n---\n\n# Doc\n`
       );
     });
+    it("writes version: unknown when its own package.json can't be found", function () {
+      const f = write("a.md", page("test~1"));
+      // Make ownVersion() come back undefined: drop its cache and fail every
+      // package.json read until the walk gives up.
+      _resetCacheForTests();
+      const readFileSync = fs.readFileSync;
+      fs.readFileSync = (p, ...rest) => {
+        if (String(p).endsWith("package.json")) throw new Error("no package.json");
+        return readFileSync(p, ...rest);
+      };
+      try {
+        applyVerifiedMarkers({ config: silent, results: report(f) });
+      } finally {
+        fs.readFileSync = readFileSync;
+        _resetCacheForTests();
+      }
+      expect(read(f)).to.contain("\n    version: unknown\n");
+    });
+    it("writes into a partial that only a step's location points at (ADR 01212)", function () {
+      const pagePath = write("a.md", "# Doc\n");
+      const partial = write("_p.md", page("test~1"));
+      const results = report(pagePath);
+      results.specs[0].tests[0].contexts = [{ steps: [{ location: { file: partial, line: 1 } }] }];
+      applyVerifiedMarkers({ config: silent, results });
+      expect(read(partial)).to.contain(`last-verified: ${TODAY}`);
+    });
     it("resolves a spec id as well as a test id", function () {
       const f = write("a.md", page("spec~1"));
       applyVerifiedMarkers({ config: silent, results: report(f) });
@@ -80,11 +108,12 @@ describe("Verification metadata — write-back", function () {
       const f = write("a.md", page("does-not-exist"));
       const logs = [];
       const realLog = console.log;
-      console.log = (...a) => logs.push(a.join(" "));
+      console.error = console.log = (...a) => logs.push(a.join(" "));
       try {
         applyVerifiedMarkers({ config: { logLevel: "warning" }, results: report(f) });
       } finally {
         console.log = realLog;
+        console.error = originalConsoleError;
       }
       expect(read(f)).to.equal(page("does-not-exist"));
       expect(logs.join("\n")).to.match(/verified-by check 'does-not-exist'.*matches no test or spec/);

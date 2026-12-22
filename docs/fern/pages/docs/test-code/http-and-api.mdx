@@ -65,7 +65,8 @@ To use a method other than `GET`, or to send headers, query parameters, or a bod
 
 A request that returns a response isn't necessarily a request that returned the *right* response. Tighten the step with response expectations.
 
-- Set `statusCodes` to the codes you accept. The step fails if the response code isn't in the list. The default is `[200]`, so set it explicitly when you expect something else, such as `201` for a created resource.
+- Set `statusCodes` to one code or an array of codes. The step fails if the response code isn't one of them. The default is `[200, 201]`, so set `statusCodes` when you expect another code, such as `204` for a deleted resource, or to accept only one code. The example below sets `[201]`, so a `200` fails the step.
+- A step that uses [`openApi`](/docs/test-docs/generate-tests-from-openapi) and sets neither `statusCodes` nor `openApi.statusCode` accepts the operation's `2xx` response codes instead of the default.
 - Set `response.body` to assert specific values.
 - Set `response.required` to assert that fields exist without pinning their values. That suits timestamps, IDs, and tokens that change every run.
 
@@ -93,6 +94,31 @@ A request that returns a response isn't necessarily a request that returned the 
 {/* test end */}
 
 Fields listed in `response.required` use dot notation for nested fields (`user.profile.name`) and bracket notation for array elements (`orders[0].id`). A field with a `null`, `""`, `0`, or `false` value still counts as present.
+
+To go further than "the field exists," set `response.schema` to a JSON Schema. It checks types, formats, and patterns, so you can assert that `id` is a UUID or `createdAt` is a date-time without pinning either value:
+
+{/* test {"testId":"http-api-assert-schema","detectSteps":false} */}
+
+```json
+{
+  "description": "Check the shape of the generated fields.",
+  "httpRequest": {
+    "url": "https://api.example.com/users/usr-101",
+    "response": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^usr-\\d+$" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      }
+    }
+  }
+}
+```
+
+{/* step {"stepId":"http-api-assert-schema","description":"Check the shape of generated fields (the local echo API returns what's sent)","httpRequest":{"url":"http://localhost:8092/api/users","method":"POST","request":{"body":{"id":"usr-101","createdAt":"2026-01-01T00:00:00Z"}},"response":{"schema":{"type":"object","properties":{"id":{"type":"string","pattern":"^usr-\\d+$"},"createdAt":{"type":"string","format":"date-time"}}}},"statusCodes":[200]}} */}
+{/* test end */}
 
 ## Step 3: Capture a value and reuse it
 
@@ -183,20 +209,34 @@ Each request that returned an acceptable status code and matched its response ex
 
 ## Troubleshooting
 
-### The step fails on a `201` (or other non-`200`) response
+### The step fails on a successful response other than `200` or `201`
 
-**Cause:** `statusCodes` defaults to `[200]`, so any other code fails the step even when the request succeeded.
+**Cause:** `statusCodes` defaults to `[200, 201]`, so any other code fails the step even when the request succeeded. A step that uses `openApi` and sets neither `statusCodes` nor `openApi.statusCode` accepts the operation's `2xx` response codes instead.
 
-**Solution:** Set `statusCodes` to the codes your endpoint returns, such as `[201]` for a created resource.
+**Solution:** Set `statusCodes` to the codes your endpoint returns, such as `[204]` for a deleted resource.
 
 ### A response field changes every run and breaks the assertion
 
 **Cause:** `response.body` asserts exact values, so dynamic fields like timestamps or tokens never match.
 
-**Solution:** Move those fields to `response.required` to assert they exist without pinning their values, and keep `response.body` for the stable fields.
+**Solution:** Move those fields to `response.required` to assert they exist without pinning their values, and keep `response.body` for the stable fields. To also check their type or format, describe them in `response.schema`.
+
+### An OpenAPI schema check fails after an upgrade with a `format` error
+
+**Cause:** Doc Detective now enforces `format` in OpenAPI request and response schemas. Earlier versions ignored it, so a value such as a non-UUID `id` under `format: uuid` passed.
+
+**Solution:** Fix the API, the request body, or the OpenAPI description so they agree. To check a different response shape for one step, set `response.schema` on that step. It's used instead of the OpenAPI response schema.
+
+### An OpenAPI 3.1 schema check fails after an upgrade
+
+**Cause:** Doc Detective now enforces the keywords that OpenAPI 3.1 added: `dependentRequired`, `dependentSchemas`, `prefixItems`, `unevaluatedProperties`, `unevaluatedItems`, `minContains`, and `maxContains`. Earlier versions ignored them, so a body that broke one passed. The `keyword` in the failure message names the one that didn't match.
+
+**Solution:** Fix the API, the request body, or the OpenAPI description so they agree. To leave out the response check for one step, set `openApi.validateAgainstSchema` to `request` or `none`. To leave out the request check, set it to `response` or `none`.
 
 ## What's next
 
 - [Generate requests from an OpenAPI description](/docs/test-docs/generate-tests-from-openapi) instead of hand-writing each one, and override the `Authorization` header for authenticated APIs.
+- [Authenticate API requests](/docs/test-docs/api-authentication) with bearer tokens, basic credentials, or a token from a sign-in request.
 - [Run shell and code steps](/docs/test-docs/run-shell-and-code) to test documented commands.
+- [Run a mock backend](/docs/test-docs/mock-backend) when the real API isn't available where your tests run, or [run an existing Karate suite](/docs/test-docs/karate-suite) alongside your docs tests.
 - [Run in CI and at scale](/docs/ci/overview) to gate your build on these tests.

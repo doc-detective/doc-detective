@@ -5,17 +5,23 @@ import {
   calculateFractionalDifference,
   resolveShellName,
   resolveShellExecutable,
+  invalidStepMessage,
 } from "../utils.js";
 import { startBackgroundProcessSurface } from "./processSurface.js";
+import { resolveLiveShell, runInLiveShell } from "./liveShell.js";
 import {
   buildConditionContext,
   evaluateImplicitAssertions,
 } from "../routing.js";
 import type { ImplicitAssertionSpec } from "../routing.js";
+import { maskString } from "../masking.js";
 import fs from "node:fs";
 import path from "node:path";
 
-export { runShell };
+// Starts the description of a command that ran past its timeout.
+const TIMED_OUT = "Command timed out";
+
+export { runShell, TIMED_OUT };
 
 // Run a shell command. When `step.runShell.background` is set (an object with a
 // `name` and optional `waitUntil`), the command is started as a long-running
@@ -27,11 +33,20 @@ async function runShell({
   step,
   driver,
   processRegistry,
+  env,
+  liveScript,
 }: {
   config: any;
   step: any;
   driver?: any;
   processRegistry?: Map<string, any>;
+  // Internal, not in the schema: variables for the command, merged over
+  // process.env, with PATH entries put first (a toolchain's, ADR 01260).
+  env?: Record<string, string>;
+  // Internal: with `surface`, a script the live shell runs in its own scope
+  // with these args, instead of `command` (runCode's bash and powershell
+  // code, ADR 01265).
+  liveScript?: { script: string; args: string[]; extension: string };
 }) {
   // Promisify and execute command
   const result: any = {
@@ -50,25 +65,61 @@ async function runShell({
   const isValidStep = validate({ schemaKey: "step_v3", object: step });
   if (!isValidStep.valid) {
     result.status = "FAIL";
-    result.description = `Invalid step definition: ${isValidStep.errors}`;
+    result.description = invalidStepMessage(step);
     return result;
   }
-  // Accept coerced and defaulted values
+  // The effective step: shorthand expanded and defaults filled (ADR 01167).
   step = isValidStep.object;
-  // Resolve to object
-  if (typeof step.runShell === "string") {
-    step.runShell = { command: step.runShell };
+
+  // A live shell surface (ADR 01265): the command runs in that shell, and the
+  // assertions below check its result as they do a one-shot command's.
+  let endedNote = "";
+  if (step.runShell.surface !== undefined) {
+    const live = resolveLiveShell({
+      surface: step.runShell.surface,
+      processRegistry,
+      isOtherSurface: (name) => Boolean(driver?.state?.sessionRegistry?.sessions?.has(name)),
+    });
+    if (!live.ok) {
+      result.status = "FAIL";
+      result.description = live.message;
+      return result;
+    }
+    const ran = await runInLiveShell({
+      entry: live.entry,
+      kind: live.kind,
+      script: liveScript?.script ?? [step.runShell.command, ...step.runShell.args].join(" "),
+      args: liveScript?.args,
+      extension: liveScript?.extension,
+      workingDirectory: step.runShell.workingDirectory,
+      timeoutMs: step.runShell.timeout,
+      env,
+    });
+    if (ran.notRunning) {
+      if (processRegistry?.get(live.name) === live.entry) processRegistry?.delete(live.name);
+      result.status = "FAIL";
+      result.description = `Couldn't run the command in \`${live.name}\`, because the shell had exited. Start it again with \`startSurface\` or a \`background\` step.`;
+      return result;
+    }
+    if (ran.message) {
+      result.status = "FAIL";
+      result.description = `Couldn't run the command in \`${live.name}\`, because ${ran.message}`;
+      return result;
+    }
+    result.outputs.stdio.stdout = ran.stdout.replace(/\r?\n$/, "");
+    result.outputs.stdio.stderr = ran.stderr.replace(/\r?\n$/, "");
+    result.outputs.exitCode = ran.exitCode;
+    // Only the entry this step ran in: a concurrent step may have started a
+    // new process under the same name since.
+    if ((ran.timedOut || ran.ended) && processRegistry?.get(live.name) === live.entry) processRegistry?.delete(live.name);
+    if (ran.timedOut) {
+      result.status = "FAIL";
+      result.description = `${TIMED_OUT} after ${step.runShell.timeout} milliseconds. Stopped \`${live.name}\`, because the command was still running.`;
+      return result;
+    }
+    if (ran.ended) endedNote = ` The command ended \`${live.name}\`.`;
+    return await assertResult({ config, step, result, endedNote });
   }
-  // Set default values
-  step.runShell = {
-    ...step.runShell,
-    exitCodes: step.runShell.exitCodes || [0],
-    args: step.runShell.args || [],
-    workingDirectory: step.runShell.workingDirectory || ".",
-    maxVariation: step.runShell.maxVariation || 0,
-    overwrite: step.runShell.overwrite || "aboveVariation",
-    timeout: step.runShell.timeout || 60000,
-  };
 
   // Resolve which shell runs the command: step `shell` > config `shell` >
   // `bash`. Resolution can fail — Windows-only shells off Windows, or Git
@@ -107,6 +158,7 @@ async function runShell({
         tty: background.tty,
         waitUntil: background.waitUntil,
         timeout: step.runShell.timeout,
+        env,
       },
       processRegistry,
       driver,
@@ -119,34 +171,51 @@ async function runShell({
 
   // Execute command
   const timeout = step.runShell.timeout;
-  const options: any = { shell: shellExecutable };
+  const options: any = { shell: shellExecutable, env, timeout };
   if (step.runShell.workingDirectory)
     options.cwd = step.runShell.workingDirectory;
-  const commandPromise = spawnCommand(
-    step.runShell.command,
-    step.runShell.args,
-    options
-  );
-  let timeoutId;
-  const timeoutPromise = new Promise<any>((resolve, reject) => {
-    timeoutId = setTimeout(() => {
-      reject(new Error(`Command timed out after ${timeout} milliseconds`));
-    }, timeout);
-  });
 
   try {
-    // Wait for command to finish or timeout
-    const commandResult: any = await Promise.race([commandPromise, timeoutPromise]);
-    clearTimeout(timeoutId);
+    // spawnCommand stops the command (and its children) when `timeout` passes.
+    const commandResult: any = await spawnCommand(
+      step.runShell.command,
+      step.runShell.args,
+      options
+    );
+    if (commandResult.timedOut) {
+      result.status = "FAIL";
+      result.description = `${TIMED_OUT} after ${timeout} milliseconds`;
+      return result;
+    }
     result.outputs.stdio.stdout = commandResult.stdout.replace(/\r$/, "");
     result.outputs.stdio.stderr = commandResult.stderr.replace(/\r$/, "");
     result.outputs.exitCode = commandResult.exitCode;
+    if (commandResult.spawnError) {
+      result.status = "FAIL";
+      result.description = `Couldn't start the command, so check that its shell and workingDirectory exist: ${commandResult.spawnError.message}`;
+      return result;
+    }
   } catch (error: any) {
     result.status = "FAIL";
     result.description = error.message;
     return result;
   }
 
+  return await assertResult({ config, step, result, endedNote });
+}
+
+// Check a finished command's result: exit code, stdio, and saved output.
+async function assertResult({
+  config,
+  step,
+  result,
+  endedNote,
+}: {
+  config: any;
+  step: any;
+  result: any;
+  endedNote: string;
+}) {
   // Unified assertion model: every implicit check is a `$$` runtime EXPRESSION
   // evaluated by the shared engine (`evaluateImplicitAssertions`). We do NOT
   // compute PASS/FAIL inline here — instead we (1) compute any derived inputs
@@ -181,30 +250,30 @@ async function runShell({
   // (b) stdio substring / regex match — APPLICABLE only when `stdio` is set.
   // The existing "expected found in stdout OR stderr" semantics (substring, or
   // regex when wrapped in /.../) are computed here and EXPOSED as a new boolean
-  // output, `result.outputs.stdioMatched`, so the spec is a simple equality
-  // (`$$outputs.stdioMatched == true`) — no OR operator needed, and users can
-  // reference `$$outputs.stdioMatched` in conditions / custom assertions.
+  // output, `result.outputs.stdioMatches`, so the spec is a simple equality
+  // (`$$outputs.stdioMatches == true`) — no OR operator needed, and users can
+  // reference `$$outputs.stdioMatches` in conditions / custom assertions.
   if (step.runShell.stdio) {
     const isRegex =
       step.runShell.stdio.startsWith("/") && step.runShell.stdio.endsWith("/");
-    let stdioMatched: boolean;
+    let stdioMatches: boolean;
     if (isRegex) {
       const regex = new RegExp(step.runShell.stdio.slice(1, -1));
-      stdioMatched =
+      stdioMatches =
         regex.test(result.outputs.stdio.stdout) ||
         regex.test(result.outputs.stdio.stderr);
     } else {
-      stdioMatched =
+      stdioMatches =
         result.outputs.stdio.stdout.includes(step.runShell.stdio) ||
         result.outputs.stdio.stderr.includes(step.runShell.stdio);
     }
-    result.outputs.stdioMatched = stdioMatched;
+    result.outputs.stdioMatches = stdioMatches;
     specs.push({
-      statement: `$$outputs.stdioMatched == true`,
+      statement: `$$outputs.stdioMatches == true`,
       severity: "fail",
     });
     descriptions.push(
-      stdioMatched
+      stdioMatches
         ? `Found expected output (${step.runShell.stdio}) in stdio.`
         : isRegex
         ? `Couldn't find expected output (${step.runShell.stdio}) in actual output (stdout or stderr).`
@@ -230,12 +299,15 @@ async function runShell({
     // Set filePath
     let filePath = step.runShell.path;
     log(config, "debug", `Saving stdio to file: ${filePath}`);
+    // The file holds masked output, and a comparison is masked against masked
+    // (ADR 01178). Routing still reads the real stdout from outputs.
+    const saved = maskString(result.outputs.stdio.stdout);
 
     // Check if file already exists
     if (!fs.existsSync(filePath)) {
       // Doesn't exist, save output to file. No prior content to compare against,
       // so there is NO variation assertion in this branch.
-      fs.writeFileSync(filePath, result.outputs.stdio.stdout);
+      fs.writeFileSync(filePath, saved);
     } else {
       if (step.runShell.overwrite == "false") {
         // File already exists
@@ -248,7 +320,7 @@ async function runShell({
       // Calculate fractional diff between existing file content and command output content, not length
       const fractionalDiff = calculateFractionalDifference(
         existingFile,
-        result.outputs.stdio.stdout
+        saved
       );
       log(config, "debug", `Fractional difference: ${fractionalDiff}`);
 
@@ -263,7 +335,7 @@ async function runShell({
       if (fractionalDiff > step.runShell.maxVariation) {
         if (step.runShell.overwrite == "aboveVariation") {
           // Overwrite file
-          fs.writeFileSync(filePath, result.outputs.stdio.stdout);
+          fs.writeFileSync(filePath, saved);
           descriptions.push(`Saved output to file.`);
         }
         descriptions.push(
@@ -276,7 +348,7 @@ async function runShell({
       } else {
         if (step.runShell.overwrite == "true") {
           // Overwrite file
-          fs.writeFileSync(filePath, result.outputs.stdio.stdout);
+          fs.writeFileSync(filePath, saved);
           descriptions.push(`Saved output to file.`);
         }
         descriptions.push(
@@ -289,11 +361,11 @@ async function runShell({
   }
 
   // Evaluate the applicable specs through the shared engine against the current
-  // step's outputs (including the derived `stdioMatched` / `variation`).
+  // step's outputs (including the derived `stdioMatches` / `variation`).
   const ctx = buildConditionContext({ outputs: result.outputs });
   const { assertions, status } = await evaluateImplicitAssertions(specs, ctx);
   result.assertions = assertions;
   result.status = status;
-  result.description = descriptions.join(" ");
+  result.description = descriptions.join(" ") + endedNote;
   return result;
 }

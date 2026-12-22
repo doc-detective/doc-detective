@@ -135,6 +135,29 @@ describe("buildFallbackCandidates", function () {
     );
   });
 
+  // Fallbacks follow the default-browser order: Chrome, then Firefox, then
+  // Safari (ADR 01176).
+  it("orders fallbacks chrome, then firefox, then safari", function () {
+    assert.deepEqual(
+      buildFallbackCandidates({
+        requestedName: "webkit",
+        explicit: false,
+        policy: "auto",
+        availableApps: apps("safari", "firefox", "chrome"),
+      }),
+      ["webkit", "chrome", "firefox"]
+    );
+    assert.deepEqual(
+      buildFallbackCandidates({
+        requestedName: "edge",
+        explicit: false,
+        policy: "auto",
+        availableApps: apps("safari", "firefox", "chrome"),
+      }),
+      ["chrome", "firefox", "safari"]
+    );
+  });
+
   it("returns an empty list when nothing is available", function () {
     assert.deepEqual(
       buildFallbackCandidates({
@@ -234,6 +257,43 @@ describe("runContextWithRetries (mid-run session-death retry)", function () {
     assert.equal(report.result, "PASS");
     assert.equal(fn.calls(), 2, "should have retried once");
     assert.equal(report.retries, 1, "recovered report should record 1 retry");
+  });
+
+  it("keeps an earlier attempt's preflight warnings on the report of the retry", async function () {
+    // The first attempt installs or builds something and warns. The retry's
+    // preflight finds it ready, so its own report has no warnings.
+    const built = "No WebDriverAgent build is cached for this Xcode version, so Doc Detective is building one.";
+    for (const [retryWarnings, expected] of [
+      [undefined, [built]],
+      [[built, "another"], [built, "another"]],
+    ]) {
+      let calls = 0;
+      const fn = async () => {
+        calls++;
+        if (calls === 1) {
+          const report = { result: "FAIL", steps: [], warnings: [built] };
+          Object.defineProperty(report, "_sessionDied", { value: true, enumerable: false });
+          return report;
+        }
+        return { result: "PASS", steps: [], ...(retryWarnings ? { warnings: retryWarnings } : {}) };
+      };
+      const report = await runContextWithRetries(
+        { context: { contextId: "c1" }, config: { retries: 1 } },
+        fn,
+        noDelay
+      );
+      assert.equal(report.result, "PASS");
+      assert.deepEqual(report.warnings, expected);
+    }
+  });
+
+  it("adds no warnings field to a retried report that never had any", async function () {
+    const report = await runContextWithRetries(
+      { context: { contextId: "c1" }, config: { retries: 1 } },
+      fakeRunContext({ failTimes: 1 }),
+      noDelay
+    );
+    assert.equal("warnings" in report, false);
   });
 
   it("does NOT retry a live-session FAIL (no _sessionDied) — a real bug still fails", async function () {
@@ -451,8 +511,10 @@ describe("driverSkipDiagnostic", function () {
       attemptedFallback: true,
       lastError: "boom",
     });
-    assert.match(msg, /no other available browser/i);
-    assert.match(msg, /boom/);
+    assert.equal(
+      msg,
+      "Skipped: couldn't start a browser session for `firefox` on `windows`, and no other available browser could start either. A present-but-broken driver, such as a partially downloaded geckodriver, can cause this. Reinstall the driver or its browser. Last error: boom."
+    );
   });
 
   it("reports a platform mismatch distinctly (no fallback implied)", function () {
@@ -461,8 +523,9 @@ describe("driverSkipDiagnostic", function () {
       platform: "mac",
       platformMatches: false,
       attemptedFallback: false,
+      targetPlatform: "linux",
     });
-    assert.match(msg, /different platform/i);
+    assert.equal(msg, "Skipped: this context targets `linux`, not this host.");
   });
 });
 

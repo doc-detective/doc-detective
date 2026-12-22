@@ -1,0 +1,18 @@
+docs/fern/pages/docs/test-code/generate-tests-from-openapi.mdx:
+  citations:
+    - id: openapi-relative-ref
+      claim:
+        integrity: sha256-acc5c4e09e15895c267a908ce7040b59e4359087df92c383b9d5b846b6e4a702
+      source:
+        file: src/core/openapi.ts
+        lines: 142
+        integrity: sha256-a392f32c70a65aedafdaf24c61141d6314bdb0ac2edcfdf55db6c3e77a2866f7
+        commit-sha: f29c9efa15e0c605d91e0e80cb73f68ccd954c12
+    - id: openapi-relative-ref-proof
+      claim:
+        integrity: sha256-acc5c4e09e15895c267a908ce7040b59e4359087df92c383b9d5b846b6e4a702
+      source:
+        file: test/openapi-coverage.test.js
+        lines: 648-663
+        integrity: sha256-d1c3daf867d5eb45e0f2b6b08c75aa18f50ba765ca85d53a1e56291b11329f42
+        commit-sha: f29c9efa15e0c605d91e0e80cb73f68ccd954c12

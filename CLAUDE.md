@@ -2,12 +2,14 @@
 
 Repo-wide guidance for AI agents. Package-specific rules live alongside the code:
 
+- [src/AGENTS.md](src/AGENTS.md): CLI flags, subcommands, and how they flow through `config`.
 - [src/common/AGENTS.md](src/common/AGENTS.md): schemas, validation, and the doc-detective-common subpackage.
 - [src/hints/AGENTS.md](src/hints/AGENTS.md): authoring post-run hints when you add a user-facing feature.
 - [src/runtime/AGENTS.md](src/runtime/AGENTS.md): heavy-dep JIT install, driver resolution, and the npm-prune hazard.
 - [test/AGENTS.md](test/AGENTS.md): testing environment gotchas, fixture concurrency, coverage ratchets, and the CI flake-triage playbook.
 - [docs/AGENTS.md](docs/AGENTS.md): docs-site authoring conventions (Fern, MDX, Vale) and the user-impact lens.
 - [docs/maintenance/](docs/maintenance/): maintainer operations. Merge gating, release recovery, branch promotion, lockfile regeneration.
+- [REVIEW.md](REVIEW.md): what reviewers flag, what they skip, and how findings are reported. Read it before opening a PR.
 - [docs/content-strategy/](docs/content-strategy/): audiences, personas, CUJs, and the information architecture that govern every documentation change. Consult it before writing docs (see ["Documentation content strategy"](#documentation-content-strategy-required)).
 
 ## Environment setup (required)
@@ -37,7 +39,7 @@ node ./bin/doc-detective.js install all --yes   # browsers + drivers, if you'll 
 
 Don't reach for `--no-verify` when a husky hook fails for a missing dependency. Install the deps
 instead. Verify runnable changes against the real toolchain (e.g. run a doc's inline tests with
-`doc-detective runTests --input <file>`) rather than guessing at CI behavior.
+`doc-detective --input <file>`) rather than guessing at CI behavior.
 
 ## Don't rewrite whole files with scripts (CRLF landmine)
 
@@ -89,20 +91,27 @@ Working-style rules that previously lived in memory:
 
 ## Development workflow (required)
 
-Always use **red → green** test-driven development. For every behavior change:
+Always use **red → green** test-driven development. For a behavior change, the ADR comes first (see
+["Architecture Decision Records"](#architecture-decision-records-required)). Red → green starts from
+it. For every behavior change:
 
 1. **Red**: write a failing test that captures the desired behavior first. Run it to confirm it fails for the expected reason.
 2. **Green**: write the minimum code to make that test pass, and run it to confirm it passes.
 3. **Refactor**: clean up while keeping the test green.
 
-Don't write implementation code before the failing test exists, and don't batch many changes behind a single test. The ["TDD cycle per flag"](#tdd-cycle-per-flag) section below shows the canonical red→green sequence applied to a new CLI flag.
+Don't write implementation code before the failing test exists, and don't batch many changes behind a single test. The ["TDD cycle per flag"](src/AGENTS.md#tdd-cycle-per-flag) section in src/AGENTS.md shows the canonical red→green sequence applied to a new CLI flag.
 
 ## Architecture Decision Records (required)
 
 Every **behavior change** must ship with an Architecture Decision Record (ADR) in
 [MADR](https://adr.github.io/madr/) format under [adrs/](adrs). The ADR records the *intended
-behavior, the reasoning, and the decision*. Write it **before** the code, or alongside it, so it is
-the reviewable source of truth rather than an afterthought.
+behavior, the reasoning, and the decision*. It's the reviewable source of truth, not an
+afterthought.
+
+Write the plan as the ADR: MADR's sections, holding the full user-facing interface that
+["Plans and interfaces"](#plans-and-interfaces-required) requires. Once the plan is approved, commit
+the ADR first, before any test or code. The ADR holds no user-facing detail the approved plan
+didn't.
 
 - **Format**: MADR 4.0.0. Include the YAML front matter (`status`, `date`, `decision-makers`) and
   the standard sections. Those are *Context and Problem Statement*, *Decision Drivers*, *Considered
@@ -115,6 +124,14 @@ the reviewable source of truth rather than an afterthought.
 - **Scope**: ADRs document *decisions* such as behavior, contracts, and trade-offs, not mechanical
   changes. Pure refactors, dependency bumps, typo and doc fixes, and style changes don't need one.
   A change that alters observable behavior or a public contract does.
+- **Numbering at merge time**: concurrent PRs pick the same next number. Take the next free number
+  when the PR merges, and renumber the later-merged file on a clash. The `Check ADR numbers` step in
+  [.github/workflows/commitlint.yml](.github/workflows/commitlint.yml) runs
+  [scripts/check-adr-numbers.cjs](scripts/check-adr-numbers.cjs) and fails a PR whose added ADR
+  reuses a taken number. Duplicates already on `main` are grandfathered. Run it locally with
+  `node scripts/check-adr-numbers.cjs origin/main` after you commit.
+- **Citing ADRs**: a bare number (`ADR 01022`) means this repo. Cite another repo's ADR as
+  `<repo> ADR NNNNN`, with the repo's name in front.
 
 ## Feature fixtures (required)
 
@@ -128,7 +145,7 @@ Unit tests are necessary but not sufficient. When you add or change a **user-fac
 - The interaction with related features (overlap, fallback, conflict, skip paths).
 - The graceful-degradation and guard paths (unsupported platform, headless, missing dependency).
 
-Fixtures live in [test/core-artifacts/](test/core-artifacts) as `*.spec.json` files, organized into **per-feature subdirectories** (`navigation/`, `interactions/`, `capture/`, `recording/`, `routing/`, `guards/`, `http/`, `process/`, `sessions/`). In CI the subdirectories run grouped into **bundles**, one job per bundle and OS, through the reusable [.github/workflows/fixtures.yml](.github/workflows/fixtures.yml). Heavy or special-cased groups get a job to themselves. Fast groups share a job through a comma-joined `input`. See [ADR 01022](adrs/01022-parallel-feature-fixture-jobs.md) for the fan-out, and [ADR 01048](adrs/01048-reduce-pr-gate-latency.md) for the bundling that amends it. Each job builds the PR, `npm link`s it, and runs its bundle through the [Doc Detective GitHub Action](https://github.com/doc-detective/github-action) with `version: ''`. A bare `npx doc-detective` then resolves to the linked local build. It then fails on any FAILed or zero-spec run through [scripts/check-fixture-results.cjs](scripts/check-fixture-results.cjs). Every fixture must therefore resolve to **PASS** or **SKIPPED**, never FAIL. A deterministic **WARNING** is allowed only for features whose designed signal *is* a warning, such as recording staleness detection and screenshot variation. The gate fails a job only on FAILed specs or a fully empty run:
+Fixtures live in [test/core-artifacts/](test/core-artifacts) as `*.spec.json` files, organized into **per-feature subdirectories** (`navigation/`, `interactions/`, `capture/`, `recording/`, `routing/`, `guards/`, `http/`, `process/`, `sessions/`). In CI the subdirectories run grouped into **bundles**, one job per bundle and OS, through the reusable [.github/workflows/fixtures.yml](.github/workflows/fixtures.yml). Heavy or special-cased groups get a job to themselves. Fast groups share a job through a comma-joined `input`. See [ADR 01022](adrs/01022-parallel-feature-fixture-jobs.md) for the fan-out, and [ADR 01048](adrs/01048-reduce-pr-gate-latency.md) for the bundling that amends it. A pull request runs fixtures only after an approval or the `ci:full` label. Then it runs the Ubuntu legs, plus the platforms its `ci:<os>` labels or platform-named paths opt in to ([ADR 01323](adrs/01323-run-the-fixture-fan-out-on-approval-or-ci-full.md)). The release gate runs every OS, iOS, and Android leg ([ADR 01269](adrs/01269-linux-first-pr-gate.md); labels in [test/AGENTS.md](test/AGENTS.md)). Each job builds the PR, `npm link`s it, and runs its bundle through the [Doc Detective GitHub Action](https://github.com/doc-detective/github-action) with `version: ''`. A bare `npx doc-detective` then resolves to the linked local build. It then fails on any FAILed or zero-spec run through [scripts/check-fixture-results.cjs](scripts/check-fixture-results.cjs). Every fixture must therefore resolve to **PASS** or **SKIPPED**, never FAIL. A deterministic **WARNING** is allowed only for features whose designed signal *is* a warning, such as recording staleness detection and screenshot variation. The gate fails a job only on FAILed specs or a fully empty run:
 
 - **Put a new fixture in the subdirectory for its feature area.** For a genuinely new area, create a new `<group>/` directory **and add it to a bundle's `input` in [.github/workflows/fixtures.yml](.github/workflows/fixtures.yml)**. Join an existing bundle when the group is fast, keeping the bundle's worst leg, cold-cache Windows, well under its timeout. Add a new solo entry when it's heavy or needs its own gating env. Do the same when it's iOS-flavored, because the action's `ios: auto` scan can't see into comma-joined inputs. **Caution:** the zero-spec guard only fails a *fully* empty run. In a multi-directory bundle, a typo'd directory contributes zero specs while the others still produce results. Double-check `input` paths in review, since the fixture-output artifact shows which spec files actually ran.
 - Gate display- and engine-specific permutations with `runOn`, covering platforms and headed or headless. Each then runs only where it can succeed, and lands as `SKIPPED` elsewhere. Recording fixtures are the worked example. ffmpeg permutations run headed on Windows, macOS, and Linux, while browser-engine permutations run only on headed Chrome (Windows and macOS). Headless Linux jobs skip the headed recording permutations. That's expected, and it passes the gate.
@@ -158,8 +175,98 @@ ADRs and feature fixtures travel with a third companion: a **docs-impact assessm
   the PR description so reviewers can confirm the call.
 
 As a rule of thumb, a change that warrants an **ADR** or a **feature fixture** almost always has
-user-facing surface. It therefore almost always has docs impact. The three move together:
-**behavior change → ADR + fixtures + docs assessment.**
+user-facing surface. It therefore almost always has docs impact. The three move together, in this
+order: **behavior change → ADR → red → green → fixtures → docs.**
+
+## Plans and interfaces (required)
+
+These rules govern plans and every interface a plan defines. They're adapted from the manni repo's
+`CLAUDE.md`. Rule 5 departs from it on purpose.
+
+1. **Shared concepts use shared values.** A flag, config key, or field that two surfaces both have
+   carries the same name and the same values. The surfaces are the CLI, config, the GitHub Action,
+   Online, the agent skills, and the LSP. Define the value once. Common's schemas and exports
+   ([src/common/](src/common)) are canonical, and every other surface imports or generates from them.
+   A surface whose source speaks another scale maps onto the shared one, and keeps the source's value
+   in a field of its own.
+2. **Plans show the full interface.** A plan for a behavior change is written as its ADR, per
+   ["Architecture Decision Records"](#architecture-decision-records-required). A plan for a code
+   change spells out the user-facing interface in full:
+   - config before and after, as the JSON or YAML a user writes, with each key's type, default,
+     whether it's required, and its effect;
+   - every flag;
+   - every message, with its exit code;
+   - every output shape the change adds or alters;
+   - a CLI invocation ladder from minimal to maximal, ending with usage errors.
+
+   The ladder's first rung is the bare minimum that does something useful. Then come the common
+   variants, then one invocation that uses every option at once. The last rung is the usage errors,
+   each with its exact stderr line and exit code. Each rung shows the command and what it prints. The
+   option table says what each flag is. The ladder shows whether the flags compose into a command a
+   person would type.
+
+   List the programmatic API (what `doc-detective` and `doc-detective-common` export) when it
+   changes. It goes after the user-facing surface, never instead of it. Internal types and function
+   signatures stay out. The review happens on the plan, so anything the plan leaves to
+   implementation reaches the reviewer first in the diff. Config keys, flag names, and messages ship,
+   so they're the expensive things to get wrong.
+3. **One separator per list.** A list reaches a command in exactly one shape, and each flag uses one:
+   - A positional variadic (`[inputs...]`) is space-separated, because that's what argv is.
+   - A `<list>` option (`--test`, `--spec`) is comma-separated and given once.
+   - A repeatable option takes one value per occurrence and never splits on commas.
+
+   The named exception is `--input`. It takes a comma list alongside the space-separated
+   `run [inputs...]` positional, and the two combine. `--input` predates this rule (see
+   ["Multi-value flags"](#multi-value-flags---test---spec)). Don't model new flags on it.
+4. **Interfaces describe the present.** A user-facing interface says what the tool does. It never
+   says what's planned, deferred, or not built yet. That covers `--help` text, messages, schema
+   `description` strings, hints, the Fern pages, READMEs, `action.yml`, skills, and the Online UI. A
+   flag that does nothing doesn't exist. A reference table leaves out the row for something absent
+   rather than marking it. ADRs, [docs/design/](docs/design), code comments, and tests are exempt. A
+   roadmap in an interface has no owner and no expiry, and the reader who hits the gap takes it as a
+   commitment. Track future work in an issue or an ADR instead. The schema-description guard lives in
+   [src/common/test/schemaDescriptions.test.js](src/common/test/schemaDescriptions.test.js).
+5. **Renames keep a deprecated alias** for the life of the major. This covers names users write:
+   flags, config and spec keys, Action inputs, env vars, and script flags. The old name keeps
+   working, is labeled deprecated in help and in the schema, and warns once on stderr. The next major
+   removes it. Output fields, such as report JSON, are renamed outright and listed in the migration
+   guide. The contract:
+   - In the schema, the old key stays a property with `"deprecated": true` and the description
+     ``Deprecated: use `<new>`.``
+   - The common step normalizer renames step keys old → new. `setConfig` renames config keys.
+   - Warning: once per run on stderr, ``Warning: `<old>` is deprecated. Rename it to `<new>`.``
+   - Setting both is a usage error (exit 2): ``<path>: set `<new>` or `<old>`, not both.``
+
+   This rule departs from manni's no-alias rule on purpose. It's a maintainer decision. Preview surfaces
+   ([ADR 01302](adrs/01302-ship-the-widget-and-inspector-as-previews.md)) are exempt.
+6. **Subagents.** The main session keeps the decisions, the review, and the final report. Anything
+   that produces long output or many file reads goes to a subagent that reports a conclusion, not a
+   transcript:
+   - exploration sweeps;
+   - each plan chunk, with its plan section pasted in, running its own red → green loop;
+   - long verification runs (`npm test`, a docs build, a fixture run), summarized back.
+
+   Keep what needs the whole picture in the main session: the plan, the interfaces between chunks,
+   and the commit and PR text.
+7. **Units stay in names.** Never remove or rename a unit suffix (`delayMs`, `durationMs`). A new
+   field takes the name its family already uses. For example, a per-attempt limit on `checkLink` is
+   `timeout`, like every other action's `timeout`.
+
+## Messages (required)
+
+Every user-visible message follows one style. That covers errors, warnings, skip reasons, result
+descriptions, hints, and CLI output.
+
+- A failure starts with `Couldn't <verb>`, for example ``Couldn't find element `#submit`.``
+- A skip reads `Skipped: <reason>.`
+- Keys, flags, and values go in backticks: `` `timeout` ``, `` `--input` ``.
+- Every sentence ends with a period.
+- Name the cause in words. Never interpolate a bare `${error}`.
+- Paths are absolute. URLs are redacted with `redactUrlForOutput()` from
+  [src/core/utils.ts](src/core/utils.ts).
+- When a flag or config key fixes the problem, name it.
+- Print through the `log()` helpers ([src/utils.ts](src/utils.ts), [src/core/utils.ts](src/core/utils.ts)),
+  never `console.*`.
 
 ## Documentation content strategy (required)
 
@@ -214,6 +321,79 @@ All commits must follow [Conventional Commits](https://www.conventionalcommits.o
 - `refactor(agents)!: rename agent ids to bare names`
 - `ci: start local test server for Test GitHub Action job`
 
+## Pull requests (required)
+
+Open your PRs and carry them through approval and merge.
+
+- **Verify and self-review before opening the PR.** Run the tests and the build for what you changed, and
+  paste the commands and their output into the template's Testing section. Then review your own diff in a
+  fresh context: run `/code-review` and `/security-review` locally, or a subagent that sees only the diff
+  and [REVIEW.md](REVIEW.md). Fix what they find first. Each finding the PR bot would have caught saves a
+  review round.
+
+- **Earn the Claude bot's approval.** The Claude review bot (`claude[bot]`) approves the PR's current head
+  once no **Important** finding is open (see [REVIEW.md](REVIEW.md)). On Low- and Medium-tier PRs, that
+  approval is enough to merge. High-tier PRs need a maintainer too ([ADR 01292](adrs/01292-risk-tiered-approval.md)).
+  It approves a Promptless PR only if every file is a published docs page or `CONTRIBUTIONS.md`
+  ([ADR 01327](adrs/01327-let-the-review-bot-approve-promptless-docs.md)). Other PRs a bot opened need a maintainer.
+- **Get there by fixing.** Fix its findings and push. The bot reviews again after each push.
+- **Tag each bot finding's outcome before you resolve it.** Reply on its thread with one line:
+  `outcome: fixed`, `outcome: wrong`, `outcome: intentional`, or `outcome: didn't matter`, then a reason.
+  The weekly review metrics count these, and list the findings marked wrong
+  ([ADR 01294](adrs/01294-measure-and-improve-the-reviewer.md)).
+- **When a review misses a bug, fix it at the source.** Say a bug the reviewer should have caught reaches
+  `main`. Then the fix also adds a rule to [REVIEW.md](REVIEW.md), a lint rule, a test, or a fixture, so
+  the same miss can't recur. Add the PR that shipped the bug to [test/review-evals/cases.json](test/review-evals/cases.json) too.
+- **Other bots don't count,** including CodeRabbit. Still fix CodeRabbit's valid findings, though. They're
+  often real bugs, even when its verdict doesn't gate the merge.
+- **Keep a watch running while you wait** on a review, an approval, or a CI result. Use a background poll, a
+  monitor, or the app's own PR watch. Report when the state changes. Don't wait silently and check only when
+  asked.
+
+For how to merge past the `main` ruleset, see [release-operations.md](docs/maintenance/release-operations.md).
+
+### Merging pull requests
+
+A PR's fixture fan-out runs only after an approval or the `ci:full` label. Until then, a code PR's `all-checks`
+fails fast on purpose, saying the fixtures haven't run. A docs-only PR stays green without them.
+
+- To merge, especially with `gh pr merge --admin`: add `ci:full`, wait for a green `all-checks`, then merge. If
+  `all-checks` is already green, for example after an approval ran the fixtures, skip `ci:full` and merge.
+- Never admin-merge a code PR whose `all-checks` isn't green. That would ship code no fixture run tested.
+- Add `ci:full` only to a PR that's about to merge, not to every PR. A labeled PR runs the full fan-out on every
+  push, and that's what filled the runner queue.
+
+See [ADR 01323](adrs/01323-run-the-fixture-fan-out-on-approval-or-ci-full.md) and
+[release-operations.md](docs/maintenance/release-operations.md) for detail.
+
+### Stacked pull requests
+
+Develop and merge any change that spans more than one pull request as a GitHub stacked pull request, through
+the `gh stack` extension. Don't open independent PRs for dependent work, and don't hand-rebase a chain of
+branches.
+
+- Install the extension once: `gh extension install github/gh-stack`. Stacked PRs need no repository or
+  organization setting.
+- Start on the stack's trunk, which is `main` or a release branch such as `feat/v5-rc`:
+  `gh stack init --base <trunk> <first-branch>`. Add each layer with `gh stack add <branch>`. Keep each layer
+  one reviewable change, with its own tests, ADR, fixtures, and docs-impact note.
+- Open or update every PR in the stack with `gh stack submit --auto --open --remote origin`. Each PR targets
+  the branch below it.
+  - Agents always pass `--auto`. Without it, a terminal session opens an interactive editor and the command
+    blocks.
+  - `--remote origin` is needed because this checkout has several remotes.
+- When the trunk or a lower layer moves, run `gh stack sync --remote origin` or
+  `gh stack rebase --remote origin`, not a manual rebase. Both fetch, so they need the remote too.
+  `gh stack rebase` only updates local branches, so follow it with `gh stack push --remote origin` to publish
+  them.
+- Merge bottom-up with `gh stack merge <pr> --merge --yes`. It merges every PR up to and including `<pr>`, all
+  or nothing, so every one of those PRs needs its own approval first.
+  - Agents pass `--yes`, so the command doesn't wait for a prompt.
+  - Use `--merge`, never squash, so each layer's `BREAKING CHANGE:` footer reaches semantic-release.
+- A stack merge can't bypass the trunk's rules, so `--admin` isn't available. See
+  [release-operations.md](docs/maintenance/release-operations.md).
+- Put independent work in separate stacks.
+
 ## How version selection works
 
 Versions and releases are fully automated by **semantic-release** based on commit types:
@@ -227,13 +407,15 @@ Versions and releases are fully automated by **semantic-release** based on commi
 
 Pick the commit type deliberately. It is the **only** signal that decides whether a release is cut, and how.
 
+**Previews don't cut majors.** The `<doc-detective-run>` widget and `doc-detective inspect` are in preview
+([ADR 01302](adrs/01302-ship-the-widget-and-inspector-as-previews.md)). Commit a breaking change to only those
+surfaces as `feat:`, with no `!` and no `BREAKING CHANGE:` footer. Say what changed in the body, the ADR, and the
+docs changelog. Specs they save or embed aren't in preview.
+
 ## Release channels
 
-| Branch | npm dist-tag | Install |
-|---|---|---|
-| `main` | `latest` | `npm i doc-detective` |
-| `next` | `next` | `npm i doc-detective@next` |
-| `feat/**` (any depth) | `<slug>` (lowercased branch suffix, non-alphanumeric → `-`) | `npm i doc-detective@<slug>` |
+Only `main` publishes, to the `latest` dist-tag ([ADR 01325](adrs/01325-publish-only-from-main.md)). `4.x`, `next`,
+and feature branches publish nothing. To try a branch, check it out and run `npm ci && npm run build`.
 
 Both `doc-detective` and `doc-detective-common` are **always published in lockstep** at the same version. Never edit a `version` field in either `package.json`. [scripts/sync-common-version.js](scripts/sync-common-version.js) and semantic-release manage it.
 
@@ -280,55 +462,7 @@ cat .tmp/output.txt
 
 ## CLI flags ↔ config (required pattern)
 
-Every user-facing knob flows through the merged `config` object. CLI flags do **not** bypass it. They override it. Runtime code, meaning the runner, reporters, and integrations, reads from `config` only, never from `args`. That's what lets config files and `DOC_DETECTIVE_CONFIG` reach the same code paths the CLI does.
-
-The wiring lives in [src/utils.ts](src/utils.ts):
-
-- `buildYargs()` declares the flag.
-- `setConfig()` runs file config + env config through AJV (`config_v3`) **first**, then overlays CLI overrides on top of the validated object.
-
-### Adding a new flag
-
-1. **Schema first.** Add the field to [src/common/src/schemas/src_schemas/config_v3.schema.json](src/common/src/schemas/src_schemas/config_v3.schema.json) using the same camelCase name as the config key. Run `npm run build:common` to regenerate types and output schemas. Add a positive + negative case to [src/common/test/validate.test.js](src/common/test/validate.test.js).
-2. **Yargs flag.** Add `.option("flagName", { alias: "x", type: "string", description: "…" })` in `buildYargs()`.
-3. **Override block.** Add a single `if (typeof args.flagName === "string" && args.flagName.length > 0) { config.flagName = …; }` block in `setConfig()`, after the existing overrides. Don't add per-flag validation or `process.exit` calls inside your block. The existing `validate(config_v3)` earlier in `setConfig` already handles invalid file and env config, and exits on failure.
-4. **Runtime helper.** Put any parsing / regex compilation / list-splitting in a small pure helper in [src/core/utils.ts](src/core/utils.ts) (e.g. `compileFilter`, `appendQueryParams`). Keeps `setConfig` boring and the logic unit-testable without the runner.
-5. **Read from `config.flagName`** at the consumption site. Never reach back into `args`.
-
-### Multi-value flags (`--test`, `--spec`)
-
-This is the convention for **new** strict-array fields. `--input` predates it. For backward compatibility it uses a permissive `stringOrArray` shape, accepting a string or an array with no item-level constraints. Don't model new flags on `--input`.
-
-- **Schema**: `type: "array", items: { type: "string", minLength: 1, pattern: "\\S" }`. The `\\S` blocks whitespace-only entries that would otherwise compile into accidentally-matching regexes.
-- **Yargs**: `type: "string"`, a single comma-separated value. Not `type: "array"`. The comma split lives in `setConfig`, so file and env users land on the same array shape.
-- **`setConfig` override**: split on `,`, trim each, **drop empties**, store as `string[]`. See the `--test` and `--spec` blocks for the canonical pattern. `--input` splits and trims but does not drop empties, because its laxer shape predates this convention.
-- **Runtime helper**: defense-in-depth. Also trim and drop empty entries inside the helper, since env and CLI paths could in theory bypass AJV.
-
-### Order of precedence (memorize)
-
-```
-file config + DOC_DETECTIVE_CONFIG  →  AJV validate (config_v3)  →  CLI override  →  runtime
-```
-
-### TDD cycle per flag
-
-Each step is its own red→green:
-
-1. Yargs parse test (`setArgs(["node","x","--flag","v"]).flag === "v"`).
-2. `setConfig` override test (`config.flagName` deep-equals the expected shape).
-3. Schema test (positive + a negative for malformed values).
-4. Runtime-helper unit test (pure, no driver / HTTP).
-5. Integration: wire the helper into the runner, with an empty-result short-circuit test.
-
-See [PR #286](https://github.com/doc-detective/doc-detective/pull/286), the `--test` and `--spec` filters, for a worked example covering all five.
-
-### Don't
-
-- ❌ Don't read `args.foo` from runner or reporter code. Read `config.foo`.
-- ❌ Don't add per-flag validation or `process.exit` calls in your override block. The upstream `validate(config_v3)` step in `setConfig` already handles invalid config.
-- ❌ Don't compile regexes inside `setConfig`. Defer to a runtime helper.
-- ❌ Don't use yargs `array: true` for comma-list flags. Keep the split in `setConfig`.
-- ❌ Don't skip schema-side defenses (`pattern`, `minLength`) and rely on the runtime helper alone. The schema is the only contract config-file users see.
+Every user-facing knob flows through the merged `config` object: flags override it, and runtime code reads `config`, never `args`. Before adding a flag or a subcommand, read [src/AGENTS.md](src/AGENTS.md). It has the wiring, the steps, multi-value flags, the precedence order, and the TDD cycle per flag.
 
 ## Related files
 
@@ -337,5 +471,5 @@ See [PR #286](https://github.com/doc-detective/doc-detective/pull/286), the `--t
 - [.husky/commit-msg](.husky/commit-msg): local hook
 - [.github/workflows/release.yml](.github/workflows/release.yml): release pipeline
 - [.github/workflows/commitlint.yml](.github/workflows/commitlint.yml): PR enforcement
-- [.github/workflows/cleanup-dist-tag.yml](.github/workflows/cleanup-dist-tag.yml): auto-remove `feat/**` dist-tags on branch delete
+- [.github/workflows/cleanup-dist-tag.yml](.github/workflows/cleanup-dist-tag.yml): remove a deleted `feat/**` branch's old dist-tag
 - [.github/workflows/npm-test.yaml](.github/workflows/npm-test.yaml): matrix tests, plus post-release Docker and downstream jobs
