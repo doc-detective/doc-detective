@@ -52,14 +52,14 @@ With [`verify` guards](record#verifying-the-video-file-itself):
 - `$$resolutionMatches`: whether the video's dimensions match the expected resolution (±2 pixels). Present only when the `resolution` guard ran.
 - `$$allBlack`: whether black frames cover 95% or more of the video. Present only when the `notBlack` guard ran. A violated guard fails the step.
 
-When a span uses `checkpoints` or `"aboveVariation"`, its checkpoints still run when Doc Detective skips the recording. That happens in a headless run, or when the target already exists under `overwrite: "false"`. `stopRecord` writes nothing for such a span, and returns the first result that applies:
+When a span uses `checkpoints` or `"aboveVariation"`, its checkpoints still run when Doc Detective skips the recording. That happens in a headless run the engine can't record, such as headless Firefox with [`autoRecord`](/docs/test-docs/automatic-recording) off, or when the target already exists under `overwrite: "false"`. `stopRecord` writes nothing for such a span, and returns the first result that applies:
 
 1. A span where a step failed returns SKIPPED with none of the outputs below.
 2. A span with [captions or a voiceover](/docs/test-docs/captions-and-voiceover) whose narration changed returns WARNING with only `$$stale`, set to `true`. Checkpoints don't change this result. When the voice couldn't load, Doc Detective can't judge the words, so it judges the span as if it had no narration.
 3. A span that took no checkpoint screenshots returns SKIPPED. With captions or a voiceover whose narration is unchanged, it reports only `$$stale`, set to `false`. Otherwise it reports none of the outputs below.
 4. For any other span, `stopRecord` compares the checkpoints against the committed baselines. Because nothing seeds baselines here, `stopRecord` omits `$$seededBaselines`. It reports the other checkpoint outputs above (`$$checkpoints`, `$$maxCheckpointVariation`, `$$checkpointErrors`) plus:
 
-- `$$stale`: whether the committed recording appears stale, meaning its baselines no longer match the current content. `true` also returns WARNING and fires a post-run hint that names the fix. For a headless skip, re-run headed. For an existing target, set `overwrite` to `"true"` or `"aboveVariation"`, or remove the file. See [Detecting staleness without re-recording](record#detecting-staleness-without-re-recording).
+- `$$stale`: whether the committed recording appears stale, meaning its baselines no longer match the current content. `true` also returns WARNING and fires a post-run hint that names the fix. For a headless Firefox skip, re-run headed. For an existing target, set `overwrite` to `"true"` or `"aboveVariation"`, or remove the file. See [Detecting staleness without re-recording](record#detecting-staleness-without-re-recording).
 
 A skipped `stopRecord` (no active recording, or a recording that never started) reports no outputs.
 

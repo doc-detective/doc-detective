@@ -1,14 +1,5 @@
 {
-  "branches": [
-    "main",
-    { "name": "4.x", "range": "4.x", "channel": "release-4.x" },
-    { "name": "next", "channel": "next", "prerelease": "next" },
-    {
-      "name": "feat/**",
-      "channel": "${name.replace(/^feat\\//, '').replace(/[^a-zA-Z0-9-]/g, '-').toLowerCase()}",
-      "prerelease": "${name.replace(/^feat\\//, '').replace(/[^a-zA-Z0-9-]/g, '-').toLowerCase()}"
-    }
-  ],
+  "branches": ["main"],
   "preset": "conventionalcommits",
   "plugins": [
     [

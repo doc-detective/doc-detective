@@ -69,7 +69,7 @@ describe("scripts/sync-common-version buildSyncCommands", function () {
   });
 
   it("threads any valid semver through unchanged, including prereleases", function () {
-    // Prerelease versions reach this script on the `next` and `feat/**` channels.
+    // No branch publishes a prerelease today (ADR 01325), but one could again.
     const [versionStep] = buildSyncCommands("5.0.0-next.3", ROOT);
     expect(versionStep.args).to.include("5.0.0-next.3");
   });
