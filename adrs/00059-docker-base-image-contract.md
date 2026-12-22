@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted (entrypoint superseded by ADR 01318)
 date: 2023-07-21
 decision-makers: doc-detective maintainers
 ---

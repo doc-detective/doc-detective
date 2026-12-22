@@ -38,7 +38,7 @@ npx doc-detective@4
    ```yaml
    - uses: actions/setup-node@v4
      with:
-       node-version: 24
+       node-version: 26
    ```
 
 ## Exit codes
@@ -90,11 +90,8 @@ Custom metadata needs to move out of the step. To skip these specs and run the r
 | `fileMapping` | Each `integrations.heretto` entry |
 | `breakpoint` | Step |
 | `$schema` | Inside `saveCookie` and `loadCookie` |
-| `workingDirectory` | A `startSurface` app. A `startSurface` process keeps it. |
 
-An app's `workingDirectory` behaves differently. Version 4 failed the step at run time instead of ignoring the key. Version 5 rejects the spec before any test runs, and the run exits `2`. The error doesn't name `workingDirectory`. It points at the step's `startSurface` and names keys that other surface types need, such as `browser` or `process`.
-
-**What to do:** Delete these keys. To set the folder an app starts in, start it from a `runShell` step instead.
+**What to do:** Delete these keys.
 
 ## Unknown keys in custom file types
 
@@ -384,7 +381,7 @@ The results show these steps' effective forms. A `find.click` appears as the cli
 - You set `outputDir`.
 - You run with a config file in another folder, such as `--config sub/doc-detective.json`, and don't set `outputDir`. The screenshots and recordings move from the current folder to `sub/`.
 
-Results show each `screenshot`, `record`, and `stopRecord` step in its object form, with its full path. For example, `{"stepId": "home", "screenshot": true}` appears as `{"stepId": "home", "screenshot": {"path": "<outputDir>/home.png", "maxVariation": 0.05, "overwrite": "aboveVariation"}}`, with `<outputDir>` spelled out.
+Results show each `screenshot`, `record`, and `stopRecord` step in its object form, with its full path. For example, `{"stepId": "home", "screenshot": true}` appears as `{"stepId": "home", "screenshot": {"path": "<outputDir>/home.png", "maxVariation": 0.05, "overwrite": "aboveVariation", "threshold": 0.1}}`, with `<outputDir>` spelled out.
 
 **What to do:** If reference images from `screenshot: true` sit in the current folder and `outputDir` is elsewhere, move them to `outputDir`. You can also give the step a `path`. For a URL reference, collect the new screenshot from the run folder. Give `getRunner()` steps a `stepId` or a `path`.
 
@@ -704,11 +701,31 @@ These still work, and each prints a warning on stderr. Replace them when you can
 
 ## Deprecated config keys
 
-These still work, and each prints a warning on stderr. Rename them when you can. A config that sets both the old and the new key exits `2`.
+A config that sets one of these still loads, and each key prints a warning on stderr. Rename or delete them when you can. A config that sets both `beforeAny` and `beforeAll` exits `2`.
 
 | Deprecated | Replacement |
 |---|---|
 | `beforeAny` | `beforeAll` |
+| `debug` | Nothing. Any value, including `false`, has no effect, so delete the key. For debug output, see [Debug environment variables](#debug-environment-variables). |
+
+## Deprecated v2 specs and configs
+
+Specs, tests, steps, and configs in the v2 format still run. Doc Detective upgrades them to v3 as it reads them. Each run prints one warning on stderr for each v2 shape it finds, naming the v3 form to use. For example, a v2 spec warns:
+
+```text
+Warning: The v2 spec format is deprecated. Use the v3 format: `specId` and `testId` instead of `id`, and the action name as each step's key, such as `{"goTo": …}`.
+```
+
+**What to do:** Rewrite each shape the warnings name in the v3 format. In a spec, use `specId` and `testId` instead of `id`, and make the action name each step's key, replacing the v2 `action` key:
+
+```json title="v3"
+{
+  "specId": "login",
+  "tests": [{ "testId": "open", "steps": [{ "goTo": "https://example.com" }] }]
+}
+```
+
+In a config, move `runTests` keys such as `input` to the top level. Some of them get new names there: `setup` is `beforeAll`, `cleanup` is `afterAll`, `contexts` is `runOn`, and `output` is `outputDir`. A `.json` results-file path in `output` stays `output`. Rename `envVariables` to `loadVariables`. Some step actions have new names too: `typeKeys` is `type`, `saveScreenshot` is `screenshot`, `startRecording` is `record`, `stopRecording` is `stopRecord`, and `setVariables` is `loadVariables`. See [Test specification](/reference/schemas/specification) and [Config](/reference/schemas/config) for the v3 fields.
 
 ## GitHub Action
 
@@ -717,7 +734,7 @@ These still work, and each prints a warning on stderr. Rename them when you can.
 | Files | Action `@v2` |
 |---|---|
 | The results file | A temporary path, through `--output`. |
-| Reports, the run folder, screenshots, and recordings | Your config's `outputDir`. The Action adds `.doc-detective/`, `junit.xml`, `doc-detective-summary.md`, and `testResults-*` to `.git/info/exclude`. Files from `screenshot: true` aren't excluded, so they compare across runs and reach `create_pr_on_change` pull requests. The new `pr_paths` input limits what those pull requests stage. |
+| Reports, the run folder, screenshots, and recordings | Your config's `outputDir`. The Action adds `.doc-detective/`, `junit.xml`, `cucumber.json` (from v2.2.2), `doc-detective-summary.md`, and `testResults-*` to `.git/info/exclude`. Files from `screenshot: true` aren't excluded, so they compare across runs and reach `create_pr_on_change` pull requests. The new `pr_paths` input limits what those pull requests stage. |
 
 Action `@v2` drops the undocumented `issueUrl` output, so read `issue_url` instead.
 

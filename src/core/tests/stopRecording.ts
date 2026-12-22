@@ -19,6 +19,13 @@ import {
   recordingFailureCause,
 } from "./ffmpegRecorder.js";
 import {
+  finalizeNarration,
+  guessedWords,
+  narrationChanged,
+  settleNarrationSidecars,
+  sidecarPaths,
+} from "../narration.js";
+import {
   buildConditionContext,
   evaluateImplicitAssertions,
 } from "../routing.js";
@@ -30,7 +37,20 @@ import {
 } from "./recordingCheckpoints.js";
 import type { CheckpointsConfig } from "./recordingCheckpoints.js";
 
-export { stopRecording, saveBrowserRecording, defaultedStopSkip };
+// The browser engine's output frame rate (ADR 01317). Chrome's MediaRecorder
+// writes a variable-frame-rate WebM on a 1 ms timebase with no declared rate;
+// a burst of frames (a checkpoint screenshot per step) leaves ffmpeg nothing
+// to infer from but that timebase, and the mp4 would be 1000 fps.
+const BROWSER_RECORDING_FPS = 30;
+
+export {
+  stopRecording,
+  saveBrowserRecording,
+  defaultedStopSkip,
+  transcode,
+  transcodeArgs,
+  BROWSER_RECORDING_FPS,
+};
 
 // The skip for a recording autoRecord added while unset that couldn't be saved,
 // from the failure's own description (ADR 01177).
@@ -180,6 +200,9 @@ async function endRecording({
     const phantomCheckpoints: CheckpointsConfig | undefined =
       recording.checkpoints;
     const entries = phantomCheckpoints?.entries ?? [];
+    // A FAILed step leaves the checkpoint set incomplete. The checkpoint hook
+    // marks that only where it has a driver; narration marks it everywhere.
+    const spanDirty = Boolean(phantomCheckpoints?.spanDirty || recording.narration?.stepFailed);
     discardCheckpointStaging();
     const screenInUse = recording.skipReason === "screenInUse";
     if (screenInUse && !phantomCheckpoints) {
@@ -203,9 +226,23 @@ async function endRecording({
         : screenInUse
         ? `Stop the other recording before this one starts to refresh it.`
         : `Recording is skipped in headless mode; re-run headed to refresh it.`;
+    // Narration (ADR 01311): changed words make the recording stale, whatever
+    // the checkpoints say.
+    if (!spanDirty && narrationChanged(recording, recording.targetPath)) {
+      result.status = "WARNING";
+      result.outputs = { stale: true };
+      result.description = `The recording at ${recording.targetPath} appears stale — the narration changed. ${refreshRemedy}`;
+      return result;
+    }
+    if (!spanDirty && entries.length === 0 && narrationChanged(recording, recording.targetPath) === false) {
+      result.status = "SKIPPED";
+      result.outputs = { stale: false };
+      result.description = `${skipCause}; its narration is unchanged, so the recording appears current.`;
+      return result;
+    }
     // A dirty span (a step FAILed mid-span) or a span that captured nothing
     // has no evidence either way — report neither stale nor current.
-    if (phantomCheckpoints?.spanDirty || entries.length === 0) {
+    if (spanDirty || entries.length === 0) {
       result.status = "SKIPPED";
       result.description = `${skipCause}; the span didn't produce a complete checkpoint set, so staleness couldn't be determined.`;
       return result;
@@ -365,6 +402,7 @@ async function endRecording({
           cacheDir: config?.cacheDir,
           filePath: recording.downloadPath,
         }),
+        fps: BROWSER_RECORDING_FPS,
       });
       dropHandle();
     } else if (recording.type === "ffmpeg") {
@@ -520,6 +558,11 @@ async function endRecording({
       }
       dropHandle();
     }
+    // Captions and voice (ADR 01311): sidecars beside the produced file, and
+    // the narration and caption tracks muxed into it.
+    if (fs.existsSync(writeTargetPath)) {
+      await finalizeNarration({ config, recording, videoPath: writeTargetPath });
+    }
   } catch (error) {
     // Couldn't stop recording
     result.status = "FAIL";
@@ -530,12 +573,14 @@ async function endRecording({
     discardCheckpointStaging();
     if (isAboveVariation) {
       // A failed transcode can leave a partial staging file beside the
-      // user's recording — remove it (the target itself was never touched).
+      // user's recording — remove it (the target itself was never touched),
+      // and the narration sidecars staged beside it.
       try {
         fs.rmSync(writeTargetPath, { force: true });
       } catch {
         /* best-effort */
       }
+      settleNarrationSidecars(recording, writeTargetPath, finalTargetPath, false);
     }
     return result;
   }
@@ -568,15 +613,25 @@ async function endRecording({
       } catch {
         /* best-effort */
       }
+      settleNarrationSidecars(recording, writeTargetPath, finalTargetPath, false);
     };
-    const indeterminate = checkpoints?.spanDirty || entries.length === 0;
+    // The words are evidence too (ADR 01311): with narration, a span with no
+    // checkpoints is judged on whether its lines changed.
+    // A span whose voice was skipped, or where a step failed, can't be judged
+    // on its words either (narration `dirty`).
+    const wordsChanged = narrationChanged(recording, finalTargetPath);
+    const narrationDirty = Boolean(recording.narration?.dirty);
+    const indeterminate =
+      checkpoints?.spanDirty || narrationDirty || (entries.length === 0 && wordsChanged === undefined);
     if (indeterminate && targetExists) {
       discardStagedVideo();
       result.outputs.changed = false;
       log(
         config,
         "warning",
-        checkpoints?.spanDirty
+        recording.narration?.settings?.voiceSkipped
+          ? `Recording kept unchanged (${finalTargetPath}): the voice couldn't load, so the narration couldn't be judged.`
+          : checkpoints?.spanDirty || narrationDirty
           ? `Recording kept unchanged (${finalTargetPath}): a step failed during the span, so drift couldn't be judged.`
           : `Recording kept unchanged (${finalTargetPath}): no checkpoints were captured this run, so drift couldn't be judged.`
       );
@@ -595,16 +650,24 @@ async function endRecording({
       result.outputs.changed = promoted.videoPromoted;
       promoteFailed = !promoted.videoPromoted;
       baselineFailures = promoted.baselineFailures;
+      settleNarrationSidecars(recording, writeTargetPath, finalTargetPath, promoted.videoPromoted);
       if (promoted.videoPromoted) {
         result.outputs.changeReasons = ["the recording file is missing"];
       }
     } else {
-      const verdict = computeSpanVerdict({
-        entries,
-        baselineDir: checkpoints?.baselineDir ?? "",
-        maxVariation: checkpoints?.maxVariation ?? 0.05,
-        targetExists,
-      });
+      const verdict =
+        entries.length > 0
+          ? computeSpanVerdict({
+              entries,
+              baselineDir: checkpoints?.baselineDir ?? "",
+              maxVariation: checkpoints?.maxVariation ?? 0.05,
+              targetExists,
+            })
+          : { changed: !targetExists, reasons: targetExists ? [] : ["the recording file is missing"], orphans: [] };
+      if (wordsChanged) {
+        verdict.changed = true;
+        verdict.reasons = [...verdict.reasons, "the narration changed"];
+      }
       if (verdict.changed) {
         const promoted = promoteRecordingSpan({
           config,
@@ -618,6 +681,7 @@ async function endRecording({
         result.outputs.changed = promoted.videoPromoted;
         promoteFailed = !promoted.videoPromoted;
         baselineFailures = promoted.baselineFailures;
+        settleNarrationSidecars(recording, writeTargetPath, finalTargetPath, promoted.videoPromoted);
         if (promoted.videoPromoted) {
           result.outputs.changeReasons = verdict.reasons;
           log(
@@ -672,6 +736,13 @@ async function endRecording({
   // field list is copied explicitly — the outputs object is a documented
   // user-facing contract ($$duration etc.), so parser additions must opt in.
   result.outputs.recordingPath = path.resolve(finalTargetPath);
+  if (recording.narration && !recording.narration.phantom) {
+    const sidecars = sidecarPaths(finalTargetPath, recording.narration.settings.captions.format);
+    if (fs.existsSync(sidecars.captions)) result.outputs.captionsPath = path.resolve(sidecars.captions);
+    if (fs.existsSync(sidecars.cues)) result.outputs.cuesPath = path.resolve(sidecars.cues);
+    const guessed = guessedWords([recording.narration]);
+    if (guessed.length) result.outputs.guessedWords = guessed;
+  }
   result.outputs.format = path.extname(finalTargetPath).slice(1).toLowerCase();
   const meta = await probeVideoMetadata({
     cacheDir: config?.cacheDir,
@@ -853,29 +924,31 @@ async function endRecording({
   return result;
 }
 
-// Transcode a recording into the requested target format/location with
-// ffmpeg, applying an optional size, crop, and the gif scale filter. Deletes
-// the source on success when requested (and when it isn't the target itself).
-async function transcode({
-  config,
-  sourcePath,
-  targetPath,
-  deleteSource,
-  crop,
-  size,
-}: {
-  config: any;
+type TranscodeOptions = {
   sourcePath: string;
   targetPath: string;
-  deleteSource: boolean;
   crop?: { x: number; y: number; w: number; h: number } | null;
   size?: { width: number; height: number } | null;
-}): Promise<void> {
+  fps?: number;
+};
+
+// The ffmpeg arguments for a transcode: an optional output rate, size, crop,
+// and the gif scale filter, as one -vf chain.
+function transcodeArgs({
+  sourcePath,
+  targetPath,
+  crop,
+  size,
+  fps,
+}: TranscodeOptions): string[] {
   // Drop audio (-an): doc recordings are visual, and the browser engine's
   // captured opus track fails to mux into mp4 ("Too many packets buffered for
   // output stream"). Silent video is the intended, reliable output.
   const ffmpegArgs = ["-y", "-i", `${sourcePath}`, "-an", "-pix_fmt", "yuv420p"];
   const filters: string[] = [];
+  // Only the browser engine passes `fps`. The fps filter, not -fps_mode
+  // (the bundled ffmpeg predates it) or -vsync (deprecated in newer ffmpeg).
+  if (fps) filters.push(`fps=${fps}`);
   // Only the browser engine passes `size` and only the ffmpeg engine passes
   // `crop`; a crop after this scale would be in the scaled frame's pixels.
   if (size) filters.push(`scale=${size.width}:${size.height}`);
@@ -897,37 +970,71 @@ async function transcode({
     ffmpegArgs.push("-vf", filters.join(","));
   }
   ffmpegArgs.push(`${targetPath}`);
+  return ffmpegArgs;
+}
+
+// Transcode a recording into the requested target format/location with
+// ffmpeg (see transcodeArgs). Deletes the source on success when requested
+// (and when it isn't the target itself).
+async function transcode({
+  config,
+  deleteSource,
+  ...options
+}: TranscodeOptions & { config: any; deleteSource: boolean }): Promise<void> {
+  const { sourcePath, targetPath } = options;
   const ffmpegPath = await getFfmpegPath({ cacheDir: config?.cacheDir });
-  await new Promise<void>((resolve, reject) => {
-    // spawn (not execFile): a long/noisy ffmpeg transcode can emit megabytes
-    // of progress on stderr, which would overflow execFile's internal buffer
-    // (ERR_CHILD_PROCESS_STDIO_MAXBUFFER). We stream stderr into a bounded tail.
-    const child = spawn(ffmpegPath, ffmpegArgs);
-    let stderr = "";
-    child.stderr?.on("data", (d) => {
-      // Masked before each cut, so no fragment of a secret is left (ADR 01178).
-      stderr = maskString(stderr + d.toString()).slice(-2000);
+  const runFfmpeg = (args: string[]) =>
+    new Promise<{ code: number | null; stderr: string; frames?: number }>((resolve, reject) => {
+      // spawn (not execFile): a long/noisy ffmpeg transcode can emit megabytes
+      // of progress on stderr, which would overflow execFile's internal buffer
+      // (ERR_CHILD_PROCESS_STDIO_MAXBUFFER). We stream stderr into a bounded tail.
+      const child = spawn(ffmpegPath, args);
+      let stderr = "";
+      // The frame count comes from the raw text, since a mask could hide
+      // `frame=`. The raw tail is only parsed here, never logged or returned.
+      let raw = "";
+      let frames: number | undefined;
+      child.stderr?.on("data", (d) => {
+        // Search before trimming: ffmpeg's closing lines can run past 200
+        // characters after the last `frame=` and arrive in the same chunk.
+        const buf = raw + d.toString();
+        const last = [...buf.matchAll(/frame=\s*(\d+)/g)].at(-1);
+        if (last) frames = Number(last[1]);
+        raw = buf.slice(-200);
+        // Masked before each cut, so no fragment of a secret is left (ADR 01178).
+        stderr = maskString(stderr + d.toString()).slice(-2000);
+      });
+      child.on("close", (code) => resolve({ code, stderr, frames })).on("error", reject);
     });
-    child
-      .on("close", (code) => {
-        if (code === 0) {
-          if (deleteSource && sourcePath !== targetPath) {
-            try {
-              fs.unlinkSync(sourcePath);
-            } catch {
-              /* ignore */
-            }
-          }
-          log(config, "debug", `Finished processing file: ${targetPath}`);
-          resolve();
-        } else {
-          reject(
-            new Error(`ffmpeg exited with code ${code}: ${stderr.slice(-600)}`)
-          );
-        }
-      })
-      .on("error", reject);
-  });
+  let { code, stderr, frames } = await runFfmpeg(transcodeArgs(options));
+  // The fps filter drops the only frame of a one-frame capture: mp4 then
+  // exits 0 with no frames, and gif crashes. Encode it again without the
+  // filter, which keeps that frame.
+  if (options.fps && wroteNoFrames(code, frames, targetPath)) {
+    ({ code, stderr } = await runFfmpeg(transcodeArgs({ ...options, fps: undefined })));
+  }
+  if (code !== 0) {
+    throw new Error(`ffmpeg exited with code ${code}: ${stderr.slice(-600)}`);
+  }
+  if (deleteSource && sourcePath !== targetPath) {
+    try {
+      fs.unlinkSync(sourcePath);
+    } catch {
+      /* ignore */
+    }
+  }
+  log(config, "debug", `Finished processing file: ${targetPath}`);
+}
+
+// ffmpeg's last progress line counts the frames it wrote. A crash can leave
+// no progress line, so an empty output file counts as no frames too.
+function wroteNoFrames(code: number | null, frames: number | undefined, targetPath: string): boolean {
+  if (code === 0 && frames !== undefined) return frames === 0;
+  try {
+    return fs.statSync(targetPath).size === 0;
+  } catch {
+    return true;
+  }
 }
 
 // How long the recorder tab gets to finish the recording after it's stopped.

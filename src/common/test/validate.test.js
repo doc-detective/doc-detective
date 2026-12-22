@@ -1,5 +1,5 @@
 import { expect } from "chai";
-import { validate, transformToSchemaKey } from "../dist/validate.js";
+import { validate, transformToSchemaKey, v2DeprecationWarning } from "../dist/validate.js";
 import { schemas } from "../dist/index.js";
 
   describe("validate", function () {
@@ -2980,6 +2980,41 @@ import { schemas } from "../dist/index.js";
 
         expect(result.valid).to.be.false;
         expect(result.errorObjects).to.be.an("array").that.is.empty;
+      });
+    });
+
+    // ADR 01320: validate() reports a v2 upgrade, and common names the v3 form.
+    describe("upgradedFrom and v2DeprecationWarning", function () {
+      it("reports the v2 schema key a step, spec, and config upgraded from", function () {
+        expect(validate({ schemaKey: "step_v3", object: { action: "goTo", url: "https://example.com" } }).upgradedFrom).to.equal("goTo_v2");
+        const spec = { id: "s", tests: [{ id: "t", steps: [{ action: "runShell", command: "echo hi" }] }] };
+        expect(validate({ schemaKey: "spec_v3", object: spec, addDefaults: false }).upgradedFrom).to.equal("spec_v2");
+        expect(validate({ schemaKey: "config_v3", object: { runTests: { input: "./docs" } } }).upgradedFrom).to.equal("config_v2");
+      });
+
+      it("leaves upgradedFrom unset for v3 and invalid input", function () {
+        expect(validate({ schemaKey: "step_v3", object: { goTo: "https://example.com" } })).to.not.have.property("upgradedFrom");
+        expect(validate({ schemaKey: "step_v3", object: { action: "nope" } })).to.not.have.property("upgradedFrom");
+      });
+
+      it("names the v3 form for every v2 schema validate() upgrades", function () {
+        expect(v2DeprecationWarning("goTo_v2")).to.equal(
+          'The v2 step form `{"action": "goTo"}` is deprecated. Use the v3 form, with the action name as the key: `{"goTo": …}`.',
+        );
+        expect(v2DeprecationWarning("typeKeys_v2")).to.include('`{"type": …}`');
+        expect(v2DeprecationWarning("saveScreenshot_v2")).to.include('`{"screenshot": …}`');
+        expect(v2DeprecationWarning("startRecording_v2")).to.include('`{"record": …}`');
+        expect(v2DeprecationWarning("stopRecording_v2")).to.include('`{"stopRecord": …}`');
+        expect(v2DeprecationWarning("setVariables_v2")).to.include('`{"loadVariables": …}`');
+        expect(v2DeprecationWarning("spec_v2")).to.equal(
+          'The v2 spec format is deprecated. Use the v3 format: `specId` and `testId` instead of `id`, and the action name as each step\'s key, such as `{"goTo": …}`.',
+        );
+        expect(v2DeprecationWarning("config_v2")).to.equal(
+          "The v2 config format is deprecated. Use the v3 format: top-level `input` instead of `runTests.input`, and `loadVariables` instead of `envVariables`.",
+        );
+        for (const key of ["test_v2", "context_v2", "openApi_v2"]) {
+          expect(v2DeprecationWarning(key)).to.match(/^The v2 .* is deprecated\. Use the v3 format: /);
+        }
       });
     });
 
@@ -7853,4 +7888,78 @@ describe("test_v3 inline before and after steps", function () {
       expect(result.valid).to.equal(false);
     });
   }
+});
+
+// ADR 01311: captions and voiceover on `record`, `caption` on steps, `voiceover` in config.
+describe("record captions and voiceover", function () {
+  const step = (record) => validate({ schemaKey: "step_v3", object: { record } });
+
+  it("accepts captions as true, and as each object form", function () {
+    for (const captions of [true, false, { format: "vtt" }, { format: "srt", embed: false, burn: true }, {}]) {
+      const r = step({ path: "out.mp4", captions });
+      expect(r.valid, `${JSON.stringify(captions)} -> ${r.errors}`).to.equal(true);
+    }
+  });
+
+  it("rejects an unknown caption format or field", function () {
+    for (const captions of [{ format: "ass" }, { embed: "yes" }, { color: "red" }, "vtt"]) {
+      expect(step({ path: "out.mp4", captions }).valid, JSON.stringify(captions)).to.equal(false);
+    }
+  });
+
+  it("accepts voiceover as true, false, and an object", function () {
+    for (const voiceover of [
+      true,
+      false,
+      {},
+      "heart",
+      "michael",
+      { voice: "michael", speed: 1.2, quality: "int8" },
+      { pronunciations: "pronunciations.json" },
+      { pronunciations: { kubectl: "cube control", SQL: { say: "sequel" }, Grafana: { phonemes: "ɡɹəfˈɑnə" } } },
+    ]) {
+      const r = step({ path: "out.mp4", voiceover });
+      expect(r.valid, `${JSON.stringify(voiceover)} -> ${r.errors}`).to.equal(true);
+    }
+  });
+
+  it("rejects a malformed voiceover", function () {
+    for (const voiceover of [
+      "af_heart",
+      "george",
+      "",
+      { voice: "af_heart" },
+      { voice: "bella" },
+      { name: "michael" },
+      { speed: 0 },
+      { speed: 3 },
+      { quality: "high" },
+      { pronunciations: "" },
+      { pronunciations: { "": "x" } },
+      { pronunciations: { k: "" } },
+      { pronunciations: { k: { say: "a", phonemes: "b" } } },
+      { pronunciations: { k: {} } },
+      { engine: "pocket" },
+    ]) {
+      expect(step({ path: "out.mp4", voiceover }).valid, JSON.stringify(voiceover)).to.equal(false);
+    }
+  });
+
+  it("accepts a caption string on any step, and rejects an empty one", function () {
+    for (const object of [{ click: "Save", caption: "Save your work." }, { record: true, caption: "Here we go." }]) {
+      const r = validate({ schemaKey: "step_v3", object });
+      expect(r.valid, r.errors).to.equal(true);
+    }
+    expect(validate({ schemaKey: "step_v3", object: { click: "Save", caption: "" } }).valid).to.equal(false);
+    // A number isn't rejected: AJV coerces it to a string, as for every string field (ADR 01161).
+    expect(validate({ schemaKey: "step_v3", object: { click: "Save", caption: " " } }).valid).to.equal(false);
+  });
+
+  it("accepts a top-level voiceover default in config", function () {
+    for (const voiceover of ["michael", { voice: "heart" }, { pronunciations: ".doc-detective/pronunciations.json" }]) {
+      const r = validate({ schemaKey: "config_v3", object: { voiceover } });
+      expect(r.valid, r.errors).to.equal(true);
+    }
+    expect(validate({ schemaKey: "config_v3", object: { voiceover: { speed: "fast" } } }).valid).to.equal(false);
+  });
 });

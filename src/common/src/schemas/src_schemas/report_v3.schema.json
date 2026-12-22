@@ -31,6 +31,24 @@
       "description": "Absolute path to the run's artifact folder (`<outputDir>/.doc-detective/runs/<runId>/`), where the `runFolder` reporter archives results and automatic screenshots and recordings are saved (nested under `specs/<specId>/tests/<testId>/contexts/<contextId>/`). Each step's `autoScreenshotPath` in the report is relative to this folder. System-populated.",
       "readOnly": true
     },
+    "files": {
+      "type": "object",
+      "description": "Absolute paths of the files the CLI wrote for this run, so a script or CI job can find them without parsing log lines. Each key is present only when its file was written: a reporter that's off, or a write that failed, leaves its key out. Only the `--output` file and `--json` output carry it: the `runFolder` reporter's `testResults.json` and the `json` reporter's file are written before it's known. System-populated.",
+      "readOnly": true,
+      "additionalProperties": false,
+      "properties": {
+        "runDir": { "type": "string", "description": "The run folder the `runFolder` reporter wrote to." },
+        "runResults": { "type": "string", "description": "The results JSON in the run folder, `testResults.json`." },
+        "runReport": { "type": "string", "description": "The HTML report in the run folder, `testResults.html`." },
+        "runSummary": { "type": "string", "description": "The Markdown summary in the run folder, `testResults.md`." },
+        "output": { "type": "string", "description": "The results file `--output` or the `output` config key named." },
+        "json": { "type": "string", "description": "The file the `json` reporter wrote." },
+        "html": { "type": "string", "description": "The file the `html` reporter wrote." },
+        "junit": { "type": "string", "description": "The file the `junit` reporter wrote." },
+        "markdown": { "type": "string", "description": "The file the `markdown` reporter wrote." },
+        "cucumber": { "type": "string", "description": "The file the `cucumber` reporter wrote." }
+      }
+    },
     "durationMs": {
       "type": "integer",
       "minimum": 0,

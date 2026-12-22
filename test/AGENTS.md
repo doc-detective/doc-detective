@@ -127,11 +127,15 @@ The PR gate runs a Linux-first slice. The release gate (`release.yml`) runs ever
 publishes: every OS, every test file, every fixture leg, and both coverage ratchets. See
 [ADR 01269](../adrs/01269-linux-first-pr-gate.md).
 
-- **Platforms.** Ubuntu always. Add a platform with a PR label. Adding or removing one re-runs the
-  gate:
+- **Fixtures wait for `ci:full` or an approval** ([ADR 01323](../adrs/01323-run-the-fixture-fan-out-on-approval-or-ci-full.md)).
+  A PR's mocha matrix runs on every push. Its fixture fan-out runs only once the PR is approved or labeled
+  `ci:full`. Until then, a code PR's `all-checks` fails fast, saying the fixtures haven't run.
+- **Platforms.** Ubuntu always. Add a platform with a PR label. Once fixtures run, the labels also choose
+  their platforms. Adding or removing one re-runs the gate:
 
   | Label | Adds |
   |---|---|
+  | `ci:full` | the fixture fan-out, before approval. Add it only to a PR that's about to merge |
   | `ci:windows` | Windows mocha cells and fixture legs |
   | `ci:macos` | macOS mocha cells and fixture legs |
   | `ci:ios` | macOS, plus the iOS fixture legs |
@@ -151,8 +155,9 @@ publishes: every OS, every test file, every fixture leg, and both coverage ratch
   path string, not an import, is invisible to it. Give the string a `dist/…` path, or accept that
   the release run catches it.
 - **Shards and legs.** Ubuntu node 24 runs 4 mocha shards on a PR (2 at release). The `general`
-  fixture bundle runs as two legs on a PR.
-- **A full run on demand.** Run the `Test` workflow by `workflow_dispatch` on your branch.
+  fixture bundle runs as two legs, on a PR and at release.
+- **A full run on demand.** Add `ci:full` to run the PR's fixtures, on the platforms its other labels pick.
+  For every OS and leg, run the `Test` workflow by `workflow_dispatch` on your branch.
 
 ## Coverage ratchets
 
