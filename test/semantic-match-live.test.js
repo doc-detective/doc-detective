@@ -45,4 +45,58 @@ describe("runShell stdio semanticMatch, live (ADR 01312)", function () {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
   });
+
+  it("passes an httpRequest mock response whose answer is clearly entailed (ADR 01313)", async function () {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "semantic-live-http-"));
+    const input = path.join(tempDir, "live-http.spec.json");
+    const openApi = {
+      openapi: "3.0.0",
+      info: { title: "Ask", version: "1.0.0" },
+      servers: [{ url: "http://localhost:1" }],
+      paths: {
+        "/ask": {
+          post: {
+            operationId: "ask",
+            responses: {
+              200: {
+                description: "An answer.",
+                content: {
+                  "application/json": {
+                    example: { answer: "A vector database stores embeddings, numeric vectors for text or images, and finds the items most similar to a query." },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+    fs.writeFileSync(path.join(tempDir, "ask.openapi.json"), JSON.stringify(openApi));
+    fs.writeFileSync(
+      input,
+      JSON.stringify({
+        tests: [
+          {
+            steps: [
+              {
+                httpRequest: {
+                  openApi: { descriptionPath: "./ask.openapi.json", operationId: "ask", mockResponse: true },
+                  response: { semanticMatch: { answer: "Explains that a vector database stores embeddings and finds similar items." } },
+                },
+              },
+            ],
+          },
+        ],
+      })
+    );
+    try {
+      const result = await runTests({ input, logLevel: "info", autoScreenshot: false, autoRecord: false, exitOnFail: false });
+      const [step] = result.specs[0].tests[0].contexts[0].steps;
+      console.log(JSON.stringify([step.result, step.resultDescription, step.outputs.semanticMatch], null, 2));
+      assert.equal(step.result, "PASS", step.resultDescription);
+      assert.equal(step.outputs.semanticMatch.answer.verdict, "entailment");
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
 });

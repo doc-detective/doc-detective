@@ -1,12 +1,12 @@
 ---
 title: Check output that changes on every run
 sidebar-title: Check what output means
-description: Check that a command's output means what your docs say, even when the wording changes on every run.
+description: Check that a command's output or an API response means what your docs say, even when the wording changes on every run.
 ---
 
 Some commands print different words every time. A CLI that calls a large language model is the usual case: ask it "What is a vector database?" twice and you get two answers. A substring or a regular expression can't check that output, but the docs still make a claim about it. A semantic match checks the claim. A decision model reads the output and judges whether it says what your statement says.
 
-This guide shows how to write the check, read its verdict, and run it in CI. For every `runShell` field, see the [`runShell`](/docs/actions/runshell) action reference.
+This guide shows how to write the check for a command and for an API response, read its verdict, and run it in CI. For every field, see the [`runShell`](/docs/actions/runshell) and [`httpRequest`](/docs/actions/httprequest) action references.
 
 ## Before you begin
 
@@ -72,6 +72,38 @@ The step result names the verdict, the stream that decided it, and the model's p
 A verdict needs a probability of 0.8 or more. When no option reaches it, the step warns instead of guessing. A `WARNING` usually means the statement is vague or makes two claims at once. Split it, or make it more specific.
 
 The full verdict is in the step's outputs as `outputs.semanticMatch`, with `verdict`, `stream`, `probabilities`, `provider`, `model`, and `durationMs`. When an `integrations.inference` entry answered, `integration` names it. `$$outputs.stdioMatches` is `true` only on a `PASS`.
+
+## Check an API response
+
+An API for a language model usually returns generated prose in fixed fields, such as `answer`, beside fields that never change. Keep the fixed fields exact with `response.body` and `response.required`, and add `response.semanticMatch` for the prose. Map each field's path, in the same notation as `required`, to what its value must say:
+
+```json
+{
+  "httpRequest": {
+    "url": "https://api.acme.ai/v1/ask",
+    "method": "post",
+    "request": { "body": { "question": "What is a vector database?" } },
+    "response": {
+      "body": { "status": "ok" },
+      "required": ["answer"],
+      "semanticMatch": {
+        "answer": "Explains that a vector database stores embeddings and finds similar items.",
+        "sources[0].title": "Names a page about vector search."
+      }
+    }
+  }
+}
+```
+
+To judge the whole body instead, set `semanticMatch` to one statement. A string body or field is judged as is, and any other value as its JSON.
+
+The check fails when any field fails, including a field missing from the response, and warns when the model can't tell about any field. Each description names the field:
+
+```text
+Couldn't match `semanticMatch` for `answer`: it says the opposite (contradiction 0.94).
+```
+
+`$$outputs.semanticMatches` is `true` only when every statement passes, and `outputs.semanticMatch` holds the verdict for each field. A mock response from [`openApi.mockResponse`](/docs/actions/httprequest) is judged like a real one.
 
 ## Use a decision server
 

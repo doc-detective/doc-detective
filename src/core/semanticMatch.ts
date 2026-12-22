@@ -6,10 +6,10 @@ import { importInference, InferenceUnusableError } from "./inferenceLibrary.js";
 import { getCacheDir } from "../runtime/cacheDir.js";
 import { log as defaultLog, redactUrlForOutput } from "./utils.js";
 import { maskString } from "./masking.js";
-import type { Host, SemanticMatchResult } from "./portable/host.js";
+import { SEMANTIC_THRESHOLD, type Host, type SemanticMatchResult } from "./portable/host.js";
 
 /** The verdict threshold: a constant, measured in the ADR. */
-const THRESHOLD = 0.8;
+const THRESHOLD = SEMANTIC_THRESHOLD;
 const DEFAULT_MODEL = "nemotron-3.5-decision-8b";
 // What 0.8.0's `makeProvider` sends a server when no model is named.
 const SERVER_DEFAULT_MODEL = "nemotron-3.5-decision:8b-gguf-nvfp4";

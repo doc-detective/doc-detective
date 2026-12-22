@@ -1189,7 +1189,8 @@ describe("affected: every file field in the schemas is tracked or exempt (ADR 01
       "httpRequest.maxVariation", "httpRequest.overwrite", "runShell.maxVariation", "runShell.overwrite", "runShell.background", "runCode.maxVariation", "runCode.overwrite", "runCode.background",
       "runBrowserScript.maxVariation", "runBrowserScript.overwrite", "record.overwrite", "record.captions", "saveCookie.overwrite", "saveState.overwrite",
       "screenshot.mask", "screenshot.maxDiffPixels", "screenshot.maxVariation", "screenshot.overwrite", "screenshot.threshold",
-      "upload.elementId", "upload.elementTestId", "upload.elementText", "upload.selector"),
+      "upload.elementId", "upload.elementTestId", "upload.elementText", "upload.selector",
+      "response.semanticMatch"),
   ]);
   const named = /path|file|director|folder|^(app|install)$/i;
   const described = /\b(files?|folders?|director(y|ies)|paths?)\b/i;

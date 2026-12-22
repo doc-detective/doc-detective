@@ -1,6 +1,6 @@
 {
   "specId": "semantic-match",
-  "description": "Semantic match on runShell.stdio (ADR 01312), through the real CLI. Each test runs one case of semantic.cjs, which runs doc-detective with an integrations.inference entry and checks the step result, its description, its stdioMatches check, and its outputs. The decision server is the 8092 test server (POST /v1/systemone), so no model weights are needed. Each step allows 330 seconds, so a cold install of the library fits. No browser.",
+  "description": "Semantic match on runShell.stdio (ADR 01312) and httpRequest response.semanticMatch (ADR 01313), through the real CLI. Each test runs one case of semantic.cjs, which runs doc-detective with an integrations.inference entry and checks the step result, its description, its check, and its outputs. The decision server is the 8092 test server (POST /v1/systemone), so no model weights are needed. Each step allows 330 seconds, so a cold install of the library fits. No browser.",
   "tests": [
     {
       "testId": "entailment-stdout",
@@ -61,6 +61,71 @@
         {
           "runShell": {
             "command": "node test/core-artifacts/semantic/semantic.cjs regex",
+            "workingDirectory": "../../..",
+            "timeout": 330000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "http-body",
+      "description": "httpRequest: a string semanticMatch the echoed response body entails, judged as indented JSON: the check and the step PASS.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/semantic/semantic.cjs http-body",
+            "workingDirectory": "../../..",
+            "timeout": 330000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "http-field",
+      "description": "httpRequest: a field path whose value entails its statement: the check and the step PASS.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/semantic/semantic.cjs http-field",
+            "workingDirectory": "../../..",
+            "timeout": 330000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "http-nested",
+      "description": "httpRequest: a nested, indexed path (sources[0].title) whose value entails its statement: the check and the step PASS.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/semantic/semantic.cjs http-nested",
+            "workingDirectory": "../../..",
+            "timeout": 330000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "http-unreachable",
+      "description": "httpRequest: an integrations.inference baseUrl that does not answer: the check is SKIPPED, and the step PASSes on its status code.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/semantic/semantic.cjs http-unreachable",
+            "workingDirectory": "../../..",
+            "timeout": 330000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "http-mock",
+      "description": "httpRequest: an openApi.mockResponse from the operation example is judged like a real response: the check and the step PASS.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/semantic/semantic.cjs http-mock",
             "workingDirectory": "../../..",
             "timeout": 330000
           }

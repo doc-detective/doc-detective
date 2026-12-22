@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/doc-detective/doc-detective/main/src/common/dist/schemas/spec_v3.schema.json
+tests:
+  - testId: http-request-semanticmatch-string
+    steps:
+      - httpRequest:
+          url: http://localhost:8093/api/ask
+          method: post
+          request:
+            body:
+              answer: It says hello.
+          response:
+            semanticMatch: Says hello.

@@ -20,6 +20,9 @@ export interface HttpResponse {
   data: any;
 }
 
+/** A semantic verdict's threshold (ADR 01312): a constant, measured in the ADR. */
+export const SEMANTIC_THRESHOLD = 0.8;
+
 // A semantic check's verdict: `stream` and `probabilities` describe the window
 // that decided it. Or why no model could run on this machine (`skipped`), or
 // why the configured one couldn't answer (`failed`, the author's to fix).

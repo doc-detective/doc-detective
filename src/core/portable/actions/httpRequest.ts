@@ -10,7 +10,7 @@ import {
   bodyVariablesOf,
   fillEmptyVariables,
 } from "../helpers.js";
-import { getHost, type Host } from "../host.js";
+import { getHost, SEMANTIC_THRESHOLD, type Host, type SemanticMatchResult } from "../host.js";
 import {
   buildConditionContext,
   evaluateImplicitAssertions,
@@ -445,6 +445,27 @@ async function httpRequest({
     }
   }
 
+  // (2b) The response means what `response.semanticMatch` says (ADR 01313),
+  // judged through the host. Not asked when an earlier check already failed:
+  // the short-circuit records it SKIPPED anyway.
+  const semanticMatch = step.httpRequest.response?.semanticMatch;
+  if (semanticMatch !== undefined) {
+    const spec: ImplicitAssertionSpec = { statement: `$$outputs.semanticMatches == true`, severity: "fail" };
+    result.outputs.semanticMatches = false;
+    const earlierFailed =
+      (step.httpRequest.statusCodes && step.httpRequest.statusCodes.indexOf(response.status) < 0) ||
+      result.outputs.requiredFieldsPresent === false;
+    if (!earlierFailed) {
+      const judged = await judgeSemanticMatch(semanticMatch, response.data, host, config);
+      result.outputs.semanticMatch = judged.output;
+      result.outputs.semanticMatches = judged.status === "PASS";
+      if (judged.status === "WARNING") spec.severity = "warning";
+      if (judged.status === "SKIPPED") spec.skip = true;
+      descriptions.push(...judged.descriptions);
+    }
+    specs.push(spec);
+  }
+
   // (3) Response body matches a schema. APPLICABLE when `response.schema` is
   // set, or when validateAgainstSchema is response/both and the OpenAPI
   // operation has a response schema. The inline schema wins over OpenAPI.
@@ -723,12 +744,18 @@ async function httpRequest({
  * @returns {boolean} - True if the field exists, false otherwise
  */
 function fieldExistsAtPath(obj: any, path: string) {
+  return valueAtPath(obj, path).found;
+}
+
+// The value at a `required`-style path: dot notation, and brackets for array
+// indices. `found` is false when any segment is missing.
+function valueAtPath(obj: any, path: string): { found: boolean; value?: any } {
   // Parse the path into segments
   // Handle both dot notation and array brackets
   const segments = path.match(/[^.[\]]+/g);
 
   if (!segments) {
-    return false;
+    return { found: false };
   }
 
   let current = obj;
@@ -740,7 +767,7 @@ function fieldExistsAtPath(obj: any, path: string) {
       const arrayIndex = parseInt(segment, 10);
       // Array access
       if (!Array.isArray(current) || current.length <= arrayIndex) {
-        return false;
+        return { found: false };
       }
       current = current[arrayIndex];
     } else {
@@ -751,14 +778,84 @@ function fieldExistsAtPath(obj: any, path: string) {
         current === null ||
         !Object.hasOwn(current, segment)
       ) {
-        return false;
+        return { found: false };
       }
       current = current[segment];
     }
   }
 
-  return true;
+  return { found: true, value: current };
 }
+
+// The check's text for a value: a string as is, anything else as indented JSON.
+const asText = (value: any) => (typeof value === "string" ? value : JSON.stringify(value, null, 2) ?? "");
+
+/**
+ * Judge `response.semanticMatch` (ADR 01313) through the host: a string
+ * against the whole body, or each path's value against its statement. The
+ * check is FAIL if any entry fails, else WARNING if any is unsure, else
+ * SKIPPED if the model couldn't run, else PASS.
+ */
+async function judgeSemanticMatch(semanticMatch: string | Record<string, string>, body: any, host: Host, config: any) {
+  const byField = typeof semanticMatch === "object";
+  const entries: [string | undefined, string][] = byField ? Object.entries(semanticMatch) : [[undefined, semanticMatch]];
+  const results: Record<string, SemanticMatchResult> = {};
+  const descriptions: string[] = [];
+  // A skip's cause is the machine's, so later entries reuse it instead of
+  // repeating a failed install or a server timeout. Not for empty text: the
+  // host answers that `neutral` without a model (ADR 01312).
+  let skipped: SemanticMatchResult | undefined;
+  for (const [field, statement] of entries) {
+    // Messages name the field, or the response body for the string form.
+    const subject = field === undefined ? "the response body" : `\`${field}\``;
+    const prefix = field === undefined ? "Couldn't match `semanticMatch`:" : `Couldn't match \`semanticMatch\` for \`${field}\`:`;
+    const it = field === undefined ? "the response body" : "it";
+    let outcome: SemanticMatchResult;
+    const at = field === undefined ? { found: true, value: body } : valueAtPath(body, field);
+    if (!at.found) {
+      outcome = { failed: `the response has no \`${field}\`` };
+    } else if (!host.semanticMatch) {
+      outcome = { skipped: "this host can't run one" };
+    } else if (skipped && asText(at.value) !== "") {
+      outcome = skipped;
+    } else {
+      try {
+        outcome = await host.semanticMatch({ statement, streams: [{ name: field ?? "body", text: asText(at.value) }], config });
+      } catch (error: any) {
+        // A bug, not a model or config problem: fail, and keep the detail in the debug log.
+        log(config, "debug", `semanticMatch error: ${error?.stack ?? error}`);
+        outcome = { failed: "an unexpected error stopped the check" };
+      }
+      if ("skipped" in outcome) skipped = outcome;
+    }
+    // An own property even for a `__proto__` path, which assignment would treat as the prototype.
+    Object.defineProperty(results, field ?? "", { value: outcome, enumerable: true, writable: true, configurable: true });
+    let line: string;
+    if ("skipped" in outcome) line = `Skipped: couldn't run the decision model, because ${outcome.skipped}.`;
+    else if ("failed" in outcome) line = `${prefix} ${outcome.failed}.`;
+    else {
+      const p = (option: "entailment" | "neutral" | "contradiction") => `${option} ${outcome.probabilities[option].toFixed(2)}`;
+      line = {
+        entailment: `${capitalize(subject)} entails \`semanticMatch\` (${p("entailment")}).`,
+        contradiction: `${prefix} ${it} says the opposite (${p("contradiction")}).`,
+        neutral: `${prefix} ${it} doesn't say it (${p("neutral")}).`,
+        unsure: `Couldn't tell whether ${subject} entails \`semanticMatch\`: no verdict reached ${SEMANTIC_THRESHOLD} (${p("entailment")}).`,
+      }[outcome.verdict];
+    }
+    if (!descriptions.includes(line)) descriptions.push(line);
+  }
+  const all = Object.values(results);
+  const status = all.some((r) => "failed" in r || ("verdict" in r && (r.verdict === "contradiction" || r.verdict === "neutral")))
+    ? "FAIL"
+    : all.some((r) => "verdict" in r && r.verdict === "unsure")
+      ? "WARNING"
+      : all.some((r) => "skipped" in r)
+        ? "SKIPPED"
+        : "PASS";
+  return { status, output: byField ? results : results[""], descriptions };
+}
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 function arrayExistsInArray(expected: any, actual: any): any {
   let status = "PASS";
