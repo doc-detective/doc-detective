@@ -221,7 +221,7 @@
                 "go": "{{.State.Status}}",
                 "vue": "{{ 1 + 1 }}",
                 "jinja": "{{ user.name | upper }}",
-                "missing": "{{$$steps.nothing.outputs.id}}",
+                "unset": "{{$HTTP_EXPR_NEVER_SET}}",
                 "data": "{{$$steps.source.outputs.response.body.template}}",
                 "hostile": "{{$$steps.source.outputs.response.body.hostile == 1}}"
               }
@@ -231,12 +231,12 @@
                 "go": "{{.State.Status}}",
                 "vue": "{{ 1 + 1 }}",
                 "jinja": "{{ user.name | upper }}",
+                "unset": "{{$HTTP_EXPR_NEVER_SET}}",
                 "hostile": false
               }
             }
           },
           "assertions": [
-            "$$outputs.response.body.missing contains \"nothing.outputs.id}}\"",
             "$$outputs.response.body.data == $$steps.source.outputs.response.body.template"
           ]
         }

@@ -5,7 +5,7 @@ import { validate } from "../../common/src/validate.js";
 import { normalize } from "../../common/src/normalize/index.js";
 import { getHost, type Host } from "./host.js";
 import { log, noteBodyVariables, replaceEnvs } from "./helpers.js";
-import { asText, EMBEDDED, FUNCTION_CALL, replaceMetaValues, resolveExpressionOrThrow, resolveFieldExpression, resolveVariableCall, resolveVariableTemplate } from "../expressions.js";
+import { asText, EMBEDDED, FUNCTION_CALL, replaceMetaValues, resolveExpressionOrThrow, resolveFieldExpression, resolveVariableCall, resolveVariableTemplate, UnresolvedExpression } from "../expressions.js";
 import { evaluateCustomAssertions, customAssertionsReferenceSteps } from "../routing.js";
 import { registerExport } from "../masking.js";
 import { httpRequest } from "./actions/httpRequest.js";
@@ -78,9 +78,11 @@ const NOT_FIELDS = new Set(["stepId", "if", "assertions", "variables"]);
 
 // Evaluate the `{{...}}` in a step's fields, in place (ADR 01328). Each leaves a
 // marker, and `restore` puts its value there once `replaceEnvs` has run, so
-// neither pass reads what the other put in.
+// neither pass reads what the other put in. One that can't be resolved stays as
+// written, for the report, and its message goes in `failures`.
 async function holdExpressions(step: any, context: StepContext) {
   const values: any[] = [];
+  const failures = new Set<string>();
   const MARKER = /\uE000(\d+)\uE001/g;
   const wholeMarker = (value: any): number | undefined => {
     const match = typeof value === "string" ? /^\uE000(\d+)\uE001$/.exec(value) : null;
@@ -91,7 +93,11 @@ async function holdExpressions(step: any, context: StepContext) {
     let last = 0;
     for (const match of text.matchAll(EMBEDDED)) {
       const isWhole = match[0].length === text.length;
-      const resolved = await resolveFieldExpression(match[0], match[1].trim(), context, isWhole && inData);
+      const resolved = await resolveFieldExpression(match[0], match[1].trim(), context, isWhole && inData).catch((error) => {
+        if (!(error instanceof UnresolvedExpression)) throw error;
+        failures.add(error.message);
+        return { value: match[0] };
+      });
       if (!resolved) continue;
       out += `${text.slice(last, match.index)}\uE000${values.push(resolved.value) - 1}\uE001`;
       last = match.index + match[0].length;
@@ -120,11 +126,12 @@ async function holdExpressions(step: any, context: StepContext) {
       else restore(value[key]);
     }
   };
-  return { restore, isExpression: (value: any) => wholeMarker(value) !== undefined };
+  return { failures, restore, isExpression: (value: any) => wholeMarker(value) !== undefined };
 }
 
 // Resolve a step's expressions, substitute its variables, and make it effective.
-// Returns the step.
+// Returns the step. Throws when an expression can't be resolved, so the action
+// never runs with its text.
 async function prepareStep(step: any, context: StepContext = {}): Promise<any> {
   // Load values from environment variables, except in conditions: the step's
   // `if` and `assertions`, and its routing entries' `if`. Those bind variables
@@ -177,6 +184,7 @@ async function prepareStep(step: any, context: StepContext = {}): Promise<any> {
   // as "goTo": "$URL" as authored, so this pass normalizes it now that it's
   // substituted. It also normalizes the authored steps getRunner() callers pass.
   useEffectiveStep(step, { substituted: true });
+  if (expressions?.failures.size) throw new Error([...expressions.failures].join(" "));
   return step;
 }
 
@@ -237,17 +245,22 @@ async function finishStep({
     };
     await Promise.all(
       Object.keys(step.variables).map(async (key: string) => {
-        // Missing values stay literal, but a failed evaluation fails the step,
-        // so later steps don't run with expression text as a value.
+        // A missing value stays literal outside `{{...}}`. Anything else that has
+        // no result fails the step, so later steps don't run with its text.
         try {
           // String(), as process.env stores every value.
           host.env[key] = String(await resolve(key, step.variables[key]));
           // Masked from here on when the run references it (ADR 01178).
           registerExport(key, host.env[key]);
         } catch (error: any) {
+          const unresolved = error instanceof UnresolvedExpression;
+          // An action that didn't run has no outputs to read, and that isn't a failure.
+          if (unresolved && actionResult.status === "SKIPPED") return;
           // An earlier failure is the one that matters to the reader.
           if (actionResult.status !== "FAIL") {
-            actionResult.description = `Couldn't set variable ${key}: ${error.message}`;
+            actionResult.description = unresolved
+              ? `Couldn't set variable ${key} from \`${error.text}\`: ${error.reason}`
+              : `Couldn't set variable ${key}: ${error.message}`;
           }
           actionResult.status = "FAIL";
         }

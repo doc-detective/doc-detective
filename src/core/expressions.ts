@@ -699,48 +699,69 @@ async function evaluateBound(bound: BoundExpression, context: any, compile?: Com
   if (bound.lone) return bound.lone.value;
   const result = await evaluateExpression(bound.source, { ...context, ...bound.values }, { compile, strict: true });
   if (typeof result === "number" && !Number.isFinite(result)) throw new NoValue("the result isn't a number.");
+  if (result === undefined) throw new NoValue("the result is empty.");
   return result;
 }
 
-function warnUnresolved(text: string, error: any): void {
-  const reason = error instanceof NoValue
-    ? error.message
-    : // jq's own message quotes the data, except about the query itself.
-      error?.jq
-      ? `\`jq()\` failed${/compile error/.test(error.message) ? `: ${error.message}` : "."}`
-      : // The rest, such as `totp()`'s, are Doc Detective's own.
-        error?.rethrow
-        ? error.message
-        : failureKind(error);
-  log(`Couldn't resolve \`${text}\`, so it stays as written: ${reason}`, "warning");
+/** A `{{...}}` that's an expression and has no result to use. It fails the step (ADR 01328). */
+class UnresolvedExpression extends Error {
+  constructor(readonly text: string, readonly reason: string) {
+    super(`Couldn't resolve \`${text}\`: ${reason}`);
+  }
+}
+
+// Why an expression has no result, without quoting a value.
+function unresolvedReason(error: any): string {
+  if (error instanceof NoValue) return error.message;
+  // jq's own message quotes the data, except about the query itself.
+  if (error?.jq) return `\`jq()\` failed${/compile error/.test(error.message) ? `: ${error.message}` : "."}`;
+  // The rest, such as `totp()`'s, are Doc Detective's own.
+  return error?.rethrow ? error.message : failureKind(error);
+}
+
+// Whether a `{{...}}` body that can't be resolved is an expression, or another
+// tool's template. A `$$` reference or a function is Doc Detective's own. One
+// with only `$NAME`s has to be valid, and to compute or compare. `{{$NAME}}`
+// alone puts a value in, so when it isn't set it stays, as `$NAME` does.
+function isExpression(body: string, bound: BoundExpression): boolean {
+  if (/\$\$\w/.test(body) || FUNCTION_CALL.test(body)) return true;
+  if (!bound.variables.length && !bound.missing.length) return false;
+  const shape = bound.source.replace(new RegExp(REFERENCE, "g"), "__DDREF__").trim();
+  // A path from a name or a call to it, as in Vue's `$route.params.id` and `$t('hello')`.
+  if (/^__DDREF__(?:\.\w+|\[[^\]]*\])*$/.test(shape) || /__DDREF__\s*\(/.test(shape)) return false;
+  try {
+    interpretExpression([], preprocessExpression(shape));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
  * The value of one `{{...}}` body in a step field. Returns undefined when it's
- * plain text, such as a Go or Jinja template: it names no value, or it isn't an
- * expression. One that names a `$$` value or a function, and can't be
- * resolved, warns and returns `text`, the `{{...}}` as written. So does null, such
- * as `extract()` finding nothing, unless `allowNull`: as empty text it would make a
- * URL or an expected output that anything passes.
+ * plain text, such as a Go or Jinja template. Throws an UnresolvedExpression
+ * when it's an expression with no result. So does null, such as `extract()`
+ * finding nothing, unless `allowNull`: as empty text it would make a URL or an
+ * expected output that anything passes.
  */
 async function resolveFieldExpression(text: string, body: string, context: any, allowNull: boolean = false): Promise<{ value: any } | undefined> {
   const bound = bindExpression(body, context);
   const intended = /\$\$\w/.test(body) || FUNCTION_CALL.test(body);
-  if (!intended && !bound.variables.length) return undefined;
+  if (!intended && !bound.variables.length && !bound.missing.length) return undefined;
   try {
     // The interpreter in every host: a field takes the documented syntax alone.
     const value = await evaluateBound(bound, context, interpretExpression);
-    if (value === undefined || (value === null && !allowNull)) throw new NoValue("the result is empty (`null`).");
+    if (value === null && !allowNull) throw new NoValue("the result is empty (`null`).");
     // A function can make a new secret from one, such as a `totp()` code.
     if (FUNCTION_CALL.test(body)) for (const name of bound.variables) registerEnvValue(name, asText(value));
     return { value };
   } catch (error: any) {
-    if (!intended && error instanceof UnsupportedExpression) return undefined;
-    if (bound.missing[0]?.startsWith("$$") && !/^\$\$(?:steps|platform)\b/.test(bound.missing[0])) {
-      error.message += " Before a step runs, its fields can read only `$$steps.<stepId>.outputs` and `$$platform`.";
-    }
-    warnUnresolved(text, error);
-    return { value: text };
+    if (!isExpression(body, bound) || (!intended && error instanceof UnsupportedExpression)) return undefined;
+    const elsewhere = bound.missing[0]?.startsWith("$$") && !/^\$\$(?:steps|platform)\b/.test(bound.missing[0]);
+    throw new UnresolvedExpression(
+      text,
+      unresolvedReason(error) + (elsewhere ? " Before a step runs, its fields can read only `$$steps.<stepId>.outputs` and `$$platform`." : "")
+    );
   }
 }
 
@@ -762,27 +783,21 @@ async function resolveVariableCall(expression: string, context: any): Promise<an
   return typeof result === "object" ? JSON.stringify(result) : result;
 }
 
-/** The text of one `{{...}}` body in a step's `variables`. */
+/** The text of one `{{...}}` body in a step's `variables`. Throws an UnresolvedExpression, as a field does. */
 async function resolveVariableExpression(text: string, body: string, context: any): Promise<string> {
   const bound = bindExpression(body, context);
   if (!COMPUTES.test(bound.source.replace(new RegExp(STRING_LITERAL, "g"), "_"))) {
     return fillPaths(body).replace(new RegExp(REFERENCE, "g"), (match, path?: string, name?: string) => {
       const value = referenceValue(path, name, context);
+      if (value === undefined && path !== undefined) throw new UnresolvedExpression(text, `\`${match}\` has no value.`);
       return value === undefined ? match : asVariable(value);
     });
   }
   try {
-    if (FUNCTION_CALL.test(body)) return asVariable(await evaluateExpression(bound.source, { ...context, ...bound.values }, { strict: true }));
     return asVariable(await evaluateBound(bound, context));
   } catch (error: any) {
-    // A function given nothing gives nothing, as it always has. A bad `jq()`
-    // query or `totp()` secret leaves the text (ADR 01014).
-    if (FUNCTION_CALL.test(body) && !error?.rethrow) {
-      log(`Couldn't evaluate \`${text}\`, so it's empty: ${bound.missing.length ? `\`${bound.missing[0]}\` has no value.` : failureKind(error)}`, "error");
-      return "";
-    }
-    warnUnresolved(text, error);
-    return text;
+    if (!isExpression(body, bound)) return text;
+    throw new UnresolvedExpression(text, unresolvedReason(error));
   }
 }
 
@@ -1169,4 +1184,4 @@ async function evaluateAssertion(assertion: any, context: any): Promise<boolean>
   }
 }
 
-export { resolveExpression, resolveExpressionOrThrow, resolveFieldExpression, resolveVariableCall, resolveVariableTemplate, asText, FUNCTION_CALL, EMBEDDED, evaluateAssertion, getMetaValue, replaceMetaValues };
+export { UnresolvedExpression, resolveExpression, resolveExpressionOrThrow, resolveFieldExpression, resolveVariableCall, resolveVariableTemplate, asText, FUNCTION_CALL, EMBEDDED, evaluateAssertion, getMetaValue, replaceMetaValues };

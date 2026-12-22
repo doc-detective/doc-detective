@@ -6,6 +6,9 @@ decision-makers: hawkeyexl
 
 # TOTP codes in expressions
 
+[ADR 01328](01328-resolve-expressions-in-every-step-field.md) amends two parts: `{{totp(...)}}` works in every step field,
+and a bad secret in one fails the step.
+
 ## Context and Problem Statement
 
 Many sign-in flows ask for a one-time code from an authenticator app after the password. A
