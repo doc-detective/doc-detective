@@ -610,7 +610,7 @@ function buildPage(data) {
     "",
     "- `npx doc-detective ...` is the primary invocation.",
     "- Global or local install: install with npm, then call `doc-detective ...`. See [installation](/docs/get-started/installation).",
-    "- Docker: the images use the entrypoint `npx doc-detective`, so `docker run <image> --input ...` passes flags straight to the default run command. See [Docker and headless runs](/docs/ci/docker-and-headless).",
+    "- Docker: the images' entrypoint is the globally installed `doc-detective`, so `docker run <image> --input ...` passes flags straight to the default run command. See [Docker and headless runs](/docs/ci/docker-and-headless).",
     ""
   );
 

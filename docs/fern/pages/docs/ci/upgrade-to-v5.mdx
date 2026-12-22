@@ -708,6 +708,25 @@ A config that sets one of these still loads, and each key prints a warning on st
 | `beforeAny` | `beforeAll` |
 | `debug` | Nothing. Any value, including `false`, has no effect, so delete the key. For debug output, see [Debug environment variables](#debug-environment-variables). |
 
+## Deprecated v2 specs and configs
+
+Specs, tests, steps, and configs in the v2 format still run. Doc Detective upgrades them to v3 as it reads them. Each run prints one warning on stderr for each v2 shape it finds, naming the v3 form to use. For example, a v2 spec warns:
+
+```text
+Warning: The v2 spec format is deprecated. Use the v3 format: `specId` and `testId` instead of `id`, and the action name as each step's key, such as `{"goTo": …}`.
+```
+
+**What to do:** Rewrite each shape the warnings name in the v3 format. In a spec, use `specId` and `testId` instead of `id`, and make the action name each step's key, replacing the v2 `action` key:
+
+```json title="v3"
+{
+  "specId": "login",
+  "tests": [{ "testId": "open", "steps": [{ "goTo": "https://example.com" }] }]
+}
+```
+
+In a config, move `runTests` keys such as `input` to the top level. Some of them get new names there: `setup` is `beforeAll`, `cleanup` is `afterAll`, `contexts` is `runOn`, and `output` is `outputDir`. A `.json` results-file path in `output` stays `output`. Rename `envVariables` to `loadVariables`. Some step actions have new names too: `typeKeys` is `type`, `saveScreenshot` is `screenshot`, `startRecording` is `record`, `stopRecording` is `stopRecord`, and `setVariables` is `loadVariables`. See [Test specification](/reference/schemas/specification) and [Config](/reference/schemas/config) for the v3 fields.
+
 ## GitHub Action
 
 **What changed:** Action `@v2` runs CLI 5. Its `version` input defaults to `5`, `exit_on_fail` defaults to `true`, and it removes the `ios` input. Exit code `2` always fails the job, whatever `exit_on_fail` says. The moving `@v1` tag stays on CLI 4 and refuses `version` 5 or later.
