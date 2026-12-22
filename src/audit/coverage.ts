@@ -88,9 +88,13 @@ export function canonicalUrl(url: string, origin?: string): string | null {
     // A relative URL joins onto `origin` exactly as goTo and checkLink join
     // it: a `/` is added only when neither side has one, so `/x` and `x`
     // both stay under the origin's path.
+    // A scheme-relative `//host/path` link names its own host and takes only
+    // the origin's scheme, as in a browser.
     try {
       if (!origin) return null;
-      parsed = new URL(origin + (origin.endsWith("/") || url.startsWith("/") ? "" : "/") + url);
+      parsed = url.startsWith("//")
+        ? new URL(url, origin)
+        : new URL(origin + (origin.endsWith("/") || url.startsWith("/") ? "" : "/") + url);
     } catch {
       return null;
     }

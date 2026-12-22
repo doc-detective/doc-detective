@@ -682,6 +682,14 @@ describe("audit coverage", function () {
       assert.equal(canonicalUrl("/install", "https://a.example/docs/"), "https://a.example/docs//install");
     });
 
+    it("keeps a scheme-relative link's own host, taking only the origin's scheme", function () {
+      // A browser opens `//support.example/help` on support.example. No step
+      // can use that form, since goTo and checkLink take only a single `/`.
+      assert.equal(canonicalUrl("//support.example/help", "https://docs.example"), "https://support.example/help");
+      assert.equal(canonicalUrl("//support.example/help", "http://docs.example/docs"), "http://support.example/help");
+      assert.equal(canonicalUrl("//support.example/help"), null);
+    });
+
     it("falls back to config origin for a step's empty origin, as the runner does", function () {
       // goTo and checkLink use `step.origin || config.origin`, so "" means "unset".
       assert.equal(linkTargetOf({ goTo: { url: "/install", origin: "" } }, "https://a.example/docs"), "https://a.example/docs/install");
