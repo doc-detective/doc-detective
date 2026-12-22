@@ -1,6 +1,6 @@
 import { keepTail, maskString } from "./masking.js";
 import { nearestCommand } from "../cliHelp.js";
-import { envFlag } from "../envFlag.js";
+import { envFlag, warnOnce } from "../envFlag.js";
 import type { ErrorObject } from "ajv";
 import fs from "node:fs";
 import os from "node:os";
@@ -26,7 +26,7 @@ import {
 import { createRequire } from "node:module";
 import type { AxiosRequestConfig } from "axios";
 import { applyVerification, declarePage, VERIFIED_TOOL } from "./verification.js";
-import { validate } from "../common/src/validate.js";
+import { validate, v2DeprecationWarning } from "../common/src/validate.js";
 // Importing the Node host installs it as the portable core's host.
 import { loadAxios, loadEnvs } from "./nodeHost.js";
 import {
@@ -46,6 +46,15 @@ import {
 
 export { loadAxios };
 setInvalidStepMessage(invalidStepMessage);
+
+/**
+ * Warn once per run when validate() upgraded an authored v2 shape, naming the
+ * v3 form (ADR 01320). Pass the result of validating a config, spec, test, or
+ * step the user wrote.
+ */
+export function warnIfV2(validation: { upgradedFrom?: string }): void {
+  if (validation.upgradedFrom) warnOnce(validation.upgradedFrom, v2DeprecationWarning(validation.upgradedFrom));
+}
 
 /**
  * Browser and driver versions for a context's report (ADR 01163), read from

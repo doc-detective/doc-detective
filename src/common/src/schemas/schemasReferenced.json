@@ -4297,6 +4297,9 @@
                   "type": "string"
                 }
               },
+              "workingDirectory": {
+                "type": "string"
+              },
               "install": {
                 "type": "string",
                 "minLength": 1
@@ -14351,6 +14354,9 @@
                 "additionalProperties": {
                   "type": "string"
                 }
+              },
+              "workingDirectory": {
+                "type": "string"
               },
               "install": {
                 "type": "string",
