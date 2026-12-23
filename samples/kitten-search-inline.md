@@ -1,3 +1,5 @@
+[//]: # (test {"testId":"kitten-search-inline","detectSteps":false})
+
 To search for American Shorthair kittens,
 
 1. Go to [DuckDuckGo](https://www.duckduckgo.com).
