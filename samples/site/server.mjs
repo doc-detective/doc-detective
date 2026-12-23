@@ -6,7 +6,15 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 
+// Every page in this folder, by its URL path. Requests only look up this list,
+// so they can't reach another file.
 const site = import.meta.dirname;
+const pages = new Map(
+  fs.readdirSync(site)
+    .filter((file) => file.endsWith(".html"))
+    .map((file) => [`/${file}`, fs.readFileSync(path.join(site, file))])
+);
+pages.set("/", pages.get("/index.html"));
 
 const send = (res, status, type, body) => res.writeHead(status, { "Content-Type": `${type}; charset=utf-8` }).end(body);
 
@@ -20,10 +28,9 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // Only the .html pages directly in this folder.
-  const page = pathname === "/" ? "index.html" : pathname.slice(1);
-  if (!/^[a-z-]+\.html$/.test(page) || !fs.existsSync(path.join(site, page))) return send(res, 404, "text/plain", "Not found.");
-  send(res, 200, "text/html", fs.readFileSync(path.join(site, page)));
+  const page = pages.get(pathname);
+  if (page) send(res, 200, "text/html", page);
+  else send(res, 404, "text/plain", "Not found.");
 });
 
 // Only this computer can reach the site.
