@@ -11,7 +11,7 @@ const site = import.meta.dirname;
 const send = (res, status, type, body) => res.writeHead(status, { "Content-Type": `${type}; charset=utf-8` }).end(body);
 
 const server = http.createServer((req, res) => {
-  const { pathname } = new URL(req.url, "http://localhost");
+  const pathname = req.url.split("?")[0];
 
   if (pathname.startsWith("/api/")) {
     const chunks = [];
@@ -27,6 +27,6 @@ const server = http.createServer((req, res) => {
 });
 
 // Only this computer can reach the site.
-server.listen(Number(process.env.PORT ?? 8092), "127.0.0.1", () => {
+server.listen(Number(process.env.SAMPLE_SITE_PORT ?? 8092), "127.0.0.1", () => {
   console.log(`Sample site running at http://localhost:${server.address().port}`);
 });

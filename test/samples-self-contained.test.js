@@ -35,8 +35,8 @@ describe("samples need no external service", function () {
     let server;
     let base;
     before(async function () {
-      // PORT=0 picks a free port, so a server already on 8092 doesn't matter.
-      server = spawn(process.execPath, ["site/server.mjs"], { cwd: samples, env: { ...process.env, PORT: "0" } });
+      // SAMPLE_SITE_PORT=0 picks a free port, so a server already on 8092 doesn't matter.
+      server = spawn(process.execPath, ["site/server.mjs"], { cwd: samples, env: { ...process.env, SAMPLE_SITE_PORT: "0" } });
       const line = await new Promise((resolve, reject) => {
         server.stdout.once("data", (d) => resolve(String(d)));
         server.once("exit", (code) => reject(new Error(`The sample site exited with code ${code}.`)));
