@@ -1,10 +1,10 @@
-# Doc Detective documentation overview
+# Sample docs overview
 
-[Doc Detective documentation](https://doc-detective.com) is split into a few key sections:
+[The sample docs](http://localhost:8092) are split into a few key sections:
 
-- The landing page discusses what Doc Detective is, what it does, and who might find it useful.
-- [Get started](https://docs.doc-detective.com/docs/get-started/introduction) covers how to quickly get up and running with Doc Detective.
+- The landing page says what the sample docs are for and lists every page.
+- [Get started](http://localhost:8092/get-started.html) covers what to try first.
 
-Some pages also have unique headings. If you open [type](https://docs.doc-detective.com/docs/actions/type), it has a **Special keys** heading.
+Some pages also have unique headings. If you open [Type](http://localhost:8092/type.html), it has a **Special keys** heading.
 
-![Search results.](reference.png){ .screenshot }
+![Special keys heading.](reference.png){ .screenshot }

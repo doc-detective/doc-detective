@@ -108,7 +108,7 @@ npx doc-detective --config .doc-detective.json --input tests.spec.json
 
 ### Check out some samples
 
-You can find test and config samples in the [samples](https://github.com/doc-detective/doc-detective/tree/main/samples) directory.
+You can find test and config samples in the [samples](https://github.com/doc-detective/doc-detective/tree/main/samples) directory. They test a small local site that the samples' config starts for you, so they don't need any external service. Only `docker-hello.spec.json` needs Docker, and Doc Detective skips it without Docker.
 
 ## Concepts
 

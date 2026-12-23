@@ -4,12 +4,12 @@
       "steps": [
         {
           "goTo": {
-            "url": "https://www.duckduckgo.com"
+            "url": "http://localhost:8092/search.html"
           }
         },
         {
           "find": {
-            "selector": "#searchbox_input",
+            "selector": "#search-input",
             "click": true,
             "type": {
               "keys": [
@@ -21,7 +21,7 @@
         },
         {
           "find": {
-            "selector": "[data-testid='web-vertical']"
+            "selector": "[data-testid='search-results']"
           }
         },
         {
