@@ -22,23 +22,29 @@ function readError(file: string, error: any): Error {
   return new Error(`Couldn't read \`${file}\`: ${cause}.`);
 }
 
-// Each argument is a results file or a folder of them (not recursive).
-function resultFiles(paths: string[]): string[] {
+// Each argument is a results file or a folder of them (not recursive). An
+// earlier merge can leave its own results in the folder, so those are skipped
+// there. A merged file named directly still fails the shard check.
+function readReports(paths: string[], skipped: (file: string) => void): { file: string; report: any }[] {
   return paths.flatMap((given) => {
     const file = path.resolve(given);
-    let names: string[];
+    let names: string[] | undefined;
     try {
-      if (!fs.statSync(file).isDirectory()) return [file];
-      names = fs.readdirSync(file);
+      if (fs.statSync(file).isDirectory()) names = fs.readdirSync(file);
     } catch (error: any) {
       throw readError(file, error);
     }
+    if (!names) return [{ file, report: readResults(file) }];
     const found = names
       .filter((name) => name.toLowerCase().endsWith(".json"))
       .sort()
       .map((name) => path.join(file, name));
     if (found.length === 0) throw new Error(`Couldn't merge results: \`${file}\` has no \`.json\` files.`);
-    return found;
+    const reports = found.map((file) => ({ file, report: readResults(file) }));
+    const shards = reports.filter(({ report }) => !isMerged(report));
+    if (shards.length === 0) throw new Error(`Couldn't merge results: \`${file}\` has only results that are already merged.`);
+    reports.filter(({ report }) => isMerged(report)).forEach(({ file }) => skipped(file));
+    return shards;
   });
 }
 
@@ -55,6 +61,9 @@ function readResults(file: string): any {
     throw new Error(`Couldn't read \`${file}\`: it isn't valid JSON.`);
   }
 }
+
+// Only a merge writes `shards`; a sharded run writes `shard`.
+const isMerged = (report: any) => Boolean(report?.shards) && !report.shard;
 
 function countLine(summary: any): string {
   const s = summary?.specs ?? {};
@@ -75,13 +84,13 @@ export async function mergeHandler(paths: string[], argv: Record<string, any>) {
   await loadProjectEnv(args);
   const config: any = await setConfig({ configPath: discoverConfigPath(args), args });
   // A failed check throws, so nothing is written; the CLI prints it and exits 2.
-  const files = resultFiles(paths);
+  const reports = readReports(paths, (file) => log(`Skipped \`${file}\`: its results are already merged.`, "debug", config));
   // Reserved only once every check passes, exclusively, as a run reserves its
   // folder: a merge in the same millisecond takes the next suffix. The run
   // folder reporter then archives into this same folder, named in `runDir`.
   let runDir = "";
-  const merged = mergeShardResults(files.map(readResults), {
-    paths: files,
+  const merged = mergeShardResults(reports.map(({ report }) => report), {
+    paths: reports.map(({ file }) => file),
     // Shown at `error` too: under `--fail-on new` it explains why the gate
     // changed, as finishRun keeps its all-skipped message.
     warn: (message) => {
