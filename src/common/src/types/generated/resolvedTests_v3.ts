@@ -2751,11 +2751,11 @@ export type StepRouting19 = (
 export type Condition35 = string | [string, ...string[]];
 export type GoTo1 = GoToURLSimple | GoToURLDetailed;
 /**
- * Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.
+ * Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, an `about:` or `data:` URL such as `about:blank`, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.
  */
 export type GoToURLSimple = string;
 /**
- * Navigate to an HTTP, HTTPS, or file URL.
+ * Navigate to an HTTP, HTTPS, file, `about:`, or `data:` URL.
  */
 export type GoToURLDetailed = {
   /**
@@ -2911,7 +2911,7 @@ export type ByIndex10 = number;
  */
 export type ByName10 = string;
 /**
- * An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.
+ * An absolute `http://`, `https://`, or `file://` URL, an `about:` or `data:` URL such as `about:blank`, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.
  */
 export type PageURL = string;
 /**
@@ -11161,11 +11161,11 @@ export type StepRouting127 = (
 export type Condition197 = string | [string, ...string[]];
 export type GoTo3 = GoToURLSimple1 | GoToURLDetailed1;
 /**
- * Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.
+ * Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, an `about:` or `data:` URL such as `about:blank`, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.
  */
 export type GoToURLSimple1 = string;
 /**
- * Navigate to an HTTP, HTTPS, or file URL.
+ * Navigate to an HTTP, HTTPS, file, `about:`, or `data:` URL.
  */
 export type GoToURLDetailed1 = {
   /**
@@ -11321,7 +11321,7 @@ export type ByIndex49 = number;
  */
 export type ByName49 = string;
 /**
- * An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.
+ * An absolute `http://`, `https://`, or `file://` URL, an `about:` or `data:` URL such as `about:blank`, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.
  */
 export type PageURL1 = string;
 /**

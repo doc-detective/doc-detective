@@ -1,0 +1,60 @@
+{
+  "specId": "goTo-non-network",
+  "description": "`goTo` opens `about:` and `data:` URLs as written, without an `https://` prefix (ADR 01314, issue #700). No test server is needed.",
+  "tests": [
+    {
+      "testId": "goTo-about-blank",
+      "description": "Open a page, then `about:blank`, then read the tab's URL. It must be `about:blank`, not `https://about:blank`.",
+      "steps": [
+        {
+          "goTo": "data:text/html,<h1>Before blank</h1>"
+        },
+        {
+          "find": "Before blank"
+        },
+        {
+          "goTo": "about:blank"
+        },
+        {
+          "runBrowserScript": "return location.href;",
+          "variables": {
+            "BLANK_HREF": "$$result"
+          }
+        },
+        {
+          "description": "Fail unless the tab is on about:blank.",
+          "runShell": "node -e \"process.exit(process.env.BLANK_HREF === 'about:blank' ? 0 : 1)\""
+        }
+      ]
+    },
+    {
+      "testId": "goTo-data-url",
+      "description": "The string form and the object form both open a `data:` URL, and a `find` confirms each page loaded.",
+      "steps": [
+        {
+          "goTo": "data:text/html,<h1>Inline string form</h1>"
+        },
+        {
+          "find": "Inline string form"
+        },
+        {
+          "goTo": {
+            "url": "data:text/html,<h1>Inline object form</h1>"
+          }
+        },
+        {
+          "find": "Inline object form"
+        }
+      ]
+    },
+    {
+      "testId": "goTo-empty-data-url",
+      "description": "`data:,` is the browser's initial blank document. Asking for it on purpose passes instead of failing as a navigation that never took.",
+      "steps": [
+        {
+          "goTo": "data:,"
+        }
+      ]
+    }
+  ]
+}
