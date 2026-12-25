@@ -35,7 +35,9 @@ jobs:
       - uses: doc-detective/github-action@v2
 ```
 
-This runs Doc Detective on every pull request and on every push to `main`. Doc Detective 5 needs Node.js 24.22.1 or later on the 24 line, or 26.12.1 or later. GitHub-hosted runners default to an older version. The action checks the job's Node.js when `version` can install Doc Detective 5, as the default `5` and `latest` can. An empty `version`, or one that stays on 4, skips the check. When the job's Node.js isn't supported, for example Node.js 25 or 24.18, the action fails before it runs Doc Detective. The error names the job's Node.js and asks you to add `actions/setup-node` with `node-version: 24` or `node-version: 26`. An exact `version` from 5.0.0 through 5.2.0 needs only Node.js 24.15 or later. The check accepts that range for those versions.
+This runs Doc Detective on every pull request and on every push to `main`. Doc Detective 5 needs Node.js 24.22.1 or later on the 24 line, or 26.12.1 or later. GitHub-hosted runners default to an older version. A runner that has an older 24 or 26 release cached, such as a self-hosted runner, can resolve `node-version: 26` to that release. On such a runner, set `node-version: ^26.12.1` or `node-version: ^24.22.1`.
+
+The action checks the job's Node.js when `version` can install Doc Detective 5, as the default `5` and `latest` can. An empty `version`, or one that stays on 4, skips the check. When the job's Node.js isn't supported, for example Node.js 25 or 24.18, the action fails before it runs Doc Detective. The error names the job's Node.js and asks you to set `node-version: ^24.22.1` or `node-version: ^26.12.1` in `actions/setup-node`. An exact `version` from 5.0.0 through 5.2.0 needs only Node.js 24.15.0 or later. The check uses that range for it.
 
 Pin to the major version (`@v2`) to pick up fixes automatically, or pin to a full version such as `@v2.2.0` for a fixed release. Action `@v2` runs CLI 5, and `@v1` stays on CLI 4. If you're moving from `@v1`, see [Upgrade to Doc Detective 5](/docs/ci/upgrade-to-v5).
 
@@ -916,9 +918,12 @@ Open a pull request that touches a documented command, screenshot, or API respon
 
 ### The action fails on the job's Node.js version
 
-**Cause:** Doc Detective 5 needs Node.js 24.22.1 or later on the 24 line, or 26.12.1 or later. The job runs a version outside that range, such as Node.js 22, 25, or 24.18. The action stops before it runs Doc Detective. The job log shows an error that starts `Doc Detective 5.2.1 and later need Node.js 24.22.1 or later on the 24 line` and names the job's version, such as `v22.12.0`.
+**Cause:** Doc Detective 5 needs Node.js 24.22.1 or later on the 24 line, or 26.12.1 or later. The job runs a version outside that range, such as Node.js 22, 25, or 24.18. The action stops before it runs Doc Detective. The job log shows an error that names the job's version, such as `v22.12.0`. The error starts with one of these:
 
-**Solution:** Add `actions/setup-node` with `node-version: 24` or `node-version: 26` before the action. Either line works. See [Step 1](#step-1-add-the-action-to-a-workflow).
+- `Doc Detective 5.2.1 and later need Node.js 24.22.1 or later on the 24 line`
+- `Doc Detective 5.0.0 through 5.2.0 need Node.js 24.15.0 or later`, for an exact `version` from 5.0.0 through 5.2.0
+
+**Solution:** Add `actions/setup-node` with `node-version: ^24.22.1` or `node-version: ^26.12.1` before the action. If the job already sets `node-version: 24` or `node-version: 26` and the error names an older 24 or 26 release, the runner used a release it had cached. Set the range instead. See [Step 1](#step-1-add-the-action-to-a-workflow).
 
 If your project's own steps need another Node.js, such as the version in `.nvmrc`, set up that version for those steps. Then set up a supported version right before the action:
 
@@ -929,7 +934,7 @@ If your project's own steps need another Node.js, such as the version in `.nvmrc
 - run: npm ci
 - uses: actions/setup-node@v4
   with:
-    node-version: 26
+    node-version: ^26.12.1
 - uses: doc-detective/github-action@v2
 ```
 
