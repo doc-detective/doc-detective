@@ -19,6 +19,7 @@ import {
   ACTION_GROUPS,
   searchActions,
   insertionPoint,
+  mergePickedLocator,
 } from "../dist/editor/model.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -375,5 +376,14 @@ describe("insertionPoint (ADR 01284)", function () {
   it("goes at the end otherwise", function () {
     expect(insertionPoint({ next: null, open: null, count: 6 })).to.equal(6);
     expect(insertionPoint({ count: 0 })).to.equal(0);
+  });
+});
+
+describe("mergePickedLocator", function () {
+  it("keeps a locator's other options, and replaces a crop box with the picked element", function () {
+    expect(mergePickedLocator({ selector: "#a", padding: 4 }, { elementTestId: "save" })).to.deep.equal({ padding: 4, elementTestId: "save" });
+    // A box and an element can't mix (ADR 01316), so a pick replaces the box.
+    expect(mergePickedLocator({ x: 0, y: 0, width: 200, height: 200 }, { selector: "#b" })).to.deep.equal({ selector: "#b" });
+    expect(mergePickedLocator("Save", { selector: "#b" })).to.deep.equal({ selector: "#b" });
   });
 });

@@ -21812,7 +21812,7 @@ export interface CaptureScreenshotFields {
    * If `aboveVariation`, overwrites the existing screenshot at `path` if the difference between the new screenshot and the existing screenshot is greater than `maxVariation`. It also overwrites when `maxDiffPixels` is set and more pixels than that changed.
    */
   overwrite?: "true" | "false" | "aboveVariation";
-  crop?: CropByElementSimple | CropByElementDetailed;
+  crop?: CropByElementSimple | CropByElementDetailed | CropByBox;
   /**
    * CSS applied to the page only while the screenshot is taken, then removed, so later steps see the page unchanged. Use it to hide chat widgets, cookie banners, or badges, for example `#chat-launcher, .cookie-banner { visibility: hidden !important; }`. Browser captures only.
    */
@@ -21918,6 +21918,27 @@ export interface PaddingDetailed {
   right?: number;
   bottom?: number;
   left?: number;
+}
+/**
+ * Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.
+ */
+export interface CropByBox {
+  /**
+   * Distance from the viewport's left edge to the box's left edge, in CSS pixels.
+   */
+  x: number;
+  /**
+   * Distance from the viewport's top edge to the box's top edge, in CSS pixels.
+   */
+  y: number;
+  /**
+   * Width of the box, in CSS pixels.
+   */
+  width: number;
+  /**
+   * Height of the box, in CSS pixels.
+   */
+  height: number;
 }
 export interface AnnotationFields {
   /**
@@ -31576,7 +31597,7 @@ export interface CaptureScreenshotFields1 {
    * If `aboveVariation`, overwrites the existing screenshot at `path` if the difference between the new screenshot and the existing screenshot is greater than `maxVariation`. It also overwrites when `maxDiffPixels` is set and more pixels than that changed.
    */
   overwrite?: "true" | "false" | "aboveVariation";
-  crop?: CropByElementSimple1 | CropByElementDetailed1;
+  crop?: CropByElementSimple1 | CropByElementDetailed1 | CropByBox1;
   /**
    * CSS applied to the page only while the screenshot is taken, then removed, so later steps see the page unchanged. Use it to hide chat widgets, cookie banners, or badges, for example `#chat-launcher, .cookie-banner { visibility: hidden !important; }`. Browser captures only.
    */
@@ -31682,6 +31703,27 @@ export interface PaddingDetailed1 {
   right?: number;
   bottom?: number;
   left?: number;
+}
+/**
+ * Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.
+ */
+export interface CropByBox1 {
+  /**
+   * Distance from the viewport's left edge to the box's left edge, in CSS pixels.
+   */
+  x: number;
+  /**
+   * Distance from the viewport's top edge to the box's top edge, in CSS pixels.
+   */
+  y: number;
+  /**
+   * Width of the box, in CSS pixels.
+   */
+  width: number;
+  /**
+   * Height of the box, in CSS pixels.
+   */
+  height: number;
 }
 export interface AnnotationFields3 {
   /**

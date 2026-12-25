@@ -1,0 +1,66 @@
+docs/fern/pages/docs/test-docs/capture-screenshots-guide.mdx:
+  citations:
+    - id: box-crop-viewport-proof
+      claim:
+        integrity: sha256-37688d6736602f2d9be20639fdfedf5d22f10de480f59d581673f197eba4faf0
+      source:
+        file: test/recording-screenshot-coverage.test.js
+        lines: 654-672
+        integrity: sha256-e19191581e42d6b58bccedd27754bb66135038d3fd1bb9665ae1130c9ece1ae2
+        commit-sha: 1b412f6e8f31bdb8202e96a075fe5d7452f45b0c
+    - id: box-crop-density
+      claim:
+        integrity: sha256-37688d6736602f2d9be20639fdfedf5d22f10de480f59d581673f197eba4faf0
+      source:
+        file: src/core/tests/saveScreenshot.ts
+        lines: 1432-1436
+        integrity: sha256-2b9c76ef83f3d9f23db0d3425de398b9784b2c2516cfb54b487eee3ebe60b0ad
+        commit-sha: 814b9d844606cbec4a9fc8149f448bd709153661
+    - id: box-crop-density-proof
+      claim:
+        integrity: sha256-37688d6736602f2d9be20639fdfedf5d22f10de480f59d581673f197eba4faf0
+      source:
+        file: test/recording-screenshot-coverage.test.js
+        lines: 625-652
+        integrity: sha256-190ba431625931cad47313ffb6232222196fc5e422d01d8a90452636323ee9eb
+        commit-sha: 814b9d844606cbec4a9fc8149f448bd709153661
+    - id: box-crop-exclusive
+      claim:
+        integrity: sha256-37688d6736602f2d9be20639fdfedf5d22f10de480f59d581673f197eba4faf0
+      source:
+        file: src/common/src/schemas/src_schemas/screenshot_v3.schema.json
+        lines: 357-358
+        integrity: sha256-87fe83aac0804f09e727eb743674cab735d4015e000fc84644f490e931e0c1e3
+        commit-sha: 814b9d844606cbec4a9fc8149f448bd709153661
+    - id: box-crop-exclusive-proof
+      claim:
+        integrity: sha256-37688d6736602f2d9be20639fdfedf5d22f10de480f59d581673f197eba4faf0
+      source:
+        file: src/common/test/validate.test.js
+        lines: 2682-2683
+        integrity: sha256-cda7ecc81819111787f3286f28c1090b9b7cc8fd6a66f79fba13efb9a7858b60
+        commit-sha: 814b9d844606cbec4a9fc8149f448bd709153661
+    - id: box-crop-coordinates
+      claim:
+        integrity: sha256-dcec06dbf198270b83950c9bdc64517ae686694fe0445dc820326bd2ebeda7fe
+      source:
+        file: src/common/src/schemas/src_schemas/screenshot_v3.schema.json
+        lines: 361-370
+        integrity: sha256-86b5d5ba6cd4dd61d3b291c759581a5e745d7622eafd796fdb3479cd6cd13cd7
+        commit-sha: 814b9d844606cbec4a9fc8149f448bd709153661
+    - id: box-crop-coordinates-proof
+      claim:
+        integrity: sha256-dcec06dbf198270b83950c9bdc64517ae686694fe0445dc820326bd2ebeda7fe
+      source:
+        file: src/common/test/validate.test.js
+        lines: 2669-2676
+        integrity: sha256-618c4c25d9fcfb7e3d28f7a3d70b8105147d01b88e0213ebe141ca301918a169
+        commit-sha: 814b9d844606cbec4a9fc8149f448bd709153661
+    - id: box-crop-viewport
+      claim:
+        integrity: sha256-37688d6736602f2d9be20639fdfedf5d22f10de480f59d581673f197eba4faf0
+      source:
+        file: src/core/tests/saveScreenshot.ts
+        lines: 1113-1125
+        integrity: sha256-0e45dcd640e40b6866514c82b43394e463401aa2706f80b4246fb74dab612ed1
+        commit-sha: 3e26096173c7b95ce6f8c35f1eabfbb64075543f
