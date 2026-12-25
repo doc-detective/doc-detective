@@ -37,7 +37,7 @@ docs/fern/pages/docs/test-docs/capture-screenshots-guide.mdx:
         integrity: sha256-37688d6736602f2d9be20639fdfedf5d22f10de480f59d581673f197eba4faf0
       source:
         file: src/common/test/validate.test.js
-        lines: 2682-2683
+        lines: 2705-2706
         integrity: sha256-cda7ecc81819111787f3286f28c1090b9b7cc8fd6a66f79fba13efb9a7858b60
         commit-sha: 814b9d844606cbec4a9fc8149f448bd709153661
     - id: box-crop-coordinates
@@ -53,7 +53,7 @@ docs/fern/pages/docs/test-docs/capture-screenshots-guide.mdx:
         integrity: sha256-dcec06dbf198270b83950c9bdc64517ae686694fe0445dc820326bd2ebeda7fe
       source:
         file: src/common/test/validate.test.js
-        lines: 2669-2676
+        lines: 2692-2699
         integrity: sha256-618c4c25d9fcfb7e3d28f7a3d70b8105147d01b88e0213ebe141ca301918a169
         commit-sha: 814b9d844606cbec4a9fc8149f448bd709153661
     - id: box-crop-viewport
