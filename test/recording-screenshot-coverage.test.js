@@ -605,6 +605,249 @@ describeIfSharp("saveScreenshot: extra branches", function () {
     assert.match(result.description, /Couldn't crop the image/);
   });
 
+  // A box crop (#106): fixed CSS-pixel region of the viewport, no element.
+  function boxDriver(buf, { viewport = { width: 300, height: 200 }, dpr = 1, calls = [] } = {}) {
+    return fakeDriver(buf, {
+      async $() {
+        throw new Error("a box crop must not look up an element");
+      },
+      async pause() {},
+      async execute(fn) {
+        const src = typeof fn === "function" ? fn.toString() : "";
+        calls.push(src);
+        if (src.includes("devicePixelRatio")) return dpr;
+        if (src.includes("innerWidth")) return viewport;
+        return undefined;
+      },
+    });
+  }
+
+  it("box crop -> extracts the box, scaled by devicePixelRatio, without finding an element", async function () {
+    const target = path.join(tmpDir, "crop-box.png");
+    // A 2x capture of a 300x200 viewport: left half red, right half blue.
+    const red = await makePngBuffer(300, 400, { r: 255, g: 0, b: 0 });
+    const buf = await sharp({ create: { width: 600, height: 400, channels: 4, background: { r: 0, g: 0, b: 255, alpha: 1 } } })
+      .composite([{ input: red, left: 0, top: 0 }])
+      .png()
+      .toBuffer();
+    const calls = [];
+    const result = await saveScreenshot({
+      config,
+      step: {
+        stepId: "cropbox",
+        screenshot: { path: target, crop: { x: 140, y: 10, width: 20, height: 30 } },
+      },
+      driver: boxDriver(buf, { dpr: 2, calls }),
+    });
+    assert.equal(result.status, "PASS", result.description);
+    const { data, info } = await sharp(target).raw().toBuffer({ resolveWithObject: true });
+    assert.equal(info.width, 40);
+    assert.equal(info.height, 60);
+    // CSS x 140..160 straddles the 150px split: left half red, right half blue.
+    assert.equal(data[0], 255);
+    assert.equal(data[(info.width - 1) * info.channels + 2], 255);
+    assert.equal(result.outputs.fitsViewport, true);
+    assert.equal(result.outputs.cropElementFound, undefined);
+    assert.ok(!calls.some((s) => s.includes("scrollIntoView")), "a box crop doesn't scroll");
+  });
+
+  it("box crop past the viewport edge -> FAIL with a fitsViewport assertion", async function () {
+    const target = path.join(tmpDir, "crop-box-out.png");
+    const buf = await makePngBuffer(300, 200);
+    const result = await saveScreenshot({
+      config,
+      step: {
+        stepId: "cropboxout",
+        screenshot: { path: target, crop: { x: 250, y: 0, width: 100, height: 50 } },
+      },
+      driver: boxDriver(buf),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.match(result.description, /^Couldn't fit the box in the viewport: it ends at /);
+    assert.equal(result.outputs.fitsViewport, false);
+    assert.deepEqual(result.assertions, [
+      { statement: "$$outputs.fitsViewport == true", source: "implicit", result: "FAIL" },
+    ]);
+    assert.ok(!fs.existsSync(target));
+  });
+
+  it("box crop the capture can't hold (window shrank after the check) -> FAIL, not shifted", async function () {
+    const target = path.join(tmpDir, "crop-box-shrunk.png");
+    // The viewport check sees 300x200, but the capture is only 200x150.
+    const buf = await makePngBuffer(200, 150);
+    const result = await saveScreenshot({
+      config,
+      step: {
+        stepId: "cropboxshrunk",
+        screenshot: { path: target, crop: { x: 180, y: 0, width: 100, height: 50 } },
+      },
+      driver: boxDriver(buf),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.match(result.description, /Couldn't crop to the box/);
+    assert.ok(!fs.existsSync(target));
+  });
+
+  it("box crop after a 1px window shrink -> FAIL, not shifted by a rounding allowance", async function () {
+    const target = path.join(tmpDir, "crop-box-shrunk-1px.png");
+    // The check sees an 800px viewport; the capture is 799px wide. A box ending
+    // at 800 must not be shifted to x=599.
+    const buf = await makePngBuffer(799, 200);
+    const result = await saveScreenshot({
+      config,
+      step: {
+        stepId: "cropboxshrunk1",
+        screenshot: { path: target, crop: { x: 600, y: 0, width: 200, height: 50 } },
+      },
+      driver: boxDriver(buf, { viewport: { width: 800, height: 200 } }),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.match(result.description, /Couldn't crop to the box/);
+    assert.ok(!fs.existsSync(target));
+  });
+
+  it("sub-pixel box crop after a 1px window shrink -> FAIL, not shifted", async function () {
+    const target = path.join(tmpDir, "crop-box-subpixel-shrunk.png");
+    // Both rounded edges land on 799, so the 1px minimum would end at 800 in a
+    // 799px capture. It must fail, not move to x=798.
+    const buf = await makePngBuffer(799, 200);
+    const result = await saveScreenshot({
+      config,
+      step: {
+        stepId: "cropboxsubshrunk",
+        screenshot: { path: target, crop: { x: 799.1, y: 0, width: 0.1, height: 10 } },
+      },
+      driver: boxDriver(buf, { viewport: { width: 800, height: 200 } }),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.match(result.description, /Couldn't crop to the box/);
+    assert.ok(!fs.existsSync(target));
+  });
+
+  it("box crop flush with the edge at a fractional density -> PASS at the edge", async function () {
+    const target = path.join(tmpDir, "crop-box-fractional.png");
+    // At 1.5x, x 199 is 298.5 and width 1 is 1.5. Rounding each separately
+    // ends the box at 301 in a 300 px capture; its true right edge is 300.
+    const buf = await makePngBuffer(300, 300);
+    const result = await saveScreenshot({
+      config,
+      step: {
+        stepId: "cropboxfrac",
+        screenshot: { path: target, crop: { x: 199, y: 0, width: 1, height: 50 } },
+      },
+      driver: boxDriver(buf, { viewport: { width: 200, height: 200 }, dpr: 1.5 }),
+    });
+    assert.equal(result.status, "PASS", result.description);
+    const meta = await sharp(target).metadata();
+    assert.equal(meta.width, 1);
+  });
+
+  it("box crop flush with an edge the browser rounded up -> trims the 1px overshoot", async function () {
+    const target = path.join(tmpDir, "crop-box-rounded-edge.png");
+    // A 1897 device-pixel viewport at 1.5x reports innerWidth 1265, and
+    // 1265 * 1.5 rounds to 1898: one pixel past a capture nothing resized.
+    const buf = await makePngBuffer(1897, 120);
+    const result = await saveScreenshot({
+      config,
+      step: {
+        stepId: "cropboxrounded",
+        screenshot: { path: target, crop: { x: 0, y: 0, width: 1265, height: 50 } },
+      },
+      driver: boxDriver(buf, { viewport: { width: 1265, height: 80 }, dpr: 1.5 }),
+    });
+    assert.equal(result.status, "PASS", result.description);
+    const meta = await sharp(target).metadata();
+    assert.equal(meta.width, 1897);
+  });
+
+  it("box crop flush with a rounded edge at 3.5x -> trims the 2px overshoot", async function () {
+    const target = path.join(tmpDir, "crop-box-rounded-3_5.png");
+    // 1080 device pixels at 3.5x reports innerWidth 309; 309 * 3.5 rounds to 1082.
+    const buf = await makePngBuffer(1080, 400);
+    const result = await saveScreenshot({
+      config,
+      step: { stepId: "cropbox35", screenshot: { path: target, crop: { x: 0, y: 0, width: 309, height: 50 } } },
+      driver: boxDriver(buf, { viewport: { width: 309, height: 114 }, dpr: 3.5 }),
+    });
+    assert.equal(result.status, "PASS", result.description);
+    assert.equal((await sharp(target).metadata()).width, 1080);
+  });
+
+  it("box crop flush with a rounded bottom edge -> trims the height too", async function () {
+    const target = path.join(tmpDir, "crop-box-rounded-bottom.png");
+    // 1897 device pixels tall at 1.5x reports innerHeight 1265; 1265 * 1.5 rounds to 1898.
+    const buf = await makePngBuffer(120, 1897);
+    const result = await saveScreenshot({
+      config,
+      step: { stepId: "cropboxbottom", screenshot: { path: target, crop: { x: 0, y: 0, width: 50, height: 1265 } } },
+      driver: boxDriver(buf, { viewport: { width: 80, height: 1265 }, dpr: 1.5 }),
+    });
+    assert.equal(result.status, "PASS", result.description);
+    assert.equal((await sharp(target).metadata()).height, 1897);
+  });
+
+  it("interior box crop at a fractional density after a real shrink -> FAIL, not trimmed", async function () {
+    const target = path.join(tmpDir, "crop-box-interior-shrunk.png");
+    // An 800px viewport at 1.5x is 1200 image pixels; a 1049px capture is a
+    // resize, so the 1px the box runs past it is no rounding to trim.
+    const buf = await makePngBuffer(1049, 120);
+    const result = await saveScreenshot({
+      config,
+      step: { stepId: "cropboxinteriorshrunk", screenshot: { path: target, crop: { x: 600, y: 0, width: 100, height: 50 } } },
+      driver: boxDriver(buf, { viewport: { width: 800, height: 80 }, dpr: 1.5 }),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.match(result.description, /Couldn't crop to the box/);
+    assert.ok(!fs.existsSync(target));
+  });
+
+  it("box crop past the capture at a fractional density by more than rounding -> FAIL", async function () {
+    const target = path.join(tmpDir, "crop-box-resized-frac.png");
+    // At 1.5x rounding moves an edge by at most 1 pixel; 3 pixels is a resize.
+    const buf = await makePngBuffer(1895, 120);
+    const result = await saveScreenshot({
+      config,
+      step: { stepId: "cropboxresizedfrac", screenshot: { path: target, crop: { x: 0, y: 0, width: 1265, height: 50 } } },
+      driver: boxDriver(buf, { viewport: { width: 1265, height: 80 }, dpr: 1.5 }),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.match(result.description, /Couldn't crop to the box/);
+    assert.ok(!fs.existsSync(target));
+  });
+
+  it("sub-pixel box crop ending at the edge -> FAIL that names the edge, not a resize", async function () {
+    const target = path.join(tmpDir, "crop-box-subpixel-edge.png");
+    // Both edges round to 200 in a 200px capture, so the 1px minimum runs past it.
+    const buf = await makePngBuffer(200, 200);
+    const result = await saveScreenshot({
+      config,
+      step: { stepId: "cropboxsubedge", screenshot: { path: target, crop: { x: 199.5, y: 0, width: 0.5, height: 10 } } },
+      driver: boxDriver(buf, { viewport: { width: 200, height: 200 } }),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.equal(
+      result.description,
+      "Couldn't crop to the box: it's smaller than an image pixel at the edge of the capture, so the 1-pixel minimum would end past it. Make the box at least 1 pixel, or move it in from the edge."
+    );
+  });
+
+  it("box crop smaller than an image pixel -> keeps at least 1 pixel each way", async function () {
+    const target = path.join(tmpDir, "crop-box-tiny.png");
+    const buf = await makePngBuffer(300, 200);
+    const result = await saveScreenshot({
+      config,
+      step: {
+        stepId: "cropboxtiny",
+        screenshot: { path: target, crop: { x: 10, y: 10, width: 0.25, height: 0.4 } },
+      },
+      driver: boxDriver(buf),
+    });
+    assert.equal(result.status, "PASS", result.description);
+    const meta = await sharp(target).metadata();
+    assert.equal(meta.width, 1);
+    assert.equal(meta.height, 1);
+  });
+
   it("hides and restores the synthetic cursor when a recording is active", async function () {
     const target = path.join(tmpDir, "cursor.png");
     const buf = await makePngBuffer(24, 24);

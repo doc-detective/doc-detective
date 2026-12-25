@@ -3620,6 +3620,39 @@ describe("getRunner() function", function () {
     }
   });
 
+  it("a context that went to data:, on purpose FAILs on its real step without an unnavigated retry (ADR 01314)", async () => {
+    // The tab is on `data:,` because the goTo asked for it, so the later
+    // failure must stand instead of rerunning the context.
+    const t = {
+      tests: [
+        {
+          runOn: [
+            {
+              platforms: ["windows", "mac", "linux"],
+              browsers: [{ name: "chrome", headless: true }],
+              browserFallback: "off",
+            },
+          ],
+          steps: [{ goTo: "data:," }, { find: { selector: "#never-there", timeout: 200 } }],
+        },
+      ],
+    };
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-data-blank-no-retry-"));
+    const tempFilePath = path.join(tempDir, "spec.json");
+    fs.writeFileSync(tempFilePath, JSON.stringify(t, null, 2));
+    const config = { input: tempFilePath, logLevel: "debug", ...NO_AUTO_CAPTURE };
+    try {
+      const result = await runTests(config);
+      const ran = result.specs[0].tests[0].contexts.find((c) => c.result !== "SKIPPED");
+      assert.ok(ran, "expected the runner's platform context to run");
+      assert.equal(ran.retries, undefined, "context must not be retried");
+      assert.equal(ran.steps[0].result, "PASS");
+      assert.equal(ran.steps[1].result, "FAIL");
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
   it("a tty:true background SKIPs (with a node-pty reason) when node-pty can't be loaded", async function () {
     // Phase 2: when `background.tty` is set but the optional `node-pty` dep can't
     // be resolved or installed, the runShell step must SKIP (graceful

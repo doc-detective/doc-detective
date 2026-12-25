@@ -170,6 +170,7 @@ export {
   isPageBroken,
   isPageUnnavigated,
   isInitialBlankDocument,
+  windowHandleOf,
   issueNavigation,
   probeStuckOnBlankDocument,
   guardBlankDocumentNavigation,
@@ -1179,6 +1180,15 @@ function isInitialBlankDocument(url: unknown): boolean {
   return INITIAL_BLANK_DOCUMENT.test(String(url ?? "").trim());
 }
 
+// The current tab's handle, or undefined where the driver has none to give.
+async function windowHandleOf(driver: any): Promise<string | undefined> {
+  try {
+    return await driver.getWindowHandle();
+  } catch {
+    return undefined;
+  }
+}
+
 // Issue a navigation, then re-issue it once if the browser is still parked on
 // its initial blank document. Chromium's `url()` can resolve with the session
 // never having left `data:,`, so the navigation silently did not take while
@@ -1188,6 +1198,8 @@ function isInitialBlankDocument(url: unknown): boolean {
 // proves nothing by being re-read, so the healthy path pays no extra round trip.
 async function issueNavigation(driver: any, url: string): Promise<boolean> {
   await driver.url(url);
+  // A step that asks for `data:,` is already where it meant to be (ADR 01314).
+  if (isInitialBlankDocument(url)) return false;
   if (!(await isPageUnnavigated(driver))) return false;
   await driver.url(url);
   return true;
@@ -1324,9 +1336,12 @@ async function classifyContextRetry(
     if (!(await isSessionAlive(probeDriver))) return "session-died";
     if (await isPageBroken(probeDriver)) return "page-broken";
   }
-  if (navigated && (await isPageUnnavigated(probeDrivers[0], { aboutBlankIsInitial })))
-    return "unnavigated";
-  return null;
+  if (!navigated || !(await isPageUnnavigated(probeDrivers[0], { aboutBlankIsInitial }))) return null;
+  // The last navigation in this tab asked for `data:,` itself (goTo.ts,
+  // ADR 01314), so a tab left there isn't one that never took.
+  const blankTargets = probeDrivers[0].state?.blankTargets;
+  if (blankTargets?.size && blankTargets.has(await windowHandleOf(probeDrivers[0]))) return null;
+  return "unnavigated";
 }
 
 // Windows NTSTATUS exit codes for a process that died *during initialization*

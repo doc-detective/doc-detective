@@ -34,7 +34,7 @@ import {
   writeInstalledRecord,
   type CacheDirContext,
 } from "./cacheDir.js";
-import { downloadFile, extractZip } from "./archiveUtils.js";
+import { downloadFile, extractZip, isStuckExtractorError } from "./archiveUtils.js";
 import type { Logger } from "./loader.js";
 import type { InstallReport } from "./installer.js";
 
@@ -294,6 +294,7 @@ async function installMinGit(
   const asset = MINGIT_ASSETS[arch === "arm64" ? "arm64" : "x64"];
   fs.mkdirSync(path.dirname(destDir), { recursive: true });
   const zipPath = `${destDir}.download.zip`;
+  let stuck = false;
   try {
     logger(
       `Downloading Git Bash (MinGit ${MINGIT_VERSION}) into the Doc Detective cache — a one-time ~40 MB download…`,
@@ -308,7 +309,11 @@ async function installMinGit(
     }
     fs.rmSync(destDir, { recursive: true, force: true });
     fs.mkdirSync(destDir, { recursive: true });
-    await extractZip(zipPath, destDir);
+    await extractZip(zipPath, destDir).catch((error) => {
+      // A stuck extractor may still be reading the zip; leave it in place.
+      if (isStuckExtractorError(error)) stuck = true;
+      throw error;
+    });
     const shPath = path.join(destDir, "usr", "bin", "sh.exe");
     const bashPath = path.join(destDir, "usr", "bin", "bash.exe");
     if (!fs.existsSync(bashPath)) {
@@ -320,7 +325,7 @@ async function installMinGit(
       fs.copyFileSync(shPath, bashPath);
     }
   } finally {
-    fs.rmSync(zipPath, { force: true });
+    if (!stuck) fs.rmSync(zipPath, { force: true });
   }
 }
 /* c8 ignore stop */

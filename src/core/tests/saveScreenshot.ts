@@ -1098,7 +1098,32 @@ async function captureScreenshot({
     }
   }
 
-  if (step.screenshot.crop) {
+  // A box crop (#106, ADR 01316) is a fixed region of the viewport, in CSS
+  // pixels. There's no element to find or scroll to; it only has to fit.
+  const cropBox = typeof step.screenshot.crop?.width === "number" ? step.screenshot.crop : null;
+  // The viewport the box was checked against, to tell rounding from a resize later.
+  let boxViewport: { width: number; height: number } | undefined;
+  if (cropBox) {
+    const viewport = await driver.execute(() => {
+      return {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      };
+    });
+    const fitsViewport =
+      cropBox.x + cropBox.width <= viewport.width &&
+      cropBox.y + cropBox.height <= viewport.height;
+    boxViewport = viewport;
+    result.outputs.fitsViewport = fitsViewport;
+    specs.push({
+      statement: `$$outputs.fitsViewport == true`,
+      severity: "fail",
+    });
+    if (!fitsViewport) {
+      result.description = `Couldn't fit the box in the viewport: it ends at ${cropBox.x + cropBox.width}×${cropBox.y + cropBox.height} CSS pixels, but the viewport is ${viewport.width}×${viewport.height}.`;
+      return await evaluateApplicable();
+    }
+  } else if (step.screenshot.crop) {
     let findStep;
     if (typeof step.screenshot.crop === "string") {
       findStep = {
@@ -1386,7 +1411,9 @@ async function captureScreenshot({
     const pixelDensity = await driver.execute(() => window.devicePixelRatio);
 
     // Get the bounding rectangle of the element relative to the viewport after scroll
-    const rect = isVisualMatch(element)
+    const rect = cropBox
+      ? { x: cropBox.x, y: cropBox.y, width: cropBox.width, height: cropBox.height }
+      : isVisualMatch(element)
       ? { ...visualRect(element) }
       : await driver.execute((el: any) => {
           const bounds = el.getBoundingClientRect();
@@ -1419,6 +1446,48 @@ async function captureScreenshot({
 
     // Clamp values to stay within image bounds (metadata read from the buffer)
     const imgMeta = await sharp(captureBuffer).metadata();
+    if (cropBox) {
+      // A box is never shifted (ADR 01316): if the window changed size after
+      // the viewport check, the capture no longer holds it. Round the box's
+      // edges, not its size, so a fractional pixel density can't push a box
+      // flush with the edge past it. A sub-pixel box still keeps 1 image
+      // pixel each way.
+      const right = Math.round((cropBox.x + cropBox.width) * pixelDensity);
+      const bottom = Math.round((cropBox.y + cropBox.height) * pixelDensity);
+      // Whether the 1px minimum, not the box, set an edge, for the message below.
+      const subPixel = right - rect.x < 1 || bottom - rect.y < 1;
+      rect.width = Math.max(1, right - rect.x);
+      rect.height = Math.max(1, bottom - rect.y);
+      // The browser rounds innerWidth/innerHeight to whole CSS pixels, so at a
+      // fractional density a box flush with the edge can scale past a capture
+      // nothing resized, by up to half a CSS pixel: round(dpr / 2) image
+      // pixels. Trim that much; more is a resize. A whole-number density
+      // scales exactly, so there any overshoot is a real resize and fails.
+      if (!Number.isInteger(pixelDensity)) {
+        const allowance = Math.max(1, Math.round(pixelDensity / 2));
+        const overX = rect.x + rect.width - imgMeta.width!;
+        const overY = rect.y + rect.height - imgMeta.height!;
+        // Only rounding if the capture is the checked viewport's size give or
+        // take that allowance. A capture further off is a resize, and fails.
+        const roundedX = Math.abs(Math.round(boxViewport!.width * pixelDensity) - imgMeta.width!) <= allowance;
+        const roundedY = Math.abs(Math.round(boxViewport!.height * pixelDensity) - imgMeta.height!) <= allowance;
+        if (roundedX && overX > 0 && overX <= allowance && rect.width > overX) rect.width -= overX;
+        if (roundedY && overY > 0 && overY <= allowance && rect.height > overY) rect.height -= overY;
+      }
+      // Check the final rectangle, after the 1px minimum, so a sub-pixel box
+      // at the edge can't slip past and then be shifted by the clamp.
+      const endX = rect.x + rect.width;
+      const endY = rect.y + rect.height;
+      if (endX > imgMeta.width! || endY > imgMeta.height!) {
+        result.status = "FAIL";
+        // A sub-pixel box at the edge can't grow inward: that would shift it.
+        result.description =
+          subPixel && endX <= imgMeta.width! + 1 && endY <= imgMeta.height! + 1
+            ? "Couldn't crop to the box: it's smaller than an image pixel at the edge of the capture, so the 1-pixel minimum would end past it. Make the box at least 1 pixel, or move it in from the edge."
+            : `Couldn't crop to the box: it ends at ${endX}×${endY} image pixels, but the capture is ${imgMeta.width}×${imgMeta.height}. The window may have changed size after the viewport check.`;
+        return result;
+      }
+    }
     const clamped = clampCropRect(rect, imgMeta.width!, imgMeta.height!);
     rect.x = clamped.x;
     rect.y = clamped.y;

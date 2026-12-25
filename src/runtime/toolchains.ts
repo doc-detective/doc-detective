@@ -15,7 +15,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { getCacheDir, readInstalledRecord, writeInstalledRecord } from "./cacheDir.js";
-import { downloadFile, extractZip } from "./archiveUtils.js";
+import { downloadFile, extractZip, isStuckExtractorError, tarBinary } from "./archiveUtils.js";
 import { withLock } from "./lock.js";
 import { redactUrlForOutput } from "../core/portable/redactUrl.js";
 import type { Logger } from "./loader.js";
@@ -360,6 +360,8 @@ async function install(ctx: Context, extra: Toolchain | undefined): Promise<Tool
   );
   const side = `${dir}.tmp-${process.pid}-${Date.now()}`;
   const downloads: string[] = [];
+  // An extractor that couldn't be stopped may still be writing into `side`.
+  let stuck = false;
   try {
     fs.mkdirSync(side, { recursive: true });
     for (const [i, asset] of assets.entries()) {
@@ -416,9 +418,14 @@ async function install(ctx: Context, extra: Toolchain | undefined): Promise<Tool
       // best-effort: a record write must not fail a working install
     }
     return toolchainFrom(ctx, version, layout(ctx, dir));
+  } catch (error) {
+    stuck = isStuckExtractorError(error);
+    throw error;
   } finally {
-    for (const file of downloads) fs.rmSync(file, { force: true });
-    fs.rmSync(side, { recursive: true, force: true });
+    if (!stuck) {
+      for (const file of downloads) fs.rmSync(file, { force: true });
+      fs.rmSync(side, { recursive: true, force: true });
+    }
   }
 }
 
@@ -559,12 +566,10 @@ async function extractArchive(archive: string, destDir: string): Promise<void> {
   fs.mkdirSync(destDir, { recursive: true });
   const zip = /\.zip$/.test(archive);
   // Windows 10+ ships bsdtar in System32, which reads zips too and is much
-  // faster than Expand-Archive. Name it, so Git's GNU tar (which reads `C:`
-  // as a remote host) can't win the PATH lookup.
-  const win = process.platform === "win32";
-  if (zip && !win) return extractZip(archive, destDir);
-  const tar = win ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
-  const result = await runCommand(tar, [zip ? "-xf" : "-xzf", archive, "-C", destDir], process.env as Record<string, string>);
+  // faster than Expand-Archive. tarBinary names it, so Git's GNU tar (which
+  // reads `C:` as a remote host) can't win the PATH lookup.
+  if (zip && process.platform !== "win32") return extractZip(archive, destDir);
+  const result = await runCommand(tarBinary(), [zip ? "-xf" : "-xzf", archive, "-C", destDir], process.env as Record<string, string>);
   if (result.code === 0) return;
   if (zip) return extractZip(archive, destDir);
   throw new Error(`Couldn't extract ${archive}: \`tar\` exited with code ${result.code}: ${result.stderr.slice(0, 500).trim()}`);

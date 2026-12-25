@@ -101,6 +101,24 @@ describe("goTo originParams / params", function () {
     assert.equal(calls.url, "file:///C:/docs/page.html?lang=en");
   });
 
+  // Issue #700: about: and data: URLs have no `//`, so the protocol fix-up
+  // used to turn about:blank into https://about:blank (ADR 01314).
+  for (const url of ["about:blank", "data:text/html,<h1>Hi</h1>"]) {
+    it(`opens ${url} as written, without an https:// prefix (ADR 01314)`, async function () {
+      const { driver, calls } = stubDriver();
+      await goTo({ config: { origin: "https://my-app.com" }, step: { goTo: { url } }, driver });
+      assert.equal(calls.url, url);
+    });
+  }
+
+  it("still prefixes https:// to a bare host such as localhost:8092 (ADR 01314)", async function () {
+    // A variable can resolve to a bare host. `localhost:` looks like a scheme,
+    // which is why the skip is an allow-list and not a generic scheme test.
+    const { driver, calls } = stubDriver();
+    await goTo({ config: {}, step: { goTo: { url: "localhost:8092/x" } }, driver });
+    assert.equal(calls.url, "https://localhost:8092/x");
+  });
+
   it("substitutes $VAR in originParams via replaceEnvs", async function () {
     process.env.TEST_DD_GOTO_TOKEN = "goto-env-xyz";
     try {

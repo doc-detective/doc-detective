@@ -4,6 +4,8 @@ import {
   appendQueryParams,
   isDeviceWebContext,
   computeSettleCeiling,
+  isInitialBlankDocument,
+  windowHandleOf,
   issueNavigation,
   probeStuckOnBlankDocument,
   redactUrlForOutput,
@@ -74,8 +76,14 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
   }
   step.goTo.url = appendQueryParams(step.goTo.url, step.goTo.params);
 
-  // Make sure there's a protocol
-  if (step.goTo.url && !step.goTo.url.includes("://"))
+  // Make sure there's a protocol. about: and data: URLs have no `//` but are
+  // complete as written (ADR 01314). An allow-list, not a generic scheme test,
+  // because a bare `localhost:8092` looks like a scheme too.
+  if (
+    step.goTo.url &&
+    !step.goTo.url.includes("://") &&
+    !/^(about|data):/.test(step.goTo.url)
+  )
     step.goTo.url = "https://" + step.goTo.url;
 
   // Validate step payload
@@ -169,6 +177,12 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
     // navigation paused under a request intercept, and the navigate command
     // then waits out the 180-second BiDi timeout (ADR 01233). The flag tells
     // the runner to retry on a fresh session without probing this one.
+    // For the context retry (ADR 01314): the tabs meant to sit on `data:,`. Set
+    // here, on the session that navigates, so a step that failed earlier or ran
+    // on another session doesn't count.
+    const blankTargets: Set<string | undefined> = ((driver.state ??= {}).blankTargets ??= new Set());
+    if (isInitialBlankDocument(step.goTo.url)) blankTargets.add(await windowHandleOf(driver));
+    else if (blankTargets.size > 0) blankTargets.delete(await windowHandleOf(driver));
     const navigation = issueNavigation(driver, step.goTo.url);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timedOut = new Promise<"timeout">((resolve) => {
