@@ -822,6 +822,32 @@ const cases = {
       return JSON.stringify(ran) === JSON.stringify(want) ? undefined : `steps ${JSON.stringify(ran)}, expected ${JSON.stringify(want)}`;
     },
   },
+  // A map's name reaches `dita` whole, whatever characters it holds (ADR 01329).
+  // The stand-in in fake-dita/ fails when it can't find the map it's given.
+  "dita-map-path": {
+    file: "user guide & $dd_unset (v1).ditamap",
+    path: path.join(__dirname, "fake-dita"),
+    config: { processDitaMaps: true },
+    content: '<map><topicref href="topic.dita"/></map>\n',
+    expect: [[shell("from-map")]],
+  },
+  // The stand-in rejects an empty map, so the run has nothing to test.
+  "dita-map-fails": {
+    file: "empty.ditamap",
+    path: path.join(__dirname, "fake-dita"),
+    run: true,
+    content: "",
+    exit: 2,
+    stderr: "Couldn't process the DITA map `",
+  },
+  // Needs a machine without DITA-OT, like CI's.
+  "dita-missing": {
+    file: "guide.ditamap",
+    run: true,
+    content: '<map><topicref href="topic.dita"/></map>\n',
+    exit: 2,
+    stderr: "Couldn't run the `dita` command, so Doc Detective can't process `",
+  },
   "string-actions": {
     file: "doc.md",
     config: { fileTypes: [md({ markup: [{ strong: {}, actions: "find" }] })] },
@@ -856,6 +882,8 @@ for (const [rel, text] of Object.entries({ ...c.files, [c.file]: c.content })) {
 }
 fs.writeFileSync(cfg, JSON.stringify({ telemetry: { send: false }, detectSteps: true, ...c.config }, null, 2));
 
+// Set on this process, where Windows matches `PATH` and `Path`. The run inherits it.
+if (c.path) process.env.PATH = `${c.path}${path.delimiter}${process.env.PATH}`;
 const results = path.join(dir, "results.json");
 const mode = c.run ? ["--output", results] : ["--dry-run", "--json"];
 const run = spawnSync(
