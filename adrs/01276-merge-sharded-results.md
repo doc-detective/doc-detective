@@ -44,6 +44,9 @@ and a network path between CI jobs.
 
 1. **Inputs.** Each argument is a results file, or a folder whose `*.json` files (not recursive) are
    all read. Arguments combine. Order doesn't matter: shards are ordered by `shard.index`.
+   In a folder, results that are already merged (`shards`, no `shard`) are skipped with a `debug`
+   log line, so a merge can run again after its own output lands in that folder. A merged file named
+   directly fails the first check below.
 2. **Checks, all before writing anything.** They use the run-set identity in each shard's results
    (ADR 01275): `shard.specKeys`, `shard.specDigests`, and `shard.runKey`, plus `shard.configKey`
    (below). Any failure is exit `2` with nothing written.
@@ -144,6 +147,7 @@ does for ``Couldn't start the run``.
 | A path doesn't exist or isn't JSON | stderr | ``Couldn't read `<abs path>`: it doesn't exist.`` / ``…: it isn't valid JSON.`` | `2` |
 | A file can't be read | stderr | ``Couldn't read `<abs path>`: <cause>.`` The cause is in words: ``it's a folder, not a file``, ``permission was denied``, ``too many files are open``, or ``the file system refused to read it``. Only a parse failure says ``it isn't valid JSON``. | `2` |
 | A folder holds no `.json` files | stderr | ``Couldn't merge results: `<abs dir>` has no `.json` files.`` | `2` |
+| A folder holds only merged results | stderr | ``Couldn't merge results: `<abs dir>` has only results that are already merged.`` | `2` |
 | A file isn't sharded results | stderr | ``Couldn't merge results: `<abs path>` isn't a sharded results file. Run with `--shard` to make one.`` | `2` |
 | An index or total is out of range | stderr | ``Couldn't merge results: `<abs path>` reports shard `5/4`, but a shard's index runs from 1 to its total, and the total is at least 1.`` | `2` |
 | A count isn't a whole number | stderr | ``Couldn't merge results: `<abs path>` has a `summary.specs.pass` of `"1"`, not a whole number.`` | `2` |
