@@ -203,6 +203,8 @@ const FORMAT_BY_EXTENSION: Record<string, string> = {
   asc: "asciidoc",
   rst: "rst",
   feature: "gherkin",
+  // Core converts a .docx to HTML first (ADR 01312).
+  docx: "html",
 };
 
 /** The parser format for a file: its extension's, else the fileType's `extends` or `name`. */
@@ -216,6 +218,8 @@ export function parseFile(content: string, fileType: FileType, filePath: string,
   const ext = /\.([^./\\]+)$/.exec(filePath)?.[1].toLowerCase() ?? "";
   const format = formatOf(fileType, filePath);
   if (format === "html" || format === "dita") return parseMarkup(content, format);
+  // A converted .docx is HTML (ADR 01312).
+  if (format === "docx") return parseMarkup(content, "html");
   if (format === "asciidoc") return parseAsciidoc(content);
   if (format === "rst") return parseRst(content);
   if (format === "gherkin") return parseGherkin(content, filePath, warn);

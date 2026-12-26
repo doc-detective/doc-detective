@@ -15,6 +15,7 @@ Doc Detective includes built-in support for:
 - [**DITA**](dita): XML-based format with semantic markup for technical documentation
 - [**reStructuredText**](rst): Markup language of Sphinx and docutils projects
 - [**Gherkin**](gherkin): The `.feature` files of Cucumber and other behavior-driven development tools
+- [**Word**](docx): Microsoft Word `.docx` files, with tests in Word comments
 
 Every format except Gherkin detects the same steps, written in its own syntax. Gherkin detects steps from step phrases, such as `When I click "Submit"`, and runs each scenario as a test.
 
@@ -48,6 +49,8 @@ DITA also clicks, finds, and types into `<uicontrol>` elements, finds `<wintitle
 
 Gherkin has its own step phrases. See [Gherkin](gherkin#step-phrases).
 
+Word files detect these steps from Word formatting, and also click and find text in a **UI Control** style and in tagged content controls. See [Word](docx#what-gets-detected).
+
 Each format writes links, bold text, images, and code blocks its own way. The [Selectors](selectors#kinds) page lists the syntax each format uses.
 
 ### Show code without running it
@@ -67,7 +70,7 @@ Doc Detective includes default configurations for common file types:
 
 ```json
 {
-  "fileTypes": ["markdown", "asciidoc", "html", "dita", "rst", "gherkin"]
+  "fileTypes": ["markdown", "asciidoc", "html", "dita", "rst", "gherkin", "docx"]
 }
 ```
 
@@ -81,6 +84,7 @@ Each name loads that format's built-in rules for these extensions:
 | `dita` | `dita`, `ditamap`, `xml` |
 | `rst` | `rst` |
 | `gherkin` | `feature` |
+| `docx` | `docx` |
 
 ## Choosing an input format
 
@@ -92,6 +96,7 @@ The input format you choose depends on your documentation toolchain and team pre
 - Use **DITA** for enterprise documentation with semantic markup requirements
 - Use **reStructuredText** for Sphinx and docutils projects
 - Use **Gherkin** when your specifications are `.feature` files
+- Use **Word** when your procedures are `.docx` files
 
 ## Custom input formats
 
@@ -107,4 +112,5 @@ Learn more about each specific input format:
 - [DITA input format](dita)
 - [reStructuredText input format](rst)
 - [Gherkin input format](gherkin)
+- [Word input format](docx)
 - [Custom input formats](custom)

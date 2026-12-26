@@ -315,6 +315,9 @@ navigation:
                   - page: Gherkin
                     path: pages/docs/input-formats/gherkin.mdx
                     slug: gherkin
+                  - page: Word (.docx)
+                    path: pages/docs/input-formats/docx.mdx
+                    slug: docx
                   - page: Custom
                     path: pages/docs/input-formats/custom.mdx
                     slug: custom

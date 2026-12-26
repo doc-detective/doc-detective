@@ -20,6 +20,7 @@ line | integer | Required. 1-indexed line number in the source file where the st
 startIndex | integer | Required. 0-indexed character offset from the start of the source file where the step begins.<br/><br/>Minimum: 0 | —
 endIndex | integer | Required. 0-indexed character offset from the start of the source file where the step ends (exclusive).<br/><br/>Minimum: 0 | —
 file | string | Optional. Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file. | —
+source | object | Optional. Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original. | —
 
 ## Examples
 
@@ -28,6 +29,10 @@ file | string | Optional. Absolute path of the file that holds the step, present
   "line": 42,
   "startIndex": 42,
   "endIndex": 42,
-  "file": "example"
+  "file": "example",
+  "source": {
+    "paragraph": 42,
+    "excerpt": "example"
+  }
 }
 ```

@@ -62,6 +62,30 @@
         "file": {
           "type": "string",
           "description": "Absolute path of the file that holds the `test` statement, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+        },
+        "source": {
+          "type": "object",
+          "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+          "properties": {
+            "paragraph": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+            },
+            "paraId": {
+              "type": "string",
+              "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+            },
+            "excerpt": {
+              "type": "string",
+              "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+            }
+          },
+          "required": [
+            "paragraph",
+            "excerpt"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -3638,6 +3662,30 @@
                     "file": {
                       "type": "string",
                       "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                    },
+                    "source": {
+                      "type": "object",
+                      "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                      "properties": {
+                        "paragraph": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                        },
+                        "paraId": {
+                          "type": "string",
+                          "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                        },
+                        "excerpt": {
+                          "type": "string",
+                          "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                        }
+                      },
+                      "required": [
+                        "paragraph",
+                        "excerpt"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -4426,6 +4474,30 @@
                 "file": {
                   "type": "string",
                   "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                },
+                "source": {
+                  "type": "object",
+                  "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                  "properties": {
+                    "paragraph": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                    },
+                    "paraId": {
+                      "type": "string",
+                      "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                    },
+                    "excerpt": {
+                      "type": "string",
+                      "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                    }
+                  },
+                  "required": [
+                    "paragraph",
+                    "excerpt"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -5241,6 +5313,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -6163,6 +6259,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -7189,6 +7309,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -9007,6 +9151,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -20188,6 +20356,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -22398,6 +22590,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -24420,6 +24636,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -25774,6 +26014,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -27117,6 +27381,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -28380,6 +28668,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -33711,6 +34023,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -47401,6 +47737,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -48432,6 +48792,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -50651,6 +51035,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -51490,6 +51898,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -53561,6 +53993,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -56118,6 +56574,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -56915,6 +57395,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -58836,6 +59340,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -59850,6 +60378,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -60906,6 +61458,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -63056,6 +63632,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -63886,6 +64486,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -71226,6 +71850,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -72401,6 +73049,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -73316,6 +73988,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -74246,6 +74942,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -76210,6 +76930,30 @@
                           "file": {
                             "type": "string",
                             "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                          },
+                          "source": {
+                            "type": "object",
+                            "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                            "properties": {
+                              "paragraph": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                              },
+                              "paraId": {
+                                "type": "string",
+                                "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                              },
+                              "excerpt": {
+                                "type": "string",
+                                "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                              }
+                            },
+                            "required": [
+                              "paragraph",
+                              "excerpt"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -76998,6 +77742,30 @@
                       "file": {
                         "type": "string",
                         "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                      },
+                      "source": {
+                        "type": "object",
+                        "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                        "properties": {
+                          "paragraph": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                          },
+                          "paraId": {
+                            "type": "string",
+                            "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                          }
+                        },
+                        "required": [
+                          "paragraph",
+                          "excerpt"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -77813,6 +78581,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -78735,6 +79527,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -79761,6 +80577,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -81579,6 +82419,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -92760,6 +93624,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -94970,6 +95858,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -96992,6 +97904,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -98346,6 +99282,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -99689,6 +100649,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -100952,6 +101936,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -106283,6 +107291,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -119973,6 +121005,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -121004,6 +122060,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -123223,6 +124303,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -124062,6 +125166,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -126133,6 +127261,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -128690,6 +129842,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -129487,6 +130663,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -131408,6 +132608,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -132422,6 +133646,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -133478,6 +134726,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -135628,6 +136900,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -136458,6 +137754,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -143798,6 +145118,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -144973,6 +146317,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -145888,6 +147256,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -146818,6 +148210,30 @@
                             "file": {
                               "type": "string",
                               "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                            },
+                            "source": {
+                              "type": "object",
+                              "description": "Where the step is in a source that Doc Detective converted before detection, such as a Word document. `line`, `startIndex`, and `endIndex` then refer to the converted text, which nobody sees, and this object points into the original.",
+                              "properties": {
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "description": "1-indexed position of the paragraph among the document body's paragraphs, table cells included."
+                                },
+                                "paraId": {
+                                  "type": "string",
+                                  "description": "The paragraph's `w14:paraId`, when the app that saved the document wrote one. Word writes it; LibreOffice drops it on save."
+                                },
+                                "excerpt": {
+                                  "type": "string",
+                                  "description": "The start of the paragraph's text, up to 60 characters, to find it by eye."
+                                }
+                              },
+                              "required": [
+                                "paragraph",
+                                "excerpt"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
