@@ -315,6 +315,9 @@ navigation:
                   - page: Gherkin
                     path: pages/docs/input-formats/gherkin.mdx
                     slug: gherkin
+                  - page: Jupyter notebooks
+                    path: pages/docs/input-formats/jupyter.mdx
+                    slug: jupyter
                   - page: Custom
                     path: pages/docs/input-formats/custom.mdx
                     slug: custom

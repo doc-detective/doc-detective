@@ -18930,7 +18930,7 @@ export interface RunShellCommandDetailed {
         };
   };
   /**
-   * Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. In `cmd`, the command runs as a batch file, so write `%%` for a literal `%`. Can't be combined with `shell` or `background`.
+   * Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`. An `ipython` or `python -i` surface runs only `runCode` steps whose `language` is `python`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. In `cmd`, the command runs as a batch file, so write `%%` for a literal `%`. Can't be combined with `shell` or `background`.
    */
   surface?: SurfaceByName | ProcessSurface;
 }
@@ -22738,7 +22738,7 @@ export interface RunShellCommandDetailed1 {
         };
   };
   /**
-   * Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. In `cmd`, the command runs as a batch file, so write `%%` for a literal `%`. Can't be combined with `shell` or `background`.
+   * Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`. An `ipython` or `python -i` surface runs only `runCode` steps whose `language` is `python`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. In `cmd`, the command runs as a batch file, so write `%%` for a literal `%`. Can't be combined with `shell` or `background`.
    */
   surface?: SurfaceByName2 | ProcessSurface2;
 }
@@ -23087,7 +23087,7 @@ export interface RunCodeDetailed {
         };
   };
   /**
-   * Run the code in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`. `bash` code in an sh-family shell, and `powershell` code in a PowerShell shell, run inside the shell itself, so their folder, variables, and functions stay for later steps. Other languages run as a program the shell starts, in its folder and with its variables. Each run still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `code` or `args`. In `cmd`, the compile and run commands run as a batch file. Can't be combined with `background`.
+   * Run the code in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, `cmd`, `ipython` (or `python -m IPython`), or an interactive `python -i`. `bash` code in an sh-family shell, `powershell` code in a PowerShell shell, and `python` code in IPython or `python -i` run inside the shell itself, so their folder, variables, and functions stay for later steps. Python code in IPython or `python -i` runs as a notebook cell: a last expression's value prints, and a cell that raises exits with code 1. `python -i` can't run IPython's `%` magics or `!` commands. Other languages run as a program the shell starts, in its folder and with its variables, except in IPython and `python -i`, which run only `python` code. Each run still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `code` or `args`. In `cmd`, the compile and run commands run as a batch file. Can't be combined with `background`.
    */
   surface?: SurfaceByName3 | ProcessSurface3;
 }
@@ -32523,7 +32523,7 @@ export interface RunShellCommandDetailed2 {
         };
   };
   /**
-   * Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. In `cmd`, the command runs as a batch file, so write `%%` for a literal `%`. Can't be combined with `shell` or `background`.
+   * Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`. An `ipython` or `python -i` surface runs only `runCode` steps whose `language` is `python`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. In `cmd`, the command runs as a batch file, so write `%%` for a literal `%`. Can't be combined with `shell` or `background`.
    */
   surface?: SurfaceByName8 | ProcessSurface8;
 }
@@ -32872,7 +32872,7 @@ export interface RunCodeDetailed1 {
         };
   };
   /**
-   * Run the code in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`. `bash` code in an sh-family shell, and `powershell` code in a PowerShell shell, run inside the shell itself, so their folder, variables, and functions stay for later steps. Other languages run as a program the shell starts, in its folder and with its variables. Each run still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `code` or `args`. In `cmd`, the compile and run commands run as a batch file. Can't be combined with `background`.
+   * Run the code in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, `cmd`, `ipython` (or `python -m IPython`), or an interactive `python -i`. `bash` code in an sh-family shell, `powershell` code in a PowerShell shell, and `python` code in IPython or `python -i` run inside the shell itself, so their folder, variables, and functions stay for later steps. Python code in IPython or `python -i` runs as a notebook cell: a last expression's value prints, and a cell that raises exits with code 1. `python -i` can't run IPython's `%` magics or `!` commands. Other languages run as a program the shell starts, in its folder and with its variables, except in IPython and `python -i`, which run only `python` code. Each run still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `code` or `args`. In `cmd`, the compile and run commands run as a batch file. Can't be combined with `background`.
    */
   surface?: SurfaceByName9 | ProcessSurface9;
 }

@@ -17,7 +17,8 @@ export type { ShellKind, LiveShellResult };
 // shell's stdout and stderr delimit the command's output and carry its exit
 // code.
 
-type ShellKind = "sh" | "powershell" | "cmd";
+// `ipython` and `python` (an interactive `python -i`) run only python code (ADR 01313).
+type ShellKind = "sh" | "powershell" | "cmd" | "ipython" | "python";
 
 const SH_SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh"]);
 const POWERSHELL_SHELLS = new Set(["powershell", "pwsh"]);
@@ -29,6 +30,11 @@ function shellKind(command: string): ShellKind | null {
   if (SH_SHELLS.has(base)) return "sh";
   if (POWERSHELL_SHELLS.has(base)) return "powershell";
   if (base === "cmd") return "cmd";
+  if (base === "ipython" || base === "ipython3") return "ipython";
+  if (/^(python3?|py)$/.test(base)) {
+    if (/\s-m\s+IPython(\s|$)/.test(String(command))) return "ipython";
+    if (/\s-[a-zA-Z]*i/.test(String(command))) return "python";
+  }
   return null;
 }
 
@@ -52,6 +58,11 @@ function splitEnv(env: Record<string, string> | undefined, pathSeparator: string
 
 const shQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 const psQuote = (value: string) => `'${value.replace(/'/g, "''")}'`;
+// A JSON string is a valid Python string literal, but Python decodes its stdin
+// with the locale's encoding, and U+2028 or U+2029 can end a line. So only
+// ASCII is sent, one escape per code point: Python doesn't join surrogates.
+const pyQuote = (value: string) =>
+  JSON.stringify(value).replace(/[^\x20-\x7e]/gu, (char) => `\\U${char.codePointAt(0)!.toString(16).padStart(8, "0")}`);
 
 // The one line written to the shell's stdin. Each marker is printed as two
 // pieces, so a shell that echoes its input can't print a whole one.
@@ -77,6 +88,7 @@ function liveShellLine({
 }): string {
   // Forward slashes work for both shells on Windows, and Git Bash needs them.
   const script = file.replace(/\\/g, "/");
+  if (kind === "ipython" || kind === "python") return pythonLine(kind, nonce, script, workingDirectory);
   const pathSeparator = platform === "win32" ? ";" : ":";
   const { vars, pathEntries } = splitEnv(env, pathSeparator);
   if (kind === "sh") {
@@ -141,6 +153,53 @@ function liveShellLine({
     `[Console]::Out.Write([Environment]::NewLine + '__DD_E_' + ${psQuote(nonce)} + '_' + $__ddCode + '__' + [Environment]::NewLine)`,
     `[Console]::Error.Write([Environment]::NewLine + '__DD_E_' + ${psQuote(nonce)} + '__' + [Environment]::NewLine)`,
   ].join("; ");
+}
+
+// For IPython and plain Python, one `exec` of a driver that runs the file as a
+// notebook cell (ADR 01313). The exit code is 0 when the cell succeeded and 1
+// when it raised. In IPython the `Out[n]:` prompt is off while it runs, so a
+// result prints as a notebook saves it. Plain Python does what a kernel does:
+// it runs the cell in the session's globals, then prints the `repr()` of a
+// last expression that isn't None, and a traceback on stderr when it raises.
+// ponytail: `env` (a test's `requires`) isn't set inside Python. Upgrade: set and restore os.environ here.
+function pythonLine(kind: "ipython" | "python", nonce: string, script: string, workingDirectory?: string): string {
+  const q = pyQuote;
+  const run =
+    kind === "ipython"
+      ? [
+          "    __dd_hook.write_output_prompt = lambda: None",
+          `    __dd_ok = get_ipython().run_cell(open(${q(script)}, encoding="utf-8").read(), store_history=False).success`,
+          "except BaseException as __dd_error:",
+          "    print(__dd_error, file=__dd_sys.stderr)",
+          "finally:",
+          '    __dd_hook.__dict__.pop("write_output_prompt", None)',
+        ]
+      : [
+          `    __dd_tree = __dd_ast.parse(open(${q(script)}, encoding="utf-8").read(), ${q(script)})`,
+          "    __dd_last = __dd_tree.body.pop() if __dd_tree.body and isinstance(__dd_tree.body[-1], __dd_ast.Expr) else None",
+          `    exec(compile(__dd_tree, ${q(script)}, "exec"), globals())`,
+          "    if __dd_last is not None:",
+          `        __dd_value = eval(compile(__dd_ast.Expression(__dd_last.value), ${q(script)}, "eval"), globals())`,
+          "        if __dd_value is not None: print(repr(__dd_value))",
+          "    __dd_ok = True",
+          "except BaseException:",
+          "    __dd_tb.print_exc()",
+          "finally:",
+        ];
+  const driver = [
+    "import sys as __dd_sys, os as __dd_os, ast as __dd_ast, traceback as __dd_tb",
+    `print("__DD_S_" + ${q(nonce + "__")}, flush=True)`,
+    `print("__DD_S_" + ${q(nonce + "__")}, file=__dd_sys.stderr, flush=True)`,
+    "__dd_ok = False",
+    ...(kind === "ipython" ? ["__dd_hook = get_ipython().displayhook"] : []),
+    "try:",
+    ...(workingDirectory ? [`    __dd_os.chdir(${q(workingDirectory)})`] : []),
+    ...run,
+    "    __dd_sys.stdout.flush(); __dd_sys.stderr.flush()",
+    `    print("\\n__DD_E_" + ${q(nonce + "_")} + ("0" if __dd_ok else "1") + "__", flush=True)`,
+    `    print("\\n__DD_E_" + ${q(nonce + "__")}, file=__dd_sys.stderr, flush=True)`,
+  ].join("\n");
+  return `exec(${q(driver)})`;
 }
 
 // For cmd, the two batch files that wrap the command (ADR 01268). The shell
@@ -288,7 +347,7 @@ async function runInLiveShell({
     };
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "doc-detective-shell-"));
-  const file = path.join(dir, `command${extension ?? { sh: ".sh", powershell: ".ps1", cmd: ".cmd" }[kind]}`);
+  const file = path.join(dir, `command${extension ?? { sh: ".sh", powershell: ".ps1", cmd: ".cmd", ipython: ".py", python: ".py" }[kind]}`);
   try {
     // cmd reads labels and `goto` reliably only with CRLF.
     fs.writeFileSync(file, kind === "cmd" ? script.replace(/\r?\n/g, "\r\n") : script);
@@ -446,7 +505,7 @@ function resolveLiveShell({
   if (!kind) {
     return {
       ok: false,
-      message: `Couldn't run the command in \`${name}\`, because \`${firstWord(entry.command)}\` isn't a shell Doc Detective can drive. Start \`bash\`, \`sh\`, \`zsh\`, \`dash\`, \`ksh\`, \`powershell\`, \`pwsh\`, or \`cmd\`.`,
+      message: `Couldn't run the command in \`${name}\`, because \`${firstWord(entry.command)}\` isn't a shell Doc Detective can drive. Start \`bash\`, \`sh\`, \`zsh\`, \`dash\`, \`ksh\`, \`powershell\`, \`pwsh\`, \`cmd\`, or \`ipython\`.`,
     };
   }
   return { ok: true, name, entry, kind };

@@ -174,7 +174,8 @@ function generateSpecId(filePath: string) {
 // original concat-based construction (same inputs, same assumptions), just
 // into a Set for O(1) membership.
 function buildAllowedExtensions(config: any): Set<string> {
-  const allowed = new Set<string>(["json", "yaml", "yml"]);
+  // A notebook is always a spec input, like JSON (ADR 01313).
+  const allowed = new Set<string>(["json", "yaml", "yml", "ipynb"]);
   // `|| []` because this now runs ONCE up front, before any source is known to
   // be a real file — a config with no fileTypes (e.g. inputs that are all URLs
   // or ditamaps) must not throw. The original built this lazily inside
@@ -285,6 +286,38 @@ async function arazzoFileToSpec(config: any, source: string, doc: any): Promise<
   }
 }
 
+// A Jupyter notebook runs as the spec it translates to (ADR 01313). Returns
+// null, noted as an invalid spec, when it can't translate.
+// What runs a notebook's cells: `ipython`, else `python3`, else `python`, the
+// first that answers `--version`. Probed once per process, on the first
+// notebook. No IPython install is attempted.
+let notebookInterpreter: Promise<"ipython" | "python3" | "python" | null> | undefined;
+function findNotebookInterpreter() {
+  return (notebookInterpreter ??= (async () => {
+    for (const command of ["ipython", "python3", "python"] as const) {
+      if ((await spawnCommand(command, ["--version"])).exitCode === 0) return command;
+    }
+    return null;
+  })());
+}
+
+async function notebookFileToSpec(config: any, source: string, rawContent: string): Promise<any> {
+  try {
+    const { notebookToSpec } = await import("./portable/notebook.js");
+    const interpreter = await findNotebookInterpreter();
+    if (interpreter === "python3" || interpreter === "python") {
+      log(config, "info", `${source}: IPython isn't on \`PATH\`, so the cells run in \`${interpreter}\`, where cells with \`%\` magics or \`!\` commands fail.`);
+    }
+    const { spec, notes } = notebookToSpec(rawContent, { filePath: source, interpreter });
+    for (const note of notes) log(config, "info", `${source}: ${note}`);
+    return spec;
+  } catch (error: any) {
+    noteInvalidSpec(config, source, error.message);
+    if (!config._strictSpecs) log(config, "warning", `Skipped: ${source} is a notebook that can't run.\n${error.message}`);
+    return null;
+  }
+}
+
 async function isValidSourceFile({ config, files, source, allowedExtensions }: { config: any; files: Set<string>; source: string; allowedExtensions: Set<string> }) {
   log(config, "debug", `validation: ${source}`);
   const allowed = allowedExtensions;
@@ -294,7 +327,8 @@ async function isValidSourceFile({ config, files, source, allowedExtensions }: {
   if (
     path.extname(source) === ".json" ||
     path.extname(source) === ".yaml" ||
-    path.extname(source) === ".yml"
+    path.extname(source) === ".yml" ||
+    path.extname(source) === ".ipynb"
   ) {
     // Read the file's raw text ONCE here (qualification) and parse it, rather
     // than parsing via readFile now and re-reading in parseTests. The raw text +
@@ -310,7 +344,13 @@ async function isValidSourceFile({ config, files, source, allowedExtensions }: {
     }
     let content: any;
     try {
-      content = ext === "json" ? JSON.parse(rawContent) : requireYaml().parse(rawContent);
+      content =
+        ext === "ipynb"
+          ? await notebookFileToSpec(config, source, rawContent)
+          : ext === "json"
+            ? JSON.parse(rawContent)
+            : requireYaml().parse(rawContent);
+      if (content === null && ext === "ipynb") return false;
     } catch {
       // Parse failure => not a spec. Mirrors readFile's raw-string fallback,
       // which the object guard below then rejects.
@@ -973,11 +1013,15 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
     // qualification (isValidSourceFile) when available — the file is then read
     // and parsed exactly once per run. A programmatic parseTests call that
     // skipped qualifyFiles finds no cache entry and reads it here instead.
-    if (extension === "json" || extension === "yaml" || extension === "yml") {
+    if (extension === "json" || extension === "yaml" || extension === "yml" || extension === "ipynb") {
       const cached = config._parsedFileCache?.get(file);
       if (cached) {
         rawContent = cached.rawContent;
         content = cached.content;
+      } else if (extension === "ipynb") {
+        rawContent = await fs.promises.readFile(file, "utf8");
+        content = await notebookFileToSpec(config, file, rawContent);
+        if (!content) return null;
       } else {
         try {
           rawContent = await fs.promises.readFile(file, "utf8");
