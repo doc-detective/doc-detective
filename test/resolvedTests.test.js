@@ -103,6 +103,52 @@ describe("DOC_DETECTIVE_API environment variable", function () {
     }
   });
 
+  // A passing run whose results never arrived must not look like a success.
+  for (const [name, status, expected] of [
+    ["exits 0 when the results upload is accepted", 200, 0],
+    ["exits 2 when the results upload is rejected, though every test passed", 500, 2],
+  ]) {
+    it(name, async () => {
+      let uploads = 0;
+      const server = http.createServer((req, res) => {
+        res.setHeader("content-type", "application/json");
+        if (req.url === "/resolved-tests") {
+          const steps = [{ stepId: "s", checkLink: `http://127.0.0.1:${server.address().port}/ok` }];
+          const contexts = [{ contextId: "c", steps }];
+          return res.end(JSON.stringify({
+            resolvedTestsId: "r",
+            config: { logLevel: "info" },
+            specs: [{ specId: "s", tests: [{ testId: "t", contexts }] }],
+          }));
+        }
+        if (req.url === "/contexts") {
+          uploads++;
+          res.statusCode = status;
+        }
+        res.end("{}");
+      });
+      await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const originalEnv = process.env.DOC_DETECTIVE_API;
+      process.env.DOC_DETECTIVE_API = JSON.stringify({
+        accountId: "a",
+        url: `http://127.0.0.1:${server.address().port}`,
+        token: "t",
+        contextIds: "c",
+      });
+      try {
+        const result = await spawnCommand("node ./bin/doc-detective.js");
+        assert.equal(uploads, 1, result.stderr);
+        assert.equal(result.exitCode, expected, `stdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
+        if (expected) assert.match(result.stderr, /Couldn't report results/);
+      } finally {
+        if (originalEnv !== undefined) process.env.DOC_DETECTIVE_API = originalEnv;
+        else delete process.env.DOC_DETECTIVE_API;
+        server.closeAllConnections();
+        await new Promise((resolve) => server.close(resolve));
+      }
+    });
+  }
+
   it("Should reject API config without required fields", async () => {
     const invalidApiConfig = {
       accountId: "test-account",

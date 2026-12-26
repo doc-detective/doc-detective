@@ -189,6 +189,75 @@ describe("lazy available-apps detection", function () {
     }
   });
 
+  // The value can arrive through the config's loadVariables, which setConfig
+  // reads, so the gate must read it after setConfig (ADR 01319).
+  it("an API key with DOC_DETECTIVE_API from loadVariables (a local run) still runs locally", async function () {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-apps-lazy-loadvars-"));
+    const names = ["DOC_DETECTIVE_API", "DOC_DETECTIVE_API_FILE", "DOC_DETECTIVE_API_URL"];
+    const saved = names.map((name) => process.env[name]);
+    names.forEach((name) => delete process.env[name]);
+    process.env.DOC_DETECTIVE_API_URL = "http://127.0.0.1:1"; // nothing listens here
+    try {
+      const input = path.join(dir, "shell.spec.json");
+      fs.writeFileSync(input, JSON.stringify({ tests: [{ steps: [{ runShell: "echo hi" }] }] }));
+      const env = path.join(dir, ".env");
+      fs.writeFileSync(env, "DOC_DETECTIVE_API=1\n");
+      const results = await runTests({
+        input: [input],
+        output: path.join(dir, "out"),
+        logLevel: "silent",
+        loadVariables: env,
+        telemetry: { send: false },
+        integrations: { docDetectiveApi: { apiKey: "test-key" } },
+      });
+      assert.equal(results.summary.steps.pass, 1);
+    } finally {
+      names.forEach((name, k) => {
+        if (saved[k] === undefined) delete process.env[name];
+        else process.env[name] = saved[k];
+      });
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // The file form keeps a run local only when its plan was handed in (ADR 01319).
+  // A stray file setting mustn't move an API-keyed run onto this machine.
+  for (const handedIn of [true, false]) {
+    it(`an API key with DOC_DETECTIVE_API_FILE set ${handedIn ? "runs a handed-in plan locally" : "still dispatches a run with no handed-in plan"}`, async function () {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-apps-lazy-apifile-"));
+      const names = ["DOC_DETECTIVE_API", "DOC_DETECTIVE_API_FILE", "DOC_DETECTIVE_API_URL"];
+      const saved = names.map((name) => process.env[name]);
+      delete process.env.DOC_DETECTIVE_API;
+      process.env.DOC_DETECTIVE_API_FILE = path.join(dir, "api.json");
+      process.env.DOC_DETECTIVE_API_URL = "http://127.0.0.1:1"; // nothing listens here
+      const steps = [{ runShell: "echo hi" }];
+      try {
+        const input = path.join(dir, "shell.spec.json");
+        fs.writeFileSync(input, JSON.stringify({ tests: [{ steps }] }));
+        const run = runTests(
+          {
+            input: [input],
+            output: path.join(dir, "out"),
+            logLevel: "silent",
+            telemetry: { send: false },
+            integrations: { docDetectiveApi: { apiKey: "test-key" } },
+          },
+          handedIn
+            ? { resolvedTests: { resolvedTestsId: "r", config: {}, specs: [{ specId: "s", tests: [{ testId: "t", contexts: [{ contextId: "c", steps }] }] }] } }
+            : {}
+        );
+        if (handedIn) assert.equal((await run).summary.steps.pass, 1);
+        else await assert.rejects(run, /Couldn't run tests through the Doc Detective API/);
+      } finally {
+        names.forEach((name, k) => {
+          if (saved[k] === undefined) delete process.env[name];
+          else process.env[name] = saved[k];
+        });
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+
   // ADR 01275: an empty shard sends nothing to the API, so it has no use for
   // the environment.apps an API-dispatched run would otherwise carry.
   it("an empty shard of an API-dispatched run doesn't detect browsers", async function () {

@@ -3,7 +3,10 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect } from "chai";
+import sinon from "sinon";
 import {
+  apiEnvSet,
+  checkDeprecatedEnv,
   checkEnvAliases,
   envFlag,
   isDebugRequested,
@@ -141,5 +144,61 @@ describe("repeated runTests calls in one process", function () {
     const flushed = [];
     setEnvWarningSink((message) => flushed.push(message));
     expect(flushed).to.deep.equal([]);
+  });
+});
+
+describe("deprecated environment variables", function () {
+  const NAMES = ["DOC_DETECTIVE_PTY_PROBE_TIMEOUT_MS", "DOC_DETECTIVE_IOS_WDA_DERIVED_DATA_PATH"];
+  let printed;
+  beforeEach(function () {
+    resetEnvFlagWarnings();
+    printed = [];
+    setEnvWarningSink((message) => printed.push(message));
+  });
+  afterEach(() => resetEnvFlagWarnings());
+
+  for (const name of NAMES) {
+    it(`warns once that ${name} is deprecated when it's set`, function () {
+      checkDeprecatedEnv({ [name]: "x" });
+      checkDeprecatedEnv({ [name]: "x" });
+      expect(printed).to.deep.equal([
+        `\`${name}\` is deprecated. Unset it to use the default.`,
+      ]);
+    });
+  }
+
+  it("says nothing when they're unset or empty", function () {
+    checkDeprecatedEnv({});
+    checkDeprecatedEnv({ DOC_DETECTIVE_PTY_PROBE_TIMEOUT_MS: " ", DOC_DETECTIVE_IOS_WDA_DERIVED_DATA_PATH: "" });
+    expect(printed).to.deep.equal([]);
+  });
+
+  it("warns from core setConfig, through log()", async function () {
+    const { setConfig } = await import("../dist/core/config.js");
+    const saved = process.env.DOC_DETECTIVE_PTY_PROBE_TIMEOUT_MS;
+    process.env.DOC_DETECTIVE_PTY_PROBE_TIMEOUT_MS = "20000";
+    const lines = [];
+    const stub = sinon.stub(process.stderr, "write").callsFake((chunk) => (lines.push(String(chunk)), true));
+    try {
+      await setConfig({ config: { logLevel: "warning" }, detectApps: false });
+    } finally {
+      stub.restore();
+      if (saved === undefined) delete process.env.DOC_DETECTIVE_PTY_PROBE_TIMEOUT_MS;
+      else process.env.DOC_DETECTIVE_PTY_PROBE_TIMEOUT_MS = saved;
+    }
+    expect(lines.join("")).to.include(
+      "`DOC_DETECTIVE_PTY_PROBE_TIMEOUT_MS` is deprecated. Unset it to use the default."
+    );
+  });
+});
+
+describe("apiEnvSet", function () {
+  it("is on for the value or the file, and off when both are unset or empty", function () {
+    expect(apiEnvSet({ DOC_DETECTIVE_API: "{}" })).to.equal(true);
+    expect(apiEnvSet({ DOC_DETECTIVE_API_FILE: "api.json" })).to.equal(true);
+    expect(apiEnvSet({})).to.equal(false);
+    expect(apiEnvSet({ DOC_DETECTIVE_API: "", DOC_DETECTIVE_API_FILE: "" })).to.equal(false);
+    // Whitespace isn't a value, as for the deprecated variables.
+    expect(apiEnvSet({ DOC_DETECTIVE_API: " ", DOC_DETECTIVE_API_FILE: "  " })).to.equal(false);
   });
 });

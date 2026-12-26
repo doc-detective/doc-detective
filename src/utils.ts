@@ -14,7 +14,7 @@ import {
   timestamp,
   warnIfV2,
 } from "./core/utils.js";
-import { checkEnvAliases, envFlag, isDebugRequested, setEnvWarningSink, warnOnce } from "./envFlag.js";
+import { apiEnvSet, checkDeprecatedEnv, checkEnvAliases, envFlag, isDebugRequested, setEnvWarningSink, warnOnce } from "./envFlag.js";
 import { REPORTER_NAMES, splitList } from "./cliOptions.js";
 import { FAILURE_TAGS, comparisonLine, environmentLine, fixedPaths, nonPassItems, writeReport, WRITE_CAUSES } from "./reporters/model.js";
 import path from "node:path";
@@ -75,8 +75,11 @@ function log(message: any, level: string = "info", config: any = {}) {
 
 // Get resolved tests from environment variable, if set
 async function getResolvedTestsFromEnv(config: any = {}) {
-  const apiFile = process.env.DOC_DETECTIVE_API_FILE;
-  if (!process.env.DOC_DETECTIVE_API && !apiFile) {
+  // A blank file setting counts as unset, as in apiEnvSet, and falls back to
+  // the value. A non-blank one names a file exactly as written.
+  const rawApiFile = process.env.DOC_DETECTIVE_API_FILE;
+  const apiFile = rawApiFile?.trim() ? rawApiFile : undefined;
+  if (!apiEnvSet()) {
     return null;
   }
 
@@ -420,6 +423,9 @@ async function setConfig({
   // applyColorFlags, raises warnings before this runs, once per process.
   // Both spellings of a renamed variable is a usage error.
   checkEnvAliases();
+  // Runs with pre-resolved tests skip core setConfig, so warn here too.
+  // warnOnce keeps the two calls from printing twice.
+  checkDeprecatedEnv();
 
   // If a config path is given, read it. `readFile` returns null on a read
   // failure (missing/unreadable file) and may throw on bad input; in both
@@ -964,7 +970,8 @@ function registerReporter(name: string, reporterFunction: any) {
   return true;
 }
 
-async function reportResults({ apiConfig, results, config = {} }: { apiConfig: any; results: any; config?: any }) {
+// Sends the results back. Resolves to whether they were accepted.
+async function reportResults({ apiConfig, results, config = {} }: { apiConfig: any; results: any; config?: any }): Promise<boolean> {
   // Transform results into the required format for the API
   // Extract contexts from the nested structure and format them
   const contexts: any[] = [];
@@ -1019,8 +1026,10 @@ async function reportResults({ apiConfig, results, config = {} }: { apiConfig: a
       },
     });
     log(`Reported results: ${JSON.stringify(response.data)}`, "info", config);
+    return true;
   } catch (error: any) {
     log(`Couldn't report results to ${redactUrlForOutput(String(apiConfig.url)).replace(/\/$/, "")}/contexts: ${error.message}`, "error", config);
+    return false;
   }
 }
 
