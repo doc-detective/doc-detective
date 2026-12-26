@@ -262,6 +262,13 @@ describe("ClaudeCodeAdapter — coverage top-up", function () {
     };
   }
 
+  it("rethrows a probe timeout instead of answering from settings.json (#1305)", async function () {
+    const adapter = new mod.ClaudeCodeAdapter(
+      baseDeps({ run: async () => { throw Object.assign(new Error("Couldn't finish `x`: it didn't exit within 0.5 seconds."), { code: "ETIMEDOUT" }); } })
+    );
+    await assert.rejects(adapter.getInstallState("global"), (err) => err.code === "ETIMEDOUT");
+  });
+
   it("defaultClaudeCodeDeps exposes working fs-backed closures", function () {
     const deps = mod.defaultClaudeCodeDeps();
     // rename closure is fs.renameSync; exercise it explicitly.
@@ -593,6 +600,40 @@ describe("ClaudeCodeAdapter — coverage top-up", function () {
     } finally {
       unlinkStub.restore();
     }
+  });
+
+  it("a slow plugin list after a successful install doesn't fail the install", async function () {
+    let lists = 0;
+    const adapter = new mod.ClaudeCodeAdapter(
+      baseDeps({
+        run: async (cmd, args) => {
+          if (args.includes("--version")) return { stdout: "1.0.0", stderr: "", exitCode: 0 };
+          if (args[0] === "plugin" && args[1] === "list") {
+            // The first list, before the install, answers; the re-query after it times out.
+            if (lists++ === 0) return { stdout: "[]", stderr: "", exitCode: 0 };
+            throw Object.assign(new Error("Couldn't finish `x`: it didn't exit within 15 seconds."), { code: "ETIMEDOUT" });
+          }
+          return { stdout: "", stderr: "", exitCode: 0 };
+        },
+      })
+    );
+    const report = await adapter.install({ scope: "project", force: false, dryRun: false, logger: () => {} });
+    assert.equal(report.action, "installed");
+  });
+
+  it("a timed-out claude --version fails the install instead of falling back to settings.json", async function () {
+    const adapter = new mod.ClaudeCodeAdapter(
+      baseDeps({
+        run: async (cmd, args) => {
+          if (args.includes("--version")) throw Object.assign(new Error("Couldn't finish `x`: it didn't exit within 15 seconds."), { code: "ETIMEDOUT" });
+          return { stdout: "[]", stderr: "", exitCode: 0 };
+        },
+      })
+    );
+    await assert.rejects(
+      adapter.install({ scope: "project", force: false, dryRun: false, logger: () => {} }),
+      (err) => err.code === "ETIMEDOUT"
+    );
   });
 
   it("installViaCli logs stdout and throws on a non-zero command exit", async function () {

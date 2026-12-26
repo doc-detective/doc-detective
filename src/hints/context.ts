@@ -3,10 +3,9 @@
 // All probing is local: a `.git/config` file read (walking up from `cwd`),
 // a directory scan of `.github/workflows`, a `package.json` read, a
 // `.gitignore` read, and a fan-out of `AgentAdapter.detect()` /
-// `getInstallState()` calls bounded by per-adapter timeouts. No network
-// from here; the agent adapters themselves may opportunistically check
-// for plugin updates over the network, but those calls are wrapped in
-// per-adapter timeouts to bound the worst case.
+// `getInstallState()` calls bounded by per-adapter timeouts. No network:
+// the install-state probe skips the adapters' latest-version check, and any
+// CLI a probe spawns is killed at the same timeout, so none outlives it.
 //
 // Every probe is wrapped in try/catch and degrades to a safe default — a
 // buggy `.git/config`, an unreadable workflow file, or a hung adapter
@@ -36,9 +35,9 @@ const STABLE_FIND_KEYS = [
 /**
  * Maximum time we'll wait for each `AgentAdapter.detect()` or
  * `getInstallState()` call before giving up and treating the result as
- * "unknown / not installed". 500ms is generous for a local-only probe but
- * small enough that the worst-case post-run latency stays under a second
- * even when every adapter times out.
+ * unknown. Any CLI a probe spawns is killed at the same timeout. 500ms is
+ * generous for a local-only probe but small enough that the worst-case
+ * post-run latency stays under a second even when every adapter times out.
  */
 const AGENT_PROBE_TIMEOUT_MS = 500;
 
@@ -837,9 +836,12 @@ async function probeOneAdapter(
   adapter: AgentAdapter,
   timeoutMs: number
 ): Promise<AgentDetection | null> {
+  // Spawned probes die at the same timeout, so an abandoned one can't keep
+  // the process alive after the run. No timeout (0) leaves the default.
+  const probe = timeoutMs > 0 ? { timeoutMs, checkLatest: false } : { checkLatest: false };
   try {
     const detection = await withTimeout(
-      adapter.detect(),
+      adapter.detect(probe),
       timeoutMs,
       undefined as any
     );
@@ -853,17 +855,19 @@ async function probeOneAdapter(
       };
     }
     // Agent is present; check whether the doc-detective adapter is
-    // installed in either scope. Probe both in parallel; treat any
-    // timeout/error as "not installed" so we promote the install hint
-    // by default (matches the design intent of `installAgents`).
+    // installed in either scope. Probe both in parallel. A probe that times
+    // out or fails is unknown, not "not installed": unless another scope
+    // shows it installed, drop the agent so `installAgents` doesn't tell
+    // someone to install what they may already have.
     const scopes = adapter.supportsScopes();
     const stateProbes = scopes.map((scope) =>
-      withTimeout(adapter.getInstallState(scope), timeoutMs, {
-        installed: false,
-      } as any).catch(() => ({ installed: false }))
+      withTimeout(adapter.getInstallState(scope, probe), timeoutMs, undefined as any).catch(
+        () => undefined
+      )
     );
     const states = await Promise.all(stateProbes);
     const hasAdapterInstalled = states.some((s) => s && (s as any).installed);
+    if (!hasAdapterInstalled && states.some((s) => !s)) return null;
     return {
       adapterId: adapter.id,
       displayName: adapter.displayName,

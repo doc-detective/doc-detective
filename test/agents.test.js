@@ -1376,6 +1376,82 @@ describe("install-agents end-to-end (compiled CLI, settings-file fallback)", fun
     assert.equal(code, 0);
     assert.equal(fs.existsSync(path.join(workDir, ".claude", "settings.json")), false);
   });
+
+  // Gemini isn't on the sanitized PATH, so its install fails while Claude's
+  // settings-file fallback succeeds: a deterministic partial failure.
+  it("--json still prints the reports that succeeded when another adapter fails (#1254)", async function () {
+    this.timeout(15000);
+    const { code, stdout, stderr } = await runCli([
+      "--agent", "claude,gemini",
+      "--scope", "project",
+      "--yes",
+      "--json",
+    ]);
+    assert.notEqual(code, 0, `expected a nonzero exit. stderr=${stderr}`);
+    const reports = JSON.parse(stdout);
+    assert.deepEqual(reports.map((r) => r.adapterId), ["claude"]);
+    assert.match(stderr, /Agent install failed for: Gemini CLI/);
+  });
+
+  it("--quiet prints nothing to stdout (#1260)", async function () {
+    this.timeout(15000);
+    const { code, stdout, stderr } = await runCli([
+      "--agent", "claude",
+      "--scope", "project",
+      "--yes",
+      "--quiet",
+    ]);
+    assert.equal(code, 0, `stderr=${stderr}`);
+    assert.equal(stdout, "");
+  });
+
+  it("hides debug lines unless --debug is set (#1260)", async function () {
+    this.timeout(15000);
+    const args = ["--agent", "gemini", "--scope", "global", "--yes"];
+    const plain = await runCli(args);
+    assert.doesNotMatch(plain.stdout + plain.stderr, /Running: gemini/);
+    const debug = await runCli([...args, "--debug"]);
+    assert.match(debug.stdout + debug.stderr, /Running: gemini/);
+  });
+
+  it("--json renders the scope prompt to stderr, so stdout stays JSON (#1261)", async function () {
+    this.timeout(15000);
+    const env = {
+      ...process.env,
+      PATH: [emptyBinDir, path.dirname(process.execPath)].join(path.delimiter),
+      HOME: workDir,
+      USERPROFILE: workDir,
+    };
+    delete env.DOC_DETECTIVE_NO_INPUT;
+    // Pretend stdin is a terminal so the runner prompts; inquirer reads the
+    // Enter keypress from the pipe.
+    const fakeTty =
+      "data:text/javascript,process.stdin.isTTY=true;process.stdin.setRawMode=()=>process.stdin;";
+    const { code, stdout, stderr } = await new Promise((resolve, reject) => {
+      const child = childSpawn(
+        process.execPath,
+        ["--import", fakeTty, cliPath, "install", "agents", "--agent", "claude,codex", "--json", "--dry-run"],
+        { cwd: workDir, env, stdio: ["pipe", "pipe", "pipe"] }
+      );
+      let out = "";
+      let err = "";
+      let answered = false;
+      const answer = () => {
+        if (!answered && /Install scope\?/.test(out + err)) {
+          answered = true;
+          child.stdin.write("\r");
+        }
+      };
+      child.stdout.on("data", (c) => { out += c.toString(); answer(); });
+      child.stderr.on("data", (c) => { err += c.toString(); answer(); });
+      child.on("close", (c) => resolve({ code: c, stdout: out, stderr: err }));
+      child.on("error", reject);
+    });
+    assert.equal(code, 0, `stderr=${stderr}`);
+    assert.match(stderr, /Install scope\?/);
+    const reports = JSON.parse(stdout);
+    assert.deepEqual(reports.map((r) => r.adapterId), ["claude", "codex"]);
+  });
 });
 
 describe("prompts module", function () {

@@ -7,9 +7,10 @@ import type {
   InstallOptions,
   InstallReport,
   InstallState,
+  ProbeOptions,
   Scope,
 } from "../types.js";
-import { safeSpawn } from "../spawn-helper.js";
+import { PROBE_TIMEOUT_MS, safeSpawn, type SpawnOptions } from "../spawn-helper.js";
 import { AGENT_TOOLS_REF, agentToolsRawUrl } from "../fetcher.js";
 
 export interface RunResult {
@@ -26,7 +27,7 @@ export interface RunResult {
  */
 export interface ClaudeCodeDeps {
   /** Run a command and resolve with stdout/stderr/exitCode. Rejects on spawn failures (e.g., ENOENT). */
-  run: (cmd: string, args: string[]) => Promise<RunResult>;
+  run: (cmd: string, args: string[], opts?: SpawnOptions) => Promise<RunResult>;
   existsSync: (p: string) => boolean;
   readFileSync: (p: string, encoding?: BufferEncoding) => string;
   readdirSync: (p: string) => string[];
@@ -49,7 +50,7 @@ const LATEST_PLUGIN_JSON_URL = agentToolsRawUrl("plugins/doc-detective/.claude-p
 
 export function defaultClaudeCodeDeps(): ClaudeCodeDeps {
   return {
-    run: (cmd, args) => safeSpawn(cmd, args),
+    run: (cmd, args, opts) => safeSpawn(cmd, args, opts),
     existsSync: fs.existsSync,
     readFileSync: (p, encoding = "utf8") => fs.readFileSync(p, encoding),
     readdirSync: (p) => fs.readdirSync(p),
@@ -92,14 +93,14 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     return ["global", "project"];
   }
 
-  async detect(): Promise<DetectionResult> {
+  async detect(probe: ProbeOptions = {}): Promise<DetectionResult> {
     const homeClaude = path.join(this.deps.homedir(), ".claude");
     const projectClaude = path.join(this.deps.cwd(), ".claude");
 
     let onPath = false;
     let version: string | undefined;
     try {
-      const result = await this.deps.run("claude", ["--version"]);
+      const result = await this.deps.run("claude", ["--version"], { timeoutMs: probe.timeoutMs ?? PROBE_TIMEOUT_MS });
       if (result.exitCode === 0 && result.stdout.trim()) {
         onPath = true;
         version = result.stdout.trim();
@@ -129,15 +130,15 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     };
   }
 
-  async getInstallState(scope: Scope): Promise<InstallState> {
-    const baseState = await this.queryLocalInstallState(scope);
-    if (!baseState.installed) return baseState;
+  async getInstallState(scope: Scope, probe: ProbeOptions = {}): Promise<InstallState> {
+    const baseState = await this.queryLocalInstallState(scope, probe.timeoutMs);
+    if (!baseState.installed || probe.checkLatest === false) return baseState;
     return this.enrichWithLatest(baseState);
   }
 
-  private async queryLocalInstallState(scope: Scope): Promise<InstallState> {
+  private async queryLocalInstallState(scope: Scope, timeoutMs = PROBE_TIMEOUT_MS): Promise<InstallState> {
     // Path A: talk to the `claude` CLI if we can.
-    const listed = await this.queryMarketplaceList(scope);
+    const listed = await this.queryMarketplaceList(scope, timeoutMs);
     if (listed.binaryAvailable) {
       if (listed.installed) {
         const version =
@@ -195,7 +196,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
    * not the installed plugins — a separate command (`plugin list`) is the
    * authoritative source for install state.
    */
-  private async queryMarketplaceList(scope: Scope): Promise<{
+  private async queryMarketplaceList(scope: Scope, timeoutMs = PROBE_TIMEOUT_MS): Promise<{
     binaryAvailable: boolean;
     installed: boolean;
     installedVersion?: string;
@@ -203,11 +204,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     const mappedScope = scope === "global" ? "user" : "project";
     let stdout: string;
     try {
-      const result = await this.deps.run("claude", [
-        "plugin",
-        "list",
-        "--json",
-      ]);
+      const result = await this.deps.run("claude", ["plugin", "list", "--json"], { timeoutMs });
       // A non-zero exit here means the binary ran but the subcommand failed
       // (auth, transient error, corrupt config, etc.). Don't conflate that
       // with ENOENT/spawn failure — keep `binaryAvailable: true` so install()
@@ -215,7 +212,10 @@ export class ClaudeCodeAdapter implements AgentAdapter {
       // instead of silently dropping into the settings.json fallback.
       if (result.exitCode !== 0) return { binaryAvailable: true, installed: false };
       stdout = result.stdout;
-    } catch {
+    } catch (err: any) {
+      // A timed-out probe is unknown, not "binary missing": rethrow so the
+      // hints drop the agent instead of trusting settings.json (#1305).
+      if (err?.code === "ETIMEDOUT") throw err;
       // Spawn failure (e.g., ENOENT — `claude` not on PATH). Fall back to
       // reading settings.json directly.
       return { binaryAvailable: false, installed: false };
@@ -486,7 +486,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
         result = await this.deps.run(cmd, args);
       } catch (err) {
         if (!bestEffort) throw err;
-        warnSkipped(String(err));
+        warnSkipped((err as any)?.message ?? String(err));
         continue;
       }
       if (result.stdout) opts.logger(result.stdout, "debug");
@@ -507,7 +507,12 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     // Report the version we expect after the install. Prefer the freshly-
     // fetched latest; fall back to re-querying the plugin list; last resort
     // is the cache-dir snoop.
-    const after = await this.queryMarketplaceList(opts.scope);
+    // The install already succeeded: a slow re-query only costs the version,
+    // so it falls back below instead of failing the install.
+    const after = await this.queryMarketplaceList(opts.scope).catch((err: any) => {
+      if (err?.code === "ETIMEDOUT") return { binaryAvailable: true, installed: true } as { binaryAvailable: boolean; installed: boolean; installedVersion?: string };
+      throw err;
+    });
     const installedVersion =
       enriched.latestVersion ??
       after.installedVersion ??
@@ -528,9 +533,11 @@ export class ClaudeCodeAdapter implements AgentAdapter {
 
   private async isClaudeAvailable(): Promise<boolean> {
     try {
-      const result = await this.deps.run("claude", ["--version"]);
+      const result = await this.deps.run("claude", ["--version"], { timeoutMs: PROBE_TIMEOUT_MS });
       return result.exitCode === 0;
-    } catch {
+    } catch (err: any) {
+      // A CLI that hangs is on PATH: fail the install, don't edit settings.json.
+      if (err?.code === "ETIMEDOUT") throw err;
       return false;
     }
   }
