@@ -48,6 +48,33 @@ describe("debug/redact", function () {
       expect(out[1]).to.match(/^\*{3}redacted .*value shape/);
       expect(out[2]).to.equal("plain");
     });
+
+    it("redacts a userinfo URL whose query string holds `=` (#1289)", function () {
+      const positional = redactArgv(["node", "dd", "debug", "https://bob:hunter2@host/spec.json?ref=main"]);
+      expect(positional[3]).to.match(/^\*{3}redacted .*value shape/);
+      const split = redactArgv(["--input", "https://bob:hunter2@h/a?x=1"]);
+      expect(split[1]).to.match(/^\*{3}redacted .*value shape/);
+      expect(JSON.stringify([positional, split])).to.not.include("hunter2");
+    });
+
+    it("redacts a positional token whose assignment or query name looks secret", function () {
+      const out = redactArgv([
+        "https://host/spec.json?ref=main&token=s3cr3tvalue",
+        "api_key=s3cr3tvalue",
+        "https://host/spec.json?ref=main",
+      ]);
+      expect(out[0]).to.match(/^\*{3}redacted/);
+      expect(out[1]).to.match(/^\*{3}redacted/);
+      expect(out[2]).to.equal("https://host/spec.json?ref=main");
+      expect(JSON.stringify(out)).to.not.include("s3cr3tvalue");
+    });
+
+    it("redacts a secret-named fragment or path-qualified assignment", function () {
+      const out = redactArgv(["https://host/spec.json#access_token=opaque-value", "dir/API_KEY=opaque-value"]);
+      expect(out[0]).to.match(/^\*{3}redacted/);
+      expect(out[1]).to.match(/^\*{3}redacted/);
+      expect(JSON.stringify(out)).to.not.include("opaque-value");
+    });
   });
 
   describe("redactArg", function () {
@@ -56,6 +83,13 @@ describe("debug/redact", function () {
         /^--token=\*{3}redacted/
       );
       expect(redactArg("--api-key=abc123")).to.match(/^--api-key=\*{3}redacted/);
+      // A secret-named query assignment inside an inline flag value.
+      expect(redactArg("--input=https://host/spec.json?token=s3cr3t")).to.match(/^--input=\*{3}redacted/);
+      expect(redactArg("--input=https://host/spec.json?page=2")).to.equal("--input=https://host/spec.json?page=2");
+      // Common query names for keys and signatures.
+      expect(redactArg("https://host/spec?apikey=SECRET")).to.match(/^\*{3}redacted/);
+      expect(redactArg("https://x.blob.core.windows.net/c/f?sv=2020&sig=SECRET")).to.match(/^\*{3}redacted/);
+      expect(redactArg("https://host/spec?signal=2")).to.equal("https://host/spec?signal=2");
     });
 
     it("redacts credential-shaped values regardless of flag name", function () {
@@ -1350,6 +1384,34 @@ describe("debug/findings", function () {
     expect(chrome.fix).to.equal("doc-detective install runtime");
   });
 
+  it("points an outdated install at the runtime cache", function () {
+    const stale = (data) => computeFindings(baseData(data)).find((f) => f.title === "Install looks stale");
+    const outdatedOnly = stale({ install: { rows: [{ assetId: "chrome", outdated: true }] } });
+    expect(outdatedOnly.fix).to.equal("doc-detective install runtime");
+    expect(outdatedOnly.detail).to.equal("Outdated: chrome. A stale install is a common source of hard-to-explain failures.");
+  });
+
+  it("names why the cache directory couldn't be used, and how to fix it", function () {
+    const cache = (error, errorCode) =>
+      computeFindings(baseData({ cache: { entries: [], error, errorCode, path: "C:\\a%b" } })).find((f) => f.severity === "error" && /Cache directory/.test(f.title));
+    const unsafe = cache("cacheDir contains a shell-metacharacter (\"%\") in the runtime cache path", undefined);
+    expect(unsafe.title).to.equal("Cache directory path isn't safe");
+    expect(unsafe.detail).to.equal("Couldn't use the cache directory: its path has a character that isn't safe in a shell command, such as `%`, `&`, or `!`.");
+    expect(unsafe.fix).to.equal("set DOC_DETECTIVE_CACHE_DIR to a path without those characters");
+    const denied = cache("EACCES: permission denied, mkdir '/x'", "EACCES");
+    expect(denied.title).to.equal("Cache directory couldn't be created");
+    expect(denied.detail).to.equal("Couldn't create the cache directory: permission denied.");
+    // A file where a folder should be, as in #1291.
+    expect(cache("ENOTDIR: not a directory", "ENOTDIR").detail).to.equal("Couldn't create the cache directory: a folder in that path is a file.");
+    // A filesystem error names the path, which may hold the validator's wording.
+    const blocked = cache("ENOTDIR: not a directory, mkdir '/x/shell-metacharacter/cache'", "ENOTDIR");
+    expect(blocked.title).to.equal("Cache directory couldn't be created");
+    expect(blocked.detail).to.equal("Couldn't create the cache directory: a folder in that path is a file.");
+    expect(denied.fix).to.equal("set DOC_DETECTIVE_CACHE_DIR to a writable path");
+    const other = cache("boom", undefined);
+    expect(other.detail).to.equal("Couldn't create the cache directory: an unexpected error.");
+  });
+
   it("tailors the Chrome-unavailable detail to the driver's known state", function () {
     const chromeDown = (driver) =>
       computeFindings(
@@ -1449,6 +1511,18 @@ describe("debug/findings", function () {
     );
     const finding = findings.find((f) => /not writable/i.test(f.title));
     expect(finding).to.not.equal(undefined);
+    expect(finding.fix).to.match(/DOC_DETECTIVE_CACHE_DIR/);
+  });
+
+  it("flags a cacheDir that couldn't be created (#1291)", function () {
+    const error = "EACCES: permission denied, mkdir '/ro/.doc-detective'";
+    const findings = computeFindings(baseData({ cache: { entries: [], error, errorCode: "EACCES" } }));
+    const finding = findings.find((f) => /cache directory/i.test(f.title));
+    expect(finding).to.not.equal(undefined);
+    expect(finding.severity).to.equal("error");
+    expect(finding.detail).to.match(/^Couldn't create the cache directory/);
+    // The cause in words, never the raw error.
+    expect(finding.detail).to.equal("Couldn't create the cache directory: permission denied.");
     expect(finding.fix).to.match(/DOC_DETECTIVE_CACHE_DIR/);
   });
 

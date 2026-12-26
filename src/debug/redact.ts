@@ -32,6 +32,9 @@ const SECRET_NAME_PATTERNS: RegExp[] = [
   // or a CamelCase suffix (apiKey, accessKey) — NOT the raw substring,
   // which over-redacts innocuous names like MONKEY / hockeyStats.
   /(^|[_-])key([_-]|$)/i,
+  // Common query-string names: `apikey`, and a SAS or signed URL's `sig`.
+  /^api_?key$/i,
+  /^sig$/i,
   /[a-z]Key([^a-z]|$)/,
   /(_URL|_URI|_DSN|_PASS|_PASSWD|_PWD)$/i,
   /WEBHOOK/i,
@@ -91,10 +94,17 @@ export function redactValue(name: string, value: string | undefined): string {
 //   - an embedded credential anywhere (`https://user:pass@host`, a JWT, a
 //     GitHub/AWS token) → redacted by value shape.
 // Node + entry-point paths and ordinary flags pass through unchanged.
+// Names assigned in a token's query, fragment, or path: `?token=`, `#key=`, `/API_KEY=`.
+function secretAssignmentNames(text: string): string[] {
+  return [...text.matchAll(/(?:^|[?&;#/])([^=&?;#/]+)=/g)].map((m) => m[1]);
+}
+
 export function redactArg(arg: string): string {
   if (typeof arg !== "string" || arg.length === 0) return arg;
   const eq = arg.indexOf("=");
-  if (eq > 0) {
+  // Only a flag is `--name=value`. A positional token like a URL can hold `=`
+  // in its query string, so splitting it there would skip the userinfo check.
+  if (eq > 0 && arg.startsWith("-")) {
     const flag = arg.slice(0, eq);
     const value = arg.slice(eq + 1);
     const name = flag.replace(/^-+/, "");
@@ -104,10 +114,23 @@ export function redactArg(arg: string): string {
     if (isSecretValue(value)) {
       return `${flag}=***redacted (${value.length} chars, value shape)***`;
     }
+    if (secretAssignmentNames(value).some(isSecretName)) {
+      return `${flag}=***redacted (${value.length} chars)***`;
+    }
     return arg;
   }
   if (isSecretValue(arg)) {
     return `***redacted (${arg.length} chars, value shape)***`;
+  }
+  // A positional `name=value` token, or a URL whose query or fragment names a
+  // secret (`?token=…`, `#access_token=…`): redact the whole token when any
+  // assigned name looks secret. The whole prefix before the first `=` is
+  // checked too, as before, so `dir/API_KEY=…` still matches.
+  const eqAt = arg.indexOf("=");
+  const names = secretAssignmentNames(arg);
+  if (eqAt > 0) names.push(arg.slice(0, eqAt));
+  if (names.some(isSecretName)) {
+    return `***redacted (${arg.length} chars)***`;
   }
   return arg;
 }
