@@ -7,9 +7,10 @@ import type {
   InstallOptions,
   InstallReport,
   InstallState,
+  ProbeOptions,
   Scope,
 } from "../types.js";
-import { safeSpawn } from "../spawn-helper.js";
+import { PROBE_TIMEOUT_MS, safeSpawn, type SpawnOptions } from "../spawn-helper.js";
 import { AGENT_TOOLS_REF, agentToolsRawUrl } from "../fetcher.js";
 
 export interface RunResult {
@@ -19,7 +20,7 @@ export interface RunResult {
 }
 
 export interface GeminiCliDeps {
-  run: (cmd: string, args: string[]) => Promise<RunResult>;
+  run: (cmd: string, args: string[], opts?: SpawnOptions) => Promise<RunResult>;
   existsSync: (p: string) => boolean;
   readFileSync: (p: string, encoding?: BufferEncoding) => string;
   homedir: () => string;
@@ -32,7 +33,7 @@ const LATEST_MANIFEST_URL = agentToolsRawUrl("gemini-extension.json");
 
 export function defaultGeminiCliDeps(): GeminiCliDeps {
   return {
-    run: (cmd, args) => safeSpawn(cmd, args),
+    run: (cmd, args, opts) => safeSpawn(cmd, args, opts),
     existsSync: fs.existsSync,
     readFileSync: (p, enc = "utf8") => fs.readFileSync(p, enc),
     homedir: os.homedir,
@@ -66,13 +67,13 @@ export class GeminiCliAdapter implements AgentAdapter {
     return ["global"];
   }
 
-  async detect(): Promise<DetectionResult> {
+  async detect(probe: ProbeOptions = {}): Promise<DetectionResult> {
     const geminiHome = path.join(this.deps.homedir(), ".gemini");
 
     let onPath = false;
     let version: string | undefined;
     try {
-      const result = await this.deps.run("gemini", ["--version"]);
+      const result = await this.deps.run("gemini", ["--version"], { timeoutMs: probe.timeoutMs ?? PROBE_TIMEOUT_MS });
       if (result.exitCode === 0 && result.stdout.trim()) {
         onPath = true;
         version = result.stdout.trim();
@@ -98,9 +99,9 @@ export class GeminiCliAdapter implements AgentAdapter {
     };
   }
 
-  async getInstallState(_scope: Scope): Promise<InstallState> {
-    const base = await this.queryLocalInstallState();
-    if (!base.installed) return base;
+  async getInstallState(_scope: Scope, probe: ProbeOptions = {}): Promise<InstallState> {
+    const base = await this.queryLocalInstallState(probe.timeoutMs);
+    if (!base.installed || probe.checkLatest === false) return base;
     return this.enrichWithLatest(base);
   }
 
@@ -108,10 +109,12 @@ export class GeminiCliAdapter implements AgentAdapter {
     return path.join(this.deps.homedir(), ".gemini", "extensions", EXTENSION_NAME, "gemini-extension.json");
   }
 
-  private async queryLocalInstallState(): Promise<InstallState> {
+  private async queryLocalInstallState(timeoutMs = PROBE_TIMEOUT_MS): Promise<InstallState> {
     // Preferred: `gemini extensions list --output-format json`
     try {
-      const result = await this.deps.run("gemini", ["extensions", "list", "--output-format", "json"]);
+      const result = await this.deps.run("gemini", ["extensions", "list", "--output-format", "json"], {
+        timeoutMs,
+      });
       if (result.exitCode === 0 && result.stdout.trim()) {
         try {
           const parsed = JSON.parse(result.stdout);
@@ -128,11 +131,17 @@ export class GeminiCliAdapter implements AgentAdapter {
           // Unparseable JSON — fall through.
         }
       }
-    } catch {
+    } catch (err: any) {
+      // A timed-out probe is unknown, not "CLI missing" (#1305).
+      if (err?.code === "ETIMEDOUT") throw err;
       // CLI not available — fall through.
     }
 
-    // Fallback: read the extension manifest directly.
+    return this.readManifestState();
+  }
+
+  // The extension manifest on disk: the one install-state source that can't hang.
+  private readManifestState(): InstallState {
     const manifestPath = this.manifestPath();
     if (!this.deps.existsSync(manifestPath)) return { installed: false };
     try {
@@ -234,7 +243,11 @@ export class GeminiCliAdapter implements AgentAdapter {
     // when the network probe failed or this was a fresh install (where
     // `enriched` was never enriched with latestVersion). Same pattern used by
     // the Qwen and Copilot adapters.
-    const postInstall = await this.queryLocalInstallState();
+    // The install already succeeded: a slow re-query only costs the version.
+    const postInstall = await this.queryLocalInstallState().catch((err: any) => {
+      if (err?.code === "ETIMEDOUT") return this.readManifestState();
+      throw err;
+    });
     const installedVersion =
       enriched.latestVersion ??
       postInstall.installedVersion ??

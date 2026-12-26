@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { freezeAllowanceMs } from "./freeze-allowance.js";
 
 describe("safeSpawn", function () {
   let safeSpawn;
@@ -63,6 +67,88 @@ describe("safeSpawn", function () {
     // proves the default parameter itself is reachable and doesn't throw a
     // TypeError over undefined args.
     assert.equal(typeof result.exitCode, "number");
+  });
+
+  describe("timeoutMs (#1255)", function () {
+    const isAlive = (pid) => {
+      try { process.kill(pid, 0); return true; } catch { return false; }
+    };
+
+    it("rejects a child that doesn't exit in time, and kills it", async function () {
+      this.timeout(20000);
+      // The child records its own pid, then hangs. On Windows it runs under
+      // cmd.exe, so this also proves the kill reaches the grandchild.
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-spawn-timeout-"));
+      const pidFile = path.join(dir, "pid");
+      const started = Date.now();
+      try {
+      await assert.rejects(
+        safeSpawn(
+          process.execPath,
+          ["-e", "require('fs').writeFileSync(process.argv[1], String(process.pid)); setInterval(() => {}, 1000);", pidFile],
+          // Long enough for a cold Windows runner to start cmd.exe and node.
+          { timeoutMs: 5000 }
+        ),
+        (err) => {
+          assert.match(err.message, /^Couldn't finish `.+`: it didn't exit within 5 seconds\.$/);
+          assert.equal(err.code, "ETIMEDOUT");
+          return true;
+        }
+      );
+      assert.ok(Date.now() - started < 15000 + freezeAllowanceMs(process.platform, process.env), "safeSpawn should settle soon after the timeout");
+      const pid = Number(fs.readFileSync(pidFile, "utf8"));
+      assert.ok(Number.isInteger(pid) && pid > 0, "expected the child to record its pid");
+      const deadline = Date.now() + 5000;
+      while (isAlive(pid) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+      assert.equal(isAlive(pid), false, `child ${pid} is still running`);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it("resolves normally when the child exits before the timeout", async function () {
+      const result = await safeSpawn(process.execPath, ["-e", "process.stdout.write('ok')"], { timeoutMs: 10000 });
+      assert.equal(result.stdout, "ok");
+    });
+
+    it("defaults to a timeout so a hung child can't block forever", async function () {
+      const { DEFAULT_SPAWN_TIMEOUT_MS, PROBE_TIMEOUT_MS } = await import("../dist/agents/spawn-helper.js");
+      assert.ok(Number.isFinite(DEFAULT_SPAWN_TIMEOUT_MS) && DEFAULT_SPAWN_TIMEOUT_MS > 0);
+      assert.ok(PROBE_TIMEOUT_MS > 0 && PROBE_TIMEOUT_MS < DEFAULT_SPAWN_TIMEOUT_MS);
+    });
+  });
+
+  describe("adapter probes use the short probe timeout (#1255)", function () {
+    const cases = [
+      ["claude-code", "ClaudeCodeAdapter", "defaultClaudeCodeDeps"],
+      ["codex", "CodexAdapter", "defaultCodexDeps"],
+      ["copilot-cli", "CopilotCliAdapter", "defaultCopilotCliDeps"],
+      ["gemini-cli", "GeminiCliAdapter", "defaultGeminiCliDeps"],
+      ["opencode", "OpenCodeAdapter", "defaultOpenCodeDeps"],
+      ["qwen-code", "QwenCodeAdapter", "defaultQwenCodeDeps"],
+    ];
+    for (const [file, cls, defaults] of cases) {
+      it(`${file}: detect() and getInstallState() pass PROBE_TIMEOUT_MS to every spawn`, async function () {
+        const { PROBE_TIMEOUT_MS } = await import("../dist/agents/spawn-helper.js");
+        const mod = await import(`../dist/agents/adapters/${file}.js`);
+        const calls = [];
+        const adapter = new mod[cls]({
+          ...mod[defaults](),
+          run: async (cmd, args, opts) => {
+            calls.push({ cmd: [cmd, ...args].join(" "), opts });
+            return { stdout: "", stderr: "", exitCode: 1 };
+          },
+          existsSync: () => false,
+          fetchLatestVersion: async () => undefined,
+        });
+        await adapter.detect();
+        for (const scope of adapter.supportsScopes()) await adapter.getInstallState(scope);
+        assert.ok(calls.length > 0, "expected at least one probe spawn");
+        for (const call of calls) {
+          assert.equal(call.opts?.timeoutMs, PROBE_TIMEOUT_MS, `\`${call.cmd}\` had no probe timeout`);
+        }
+      });
+    }
   });
 
   it("rejects with an Error when child_process.spawn throws synchronously", async function () {

@@ -54,6 +54,10 @@ Supported `--agent` ids: `claude`, `copilot`, `gemini`, `codex`, `qwen`, `openco
 
 The `--agent` and `--scope` options are specific to `install agents`. Using `--yes` non-interactively requires both.
 
+With `--json`, stdout holds only a JSON array with one report per agent installed. Prompts and log lines go to stderr. If one agent fails, the command still prints the reports for the agents that succeeded, then exits nonzero.
+
+Doc Detective stops an agent CLI that doesn't exit in time. A version or install-state check gets 15 seconds. Each command an install runs gets 10 minutes. A required command that runs out of time fails the install and names the command. A best-effort marketplace refresh that runs out of time only warns. A slow version check after a finished install just leaves the reported version to a fallback.
+
 Doc Detective 5 installs agent-tools 2.x, the release line that matches its CLI. It reads the agent-tools `v2` tag, which moves to each 2.x release.
 
 Every agent installs from that ref, and every agent's up-to-date check reads it. Claude Code and Copilot CLI add agent-tools as a plugin marketplace pinned to that ref. When they update an existing install, they re-add the marketplace at that ref first.
