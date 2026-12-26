@@ -8,6 +8,8 @@
 // here is derived from inputs the debug command already has, which keeps
 // setConfig untouched and this logic pure / unit-testable.
 
+import { apiEnvSet } from "../envFlag.js";
+
 export interface CliOverride {
   // The CLI flag spelling (without leading dashes) as declared in
   // addRunOptions — e.g. "dry-run", "cache-dir", "logLevel".
@@ -167,7 +169,7 @@ export function collectProvenance(opts: {
   return {
     configPath: opts.configPath ?? null,
     docDetectiveConfigApplied: Boolean(env.DOC_DETECTIVE_CONFIG),
-    docDetectiveApiApplied: Boolean(env.DOC_DETECTIVE_API),
+    docDetectiveApiApplied: apiEnvSet(env),
     cliOverrides: collectCliOverrides(opts.args),
   };
 }

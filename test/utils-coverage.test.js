@@ -70,6 +70,7 @@ describe("utils.ts coverage", function () {
   const ENV_KEYS = [
     "DOC_DETECTIVE_DEBUG",
     "DOC_DETECTIVE_API",
+    "DOC_DETECTIVE_API_FILE",
     "DOC_DETECTIVE_CONFIG",
     "DOC_DETECTIVE_META",
   ];
@@ -928,6 +929,32 @@ describe("utils.ts coverage", function () {
         output.log,
         /Invalid DOC_DETECTIVE_API:\nmissing required key 'accountId'\.\nmissing required key 'token'\.\nmissing required key 'contextIds'\./
       );
+    });
+
+    it("reads the value when the file setting is blank", async function () {
+      const output = captureConsole(sandbox);
+      process.env.DOC_DETECTIVE_API = JSON.stringify({ url: "http://x" });
+      process.env.DOC_DETECTIVE_API_FILE = "  ";
+      sandbox.stub(process, "exit").throws(new Error("EXIT"));
+      await assert.rejects(getResolvedTestsFromEnv(), /EXIT/);
+      // It parsed the value (and found its missing keys), not a file named "  ".
+      assert.match(output.log, /missing required key 'accountId'/);
+    });
+
+    it("reads a non-blank file setting as written, spaces included", async function () {
+      const output = captureConsole(sandbox);
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-api-file-"));
+      try {
+        // A name with a trailing space is a different file from the trimmed one.
+        const file = path.join(dir, "api.json ");
+        fs.writeFileSync(file, JSON.stringify({ url: "http://x" }));
+        process.env.DOC_DETECTIVE_API_FILE = file;
+        sandbox.stub(process, "exit").throws(new Error("EXIT"));
+        await assert.rejects(getResolvedTestsFromEnv(), /EXIT/);
+        assert.match(output.log, /missing required key 'accountId'/);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     });
 
     it("exits(2) and logs when DOC_DETECTIVE_API is malformed JSON", async function () {

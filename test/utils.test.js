@@ -200,6 +200,38 @@ describe("Util tests", function () {
     }
   });
 
+  it("CLI setConfig warns about a deprecated env override, for runs that skip core setConfig", async function () {
+    this.timeout(5000);
+    const { resetEnvFlagWarnings, setEnvWarningSink, checkDeprecatedEnv } = await import("../dist/envFlag.js");
+    const name = "DOC_DETECTIVE_PTY_PROBE_TIMEOUT_MS";
+    const prev = process.env[name];
+    resetEnvFlagWarnings();
+    process.env[name] = "1000";
+    const written = [];
+    const origErr = console.error;
+    const origWrite = process.stderr.write;
+    console.error = (...a) => written.push(a.join(" "));
+    process.stderr.write = (chunk, ...rest) => (written.push(String(chunk)), true);
+    try {
+      await setConfig({ configPath: null, args: setArgs(["node", "x"]) });
+      console.error = origErr;
+      process.stderr.write = origWrite;
+      // The warning reached the user, not just the queue.
+      expect(written.join("")).to.include(`\`${name}\` is deprecated. Unset it to use the default.`);
+      // And it's marked warned, so a second check prints nothing.
+      const printed = [];
+      setEnvWarningSink((m) => printed.push(m));
+      checkDeprecatedEnv();
+      expect(printed).to.deep.equal([]);
+    } finally {
+      console.error = origErr;
+      process.stderr.write = origWrite;
+      if (prev === undefined) delete process.env[name];
+      else process.env[name] = prev;
+      resetEnvFlagWarnings();
+    }
+  });
+
   it("setConfig stores --test and --spec args on config.testFilter / config.specFilter", async function () {
     this.timeout(5000);
     const args1 = setArgs(["node", "runTests.js", "--test", "foo"]);
