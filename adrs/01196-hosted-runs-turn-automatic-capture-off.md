@@ -9,6 +9,9 @@ decision-makers: doc-detective maintainers
 Amends [ADR 00163](00163-doc-detective-platform-runner-entrypoint.md) and
 [ADR 01177](01177-capture-screenshots-and-recordings-by-default.md).
 
+[ADR 01306](01306-hosted-runs-upload-artifacts.md) supersedes the configuration-level override: a project config that sets
+`autoScreenshot` or `autoRecord` now keeps its value in hosted runs.
+
 ## Context and Problem Statement
 
 ADR 01177 turned `autoScreenshot` and `autoRecord` on by default. A local or CI run then leaves a screenshot after
