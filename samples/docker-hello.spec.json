@@ -1,4 +1,10 @@
 {
+  "runOn": [
+    {
+      "platforms": ["windows", "mac", "linux"],
+      "requires": "docker"
+    }
+  ],
   "tests": [
     {
       "steps": [

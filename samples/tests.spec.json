@@ -27,19 +27,18 @@
             "command": "echo",
             "args": [
               "$USER"
-            ],
-            "maxVariation": 0
+            ]
           }
         },
         {
           "checkLink": {
-            "url": "https://www.duckduckgo.com"
+            "url": "http://localhost:8092"
           }
         },
         {
           "httpRequest": {
             "method": "post",
-            "url": "https://reqres.in/api/users",
+            "url": "http://localhost:8092/api/users",
             "request": {
               "body": {
                 "name": "morpheus",
@@ -55,13 +54,12 @@
             "statusCodes": [
               200,
               201
-            ],
-            "maxVariation": 0
+            ]
           }
         },
         {
           "goTo": {
-            "url": "https://www.google.com"
+            "url": "http://localhost:8092/search.html"
           }
         },
         {
@@ -79,12 +77,12 @@
           }
         },
         {
-          "wait": 5000
+          "wait": 1000
         },
         {
           "screenshot": {
             "path": "screenshot.png",
-            "directory": "samples",
+            "directory": ".",
             "maxVariation": 0.05,
             "overwrite": "aboveVariation"
           }
