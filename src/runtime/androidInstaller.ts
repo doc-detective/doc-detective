@@ -10,7 +10,7 @@ import {
   type CacheDirContext,
 } from "./cacheDir.js";
 import { detectAndroidSdk, type AndroidSdk } from "./androidSdk.js";
-import { downloadFile, extractZip } from "./archiveUtils.js";
+import { downloadFile, extractZip, isStuckExtractorError } from "./archiveUtils.js";
 import type { Logger } from "./loader.js";
 
 // `doc-detective install android` — the ONE explicit, opt-in place where the
@@ -1143,30 +1143,56 @@ function realDetectCachedJavaHome(cacheJreRoot: string): string | null {
 async function realBootstrapJava(cacheJreRoot: string): Promise<string> {
   const url = jreDownloadUrl();
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-jre-"));
+  // An extractor that couldn't be stopped may still be writing, so its
+  // folders are left in place rather than deleted under it.
+  let stuck = false;
   try {
     const archive = path.join(tmpDir, jreArchiveFilename());
     await downloadFile(url, archive);
     fs.rmSync(cacheJreRoot, { recursive: true, force: true });
     fs.mkdirSync(cacheJreRoot, { recursive: true });
-    await extractZip(archive, cacheJreRoot);
-    const home = realDetectCachedJavaHome(cacheJreRoot);
-    if (!home) {
-      throw new Error("extracted JRE has no runnable java binary");
+    try {
+      await extractZip(archive, cacheJreRoot);
+      const home = realDetectCachedJavaHome(cacheJreRoot);
+      if (!home) {
+        throw new Error("extracted JRE has no runnable java binary");
+      }
+      return home;
+    } catch (error) {
+      stuck = isStuckExtractorError(error);
+      // A half-extracted JRE can still hold a java binary, which the next
+      // run would reuse as the cache. Keep failed output out of it.
+      if (!stuck) fs.rmSync(cacheJreRoot, { recursive: true, force: true });
+      else {
+        // A stuck extractor may still be writing, so don't delete under it.
+        // Move the folder aside instead, so the next run doesn't reuse a
+        // half-extracted JRE. If the move fails (Windows locks it), the
+        // folder stays where it is.
+        try {
+          fs.renameSync(cacheJreRoot, `${cacheJreRoot}.stuck-${Date.now()}`);
+        } catch {
+          // best effort
+        }
+      }
+      throw error;
     }
-    return home;
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    if (!stuck) fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 
 async function realBootstrap(url: string, destSdkRoot: string): Promise<void> {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-android-cli-"));
+  let stuck = false;
   try {
     const zipPath = path.join(tmpDir, "cmdline-tools.zip");
     await downloadFile(url, zipPath);
     const extractDir = path.join(tmpDir, "extracted");
     fs.mkdirSync(extractDir, { recursive: true });
-    await extractZip(zipPath, extractDir);
+    await extractZip(zipPath, extractDir).catch((error) => {
+      stuck = isStuckExtractorError(error);
+      throw error;
+    });
     // The archive holds a top-level `cmdline-tools/` directory.
     const inner = path.join(extractDir, "cmdline-tools");
     if (!fs.existsSync(inner)) {
@@ -1184,7 +1210,7 @@ async function realBootstrap(url: string, destSdkRoot: string): Promise<void> {
       fs.cpSync(inner, dest, { recursive: true });
     }
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    if (!stuck) fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 

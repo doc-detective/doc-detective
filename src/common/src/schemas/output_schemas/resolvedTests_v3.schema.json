@@ -29443,15 +29443,15 @@
                                         "anyOf": [
                                           {
                                             "title": "Go to URL (simple)",
-                                            "description": "Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.",
+                                            "description": "Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, an `about:` or `data:` URL such as `about:blank`, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.",
                                             "type": "string",
-                                            "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+                                            "pattern": "^(https?://|file://|about:|data:|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                             "transform": [
                                               "trim"
                                             ]
                                           },
                                           {
-                                            "description": "Navigate to an HTTP, HTTPS, or file URL.",
+                                            "description": "Navigate to an HTTP, HTTPS, file, `about:`, or `data:` URL.",
                                             "title": "Go to URL (detailed)",
                                             "allOf": [
                                               {
@@ -29688,9 +29688,9 @@
                                                   },
                                                   "url": {
                                                     "title": "Page URL",
-                                                    "description": "An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.",
+                                                    "description": "An absolute `http://`, `https://`, or `file://` URL, an `about:` or `data:` URL such as `about:blank`, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.",
                                                     "type": "string",
-                                                    "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+                                                    "pattern": "^(https?://|file://|about:|data:|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                                     "transform": [
                                                       "trim"
                                                     ]
@@ -30102,24 +30102,24 @@
                                             },
                                             "pageUrl": {
                                               "title": "Page URL",
-                                              "description": "An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.",
+                                              "description": "An absolute `http://`, `https://`, or `file://` URL, an `about:` or `data:` URL such as `about:blank`, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.",
                                               "type": "string",
-                                              "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+                                              "pattern": "^(https?://|file://|about:|data:|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                               "transform": [
                                                 "trim"
                                               ]
                                             },
                                             "string": {
                                               "title": "Go to URL (simple)",
-                                              "description": "Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.",
+                                              "description": "Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, an `about:` or `data:` URL such as `about:blank`, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.",
                                               "type": "string",
-                                              "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+                                              "pattern": "^(https?://|file://|about:|data:|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                               "transform": [
                                                 "trim"
                                               ]
                                             },
                                             "object": {
-                                              "description": "Navigate to an HTTP, HTTPS, or file URL.",
+                                              "description": "Navigate to an HTTP, HTTPS, file, `about:`, or `data:` URL.",
                                               "title": "Go to URL (detailed)",
                                               "allOf": [
                                                 {
@@ -30356,9 +30356,9 @@
                                                     },
                                                     "url": {
                                                       "title": "Page URL",
-                                                      "description": "An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.",
+                                                      "description": "An absolute `http://`, `https://`, or `file://` URL, an `about:` or `data:` URL such as `about:blank`, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.",
                                                       "type": "string",
-                                                      "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+                                                      "pattern": "^(https?://|file://|about:|data:|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                                       "transform": [
                                                         "trim"
                                                       ]
@@ -43507,6 +43507,41 @@
                                                             ]
                                                           }
                                                         }
+                                                      },
+                                                      {
+                                                        "title": "Crop by box",
+                                                        "type": "object",
+                                                        "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
+                                                        "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01316.",
+                                                        "additionalProperties": false,
+                                                        "required": [
+                                                          "x",
+                                                          "y",
+                                                          "width",
+                                                          "height"
+                                                        ],
+                                                        "properties": {
+                                                          "x": {
+                                                            "type": "number",
+                                                            "description": "Distance from the viewport's left edge to the box's left edge, in CSS pixels.",
+                                                            "minimum": 0
+                                                          },
+                                                          "y": {
+                                                            "type": "number",
+                                                            "description": "Distance from the viewport's top edge to the box's top edge, in CSS pixels.",
+                                                            "minimum": 0
+                                                          },
+                                                          "width": {
+                                                            "type": "number",
+                                                            "description": "Width of the box, in CSS pixels.",
+                                                            "exclusiveMinimum": 0
+                                                          },
+                                                          "height": {
+                                                            "type": "number",
+                                                            "description": "Height of the box, in CSS pixels.",
+                                                            "exclusiveMinimum": 0
+                                                          }
+                                                        }
                                                       }
                                                     ]
                                                   },
@@ -47668,6 +47703,41 @@
                                                               ]
                                                             }
                                                           }
+                                                        },
+                                                        {
+                                                          "title": "Crop by box",
+                                                          "type": "object",
+                                                          "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
+                                                          "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01316.",
+                                                          "additionalProperties": false,
+                                                          "required": [
+                                                            "x",
+                                                            "y",
+                                                            "width",
+                                                            "height"
+                                                          ],
+                                                          "properties": {
+                                                            "x": {
+                                                              "type": "number",
+                                                              "description": "Distance from the viewport's left edge to the box's left edge, in CSS pixels.",
+                                                              "minimum": 0
+                                                            },
+                                                            "y": {
+                                                              "type": "number",
+                                                              "description": "Distance from the viewport's top edge to the box's top edge, in CSS pixels.",
+                                                              "minimum": 0
+                                                            },
+                                                            "width": {
+                                                              "type": "number",
+                                                              "description": "Width of the box, in CSS pixels.",
+                                                              "exclusiveMinimum": 0
+                                                            },
+                                                            "height": {
+                                                              "type": "number",
+                                                              "description": "Height of the box, in CSS pixels.",
+                                                              "exclusiveMinimum": 0
+                                                            }
+                                                          }
                                                         }
                                                       ]
                                                     },
@@ -51813,6 +51883,41 @@
                                                           ]
                                                         }
                                                       }
+                                                    },
+                                                    {
+                                                      "title": "Crop by box",
+                                                      "type": "object",
+                                                      "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
+                                                      "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01316.",
+                                                      "additionalProperties": false,
+                                                      "required": [
+                                                        "x",
+                                                        "y",
+                                                        "width",
+                                                        "height"
+                                                      ],
+                                                      "properties": {
+                                                        "x": {
+                                                          "type": "number",
+                                                          "description": "Distance from the viewport's left edge to the box's left edge, in CSS pixels.",
+                                                          "minimum": 0
+                                                        },
+                                                        "y": {
+                                                          "type": "number",
+                                                          "description": "Distance from the viewport's top edge to the box's top edge, in CSS pixels.",
+                                                          "minimum": 0
+                                                        },
+                                                        "width": {
+                                                          "type": "number",
+                                                          "description": "Width of the box, in CSS pixels.",
+                                                          "exclusiveMinimum": 0
+                                                        },
+                                                        "height": {
+                                                          "type": "number",
+                                                          "description": "Height of the box, in CSS pixels.",
+                                                          "exclusiveMinimum": 0
+                                                        }
+                                                      }
                                                     }
                                                   ]
                                                 },
@@ -55620,6 +55725,41 @@
                                                 }
                                               }
                                             },
+                                            "crop_box": {
+                                              "title": "Crop by box",
+                                              "type": "object",
+                                              "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
+                                              "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01316.",
+                                              "additionalProperties": false,
+                                              "required": [
+                                                "x",
+                                                "y",
+                                                "width",
+                                                "height"
+                                              ],
+                                              "properties": {
+                                                "x": {
+                                                  "type": "number",
+                                                  "description": "Distance from the viewport's left edge to the box's left edge, in CSS pixels.",
+                                                  "minimum": 0
+                                                },
+                                                "y": {
+                                                  "type": "number",
+                                                  "description": "Distance from the viewport's top edge to the box's top edge, in CSS pixels.",
+                                                  "minimum": 0
+                                                },
+                                                "width": {
+                                                  "type": "number",
+                                                  "description": "Width of the box, in CSS pixels.",
+                                                  "exclusiveMinimum": 0
+                                                },
+                                                "height": {
+                                                  "type": "number",
+                                                  "description": "Height of the box, in CSS pixels.",
+                                                  "exclusiveMinimum": 0
+                                                }
+                                              }
+                                            },
                                             "padding": {
                                               "type": "object",
                                               "additionalProperties": false,
@@ -55686,6 +55826,15 @@
                                                 "bottom": 0,
                                                 "left": 0
                                               }
+                                            }
+                                          },
+                                          {
+                                            "path": "top-left.png",
+                                            "crop": {
+                                              "x": 0,
+                                              "y": 0,
+                                              "width": 200,
+                                              "height": 200
                                             }
                                           },
                                           {
@@ -101866,15 +102015,15 @@
                                               "anyOf": [
                                                 {
                                                   "title": "Go to URL (simple)",
-                                                  "description": "Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.",
+                                                  "description": "Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, an `about:` or `data:` URL such as `about:blank`, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.",
                                                   "type": "string",
-                                                  "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+                                                  "pattern": "^(https?://|file://|about:|data:|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                                   "transform": [
                                                     "trim"
                                                   ]
                                                 },
                                                 {
-                                                  "description": "Navigate to an HTTP, HTTPS, or file URL.",
+                                                  "description": "Navigate to an HTTP, HTTPS, file, `about:`, or `data:` URL.",
                                                   "title": "Go to URL (detailed)",
                                                   "allOf": [
                                                     {
@@ -102111,9 +102260,9 @@
                                                         },
                                                         "url": {
                                                           "title": "Page URL",
-                                                          "description": "An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.",
+                                                          "description": "An absolute `http://`, `https://`, or `file://` URL, an `about:` or `data:` URL such as `about:blank`, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.",
                                                           "type": "string",
-                                                          "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+                                                          "pattern": "^(https?://|file://|about:|data:|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                                           "transform": [
                                                             "trim"
                                                           ]
@@ -102525,24 +102674,24 @@
                                                   },
                                                   "pageUrl": {
                                                     "title": "Page URL",
-                                                    "description": "An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.",
+                                                    "description": "An absolute `http://`, `https://`, or `file://` URL, an `about:` or `data:` URL such as `about:blank`, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.",
                                                     "type": "string",
-                                                    "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+                                                    "pattern": "^(https?://|file://|about:|data:|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                                     "transform": [
                                                       "trim"
                                                     ]
                                                   },
                                                   "string": {
                                                     "title": "Go to URL (simple)",
-                                                    "description": "Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.",
+                                                    "description": "Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, an `about:` or `data:` URL such as `about:blank`, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.",
                                                     "type": "string",
-                                                    "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+                                                    "pattern": "^(https?://|file://|about:|data:|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                                     "transform": [
                                                       "trim"
                                                     ]
                                                   },
                                                   "object": {
-                                                    "description": "Navigate to an HTTP, HTTPS, or file URL.",
+                                                    "description": "Navigate to an HTTP, HTTPS, file, `about:`, or `data:` URL.",
                                                     "title": "Go to URL (detailed)",
                                                     "allOf": [
                                                       {
@@ -102779,9 +102928,9 @@
                                                           },
                                                           "url": {
                                                             "title": "Page URL",
-                                                            "description": "An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.",
+                                                            "description": "An absolute `http://`, `https://`, or `file://` URL, an `about:` or `data:` URL such as `about:blank`, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.",
                                                             "type": "string",
-                                                            "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+                                                            "pattern": "^(https?://|file://|about:|data:|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                                             "transform": [
                                                               "trim"
                                                             ]
@@ -115930,6 +116079,41 @@
                                                                   ]
                                                                 }
                                                               }
+                                                            },
+                                                            {
+                                                              "title": "Crop by box",
+                                                              "type": "object",
+                                                              "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
+                                                              "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01316.",
+                                                              "additionalProperties": false,
+                                                              "required": [
+                                                                "x",
+                                                                "y",
+                                                                "width",
+                                                                "height"
+                                                              ],
+                                                              "properties": {
+                                                                "x": {
+                                                                  "type": "number",
+                                                                  "description": "Distance from the viewport's left edge to the box's left edge, in CSS pixels.",
+                                                                  "minimum": 0
+                                                                },
+                                                                "y": {
+                                                                  "type": "number",
+                                                                  "description": "Distance from the viewport's top edge to the box's top edge, in CSS pixels.",
+                                                                  "minimum": 0
+                                                                },
+                                                                "width": {
+                                                                  "type": "number",
+                                                                  "description": "Width of the box, in CSS pixels.",
+                                                                  "exclusiveMinimum": 0
+                                                                },
+                                                                "height": {
+                                                                  "type": "number",
+                                                                  "description": "Height of the box, in CSS pixels.",
+                                                                  "exclusiveMinimum": 0
+                                                                }
+                                                              }
                                                             }
                                                           ]
                                                         },
@@ -120091,6 +120275,41 @@
                                                                     ]
                                                                   }
                                                                 }
+                                                              },
+                                                              {
+                                                                "title": "Crop by box",
+                                                                "type": "object",
+                                                                "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
+                                                                "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01316.",
+                                                                "additionalProperties": false,
+                                                                "required": [
+                                                                  "x",
+                                                                  "y",
+                                                                  "width",
+                                                                  "height"
+                                                                ],
+                                                                "properties": {
+                                                                  "x": {
+                                                                    "type": "number",
+                                                                    "description": "Distance from the viewport's left edge to the box's left edge, in CSS pixels.",
+                                                                    "minimum": 0
+                                                                  },
+                                                                  "y": {
+                                                                    "type": "number",
+                                                                    "description": "Distance from the viewport's top edge to the box's top edge, in CSS pixels.",
+                                                                    "minimum": 0
+                                                                  },
+                                                                  "width": {
+                                                                    "type": "number",
+                                                                    "description": "Width of the box, in CSS pixels.",
+                                                                    "exclusiveMinimum": 0
+                                                                  },
+                                                                  "height": {
+                                                                    "type": "number",
+                                                                    "description": "Height of the box, in CSS pixels.",
+                                                                    "exclusiveMinimum": 0
+                                                                  }
+                                                                }
                                                               }
                                                             ]
                                                           },
@@ -124236,6 +124455,41 @@
                                                                 ]
                                                               }
                                                             }
+                                                          },
+                                                          {
+                                                            "title": "Crop by box",
+                                                            "type": "object",
+                                                            "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
+                                                            "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01316.",
+                                                            "additionalProperties": false,
+                                                            "required": [
+                                                              "x",
+                                                              "y",
+                                                              "width",
+                                                              "height"
+                                                            ],
+                                                            "properties": {
+                                                              "x": {
+                                                                "type": "number",
+                                                                "description": "Distance from the viewport's left edge to the box's left edge, in CSS pixels.",
+                                                                "minimum": 0
+                                                              },
+                                                              "y": {
+                                                                "type": "number",
+                                                                "description": "Distance from the viewport's top edge to the box's top edge, in CSS pixels.",
+                                                                "minimum": 0
+                                                              },
+                                                              "width": {
+                                                                "type": "number",
+                                                                "description": "Width of the box, in CSS pixels.",
+                                                                "exclusiveMinimum": 0
+                                                              },
+                                                              "height": {
+                                                                "type": "number",
+                                                                "description": "Height of the box, in CSS pixels.",
+                                                                "exclusiveMinimum": 0
+                                                              }
+                                                            }
                                                           }
                                                         ]
                                                       },
@@ -128043,6 +128297,41 @@
                                                       }
                                                     }
                                                   },
+                                                  "crop_box": {
+                                                    "title": "Crop by box",
+                                                    "type": "object",
+                                                    "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
+                                                    "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01316.",
+                                                    "additionalProperties": false,
+                                                    "required": [
+                                                      "x",
+                                                      "y",
+                                                      "width",
+                                                      "height"
+                                                    ],
+                                                    "properties": {
+                                                      "x": {
+                                                        "type": "number",
+                                                        "description": "Distance from the viewport's left edge to the box's left edge, in CSS pixels.",
+                                                        "minimum": 0
+                                                      },
+                                                      "y": {
+                                                        "type": "number",
+                                                        "description": "Distance from the viewport's top edge to the box's top edge, in CSS pixels.",
+                                                        "minimum": 0
+                                                      },
+                                                      "width": {
+                                                        "type": "number",
+                                                        "description": "Width of the box, in CSS pixels.",
+                                                        "exclusiveMinimum": 0
+                                                      },
+                                                      "height": {
+                                                        "type": "number",
+                                                        "description": "Height of the box, in CSS pixels.",
+                                                        "exclusiveMinimum": 0
+                                                      }
+                                                    }
+                                                  },
                                                   "padding": {
                                                     "type": "object",
                                                     "additionalProperties": false,
@@ -128109,6 +128398,15 @@
                                                       "bottom": 0,
                                                       "left": 0
                                                     }
+                                                  }
+                                                },
+                                                {
+                                                  "path": "top-left.png",
+                                                  "crop": {
+                                                    "x": 0,
+                                                    "y": 0,
+                                                    "width": 200,
+                                                    "height": 200
                                                   }
                                                 },
                                                 {

@@ -3406,7 +3406,7 @@
           },
           "pageUrl": {
             "type": "string",
-            "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+            "pattern": "^(https?://|file://|about:|data:|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
             "transform": [
               "trim"
             ]
@@ -6913,6 +6913,9 @@
                   },
                   {
                     "$ref": "screenshot_v3.nodefaults.schema.json#/components/schemas/crop_element"
+                  },
+                  {
+                    "$ref": "screenshot_v3.nodefaults.schema.json#/components/schemas/crop_box"
                   }
                 ]
               },
@@ -7059,6 +7062,34 @@
                     "$ref": "screenshot_v3.nodefaults.schema.json#/components/schemas/padding"
                   }
                 ]
+              }
+            }
+          },
+          "crop_box": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "x",
+              "y",
+              "width",
+              "height"
+            ],
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": 0
+              },
+              "y": {
+                "type": "number",
+                "minimum": 0
+              },
+              "width": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "height": {
+                "type": "number",
+                "exclusiveMinimum": 0
               }
             }
           },
@@ -13419,7 +13450,7 @@
           },
           "pageUrl": {
             "type": "string",
-            "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+            "pattern": "^(https?://|file://|about:|data:|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
             "transform": [
               "trim"
             ]
@@ -16879,6 +16910,9 @@
                   },
                   {
                     "$ref": "screenshot_v3.nodefaults.schema.json#/components/schemas/crop_element"
+                  },
+                  {
+                    "$ref": "screenshot_v3.nodefaults.schema.json#/components/schemas/crop_box"
                   }
                 ]
               },
@@ -17025,6 +17059,34 @@
                     "$ref": "screenshot_v3.nodefaults.schema.json#/components/schemas/padding"
                   }
                 ]
+              }
+            }
+          },
+          "crop_box": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "x",
+              "y",
+              "width",
+              "height"
+            ],
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": 0
+              },
+              "y": {
+                "type": "number",
+                "minimum": 0
+              },
+              "width": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "height": {
+                "type": "number",
+                "exclusiveMinimum": 0
               }
             }
           },

@@ -8,7 +8,7 @@ The `goTo` action navigates the browser to a specified URL. This is typically us
 
 You can specify the target URL directly as a string, or use an object for more options:
 
-- **String Shorthand:** Provide the URL directly as the value for the `goTo` key. Use an absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with a variable, such as `$BASE_URL/docs` or a [`$$matrix.<key>`](/docs/test-docs/platforms-and-browsers#run-once-per-value-with-matrix) reference. Doc Detective joins a path to the global `origin` from the configuration.
+- **String Shorthand:** Provide the URL directly as the value for the `goTo` key. Use an absolute `http://`, `https://`, `file://`, `about:`, or `data:` URL, a path that starts with one `/`, or a value that starts with a variable, such as `$BASE_URL/docs` or a [`$$matrix.<key>`](/docs/test-docs/platforms-and-browsers#run-once-per-value-with-matrix) reference. Doc Detective joins a path to the global `origin` from the configuration.
 - **Object Format:** Use an object with the following properties:
   - `url`: (Required) The URL to navigate to, in the same forms.
   - `origin`: (Optional) Protocol and domain prepended to `url` when `url` is a path. Overrides the global `origin` if set.
@@ -132,6 +132,34 @@ An absolute path only works on machines that have the file at that path. Take th
   ]
 }
 ```
+
+### Open a blank page or inline content
+
+`goTo` opens `about:` and `data:` URLs as written. Use `about:blank` to clear a tab between steps, or a `data:` URL to load a small page without a server. `checkLink` and `httpRequest` don't take these URLs.
+
+```json
+{
+  "tests": [
+    {
+      "steps": [
+        {
+          "description": "Clear the tab.",
+          "goTo": "about:blank"
+        },
+        {
+          "description": "Load a one-line page.",
+          "goTo": "data:text/html,<h1>Welcome</h1>"
+        },
+        {
+          "find": "Welcome"
+        }
+      ]
+    }
+  ]
+}
+```
+
+Other schemes without `//`, such as `blob:`, `view-source:`, and `javascript:`, aren't valid `goTo` URLs.
 
 ## Query parameters
 
