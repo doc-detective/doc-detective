@@ -25,6 +25,7 @@ import {
   appendQueryParams,
   computeSettleCeiling,
   redactUrlForOutput,
+  locationForOutput,
   privateAddressOf,
   sanitizeFilesystemName,
   compileFilter,
@@ -313,6 +314,15 @@ describe("core/utils coverage", function () {
       const out = appendQueryParams("http://x/y?&%E0%A4%A=v", { a: "1" });
       assert.ok(out.includes("%E0%A4%A=v"));
       assert.ok(out.endsWith("a=1"));
+    });
+  });
+
+  describe("locationForOutput", function () {
+    it("redacts a URL, and prints a local path whole and absolute", function () {
+      assert.equal(locationForOutput("https://host/api.yaml?token=s3cr3t"), redactUrlForOutput("https://host/api.yaml?token=s3cr3t"));
+      // `#` and `?` are part of a file name, not a fragment or query.
+      assert.equal(locationForOutput("specs/a#b?.yaml"), path.resolve("specs/a#b?.yaml"));
+      assert.equal(locationForOutput("C:\\Repo\\api.yaml"), path.resolve("C:\\Repo\\api.yaml"));
     });
   });
 

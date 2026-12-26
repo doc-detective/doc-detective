@@ -251,7 +251,7 @@ describe("typeKeys desktop app surfaces (unchanged behavior)", function () {
       appSession: makeDesktopSession(),
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Special key tokens/);
+    assert.match(result.description, /special key tokens/);
     assert.match(result.description, /mobile-only/);
   });
 
@@ -356,7 +356,7 @@ describe("typeKeys desktop app surfaces (unchanged behavior)", function () {
     assert.equal(result.status, "FAIL");
     assert.equal(
       result.description,
-      "Special key tokens ($F11$) aren't supported on Windows/macOS app surfaces yet — the device key vocabulary is mobile-only in this phase, except `$ENTER$`, `$TAB$`, `$ESCAPE$`, `$DELETE$`, and `$BACKSPACE$` on Windows and macOS."
+      "Couldn't type keys, because special key tokens (`$F11$`) aren't supported on Windows or macOS app surfaces yet. Those surfaces accept only `$ENTER$`, `$TAB$`, `$ESCAPE$`, `$DELETE$`, and `$BACKSPACE$`; the rest of the device key vocabulary is mobile-only."
     );
   });
 
@@ -374,7 +374,7 @@ describe("typeKeys desktop app surfaces (unchanged behavior)", function () {
       appSession: makeDesktopSession(),
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Special key tokens/);
+    assert.match(result.description, /special key tokens/);
   });
 
   it("still requires element criteria for plain text", async function () {

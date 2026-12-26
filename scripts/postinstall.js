@@ -216,7 +216,7 @@ function envFlag(name, env = process.env) {
   if (value && !warnedFlags.has(name)) {
     warnedFlags.add(name);
     console.error(
-      `Warning: Ignoring \`${name}\`=${JSON.stringify(env[name])}. Use 1, true, yes, or on, or 0, false, no, or off.`
+      `Warning: Ignoring \`${name}\`=${JSON.stringify(env[name])}. Use \`1\`, \`true\`, \`yes\`, or \`on\`, or \`0\`, \`false\`, \`no\`, or \`off\`.`
     );
   }
   return undefined;
@@ -267,7 +267,7 @@ async function maybeInstallRuntime() {
 
   console.log(
     "doc-detective: installing runtime + browsers " +
-      "(set DOC_DETECTIVE_AUTOINSTALL=0 to skip)…"
+      "(set `DOC_DETECTIVE_AUTOINSTALL=0` to skip)…"
   );
 
   const captured = [];
@@ -338,9 +338,9 @@ async function maybeInstallRuntime() {
 
   if (timedOut) {
     console.error(
-      `doc-detective: runtime pre-warm timed out after ${Math.round(
+      `doc-detective: Couldn't pre-install the runtime: it timed out after ${Math.round(
         RUNTIME_INSTALL_TIMEOUT_MS / 1000
-      )}s; heavy deps will install on first use, or run \`doc-detective install all\`.`
+      )}s. Heavy dependencies install on first use, or run \`doc-detective install all\`.`
     );
     // A killed `install all` can leave orphaned npm grandchildren that keep the
     // event loop alive and freeze the parent `npm install` (the same hazard the
@@ -355,9 +355,9 @@ async function maybeInstallRuntime() {
 
   const tail = captured.filter((l) => !isNpmNoiseLine(l)).slice(-20);
   console.error(
-    "doc-detective: runtime install did not complete " +
-      (signal ? `(signal ${signal})` : `(exit ${code})`) +
-      ". Assets will install on first use, or run `doc-detective install all`."
+    "doc-detective: Couldn't pre-install the runtime: `doc-detective install all` " +
+      (signal ? `stopped on signal ${signal}` : `exited with code ${code}`) +
+      ". Assets install on first use, or run `doc-detective install all`."
   );
   if (tail.length) console.error(tail.map((l) => "  " + l).join("\n"));
 }
@@ -525,7 +525,7 @@ async function maybePromptInstallAgents() {
   }
   if (!proceed) {
     console.log(
-      "Skipped. Run `npx doc-detective install agents` later to install."
+      "Skipped: you declined. Run `npx doc-detective install agents` later to install."
     );
     return;
   }
@@ -550,9 +550,9 @@ async function maybePromptInstallAgents() {
     child.on("error", () => resolve({ code: 1, signal: null }));
   });
   if (signal || (code !== null && code !== 0)) {
-    const reason = signal ? `due to signal ${signal}` : `with code ${code}`;
+    const reason = signal ? `stopped on signal ${signal}` : `exited with code ${code}`;
     console.log(
-      `\ndoc-detective install agents exited ${reason}. ` +
+      `\nCouldn't install the agent tools: \`doc-detective install agents\` ${reason}. ` +
         "You can retry with `npx doc-detective install agents`."
     );
   }

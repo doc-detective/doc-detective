@@ -104,7 +104,7 @@ describe("findElement app-surface branch", function () {
       driver: undefined,
       appSession,
     });
-    assert.match(subEffect.description, /sub-effects aren't supported/);
+    assert.match(subEffect.description, /app surfaces don't support `moveTo` or `type`/);
 
     const unknown = await findElement({
       config: {},
@@ -112,7 +112,7 @@ describe("findElement app-surface branch", function () {
       driver: undefined,
       appSession,
     });
-    assert.match(unknown.description, /No app surface named "ghost"/);
+    assert.match(unknown.description, /Couldn't find an open app surface named `ghost`/);
   });
 });
 
@@ -375,7 +375,7 @@ describe("app window selectors: find/type wiring (ADR 01036)", function () {
       appSession,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /No app window matched/);
+    assert.match(result.description, /Couldn't find an app window matching/);
   });
 
   it("mac: find scopes the locator under the selected window element", async function () {
@@ -447,7 +447,7 @@ describe("app window selectors: find/type wiring (ADR 01036)", function () {
       appSession,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /single-window/);
+    assert.match(result.description, /have a single window/);
   });
 
   it("windows: type honors a window selector (was silently ignored)", async function () {
@@ -513,7 +513,7 @@ describe("app window selectors: find/type wiring (ADR 01036)", function () {
       appSession,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /single-window/);
+    assert.match(result.description, /have a single window/);
   });
 });
 
@@ -623,7 +623,7 @@ describe("typeKeys app-surface branch", function () {
       driver: undefined,
       appSession,
     });
-    assert.match(tokens.description, /Special key tokens/);
+    assert.match(tokens.description, /special key tokens/);
 
     const noCriteria = await typeKeys({
       config: {},
@@ -780,7 +780,7 @@ describe("saveScreenshot app-surface branch", function () {
       appSession,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /single-window/);
+    assert.match(result.description, /have a single window/);
   });
 
   it("fails on unknown app refs", async function () {
@@ -793,7 +793,7 @@ describe("saveScreenshot app-surface branch", function () {
       driver: undefined,
       appSession,
     });
-    assert.match(unknown.description, /No app surface named "ghost"/);
+    assert.match(unknown.description, /Couldn't find an open app surface named `ghost`/);
   });
 
   it("fails with the unified guidance when nothing is active to capture", async function () {
@@ -809,7 +809,7 @@ describe("saveScreenshot app-surface branch", function () {
       appSession,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /No active surface to act on/);
+    assert.match(result.description, /Couldn't find a surface to act on/);
     assert.match(result.description, /startSurface/);
 
     // Same guard must fire BEFORE the crop path dereferences the missing
@@ -827,7 +827,7 @@ describe("saveScreenshot app-surface branch", function () {
       appSession,
     });
     assert.equal(withCrop.status, "FAIL");
-    assert.match(withCrop.description, /No active surface to act on/);
+    assert.match(withCrop.description, /Couldn't find a surface to act on/);
   });
 });
 
@@ -959,7 +959,7 @@ describe("closeSurface app-surface branch", function () {
       appSession,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Refusing to close the last window/);
+    assert.match(result.description, /Couldn't close the last window/);
     assert.equal(appSession.surfaces.size, 1);
   });
 
@@ -999,6 +999,6 @@ describe("closeSurface app-surface branch", function () {
       appSession,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /single-window/);
+    assert.match(result.description, /have a single window/);
   });
 });

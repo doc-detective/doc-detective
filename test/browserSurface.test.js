@@ -621,7 +621,7 @@ describe("browserSurface: resolveCloseTargets", function () {
     await syncHandles(driver);
     const res = await resolveCloseTargets(driver, parseSurfaceRef({ browser: "firefox", tab: -1 }));
     assert.equal(res.ok, false);
-    assert.match(res.message, /is not open in this context/);
+    assert.match(res.message, /Couldn't find an open `[^`]+` browser in this context/);
   });
 });
 

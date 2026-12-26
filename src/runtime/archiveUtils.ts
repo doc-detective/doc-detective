@@ -7,6 +7,7 @@ import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { redactUrlForOutput } from "../core/portable/redactUrl.js";
 
 // The tar to spawn. On Windows, name System32 bsdtar by absolute path: Git for
 // Windows' GNU tar is usually first on PATH and reads the `C:` in an absolute
@@ -76,7 +77,7 @@ export async function downloadFile(
   dest: string,
   redirects = 0
 ): Promise<void> {
-  if (redirects > 10) throw new Error(`too many redirects fetching ${url}`);
+  if (redirects > 10) throw new Error(`Couldn't download ${redactUrlForOutput(url)}: it redirected more than 10 times.`);
   await new Promise<void>((resolve, reject) => {
     const req = https.get(url, (res) => {
       const status = res.statusCode ?? 0;
@@ -90,7 +91,7 @@ export async function downloadFile(
       }
       if (status !== 200) {
         res.resume();
-        reject(new Error(`download failed (HTTP ${status}) for ${url}`));
+        reject(new Error(`Couldn't download ${redactUrlForOutput(url)}: the server answered HTTP ${status}.`));
         return;
       }
       const file = fs.createWriteStream(dest);
@@ -104,7 +105,7 @@ export async function downloadFile(
       });
     });
     req.setTimeout(60000, () =>
-      req.destroy(new Error(`download timed out: ${url}`))
+      req.destroy(new Error(`Couldn't download ${redactUrlForOutput(url)}: the connection timed out.`))
     );
     req.on("error", reject);
   });
@@ -169,7 +170,7 @@ export async function runExtractor(
       else if (code === 0) resolve();
       else
         reject(
-          new Error(`${cmd} exited with code ${code}: ${stderr.slice(0, 500)}`)
+          new Error(`\`${cmd}\` exited with code ${code}: ${stderr.slice(0, 500).trim()}`)
         );
     });
   });
@@ -205,7 +206,7 @@ export async function extractZip(
     }
   }
   throw new Error(
-    `couldn't extract ${zipPath}: no working zip extractor found (${lastError?.message ?? lastError})`
+    `Couldn't extract ${zipPath}: no zip extractor worked. The last one said: ${lastError?.message ?? lastError}`
   );
 }
 /* c8 ignore stop */

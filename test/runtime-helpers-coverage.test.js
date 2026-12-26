@@ -136,7 +136,7 @@ describe("runtime helpers extra coverage", function () {
         });
       } catch (err) {
         threw = true;
-        expect(String(err.message)).to.match(/Unable to determine browser platform/);
+        expect(String(err.message)).to.match(/^Couldn't install `chrome`: `@puppeteer\/browsers` doesn't recognize /);
       }
       expect(threw).to.equal(true);
     });
@@ -252,7 +252,7 @@ describe("runtime helpers extra coverage", function () {
         });
       } catch (err) {
         threw = true;
-        expect(String(err.message)).to.match(/non-functional after a reinstall/);
+        expect(String(err.message)).to.match(/Couldn't validate `chromedriver` .* after a reinstall/);
       }
       expect(threw).to.equal(true);
     });
@@ -759,7 +759,7 @@ describe("runtime helpers extra coverage", function () {
           "cache-dir": tmpRoot,
           cacheDir: tmpRoot,
         });
-        expect(errors.some((m) => /Unknown runtime package/.test(m))).to.equal(true);
+        expect(errors.some((m) => /Couldn't install unknown runtime packages/.test(m))).to.equal(true);
         expect(process.exitCode).to.equal(2);
       } finally {
         errStub.restore();
@@ -865,7 +865,7 @@ describe("runtime helpers extra coverage", function () {
           "cache-dir": tmpRoot,
           cacheDir: tmpRoot,
         });
-        expect(errors.some((m) => /Unknown runtime package/.test(m))).to.equal(true);
+        expect(errors.some((m) => /Couldn't install unknown runtime packages/.test(m))).to.equal(true);
       } finally {
         errStub.restore();
         logStub.restore();

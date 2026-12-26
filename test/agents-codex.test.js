@@ -168,7 +168,7 @@ describe("fetchAgentToolsZip", function () {
           get: async () => ({ data: buildFakeZipBuffer("v2") }),
           mkdtempSync: () => { throw Object.assign(new Error("EACCES: permission denied, mkdtemp"), { code: "EACCES" }); },
         }),
-        { message: `Couldn't create a temporary folder for the agent tools in ${os.tmpdir()}: permission was denied.` }
+        { message: `Couldn't create a temporary folder for the agent tools in \`${os.tmpdir()}\`: permission was denied.` }
       );
     });
   });

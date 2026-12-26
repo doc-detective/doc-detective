@@ -27,7 +27,7 @@ async function wait({ step, driver, signal }: { config?: any; step: any; driver?
   // Only a valid string reaches here: a $VAR that substitution left in place.
   if (typeof duration !== "number") {
     result.status = "FAIL";
-    result.description = `Couldn't wait: the variable '${duration}' in \`wait\` isn't set. Set it to a number of milliseconds.`;
+    result.description = `Couldn't wait: the variable \`${duration}\` in \`wait\` isn't set. Set it to a number of milliseconds.`;
     return result;
   }
 
@@ -46,7 +46,7 @@ async function wait({ step, driver, signal }: { config?: any; step: any; driver?
   } catch (error: any) {
     // FAIL: Error waiting
     result.status = "FAIL";
-    result.description = `Couldn't wait. ${error.message}`;
+    result.description = `Couldn't wait: ${error.message}`;
     return result;
   }
 

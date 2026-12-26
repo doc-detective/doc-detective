@@ -180,7 +180,7 @@ export class OpenCodeAdapter implements AgentAdapter {
     if (isInstalled && !opts.force && (isUpToDate || latestUnknown)) {
       if (latestUnknown) {
         opts.logger(
-          "OpenCode is already installed, but the latest-version check failed; skipping reinstall. Use --force to reinstall anyway.",
+          "Couldn't check for the latest OpenCode tools version, so Doc Detective kept the existing installation. Use `--force` to reinstall anyway.",
           "info"
         );
       }
@@ -213,7 +213,7 @@ export class OpenCodeAdapter implements AgentAdapter {
       const pluginSrc = path.join(fetched.tempDir, "plugins", "doc-detective");
       if (!this.deps.existsSync(pluginSrc)) {
         throw new Error(
-          `Fetched agent-tools archive has no plugins/doc-detective/ directory at ${pluginSrc}.`
+          `the fetched agent-tools archive has no \`plugins/doc-detective/\` directory at ${pluginSrc}`
         );
       }
 
@@ -229,7 +229,7 @@ export class OpenCodeAdapter implements AgentAdapter {
       const skillsDst = path.join(root, "skills");
       if (!this.deps.existsSync(skillsSrc)) {
         throw new Error(
-          `Fetched agent-tools archive has no plugins/doc-detective/skills/ directory at ${skillsSrc}.`
+          `the fetched agent-tools archive has no \`plugins/doc-detective/skills/\` directory at ${skillsSrc}`
         );
       }
       const names = (this.deps.readdirSync?.(skillsSrc) ?? []).filter((n) =>
@@ -237,7 +237,7 @@ export class OpenCodeAdapter implements AgentAdapter {
       );
       if (names.length === 0) {
         throw new Error(
-          "Fetched agent-tools archive has no OpenCode doc-detective-* skills to install."
+          "the fetched agent-tools archive has no OpenCode `doc-detective-*` skills to install"
         );
       }
       this.mkdirp(skillsDst);
@@ -265,7 +265,7 @@ export class OpenCodeAdapter implements AgentAdapter {
       const pluginFileSrc = path.join(pluginSrc, "opencode-plugin.mjs");
       if (!this.deps.existsSync(pluginFileSrc)) {
         throw new Error(
-          `Fetched agent-tools archive has no OpenCode plugin file at ${pluginFileSrc}.`
+          `the fetched agent-tools archive has no OpenCode plugin file at ${pluginFileSrc}`
         );
       }
       const pluginFileDst = path.join(root, "plugins", "opencode-plugin.mjs");
@@ -322,7 +322,7 @@ export class OpenCodeAdapter implements AgentAdapter {
       };
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
-      throw new Error(`Failed to install OpenCode tools from GitHub: ${reason}`);
+      throw new Error(`Couldn't install the OpenCode tools from GitHub: ${reason.replace(/\.$/, "")}.`);
     } finally {
       // Only clean up the fetched tempDir when the fetcher reports ownership.
       // Tests that inject a pre-populated source tree set `owned: false`.

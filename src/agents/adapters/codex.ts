@@ -178,7 +178,7 @@ export class CodexAdapter implements AgentAdapter {
     if (isInstalled && !opts.force && (isUpToDate || latestUnknown)) {
       if (latestUnknown) {
         opts.logger(
-          "Unable to determine the latest Codex skills version; keeping the existing installation. Re-run with --force to refresh explicitly.",
+          "Couldn't check for the latest Codex skills version, so Doc Detective kept the existing installation. Re-run with `--force` to refresh it.",
           "info"
         );
       }
@@ -210,7 +210,7 @@ export class CodexAdapter implements AgentAdapter {
       const sourceSkills = path.join(fetched.tempDir, "skills");
       if (!this.deps.existsSync(sourceSkills)) {
         throw new Error(
-          `Fetched agent-tools archive has no skills/ directory at ${sourceSkills}.`
+          `the fetched agent-tools archive has no \`skills/\` directory at ${sourceSkills}`
         );
       }
       const sourceNames = (this.deps.readdirSync?.(sourceSkills) ?? []).filter(
@@ -218,7 +218,7 @@ export class CodexAdapter implements AgentAdapter {
       );
       if (sourceNames.length === 0) {
         throw new Error(
-          "Fetched agent-tools archive has no doc-detective-* skills to install."
+          "the fetched agent-tools archive has no `doc-detective-*` skills to install"
         );
       }
 
@@ -271,7 +271,7 @@ export class CodexAdapter implements AgentAdapter {
       };
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
-      throw new Error(`Failed to install Codex skills from GitHub: ${reason}`);
+      throw new Error(`Couldn't install the Codex skills from GitHub: ${reason.replace(/\.$/, "")}.`);
     } finally {
       // Only clean up the fetched tempDir when the fetcher reports ownership.
       // Tests that point at a pre-populated source tree set `owned: false` so

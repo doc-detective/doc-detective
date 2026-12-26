@@ -2,7 +2,7 @@ import os from "node:os";
 import fs from "node:fs";
 import { validate } from "../common/src/validate.js";
 import { defaultFileTypes } from "../common/src/fileTypes.js";
-import { log, spawnCommand, loadEnvs, replaceEnvs, configErrorMessage, allSchemas, warnIfV2 } from "./utils.js";
+import { log, spawnCommand, loadEnvs, replaceEnvs, configErrorMessage, allSchemas, locationForOutput, warnIfV2 } from "./utils.js";
 import { checkDeprecatedEnv, clearPendingEnvWarnings, isCI, setEnvWarningSink } from "../envFlag.js";
 import { spawn as spawnChild } from "node:child_process";
 import { loadHeavyDep, resolveHeavyDepPath } from "../runtime/loader.js";
@@ -47,7 +47,7 @@ function renameDeprecatedConfigKeys(
       // The schema's own message; config-coverage's "ends the both-set error"
       // test keeps the two aligned. No fallback on purpose: if the schema moves
       // the message, that test should fail, so no stale text ever ships.
-      throw new Error(`Invalid config. beforeAll: ${allSchemas().config_v3.errorMessage.not}`);
+      throw new Error(`Couldn't load the config: ${allSchemas().config_v3.errorMessage.not}`);
     }
     config.beforeAll = config.beforeAny;
     delete config.beforeAny;
@@ -370,7 +370,7 @@ async function loadDescriptions(config: any) {
         log(
           config,
           "error",
-          `Failed to load OpenAPI description from ${openApiConfig.descriptionPath}: ${error.message}`
+          `Couldn't load the OpenAPI description from ${locationForOutput(openApiConfig.descriptionPath)}: ${error.message}`
         );
         failed.push(openApiConfig);
         // Affected selection still needs the path (ADR 01295).

@@ -59,7 +59,7 @@ type SurfaceTarget =
 const ENGINE_KEYWORDS = new Set(["chrome", "firefox", "safari", "webkit"]);
 
 const NO_ACTIVE_SURFACE_MESSAGE =
-  "No active surface to act on. Open one first with a startSurface step (or a goTo step for a browser), or target a surface explicitly with `surface`.";
+  "Couldn't find a surface to act on. Open one first with `startSurface` (or `goTo` for a browser), or name one with `surface`.";
 
 function createActiveSurfaceTracker(): ActiveSurfaceTracker {
   return { mru: [] };
@@ -158,14 +158,14 @@ function resolveTargetSurface({
         if (!appSession) {
           return {
             kind: "error",
-            message: `The surface names an app ("${name}"), but no app session is active in this context. Open the app first with startSurface.`,
+            message: `Couldn't find the app surface \`${name}\`: no app session is active in this context. Open the app first with \`startSurface\`.`,
           };
         }
         const entry = appSession.surfaces.get(name);
         if (!entry) {
           return {
             kind: "error",
-            message: `No app surface named "${name}" is open. Open it first with startSurface.`,
+            message: `Couldn't find an open app surface named \`${name}\`. Open it first with \`startSurface\`.`,
           };
         }
         return { kind: "app", entry, window: surface.window };
@@ -199,7 +199,7 @@ function resolveTargetSurface({
       }
       return {
         kind: "error",
-        message: `No surface named "${name}" is open in this context. Open it first with a startSurface step (or a goTo step for a browser).`,
+        message: `Couldn't find an open surface named \`${name}\` in this context. Open it first with \`startSurface\` (or \`goTo\` for a browser).`,
       };
     }
   }

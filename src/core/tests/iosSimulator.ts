@@ -625,7 +625,7 @@ async function realBootSimulator(udid: string, timeout = 300000): Promise<void> 
   // "Unable to boot device in current state: Booted" is fine — already booted.
   if (boot.code !== 0 && !/current state: Booted/i.test(boot.stderr)) {
     throw new Error(
-      `simctl boot ${udid} failed (code ${boot.code}): ${boot.stderr.trim()}`
+      `Couldn't boot simulator \`${udid}\` (\`simctl boot\` exited ${boot.code}): ${boot.stderr.trim()}`
     );
   }
   // `bootstatus -b` waits for the boot to finish, but it's a best-effort
@@ -648,12 +648,12 @@ async function realCreateSimulator({
   const created = await runSimctl(["create", name, deviceTypeId, runtimeId]);
   if (created.code !== 0) {
     throw new Error(
-      `simctl create "${name}" failed (code ${created.code}): ${created.stderr.trim()}`
+      `Couldn't create simulator \`${name}\` (\`simctl create\` exited ${created.code}): ${created.stderr.trim()}`
     );
   }
   const udid = created.stdout.trim().split(/\r?\n/).pop()?.trim() ?? "";
   if (!udid) {
-    throw new Error(`simctl create "${name}" returned no udid.`);
+    throw new Error(`Couldn't create simulator \`${name}\`: \`simctl create\` returned no udid.`);
   }
   return { udid };
 }

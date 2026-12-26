@@ -470,7 +470,7 @@ describe("Badge-anchored test verification — write-back", function () {
         console.log = realLog;
         console.error = originalConsoleError;
       }
-      expect(logs.join("\n")).to.match(/failed to update badge-anchored tests/i);
+      expect(logs.join("\n")).to.match(/Couldn't update badge-anchored tests/);
     });
   });
 

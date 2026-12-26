@@ -52,7 +52,7 @@ describe("browserWait self-healing monitors", function () {
     ]);
     await assert.rejects(
       () => waitForNetworkIdle(driver, 500, 700),
-      /Network idle timeout/
+      /Couldn't reach network idle within/
     );
   });
 
@@ -64,7 +64,7 @@ describe("browserWait self-healing monitors", function () {
     const driver = makeDriver([undefined, null]); // inject ok, checks always null
     await assert.rejects(
       () => waitForNetworkIdle(driver, 500, 900),
-      /Network idle timeout/
+      /Couldn't reach network idle within/
     );
     // ~900ms budget at >=200ms per inject+check cycle: a handful of calls,
     // not hundreds. Generous bound so timing jitter can't flake it.

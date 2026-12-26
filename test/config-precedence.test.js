@@ -154,7 +154,7 @@ describe("config precedence", function () {
       } catch (caught) {
         error = caught;
       }
-      expect(error?.message).to.include(`'${path.join(tmp, "cfg", "results") + path.sep}' is a folder.`);
+      expect(error?.message).to.include(`Couldn't write results to ${path.join(tmp, "cfg", "results")}: it's a folder`);
     });
 
     it("resolves DOC_DETECTIVE_CONFIG's relative output against the working directory", async function () {

@@ -321,8 +321,8 @@ describe("Util tests", function () {
   it("setConfig refuses a blank --compare-to, both forms, and --dry-run with --compare-to", async function () {
     this.timeout(5000);
     for (const [flags, message] of [
-      [["--compare-to", ""], "`--compare-to` needs a path or `previous`."],
-      [["--compare-to", "  "], "`--compare-to` needs a path or `previous`."],
+      [["--compare-to", ""], "Couldn't compare runs: `--compare-to` needs a path or `previous`."],
+      [["--compare-to", "  "], "Couldn't compare runs: `--compare-to` needs a path or `previous`."],
       [["--compare-to", "a", "--no-compare-to"], "set `--compare-to` or `--no-compare-to`, not both."],
       [["--no-compare-to", "--compare-to", "a"], "set `--compare-to` or `--no-compare-to`, not both."],
       [["--dry-run", "--compare-to", "a"], "set `--dry-run` or `--compare-to`, not both."],
@@ -362,7 +362,7 @@ describe("Util tests", function () {
       error = caught;
     }
     expect(error?.message).to.equal(
-      "`failOn: new` needs a comparison. Remove `compareTo: false` or `--no-compare-to`."
+      "Couldn't use `failOn: new`: it needs a comparison. Remove `compareTo: false` or `--no-compare-to`."
     );
     // --fail-on any with no comparison is fine.
     const config = await setConfig({ configPath: null, args: setArgs(["node", "x", "--fail-on", "any", "--no-compare-to"]) });

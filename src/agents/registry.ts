@@ -23,7 +23,7 @@ export function getAdapter(id: string): AgentAdapter {
   const adapter = adapters.find((a) => a.id === id);
   if (!adapter) {
     throw new Error(
-      `Unknown agent adapter: '${id}'. Available: ${adapters.map((a) => a.id).join(", ")}`
+      `Couldn't find the agent adapter \`${id}\`. Use one of ${adapters.map((a) => `\`${a.id}\``).join(", ")}.`
     );
   }
   return adapter;

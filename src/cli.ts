@@ -196,7 +196,7 @@ async function runTestsHandler(args: any) {
       console.log(JSON.stringify(results, null, 2));
     } else if (config.exitOnFail !== false) {
       // Dry runs silence logs to keep stdout clean, so say why there's no plan.
-      console.error("No tests found, so there's no test plan to print.");
+      diag("Couldn't print a test plan: no tests found.");
       process.exitCode = 2;
     }
     return;
@@ -205,7 +205,7 @@ async function runTestsHandler(args: any) {
   if (apiConfig) {
     // Results that never arrived aren't a success, even when every test passed
     // (ADR 01319). finishRun keeps a code that's already set.
-    if (!(await reportResults({ apiConfig, results }))) process.exitCode = 2;
+    if (!(await reportResults({ apiConfig, results, config }))) process.exitCode = 2;
   } else {
     await publishResults(config, results, "runTests");
   }

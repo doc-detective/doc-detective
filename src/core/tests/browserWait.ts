@@ -103,7 +103,7 @@ async function waitForNetworkIdle(driver: any, idleTime: any, timeout: any) {
     let needsInject = !initialCheck;
     while (true) {
       if (Date.now() - startTime > timeout) {
-        throw new Error("Network idle timeout exceeded");
+        throw new Error(`Couldn't reach network idle within ${timeout} ms.`);
       }
 
       if (needsInject) {
@@ -221,7 +221,7 @@ async function waitForDOMStable(driver: any, idleTime: any, timeout: any) {
     let needsInject = !initialCheck;
     while (true) {
       if (Date.now() - startTime > timeout) {
-        throw new Error("DOM stability timeout exceeded");
+        throw new Error(`Couldn't reach a stable DOM within ${timeout} ms.`);
       }
 
       if (needsInject) {
@@ -258,11 +258,11 @@ async function waitForDOMStable(driver: any, idleTime: any, timeout: any) {
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
   } catch (error: any) {
-    // Clean up the observer before re-throwing. Every failure keeps the
-    // established "DOM stability check failed" wording (including the plain
-    // timeout, matching the pre-refactor contract goTo callers assert on).
+    // Clean up the observer before re-throwing. A driver error gets a
+    // "Couldn't check" prefix; the timeout already says what couldn't happen.
     await cleanupDOMMonitor(driver);
-    throw new Error(`DOM stability check failed: ${error.message}`, {
+    const message = String(error?.message ?? error);
+    throw new Error(/^Couldn't /.test(message) ? message : `Couldn't check DOM stability: ${message}`, {
       cause: error,
     });
   }

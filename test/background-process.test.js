@@ -180,7 +180,7 @@ describe("waitForHttp", function () {
         waitForHttp(`http://127.0.0.1:${port}/`, {
           deadline: Date.now() + 400,
         }),
-        /did not return a 2xx status/
+        /Couldn't reach http:\/\/127\.0\.0\.1:\d+\/: it didn't return a 2xx status in time\.$/
       );
     } finally {
       await new Promise((r) => server.close(r));
@@ -982,7 +982,7 @@ describe("startBackgroundProcessSurface (Phase 6 shared launcher)", function () 
       },
     });
     assert.equal(cross.status, "FAIL");
-    assert.match(cross.description, /browser surface named "web"/);
+    assert.match(cross.description, /browser surface named `web`/);
   });
 
   it("fails and deregisters when readiness times out", async function () {
@@ -1005,7 +1005,7 @@ describe("startBackgroundProcessSurface (Phase 6 shared launcher)", function () 
         processRegistry: registry,
       });
       assert.equal(result.status, "FAIL");
-      assert.match(result.description, /failed to become ready/);
+      assert.match(result.description, /didn't become ready/);
       assert.equal(registry.has("stuck"), false);
     } finally {
       // The launcher already killed + deregistered on the timeout, but if an
@@ -1116,7 +1116,7 @@ describe("startBackgroundProcessSurface: transient init retry (Phase 6)", functi
       },
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /failed to become ready/);
+    assert.match(result.description, /didn't become ready/);
     // Exactly one spawn — a genuine failure fails fast, no retry.
     assert.equal(spawns.length, 1);
     assert.equal(registry.has("broken"), false);
@@ -1176,7 +1176,7 @@ describe("startBackgroundProcessSurface: transient init retry (Phase 6)", functi
       },
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /failed to become ready/);
+    assert.match(result.description, /didn't become ready/);
     // Bounded to EXACTLY maxAttempts = 1 initial + PROCESS_INIT_RETRIES(2).
     // An exact check (not a range) catches a bumped constant or an extra attempt.
     assert.equal(
@@ -1223,7 +1223,7 @@ describe("startBackgroundProcessSurface: transient init retry (Phase 6)", functi
     });
     // (a) it returned rather than threw, and (b) the readiness error survived.
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /failed to become ready/);
+    assert.match(result.description, /didn't become ready/);
     assert.match(result.description, /exit code 1/);
     assert.doesNotMatch(result.description, /kill failed/);
     // (c) no stale entry left behind.
@@ -1308,7 +1308,7 @@ describe("runShell/runCode background (integration)", function () {
       processRegistry: registry,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /browser surface named "web"/);
+    assert.match(result.description, /browser surface named `web`/);
     assert.equal(registry.has("web"), false);
   });
 
@@ -1332,7 +1332,7 @@ describe("runShell/runCode background (integration)", function () {
       processRegistry: registry,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /failed to become ready/);
+    assert.match(result.description, /didn't become ready/);
     assert.equal(registry.has("stuck"), false);
     fs.rmSync(tmp, { force: true });
   });

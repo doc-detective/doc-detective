@@ -90,7 +90,7 @@ async function startBackgroundProcessSurface({
   if (!name) {
     return {
       status: "FAIL",
-      description: "Background processes require a `name`.",
+      description: "Couldn't start the background process, because it has no `name`.",
     };
   }
   if (!processRegistry) {
@@ -99,13 +99,13 @@ async function startBackgroundProcessSurface({
     return {
       status: "FAIL",
       description:
-        "Background processes aren't supported in this run mode (no process registry available).",
+        "Couldn't start the background process, because this run mode has no process registry.",
     };
   }
   if (processRegistry.has(name)) {
     return {
       status: "FAIL",
-      description: `A background process named "${name}" is already running.`,
+      description: `Couldn't start background process \`${name}\`, because a process with that name is already running.`,
     };
   }
   // Cross-kind uniqueness (multi-surface Phase 4): a background process must
@@ -116,7 +116,7 @@ async function startBackgroundProcessSurface({
   if (driver?.state?.sessionRegistry?.sessions?.has(name)) {
     return {
       status: "FAIL",
-      description: `A browser surface named "${name}" is already open in this context. Surface names must be unique across kinds; give the background process a different name.`,
+      description: `Couldn't start background process \`${name}\`, because a browser surface named \`${name}\` is already open in this context. Surface names must be unique across kinds, so give the background process a different \`name\`.`,
     };
   }
 
@@ -172,7 +172,7 @@ async function startBackgroundProcessSurface({
         if (error?.code !== "NODE_PTY_UNAVAILABLE") {
           return {
             status: "FAIL",
-            description: `Failed to start PTY background process "${name}": ${error.message}`,
+            description: `Couldn't start PTY background process \`${name}\`: ${error.message}`,
           };
         }
         return {
@@ -219,13 +219,13 @@ async function startBackgroundProcessSurface({
       }
       return {
         status: "FAIL",
-        description: `Background process "${name}" failed to become ready: ${error.message}`,
+        description: `Couldn't start background process \`${name}\`, because it didn't become ready: ${error.message}`,
       };
     }
 
     return {
       status: "PASS",
-      description: `Started background process "${name}".`,
+      description: `Started background process \`${name}\`.`,
       outputs: {
         pid: String(bg.pid ?? ""),
         name,
@@ -237,6 +237,6 @@ async function startBackgroundProcessSurface({
   // Exhausted the retry bound while every attempt crashed transiently.
   return {
     status: "FAIL",
-    description: `Background process "${name}" failed to become ready: ${lastReadyError?.message}`,
+    description: `Couldn't start background process \`${name}\`, because it didn't become ready: ${lastReadyError?.message}`,
   };
 }

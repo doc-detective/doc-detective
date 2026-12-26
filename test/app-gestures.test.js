@@ -407,7 +407,7 @@ describe("appGestures: clickButton per platform", function () {
     assert.deepEqual(await APP_GESTURES.mac.clickButton(driver, el, "right"), {});
     assert.ok(driver.calls.find((c) => c.command === "macos: rightClick"));
     const mid = await APP_GESTURES.mac.clickButton(driver, el, "middle");
-    assert.match(mid.error, /middle-click isn't supported on macOS/);
+    assert.match(mid.error, /Couldn't middle-click on a macOS app surface/);
   });
 
   it("touch surfaces reject any non-left button, naming the button", async function () {

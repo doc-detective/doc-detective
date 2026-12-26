@@ -139,7 +139,7 @@ describe("DOC_DETECTIVE_API environment variable", function () {
         const result = await spawnCommand("node ./bin/doc-detective.js");
         assert.equal(uploads, 1, result.stderr);
         assert.equal(result.exitCode, expected, `stdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
-        if (expected) assert.match(result.stderr, /Error reporting results/);
+        if (expected) assert.match(result.stderr, /Couldn't report results/);
       } finally {
         if (originalEnv !== undefined) process.env.DOC_DETECTIVE_API = originalEnv;
         else delete process.env.DOC_DETECTIVE_API;

@@ -107,7 +107,7 @@ describe("runSpec (portable)", function () {
     );
     const [step] = report.tests[0].steps;
     assert.equal(step.result, "FAIL");
-    assert.match(step.resultDescription, /no response within 50 ms \(ECONNABORTED\)/);
+    assert.match(step.resultDescription, /no response within `timeout` \(50 ms, ECONNABORTED\)/);
   });
 
   it("checks the response a host rejects with (`.response`) against statusCodes", async function () {
@@ -390,7 +390,7 @@ describe("runSpec (portable)", function () {
       globalThis.Function = real;
     }
     assert.deepEqual(report.tests[0].steps.map((s) => s.result), ["PASS", "PASS", "SKIPPED", "FAIL"]);
-    assert.match(report.tests[0].steps[3].resultDescription, /didn't match the response schema.*dependentRequired/s);
+    assert.match(report.tests[0].steps[3].resultDescription, /Couldn't match the response to the response schema.*dependentRequired/s);
   });
 
   describe("OpenAPI steps", function () {
@@ -426,7 +426,7 @@ describe("runSpec (portable)", function () {
       const spec = { openApi: [{ name: "bad", descriptionPath: "bad.json" }], tests: [{ steps: [{ httpRequest: { openApi: { operationId: "op", name: "bad" } } }] }] };
       assert.equal(
         (await runSpec(spec, { host })).tests[0].steps[0].resultDescription,
-        "OpenAPI definition not found. Request to https://x.test/api.json failed (https://x.test/api.json)."
+        "Couldn't find an OpenAPI description for the step. Set `openApi.descriptionPath`, or add one to `integrations.openApi`. Request to https://x.test/api.json failed (https://x.test/api.json)."
       );
     });
 
@@ -440,9 +440,9 @@ describe("runSpec (portable)", function () {
       const openApi = [{ name: "bad", descriptionPath: "bad.json" }, { name: "good", descriptionPath: "good.json" }];
       const step = (name, operationId = "op") => ({ httpRequest: { openApi: { operationId, ...(name ? { name } : {}) } }, onFail: [{ continue: true }] });
       const [named, fine, unnamed] = (await runSpec({ openApi, tests: [{ steps: [step("bad"), step("good"), step(undefined, "nope")] }] }, { host })).tests[0].steps;
-      assert.equal(named.resultDescription, "OpenAPI integration 'bad' not found in config. Couldn't read bad.json: blocked.");
+      assert.equal(named.resultDescription, "Couldn't find the OpenAPI integration `bad` in `integrations.openApi`. Couldn't read bad.json: blocked.");
       assert.equal(fine.result, "PASS");
-      assert.equal(unnamed.resultDescription, "OpenAPI definition not found. Couldn't read bad.json: blocked.");
+      assert.equal(unnamed.resultDescription, "Couldn't find an OpenAPI description for the step. Set `openApi.descriptionPath`, or add one to `integrations.openApi`. Couldn't read bad.json: blocked.");
     });
 
     it("loads no second description once the run is stopped during the first", async function () {
@@ -534,7 +534,7 @@ describe("runSpec (portable)", function () {
     it("reads a `false` schema as one that allows no body", async function () {
       const request = await call({ operation: { requestBody: json(false) }, request: { request: { body: { a: 1 } } } });
       assert.deepEqual([request.step.result, request.requests.length], ["FAIL", 0]);
-      assert.match((await call({ operation: { responses: { 200: json(false) } } })).step.resultDescription, /didn't match the OpenAPI schema/);
+      assert.match((await call({ operation: { responses: { 200: json(false) } } })).step.resultDescription, /(Couldn't match the response to|doesn't match) the OpenAPI schema/);
     });
 
     it("gives a variable in a body the type its schema asks for, and leaves an authored literal", async function () {
@@ -573,7 +573,7 @@ describe("runSpec (portable)", function () {
       const send = (requestSchema, body) => call({ operation: { requestBody: json(requestSchema) }, request: { request: { body } } });
       const bad = await send(schema, { b: 1 });
       assert.deepEqual([bad.step.result, bad.requests.length], ["FAIL", 0]);
-      assert.match(bad.step.resultDescription, /didn't match the OpenAPI schema/);
+      assert.match(bad.step.resultDescription, /(Couldn't match the response to|doesn't match) the OpenAPI schema/);
       assert.equal((await send(schema, { a: 1 })).step.result, "PASS");
       const broken = await send({ type: "object", minProperties: "x" }, { a: 1 });
       assert.deepEqual([broken.step.result, broken.requests.length], ["FAIL", 0]);
@@ -712,7 +712,7 @@ describe("runSpec (portable)", function () {
     });
     const [other] = (await runSpec({ tests: [{ steps: [{ httpRequest: "https://u:pw@api.test/?token=s" }] }] }, { host: down })).tests[0].steps;
     assert.doesNotMatch(other.resultDescription, /pw|token=s/);
-    assert.match(other.resultDescription, /no response received/);
+    assert.match(other.resultDescription, /no response came back/);
   });
 
   it("sends a browser host's checkLink with no impersonated browser headers", async function () {
@@ -832,6 +832,6 @@ describe("runSpec (portable)", function () {
     const spec = { tests: [{ steps: [{ loadVariables: ".env", onFail: [{ goToStep: "end" }] }, { wait: 1 }, { stepId: "end", wait: 1 }] }] };
     const { steps } = (await runSpec(spec, { host })).tests[0];
     assert.deepEqual(steps.map((s) => s.result), ["FAIL", "PASS"]);
-    assert.equal(steps[0].resultDescription, "Couldn't set variables. The file couldn't be read: EACCES: permission denied.");
+    assert.equal(steps[0].resultDescription, "Couldn't set variables from `.env`. Couldn't read the file: EACCES: permission denied.");
   });
 });

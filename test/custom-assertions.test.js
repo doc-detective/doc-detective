@@ -232,7 +232,7 @@ describe("routing: evaluateCustomAssertions", function () {
       actionResult,
     });
     assert.equal(actionResult.status, "FAIL");
-    assert.match(actionResult.description, /assertions must be strings/);
+    assert.match(actionResult.description, /each one must be a string\./);
     assert.equal(
       actionResult.assertions.filter((a) => a.source === "custom").length,
       0

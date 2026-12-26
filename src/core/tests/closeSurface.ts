@@ -75,7 +75,7 @@ async function closeSurface({
     if (ref.kind === "browser") {
       if (!driver) {
         result.status = "FAIL";
-        result.description = `No browser is running in this context to close ${JSON.stringify(item)}.`;
+        result.description = `Couldn't close \`${JSON.stringify(item)}\`: no browser is running in this context.`;
         return result;
       }
 
@@ -119,7 +119,7 @@ async function closeSurface({
       if (ref.window === undefined && ref.tab === undefined) {
         if (!registry || !sessionName) {
           result.status = "FAIL";
-          result.description = `Closing the whole browser surface ${JSON.stringify(item)} requires the context's session registry, which isn't available here.`;
+          result.description = `Couldn't close the whole browser surface \`${JSON.stringify(item)}\`: that needs the context's session registry, which isn't available here.`;
           return result;
         }
         if (
@@ -127,7 +127,7 @@ async function closeSurface({
           targetDriver.state.recordings.length > 0
         ) {
           result.status = "FAIL";
-          result.description = `Browser surface "${sessionName}" has an active recording. Stop it (stopRecord) before closing the browser.`;
+          result.description = `Couldn't close browser surface \`${sessionName}\`: it has an active recording. Stop it with \`stopRecord\` before closing the browser.`;
           return result;
         }
         await closeSession(registry, sessionName);
@@ -178,7 +178,7 @@ async function closeSurface({
       );
       if (survivors.length === 0) {
         result.status = "FAIL";
-        result.description = `Refusing to close the last open tab — it would end the browser session. Close the whole browser instead (e.g. { "closeSurface": ${JSON.stringify(sessionName ?? ref.engine)} }).`;
+        result.description = `Couldn't close the last open tab: it would end the browser session. Close the whole browser instead, for example \`{ "closeSurface": ${JSON.stringify(sessionName ?? ref.engine)} }\`.`;
         return result;
       }
       for (const handle of targets.handles) {

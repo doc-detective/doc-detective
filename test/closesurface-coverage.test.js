@@ -218,7 +218,7 @@ describe("closeSurface coverage: browser branch", function () {
       step: { closeSurface: { browser: "chrome", tab: 0 } },
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /No browser is running/);
+    assert.match(result.description, /no browser is running/);
   });
 
   it("FAILs a whole-browser reference (no window/tab selector)", async function () {
@@ -256,7 +256,7 @@ describe("closeSurface coverage: browser branch", function () {
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Refusing to close the last open tab/);
+    assert.match(result.description, /Couldn't close the last open tab/);
   });
 
   it("closes a selected tab when survivors remain (PASS)", async function () {

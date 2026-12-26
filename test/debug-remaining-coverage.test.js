@@ -306,7 +306,7 @@ describe("debug/* remaining coverage", function () {
 
     it("a bad cacheDir makes the whole probe fail with an error (outer catch)", function () {
       const status = collectCacheStatus({ cacheDir: BAD_CACHE_DIR });
-      assert.match(status.error, /shell-metacharacter/);
+      assert.match(status.error, /shell metacharacter/);
       assert.deepEqual(status.entries, []);
     });
   });
@@ -317,7 +317,7 @@ describe("debug/* remaining coverage", function () {
   describe("install.ts", function () {
     it("a bad cacheDir degrades to an error marker instead of throwing (lines 25-27)", function () {
       const data = collectInstallStatus({ cacheDir: BAD_CACHE_DIR });
-      assert.match(data.error, /shell-metacharacter/);
+      assert.match(data.error, /shell metacharacter/);
       assert.equal(data.rows, undefined);
     });
 
@@ -1067,7 +1067,7 @@ describe("debug/* remaining coverage", function () {
         print: (line) => out.push(line),
       });
       const text = out.join("\n");
-      assert.match(text, /<install status failed: .*shell-metacharacter/);
+      assert.match(text, /<install status failed: .*shell metacharacter/);
     });
 
     it("a bad cacheDir produces a real Chrome-unavailable finding, rendered with its fix line (lines 495-504)", async function () {

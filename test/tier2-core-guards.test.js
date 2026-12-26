@@ -89,7 +89,7 @@ describe("Tier-2 core guard/error paths", function () {
       assert.equal(result.status, "FAIL");
       assert.equal(
         result.description,
-        "Couldn't wait: the variable '$DD_UNSET_WAIT_VALUE' in `wait` isn't set. Set it to a number of milliseconds."
+        "Couldn't wait: the variable `$DD_UNSET_WAIT_VALUE` in `wait` isn't set. Set it to a number of milliseconds."
       );
     });
 

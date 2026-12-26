@@ -88,7 +88,7 @@ describe("all-skipped runs through the CLI", function () {
     write("a.spec.json", skipped);
     const r = run(["-i", "a.spec.json"]);
     assert.equal(r.status, 2, r.stderr);
-    assert.match(r.stderr, /Nothing was tested: every test was skipped/);
+    assert.match(r.stderr, /Couldn't test anything: every test was skipped/);
     assert.match(r.stderr, /--no-exit-on-fail/);
   });
 
@@ -96,14 +96,14 @@ describe("all-skipped runs through the CLI", function () {
     write("a.spec.json", skipped);
     const r = run(["-i", "a.spec.json", "-q"]);
     assert.equal(r.status, 2);
-    assert.match(r.stderr, /Nothing was tested/);
+    assert.match(r.stderr, /Couldn't test anything/);
   });
 
   it("exits 0 with --no-exit-on-fail, without the message", function () {
     write("a.spec.json", skipped);
     const r = run(["-i", "a.spec.json", "--no-exit-on-fail"]);
     assert.equal(r.status, 0, r.stderr);
-    assert.doesNotMatch(r.stderr, /Nothing was tested/);
+    assert.doesNotMatch(r.stderr, /Couldn't test anything/);
   });
 
   it("exits 0 when one spec skips and another passes", function () {
@@ -111,7 +111,7 @@ describe("all-skipped runs through the CLI", function () {
     write("b.spec.json", { tests: [{ steps: [{ runShell: "echo hi" }] }] });
     const r = run(["-i", "."]);
     assert.equal(r.status, 0, r.stderr);
-    assert.doesNotMatch(r.stderr, /Nothing was tested/);
+    assert.doesNotMatch(r.stderr, /Couldn't test anything/);
   });
 
   it("points at --allow-unsafe when only unsafe steps skipped", function () {
@@ -125,7 +125,7 @@ describe("all-skipped runs through the CLI", function () {
     write("a.spec.json", { tests: [{ runOn: [{ platforms: [process.platform === "win32" ? "mac" : "windows"] }], steps: [{ runShell: "echo hi" }] }] });
     const r = run(["-i", "a.spec.json"]);
     assert.equal(r.status, 2, r.stderr);
-    assert.match(r.stderr, /Nothing was tested/);
+    assert.match(r.stderr, /Couldn't test anything/);
     assert.match(r.stderr, /First reason: this system can't run a `/);
   });
 });

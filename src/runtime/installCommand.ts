@@ -111,7 +111,7 @@ const runtimeSubcommand: InstallSubcommand = {
       const unknown = requested.filter((name) => !supported.has(name));
       if (unknown.length > 0) {
         logger(
-          `Unknown runtime package(s): ${unknown.join(", ")}. Supported names: ${HEAVY_NPM_DEPS.join(", ")}.`,
+          `Couldn't install unknown runtime packages: ${unknown.map((name) => `\`${name}\``).join(", ")}. Use any of ${HEAVY_NPM_DEPS.map((name) => `\`${name}\``).join(", ")}.`,
           "error"
         );
         process.exitCode = 2;
@@ -203,7 +203,7 @@ const androidSubcommand: InstallSubcommand = {
       }
       for (const { name, error } of failed) {
         logger(
-          `Couldn't reset the clean boot snapshot for ${name}: ${error}. Close any emulator running that AVD and rerun.`,
+          `Couldn't reset the clean boot snapshot for \`${name}\`: ${error.replace(/\.$/, "")}. Close any emulator running that AVD and rerun.`,
           "error"
         );
       }
@@ -433,7 +433,7 @@ export function buildInstallCommand(): Command {
     .allowExcessArguments(true)
     .action((_options, command: Command) => {
       command.error(
-        "Specify an asset: all | browsers | runtime | bash | android | ios | languages | agents | status."
+        "Couldn't tell which asset to install. Specify one of `all`, `browsers`, `runtime`, `bash`, `android`, `ios`, `languages`, `agents`, or `status`."
       );
     });
   for (const subcommand of Object.values(installSubcommands)) {

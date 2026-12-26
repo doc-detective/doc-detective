@@ -53,7 +53,7 @@ async function runBrowserScript({
   if (!driver || typeof driver.execute !== "function") {
     result.status = "FAIL";
     result.description =
-      "No browser available. runBrowserScript requires a browser context.";
+      "Couldn't run the browser script, because no browser is open. Open one first with `goTo` or `startSurface`.";
     return result;
   }
 
@@ -86,7 +86,7 @@ async function runBrowserScript({
   let timeoutId: any;
   const timeoutPromise = new Promise<any>((resolve, reject) => {
     timeoutId = setTimeout(() => {
-      reject(new Error(`Script timed out after ${timeout} milliseconds`));
+      reject(new Error(`it didn't finish within ${timeout} milliseconds. To allow more time, raise \`timeout\`.`));
     }, timeout);
   });
 
@@ -97,7 +97,7 @@ async function runBrowserScript({
   } catch (error: any) {
     clearTimeout(timeoutId);
     result.status = "FAIL";
-    result.description = `Script execution failed: ${error.message}`;
+    result.description = `Couldn't run the browser script: ${error.message}`;
     return result;
   }
 
@@ -136,8 +136,8 @@ async function runBrowserScript({
     });
     descriptions.push(
       outputMatches
-        ? `Found expected output (${step.runBrowserScript.output}) in the script's return value.`
-        : `Couldn't find expected output (${step.runBrowserScript.output}) in the script's return value.`
+        ? `Found the expected output \`${step.runBrowserScript.output}\` in the script's return value.`
+        : `Couldn't find the expected output \`${step.runBrowserScript.output}\` in the script's return value.`
     );
   }
 
@@ -197,7 +197,7 @@ async function runBrowserScript({
           descriptions.push(
             `The difference between the existing output and the new output (${fractionalDiff.toFixed(
               2
-            )}) is greater than the max accepted variation (${
+            )}) is greater than \`maxVariation\` (${
               step.runBrowserScript.maxVariation
             }).`
           );
@@ -212,7 +212,7 @@ async function runBrowserScript({
       }
     } catch (error: any) {
       result.status = "FAIL";
-      result.description = `Couldn't persist script output at ${step.runBrowserScript.path}: ${error.message}`;
+      result.description = `Couldn't save the script output to ${path.resolve(step.runBrowserScript.path)}: ${error.message}`;
       return result;
     }
   }

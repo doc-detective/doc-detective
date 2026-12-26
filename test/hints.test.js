@@ -1045,7 +1045,7 @@ describe("hints/context", function () {
             annotate: { update: [{ id: "nope", outline: "#a" }] },
             result: "FAIL",
             resultDescription:
-              'No annotation with id "nope" is on screen to update.',
+              "Couldn't update annotation `nope`: no annotation with that id is on screen. Add it first, or use `add` if you meant to create it.",
           },
         ] }] }] }],
       });

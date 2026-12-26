@@ -461,7 +461,7 @@ async function beginRecording({
     log(
       config,
       "warning",
-      "A browser-engine recording is already active in this context; recording this one with the ffmpeg engine (viewport target) instead, since only one browser-engine recording can run at a time."
+      "Couldn't record with the `browser` engine, because a browser-engine recording is already active in this context and only one can run at a time. Recording this one with the `ffmpeg` engine (`viewport` target) instead."
     );
     plan = { name: "ffmpeg", target: "viewport", fps: plan.fps };
   }
@@ -648,9 +648,9 @@ async function beginRecording({
     if (!recorderStarted) {
       result.status = "FAIL";
       result.description =
-        "Failed to start recording. getDisplayMedia may have been rejected. " +
-        "On macOS, ensure Chrome has screen recording permission in " +
-        "System Preferences > Privacy & Security > Screen Recording.";
+        "Couldn't start the recording. The browser may have rejected `getDisplayMedia`. " +
+        "On macOS, give Chrome screen recording permission in " +
+        "System Settings > Privacy & Security > Screen Recording.";
       log(config, "error", result.description);
       await abandonAttempt();
       attempt.abandon = undefined;
@@ -740,7 +740,7 @@ async function beginRecording({
       log(
         config,
         "warning",
-        `Couldn't resolve the app window geometry for recording; capturing the full display. ${err}`
+        `Couldn't resolve the app window geometry for recording, so the recording captures the full display: ${(err as any)?.message ?? err}`
       );
     }
   } else if (!appRef && driver && plan.target !== "display") {
@@ -750,7 +750,7 @@ async function beginRecording({
       log(
         config,
         "warning",
-        `Couldn't resolve ${plan.target} geometry for recording; capturing the full display. ${err}`
+        `Couldn't resolve the \`${plan.target}\` geometry for recording, so the recording captures the full display: ${(err as any)?.message ?? err}`
       );
     }
   }
@@ -783,7 +783,7 @@ async function beginRecording({
     });
   } catch (err) {
     result.status = "FAIL";
-    result.description = `Couldn't start recording: ${err}`;
+    result.description = `Couldn't start the recording, because ffmpeg isn't available: ${(err as any)?.message ?? err}`;
     log(config, "error", result.description);
     return result;
   }
@@ -882,9 +882,9 @@ async function beginRecording({
   }
   if (spawnError || proc.exitCode !== null) {
     result.status = "FAIL";
-    result.description = `Couldn't start ffmpeg recording.${
-      spawnError ? ` ${spawnError}` : ` ffmpeg exited with code ${proc.exitCode}.`
-    } On macOS, grant screen recording permission; on Linux, ensure a display (or Xvfb) is available.${
+    result.description = `Couldn't start the ffmpeg recording.${
+      spawnError ? ` ${(spawnError as any)?.message ?? spawnError}` : ` ffmpeg exited with code ${proc.exitCode}.`
+    } On macOS, grant screen recording permission; on Linux, make sure a display (or Xvfb) is available.${
       stderrTail ? ` ffmpeg: ${stderrTail.trim().slice(-500)}` : ""
     }`;
     log(config, "error", result.description);

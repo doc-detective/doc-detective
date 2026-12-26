@@ -235,7 +235,7 @@ describe("unknown keys", function () {
         "<!-- test end -->",
       ].join("\n");
       const tests = await detect(content, (reason) => reasons.push(reason));
-      expect(reasons).to.deep.equal(["duplicate test ID 'same'."]);
+      expect(reasons).to.deep.equal(["Couldn't add test `same`: another test already has that `testId`."]);
       expect(tests).to.have.lengthOf(1);
       expect(await detect(content)).to.have.lengthOf(1);
     });

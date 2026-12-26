@@ -242,7 +242,7 @@ async function evaluateCustomAssertions(args: {
     if (actionResult.status !== "FAIL") {
       actionResult.status = "FAIL";
       actionResult.description =
-        "Step assertions must be strings. This step's assertions are objects, so they can't run.";
+        "Couldn't run the step's `assertions`: they're objects, and each one must be a string.";
     }
     return actionResult;
   }

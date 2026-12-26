@@ -366,7 +366,7 @@ describe("integrations/index — uploadChangedFiles orchestration", function () 
         log.entries.some(
           (e) =>
             e.level === "warning" &&
-            e.message.includes("Failed to upload /tmp/fail.png")
+            e.message.includes("Couldn't upload /tmp/fail.png")
         )
       );
     });

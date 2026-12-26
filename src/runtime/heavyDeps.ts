@@ -160,7 +160,7 @@ export function ownVersion(): string | undefined {
 }
 
 export function readShimPackageJson(): ShimPackageJson {
-  if (!packageRoot()) throw new Error("doc-detective's package.json not found");
+  if (!packageRoot()) throw new Error("Couldn't find Doc Detective's `package.json`.");
   return cachedPkg as ShimPackageJson;
 }
 
@@ -200,7 +200,7 @@ export function resolveDeclaredVersion(
     }
   }
   throw new Error(
-    `${name} is not declared in doc-detective's package.json (ddRuntimeDependencies, optionalDependencies, or dependencies). Add it before invoking the runtime loader.`
+    `Couldn't find a version for \`${name}\` in Doc Detective's \`package.json\`. Declare it in \`ddRuntimeDependencies\`, \`optionalDependencies\`, or \`dependencies\` before invoking the runtime loader.`
   );
 }
 

@@ -34,11 +34,11 @@ export async function runInstallAgents(
   if (argv.yes) {
     if (!argv.agent || argv.agent.length === 0) {
       throw new Error(
-        "--yes requires at least one --agent (for example, --agent claude)."
+        "Couldn't install agents: `--yes` needs at least one `--agent`, such as `--agent claude`."
       );
     }
     if (!argv.scope) {
-      throw new Error("--yes requires --scope project|global.");
+      throw new Error("Couldn't install agents: `--yes` needs `--scope project` or `--scope global`.");
     }
   }
 
@@ -77,7 +77,7 @@ export async function runInstallAgents(
     const effective = effectiveScopeFor(adapter, scope);
     if (effective.degraded) {
       logger(
-        `⚠ ${adapter.displayName} does not support ${scope} scope — installing as ${effective.scope}.`,
+        `${adapter.displayName} doesn't support the \`${scope}\` scope, so Doc Detective is installing it as \`${effective.scope}\`.`,
         "warning"
       );
     }
@@ -94,7 +94,7 @@ export async function runInstallAgents(
             ...report,
             notes: [
               ...(report.notes ?? []),
-              `Requested scope '${scope}' is not supported by ${adapter.displayName}; installed as '${effective.scope}' instead.`,
+              `${adapter.displayName} doesn't support the \`${scope}\` scope, so Doc Detective installed it as \`${effective.scope}\`.`,
             ],
           }
         : report;
@@ -103,7 +103,7 @@ export async function runInstallAgents(
     } catch (err) {
       failures.push({ adapter, error: err });
       const message = err instanceof Error ? err.message : String(err);
-      logger(`  failed: ${message}`, "error");
+      logger(`  Couldn't install for ${adapter.displayName}: ${message.replace(/\.$/, "")}.`, "error");
     }
   }
   if (failures.length > 0) {
@@ -111,7 +111,7 @@ export async function runInstallAgents(
     // Throw so the CLI exits nonzero and the postinstall prompt's retry hint
     // fires. The adapters that succeeded ride along as `reports`, so --json
     // can still print them.
-    throw Object.assign(new Error(`Agent install failed for: ${names}.`), { reports });
+    throw Object.assign(new Error(`Couldn't install for these agents: ${names}.`), { reports });
   }
   return reports;
 }
@@ -145,8 +145,8 @@ async function resolveTargetAgents(
       seen.add(id);
       const match = adapters.find((a) => a.id === id);
       if (!match) {
-        const known = adapters.map((a) => a.id).join(", ");
-        throw new Error(`Unknown agent '${id}'. Known agents: ${known}`);
+        const known = adapters.map((a) => `\`${a.id}\``).join(", ");
+        throw new Error(`Couldn't find the agent \`${id}\`. Use one of ${known}.`);
       }
       chosen.push(match);
     }
@@ -161,7 +161,7 @@ async function resolveTargetAgents(
   const detected = detections.filter((d) => d.result.present).map((d) => d.adapter);
   if (detected.length === 0) {
     ctx.logger(
-      "No supported coding agents detected on this machine. Install one (e.g., Claude Code) and re-run.",
+      "Couldn't find a supported coding agent on this machine. Install one, such as Claude Code, and re-run.",
       "info"
     );
     return [];
@@ -173,7 +173,7 @@ async function resolveTargetAgents(
     );
   }
   if (!ctx.prompts) {
-    throw new Error("No prompts implementation available; pass --agent explicitly.");
+    throw new Error("Couldn't prompt for agents: no prompts implementation is available. Pass `--agent`.");
   }
   const selectedIds = await ctx.prompts.pickAgents(detected);
   return detected.filter((a) => selectedIds.includes(a.id));
@@ -201,11 +201,11 @@ async function resolveScope(
   if (intersection.length === 1) return intersection[0];
   if (!ctx.isTTY) {
     throw new Error(
-      "Cannot prompt for scope in a non-TTY environment. Pass --scope project|global."
+      "Couldn't prompt for a scope: this terminal isn't interactive. Pass `--scope project` or `--scope global`."
     );
   }
   if (!ctx.prompts) {
-    throw new Error("No prompts implementation available; pass --scope project|global.");
+    throw new Error("Couldn't prompt for a scope: no prompts implementation is available. Pass `--scope project` or `--scope global`.");
   }
   return ctx.prompts.pickScope(intersection);
 }

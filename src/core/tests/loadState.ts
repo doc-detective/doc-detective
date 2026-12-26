@@ -83,7 +83,7 @@ async function loadState({ config, step, driver }: { config: any; step: any; dri
     log(config, "debug", `Loaded ${cookies.length} cookies and ${entries.length} localStorage entries from ${fullPath}`);
   } catch (error: any) {
     result.status = "FAIL";
-    result.description = `Couldn't load state. ${error.message}`;
+    result.description = `Couldn't load state: ${error.message}`;
     log(config, "error", result.description);
   }
   return result;

@@ -272,7 +272,7 @@ describe("OpenAPI servers and variables, in the CLI and runSpec (ADR 01304)", fu
         bodies["/body"] = actual;
         const { steps } = await both(step({ url: `${base}/body`, allowAdditionalFields: false, response: { body: expected } }));
         const matched = "Expected response body was present in actual response body.";
-        assert.deepEqual(steps, [[fields.length ? "FAIL" : "PASS", `Returned 200. ${fields.length ? `Response contained unexpected fields: ${fields.join(", ")}. ` : ""}${matched}`]]);
+        assert.deepEqual(steps, [[fields.length ? "FAIL" : "PASS", `Returned 200. ${fields.length ? `Couldn't match the response body: it has unexpected fields ${fields.map((field) => `\`${field}\``).join(", ")}. Set \`allowAdditionalFields\` to \`true\` to allow them. ` : ""}${matched}`]]);
       });
     }
 

@@ -789,7 +789,7 @@ describe("local URL guard (ADR 01162)", function () {
       const definition = await loadDescription(`http://127.0.0.1:${port}/openapi.json`);
       sinon.restore();
       assert.equal(definition.openapi, "3.0.0");
-      assert.deepEqual(calls.filter((line) => /Failed to parse/.test(line)), []);
+      assert.deepEqual(calls.filter((line) => /Couldn't parse/.test(line)), []);
     });
   }
 

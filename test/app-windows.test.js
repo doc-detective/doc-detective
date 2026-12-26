@@ -256,7 +256,7 @@ describe("appWindows: Windows (switch-then-act)", function () {
       timeoutMs: 300,
     });
     assert.equal(res.ok, false);
-    assert.match(res.message, /No app window matched/);
+    assert.match(res.message, /Couldn't find an app window matching/);
     assert.ok(entry.foreignWindows.has("0xF2"));
     // Root restored after the failed probe.
     assert.equal(driver.state.current, "0xA");
@@ -287,7 +287,7 @@ describe("appWindows: Windows (switch-then-act)", function () {
 
     const mismatch = await resolveAppWindow({ entry, selector: { index: -1, title: "Main" }, timeoutMs: 300 });
     assert.equal(mismatch.ok, false);
-    assert.match(mismatch.message, /No app window matched/);
+    assert.match(mismatch.message, /Couldn't find an app window matching/);
   });
 
   it("closes the newest window selected as { index: -1 }", async function () {
@@ -308,7 +308,7 @@ describe("appWindows: Windows (switch-then-act)", function () {
     for (const selector of [0, 1, { index: 2 }]) {
       const res = await resolveAppWindow({ entry, selector, timeoutMs: 300 });
       assert.equal(res.ok, false, JSON.stringify(selector));
-      assert.match(res.message, /index selectors aren't supported on Windows/i);
+      assert.match(res.message, /Couldn't use a window index on a Windows app surface/i);
       assert.match(res.message, /title|newest/);
     }
   });
@@ -326,7 +326,7 @@ describe("appWindows: Windows (switch-then-act)", function () {
       timeoutMs: 300,
     });
     assert.equal(res.ok, false);
-    assert.match(res.message, /No app window matched/);
+    assert.match(res.message, /Couldn't find an app window matching/);
     assert.match(res.message, /Window titles seen:.*Main/);
     assert.equal(driver.state.current, "0xA");
   });
@@ -391,7 +391,7 @@ describe("appWindows: Windows (switch-then-act)", function () {
     await snapshotAppWindows(entry);
     const res = await closeAppWindow({ entry, selector: "Main" });
     assert.equal(res.ok, false);
-    assert.match(res.message, /Refusing to close the last window/);
+    assert.match(res.message, /Couldn't close the last window/);
     assert.match(res.message, /closeSurface/);
   });
 
@@ -668,7 +668,7 @@ describe("appWindows: macOS (window-as-element)", function () {
     await snapshotAppWindows(entry);
     const res = await closeAppWindow({ entry, selector: "Untitled" });
     assert.equal(res.ok, false);
-    assert.match(res.message, /Refusing to close the last window/);
+    assert.match(res.message, /Couldn't close the last window/);
   });
 });
 
@@ -682,7 +682,7 @@ describe("appWindows: mobile + helpers", function () {
       const entry = { name: "chat", appId: "x", driver: {}, platform };
       const res = await resolveAppWindow({ entry, selector: -1, timeoutMs: 300 });
       assert.equal(res.ok, false, platform);
-      assert.match(res.message, /single-window/);
+      assert.match(res.message, /have a single window/);
       assert.match(res.message, new RegExp(platform));
       assert.equal(res.message, unsupportedWindowSelectorMessage(platform));
     }
@@ -692,7 +692,7 @@ describe("appWindows: mobile + helpers", function () {
     const entry = { name: "chat", appId: "x", driver: {}, platform: "android" };
     const res = await closeAppWindow({ entry, selector: -1 });
     assert.equal(res.ok, false);
-    assert.match(res.message, /single-window/);
+    assert.match(res.message, /have a single window/);
   });
 
   it("the windows fixture's -EncodedCommand blob matches two-windows.ps1", function () {

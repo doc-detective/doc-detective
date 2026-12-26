@@ -69,7 +69,7 @@ export async function fetchAgentToolsZip(
     tempDir = mkdtempSync(path.join(os.tmpdir(), "doc-detective-agent-tools-"));
   } catch (err) {
     throw new Error(
-      `Couldn't create a temporary folder for the agent tools in ${os.tmpdir()}: ${describeCause(err)}.`
+      `Couldn't create a temporary folder for the agent tools in \`${os.tmpdir()}\`: ${describeCause(err)}.`
     );
   }
   // Each phase throws its own message, so a local disk problem isn't
@@ -185,7 +185,7 @@ export async function fetchAgentToolsZip(
       );
     }
     if (phase === "write") {
-      throw new Error(`Couldn't write the agent tools to ${tempDir}: ${describeCause(err)}.`);
+      throw new Error(`Couldn't write the agent tools to \`${tempDir}\`: ${describeCause(err)}.`);
     }
     throw err;
   }

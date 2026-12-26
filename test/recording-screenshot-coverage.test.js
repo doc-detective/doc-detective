@@ -328,7 +328,7 @@ describeIfSharp("saveScreenshot: extra branches", function () {
       },
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Couldn't save screenshot/);
+    assert.match(result.description, /Couldn't take the screenshot: device lost/);
     // Nothing should have been written to disk on a capture failure.
     assert.equal(fs.existsSync(target), false);
   });
@@ -439,7 +439,7 @@ describeIfSharp("saveScreenshot: extra branches", function () {
     const target = path.join(tmpDir, "crop-miss.png");
     const buf = await makePngBuffer(200, 150);
     // driver.$ returns an element with no elementId -> findElement FAILs to
-    // locate, so saveScreenshot reports "Couldn't find element to crop."
+    // locate, so saveScreenshot reports "Couldn't find the element to crop."
     const driver = fakeDriver(buf, {
       async $() {
         return { elementId: undefined, error: { error: "no such element" } };
@@ -460,7 +460,7 @@ describeIfSharp("saveScreenshot: extra branches", function () {
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Couldn't find element to crop/);
+    assert.match(result.description, /Couldn't find the element to crop/);
     assert.equal(result.outputs.cropElementFound, false);
     assert.deepEqual(result.assertions, [
       {
@@ -500,7 +500,7 @@ describeIfSharp("saveScreenshot: extra branches", function () {
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /can't fit in viewport/);
+    assert.match(result.description, /can't fit in the viewport/);
     assert.equal(result.outputs.fitsViewport, false);
     // cropElementFound passed, fitsViewport failed.
     assert.deepEqual(result.assertions, [
@@ -602,7 +602,7 @@ describeIfSharp("saveScreenshot: extra branches", function () {
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Couldn't crop image/);
+    assert.match(result.description, /Couldn't crop the image/);
   });
 
   // A box crop (#106): fixed CSS-pixel region of the viewport, no element.
@@ -1140,7 +1140,7 @@ describe("startRecording: guards + browser engine", function () {
       },
     });
     assert.equal(result.status, "SKIPPED");
-    assert.match(result.description, /^Skipped: couldn't start the automatic recording: .*no ffmpeg here/);
+    assert.match(result.description, /^Skipped: couldn't start the automatic recording: ffmpeg isn't available: .*no ffmpeg here/);
     assert.match(result.description, /\. Set `autoRecord: false` to turn it off\.$/);
   });
 
@@ -1392,7 +1392,7 @@ describe("startRecording: guards + browser engine", function () {
       driver: browserDriver({ recorderStarted: false }),
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Failed to start recording/);
+    assert.match(result.description, /Couldn't start the recording\. The browser may have rejected/);
     assert.equal(result.recording, undefined);
   });
 

@@ -104,7 +104,7 @@ describe("mockRequest action", function () {
     assert.equal(result.status, "FAIL");
     assert.equal(
       result.description,
-      "Couldn't mock requests to `**/x` in `chrome`."
+      "Couldn't mock requests to `**/x` in `chrome`: the browser session can't intercept requests."
     );
   });
 
@@ -192,7 +192,7 @@ describe("mockRequest action", function () {
     driver.isBidi = false;
     const { result } = await run({ url: "**/x" }, { driver });
     assert.equal(result.status, "FAIL");
-    assert.equal(result.description, "Couldn't mock requests to `**/x` in `chrome`.");
+    assert.equal(result.description, "Couldn't mock requests to `**/x` in `chrome`: the browser session can't intercept requests.");
     assert.doesNotMatch(result.description, /bidi/i);
   });
 

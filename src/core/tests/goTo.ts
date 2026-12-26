@@ -50,7 +50,7 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
     if (!step.goTo.origin && !config.origin) {
       result.status = "FAIL";
       result.description =
-        "Relative URL provided without origin. Specify an origin in either the step or the config.";
+        `Couldn't open ${redactUrlForOutput(step.goTo.url)}: it's relative, and there's no \`origin\` to join it to. Set \`origin\` in the step or the config.`;
       return result;
     }
     step.goTo.origin = step.goTo.origin || config.origin;
@@ -127,12 +127,12 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
       const wantedWindowName = newWindow?.name;
       if (wantedTabName && state.windows.some((w) => w.tabName === wantedTabName)) {
         result.status = "FAIL";
-        result.description = `A tab named "${wantedTabName}" already exists in this browser. Tab names must be unique.`;
+        result.description = `Couldn't open a new tab: one named \`${wantedTabName}\` already exists in this browser. Tab names must be unique.`;
         return result;
       }
       if (wantedWindowName && state.windows.some((w) => w.windowName === wantedWindowName)) {
         result.status = "FAIL";
-        result.description = `A window named "${wantedWindowName}" already exists in this browser. Window names must be unique.`;
+        result.description = `Couldn't open a new window: one named \`${wantedWindowName}\` already exists in this browser. Window names must be unique.`;
         return result;
       }
       // Record the parent window (the current tab's window lead) for tabs we
@@ -159,7 +159,7 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
       await driver.switchToWindow(created.handle);
     } catch (error: any) {
       result.status = "FAIL";
-      result.description = `Couldn't open new ${newTab ? "tab" : "window"}: ${error.message}`;
+      result.description = `Couldn't open a new ${newTab ? "tab" : "window"}: ${error.message}`;
       return result;
     }
   }
@@ -233,7 +233,7 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
       const remainingTimeout = waitTimeout - elapsedTime;
 
       if (remainingTimeout <= 0) {
-        throw new Error("Timeout exceeded before document ready");
+        throw new Error("Couldn't finish the remaining checks: the document became ready only as `timeout` ran out.");
       }
 
       // 2, 3, & 4. Wait for network idle, DOM stable, and element in parallel
@@ -260,7 +260,7 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
               waitResults.networkIdle.message = `Network idle (${step.goTo.waitUntil.networkIdleTime}ms)`;
             })
             .catch((error: any) => {
-              waitResults.networkIdle.message = `Network idle timeout: ${error.message}`;
+              waitResults.networkIdle.message = `Network idle: ${error.message}`;
               throw error;
             })
         );
@@ -291,7 +291,7 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
               waitResults.domStable.message = `DOM stable (${step.goTo.waitUntil.domIdleTime}ms)`;
             })
             .catch((error: any) => {
-              waitResults.domStable.message = `DOM stability timeout: ${error.message}`;
+              waitResults.domStable.message = `DOM stable: ${error.message}`;
               throw error;
             })
         );
@@ -328,7 +328,7 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
                 throw new Error(findResult.description);
               }
             } catch (error: any) {
-              waitResults.elementFound.message = `Element not found (${describeFind(step.goTo.waitUntil.find)}): ${error.message}`;
+              waitResults.elementFound.message = `Element (${describeFind(step.goTo.waitUntil.find)}): ${error.message}`;
               throw error;
             }
           })()
@@ -429,7 +429,7 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
         // artifacts, and a target URL can carry tokens or signed query params.
         const stuckOn = redactUrlForOutput(observedUrl);
         result.status = "FAIL";
-        result.description = `The browser never left its initial blank document (${stuckOn}): navigation to ${redactUrlForOutput(step.goTo.url)} didn't take, even after a retry, so no wait condition was ever evaluated against the requested page. The session is alive; the page was never loaded.`;
+        result.description = `Couldn't open ${redactUrlForOutput(step.goTo.url)}: the browser never left its initial blank document (${stuckOn}), even after a retry, so no wait condition ran against the page. The session is alive, but the page never loaded.`;
         return result;
       }
 
@@ -437,7 +437,7 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
     } catch (waitError: any) {
       // Detailed error reporting
       const totalElapsed = Date.now() - waitStartTime;
-      let errorMessage = `goTo action timed out after ${totalElapsed}ms\n`;
+      let errorMessage = `Couldn't meet the \`waitUntil\` conditions within ${totalElapsed} ms.\n`;
 
       // Add status for each condition
       if (waitResults.documentReady.passed) {

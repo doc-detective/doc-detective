@@ -5148,7 +5148,7 @@ import { schemas } from "../dist/index.js";
               // Missing required url property
             },
           })
-        ).to.throw(/Failed to transform object to step/);
+        ).to.throw(/Couldn't transform the object to a step/);
       });
 
       it("should throw error when openApi_v2 to openApi_v3 transformation results in invalid object", function () {

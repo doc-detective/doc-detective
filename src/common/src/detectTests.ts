@@ -442,7 +442,7 @@ export async function parseContent({
             structuredErrors: true,
           });
           if (!v2Validation.valid) {
-            log(config, "warn", `Inline test in ${filePath} isn't valid. Skipping.`);
+            log(config, "warn", `Skipped: an inline test in \`${filePath}\` isn't valid.`);
             onInvalid?.(v2Validation.errors, {
               schemaKey: "test_v2",
               object: test,
@@ -466,8 +466,8 @@ export async function parseContent({
           // findTest returns the first match, so the second test's settings and
           // steps would silently merge into it.
           if (tests.some((existing) => existing.testId === test!.testId)) {
-            log(config, "warn", `Duplicate test ID '${test.testId}' in ${filePath}.`);
-            onInvalid?.(`duplicate test ID '${test.testId}'.`);
+            log(config, "warn", `Couldn't add test \`${test.testId}\` in \`${filePath}\`: another test already has that \`testId\`.`);
+            onInvalid?.(`Couldn't add test \`${test.testId}\`: another test already has that \`testId\`.`);
             testId = test.testId;
             break;
           }
@@ -603,7 +603,7 @@ export async function parseContent({
               addDefaults: false,
             });
             if (!valid.valid) {
-              log(config, "warn", `Step ${JSON.stringify(step)} isn't a valid step. Skipping.`);
+              log(config, "warn", `Skipped: step \`${JSON.stringify(step)}\` isn't a valid step.`);
               return;
             }
             step = valid.object;
@@ -661,7 +661,7 @@ export async function parseContent({
         });
         /* c8 ignore next 3 - V8 phantom branch on if-else/switch-case */
         if (!validation.valid) {
-          log(config, "warn", `Step ${JSON.stringify(step)} isn't a valid step. Skipping.`);
+          log(config, "warn", `Skipped: step \`${JSON.stringify(step)}\` isn't a valid step.`);
           onInvalid?.(validation.errors, { schemaKey: "step_v3", object: step, errorObjects: validation.errorObjects });
           return;
         }
@@ -728,7 +728,7 @@ export async function parseContent({
       structuredErrors: true,
     });
     if (!validation.valid) {
-      log(config, "warn", `Couldn't convert test in ${filePath} to valid test. Skipping.`);
+      log(config, "warn", `Skipped: couldn't convert a test in \`${filePath}\` to a valid test.`);
       // A test that only ended up with no steps isn't an authoring mistake.
       if (test.steps.length) {
         onInvalid?.(validation.errors, { schemaKey: "test_v3", object: test, errorObjects: validation.errorObjects });

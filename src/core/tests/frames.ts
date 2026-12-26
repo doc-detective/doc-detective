@@ -109,6 +109,6 @@ async function enterFrames({
 async function topContext(driver: any): Promise<any> {
   const handle = await driver.getWindowHandle();
   const top = (await driver.browsingContexts()).find((context: any) => context.contextId === handle);
-  if (!top) throw new Error(`the browser lists no page for window ${handle}.`);
+  if (!top) throw new Error(`Couldn't find the page for window \`${handle}\`: the browser doesn't list it.`);
   return top;
 }

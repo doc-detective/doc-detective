@@ -65,7 +65,7 @@ async function detectAndResolveFromConfig(config: any, { strictSpecs = false, ru
   const detectedTests = await detectTests({ config });
   rejectInvalidSpecs(config, strictSpecs);
   if (!detectedTests || detectedTests.length === 0) {
-    log(config, "warning", "No tests detected.");
+    log(config, "warning", "Couldn't find any tests in the input.");
     return null;
   }
   const resolvedTests = await resolveTests({ config, detectedTests });
@@ -88,7 +88,7 @@ async function detectAndResolveFromConfig(config: any, { strictSpecs = false, ru
 function rejectInvalidSpecs(config: any, strictSpecs: boolean) {
   if (strictSpecs && config._invalidSpecs?.length) {
     throw new Error(
-      `Invalid test specifications, so nothing ran:\n${config._invalidSpecs
+      `Couldn't run tests: these test specifications aren't valid:\n${config._invalidSpecs
         .map(({ path, reason }: { path: string; reason: string }) => `${displayPath(path)}\n${reason}`)
         .join("\n")}\nFix them, or skip them with \`--no-exit-on-fail\` or \`exitOnFail: false\`.`
     );
@@ -514,7 +514,7 @@ async function runTestsAndReport(config: any, options: any, run: object) {
         log(
           config,
           "warning",
-          `Git Bash pre-flight install hit an error: ${bashErr?.message ?? bashErr}. runShell steps using the bash shell will retry on demand.`
+          `Couldn't install Git Bash before the run: ${bashErr?.message ?? bashErr}. \`runShell\` steps that use \`bash\` try the install again when they run.`
         );
       }
     }
@@ -532,7 +532,7 @@ async function runTestsAndReport(config: any, options: any, run: object) {
     log(
       config,
       "warning",
-      `Runtime pre-flight install hit an error: ${err?.message ?? err}. Falling back to on-demand resolution.`
+      `Couldn't install runtime dependencies before the run: ${err?.message ?? err}. Doc Detective installs each one when a step needs it.`
     );
   }
   /* c8 ignore stop */
@@ -580,7 +580,7 @@ async function runTestsAndReport(config: any, options: any, run: object) {
   try {
     if (write !== false) applyBadgeAnchoredTests({ config, results, init: write === true });
   } catch (err: any) {
-    log(config, "warning", `badge-anchored write-back failed: ${err?.message ?? err}`);
+    log(config, "warning", `Couldn't write badge-anchored tests back to the source files: ${err?.message ?? err}`);
   }
 
   // Verification write-back: fill Doc Detective's `verified-by` entries in the
@@ -602,7 +602,7 @@ async function runTestsAndReport(config: any, options: any, run: object) {
       }
       applyVerifiedMarkers({ config, results, files: qualifiedFiles, init: write === true });
     } catch (err: any) {
-      log(config, "warning", `verified write-back failed: ${err?.message ?? err}`);
+      log(config, "warning", `Couldn't write \`verified-by\` entries back to the source files: ${err?.message ?? err}`);
     }
   }
 

@@ -39,7 +39,7 @@ async function loadEnvs(envsFile: string, { override = true }: { override?: bool
     registerEnvFile(parsed);
     return { status: "PASS", description: "Envs set." };
   } else {
-    return { status: "FAIL", description: "Invalid file." };
+    return { status: "FAIL", description: "The file doesn't exist." };
   }
 }
 

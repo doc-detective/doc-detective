@@ -69,7 +69,7 @@ function resolveReference(key: string, fields: string, combination: MatrixCombin
   while (isObject(value) && used < parts.length) {
     const field = parts[used];
     if (!Object.hasOwn(value, field)) {
-      throw new Error(`\`$$${namespace}.${key}.${parts.slice(0, used + 1).join(".")}\` names no field of \`${namespace}\` key \`${key}\`.`);
+      throw new Error(`Couldn't resolve \`$$${namespace}.${key}.${parts.slice(0, used + 1).join(".")}\`: it names no field of \`${namespace}\` key \`${key}\`.`);
     }
     value = value[field];
     used++;
@@ -150,7 +150,7 @@ export function checkMatrixPaths(steps: any[], matrix: Record<string, MatrixValu
     const missing = varying.find((key) => !references.has(key));
     if (missing) {
       messages.push(
-        `step ${index + 1}'s \`path\` \`${output.path}\` is the same for every \`matrix\` combination. Add \`$$matrix.${missing}\` to it.`
+        `Couldn't expand the \`matrix\`: step ${index + 1}'s \`path\` \`${output.path}\` is the same for every combination. Add \`$$matrix.${missing}\` to it.`
       );
     }
   });

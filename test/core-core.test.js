@@ -177,8 +177,8 @@ describe("Run tests successfully", function () {
     fs.writeFileSync(tempFilePath, JSON.stringify(spec, null, 2));
     try {
       await assert.rejects(runTests({ input: tempFilePath, logLevel: "error" }), (error) => {
-        assert.match(error.message, /^Invalid test specifications, so nothing ran:/);
-        assert.match(error.message, /tests\[0\]: `matrix` key `theme` isn't used\. Reference it as `\$\$matrix\.theme` or remove it\./);
+        assert.match(error.message, /^Couldn't run tests: these test specifications aren't valid:/);
+        assert.match(error.message, /tests\[0\]: Couldn't expand the `matrix`: key `theme` isn't used\. Reference it as `\$\$matrix\.theme` or remove it\./);
         return true;
       });
     } finally {
@@ -3315,7 +3315,7 @@ describe("getRunner() function", function () {
     const config = { input: tempFilePath, logLevel: "silent" };
     try {
       // The API rejects an invalid spec (ADR 01199); the CLI exits 2 (test/routing-scope.test.js).
-      await assert.rejects(runTests(config), /^Error: Invalid test specifications, so nothing ran:/);
+      await assert.rejects(runTests(config), /^Error: Couldn't run tests: these test specifications aren't valid:/);
     } finally {
       fs.unlinkSync(tempFilePath);
     }
@@ -3767,7 +3767,7 @@ describe("getRunner() function", function () {
         .flatMap((c) => c.steps || [])
         .find((s) => s.result === "FAIL");
       assert.ok(step, "expected a failing step");
-      assert.match(step.resultDescription, /No browser surface named "chrome"/);
+      assert.match(step.resultDescription, /Couldn't find an open browser surface named `chrome`/);
       assert.match(step.resultDescription, /goTo/);
     } finally {
       fs.unlinkSync(tempFilePath);
@@ -3812,7 +3812,7 @@ describe("getRunner() function", function () {
         .flatMap((c) => c.steps || [])
         .find((s) => s.result === "FAIL");
       assert.ok(step, "expected a failing step");
-      assert.match(step.resultDescription, /No tab matched/);
+      assert.match(step.resultDescription, /Couldn't find a tab matching/);
       assert.match(step.resultDescription, /missing-tab/);
     } finally {
       fs.unlinkSync(tempFilePath);
@@ -3846,7 +3846,7 @@ describe("getRunner() function", function () {
       assert.equal(result.summary.steps.fail, 1);
       const step = result.specs[0].tests[0].contexts[0].steps[0];
       assert.equal(step.result, "FAIL");
-      assert.match(step.resultDescription, /No browser surface named "secondary"/);
+      assert.match(step.resultDescription, /Couldn't find an open browser surface named `secondary`/);
       assert.match(step.resultDescription, /goTo/);
     } finally {
       fs.unlinkSync(tempFilePath);

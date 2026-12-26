@@ -71,15 +71,15 @@ function mobileBrowserConfigError(
 ): string | null {
   if (!browser) return null;
   if (browser.headless === false) {
-    return "browser headless is meaningless for a device browser — the device owns its display. Set headless on the device descriptor (device.headless) instead.";
+    return "`browser.headless` doesn't apply to a device browser, because the device owns its display. Set `device.headless` instead.";
   }
   const authoredDimensions = (value: any) =>
     value && typeof value === "object" && Object.keys(value).length > 0;
   if (authoredDimensions(browser.window)) {
-    return "browser window dimensions are fixed by the device's screen and can't be set on a mobile context. Choose a different device (device.deviceType) if you need another size.";
+    return "`browser.window` can't be set on a mobile context, because the device's screen fixes the window size. Choose a different `device.deviceType` if you need another size.";
   }
   if (authoredDimensions(browser.viewport)) {
-    return "browser viewport dimensions are fixed by the device's screen and can't be set on a mobile context. Choose a different device (device.deviceType) if you need another size.";
+    return "`browser.viewport` can't be set on a mobile context, because the device's screen fixes the viewport size. Choose a different `device.deviceType` if you need another size.";
   }
   return null;
 }
@@ -134,7 +134,7 @@ function mobileBrowserGate({
   if (configError) {
     return {
       action: "fail",
-      reason: `Mobile context on '${platform}': ${configError}`,
+      reason: `Couldn't run the \`${platform}\` context: ${configError}`,
     };
   }
   const browserName = browser?.name ?? defaultMobileBrowserName(platform);

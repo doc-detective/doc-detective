@@ -36,7 +36,7 @@ function getGenerator() {
  * document it's in. The host's own network rules guard those reads.
  */
 async function loadDescriptionFromUrl(url: string, readText: (url: string) => Promise<string | { text: string; url: string }>) {
-  if (!url) throw new Error("Description is required.");
+  if (!url) throw new Error("Couldn't load the OpenAPI description: the URL is required.");
   // A reader may say where a redirect ended, so relative $refs resolve there.
   const read = async (at: string) => {
     const got = await readText(at);
@@ -183,10 +183,10 @@ async function getOperation(
 ) {
   // Error handling
   if (!definition) {
-    throw new Error("OpenAPI definition is required.");
+    throw new Error("Couldn't find the operation: the OpenAPI description is missing.");
   }
   if (!operationId) {
-    throw new Error("OperationId is required.");
+    throw new Error("Couldn't find the operation: `operationId` is required.");
   }
   // Search for the operationId in the OpenAPI definition
   for (const path in definition.paths) {
@@ -199,7 +199,7 @@ async function getOperation(
         // `""` is the root: a `./` server that joins an origin.
         if (typeof server !== "string") {
           throw new Error(
-            "No server URL provided and no servers defined in the OpenAPI definition."
+            `Couldn't build a URL for operation \`${operationId}\`: set \`server\` on the \`openApi\` entry, or add \`servers\` to the OpenAPI description.`
           );
         }
         // An operation inherits its path's parameters, and can replace one by name and place.
@@ -235,7 +235,7 @@ function getSchemas(definition: any = {}, responseCode: string = "") {
     if (definition.responses && Object.keys(definition.responses).length > 0) {
       responseCode = Object.keys(definition.responses)[0];
     } else {
-      throw new Error("No responses defined for the operation.");
+      throw new Error("Couldn't read the operation's schemas: it defines no `responses`.");
     }
   }
   schemas.response = responseSchema(responseFor(definition, responseCode));
@@ -286,10 +286,10 @@ async function compileExample(
 ) {
   // Error handling
   if (!operation) {
-    throw new Error("Operation is required.");
+    throw new Error("Couldn't build an example: the operation is missing.");
   }
   if (!path) {
-    throw new Error("Path is required.");
+    throw new Error("Couldn't build an example: the path is missing.");
   }
 
   // Setup
@@ -377,7 +377,7 @@ async function getExampleParameters(operation: any = {}, type: string = "", exam
 
   // Error handling
   if (!operation) {
-    throw new Error("Operation is required.");
+    throw new Error("Couldn't build an example: the operation is missing.");
   }
   if (!operation.parameters) return params;
 
@@ -417,7 +417,7 @@ async function getExample(
 
   // Error handling
   if (!definition) {
-    throw new Error("Definition is required.");
+    throw new Error("Couldn't build an example: the schema is missing.");
   }
   // A recursive schema is an object cycle: stop where it repeats.
   if (ancestors.has(definition)) return null;

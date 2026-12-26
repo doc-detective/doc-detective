@@ -333,7 +333,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
         step: { httpRequest: { url: "http://api.example.com/", method: "get", statusCodes: [200] } },
       });
       assert.equal(result.status, "FAIL");
-      assert.match(result.description, /Returned 418\. Expected one of \[200\]/);
+      assert.match(result.description, /Couldn't match `statusCodes`: the response returned 418, not one of \[200\]/);
       const sc = findAssertion(result.assertions, "statusCode");
       assert.equal(sc.result, "FAIL");
     });
@@ -403,7 +403,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
       });
       assert.equal(result.status, "FAIL");
       assert.equal(result.outputs.bodyMatches, false);
-      assert.match(result.description, /didn't match the expected value/);
+      assert.match(result.description, /Couldn't match the key/);
     });
 
     it("FAILs when an expected key is missing from the response", async function () {
@@ -420,7 +420,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
         },
       });
       assert.equal(result.status, "FAIL");
-      assert.match(result.description, /didn't exist in returned JSON/);
+      assert.match(result.description, /Couldn't find the key/);
     });
 
     it("matches nested objects recursively", async function () {
@@ -517,7 +517,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
       });
       assert.equal(result.status, "FAIL");
       assert.equal(result.outputs.bodyMatches, false);
-      assert.match(result.description, /isn't present in expected array/);
+      assert.match(result.description, /Couldn't find the (array|object|value) .* in the response/);
     });
 
     it("FAILs and propagates a nested-object value mismatch description", async function () {
@@ -537,7 +537,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
       });
       assert.equal(result.status, "FAIL");
       assert.equal(result.outputs.bodyMatches, false);
-      assert.match(result.description, /didn't match the expected value/);
+      assert.match(result.description, /Couldn't match the key/);
     });
 
     it("FAILs when a primitive value is absent from an expected array", async function () {
@@ -555,7 +555,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
       });
       assert.equal(result.status, "FAIL");
       assert.equal(result.outputs.bodyMatches, false);
-      assert.match(result.description, /isn't present in expected array/);
+      assert.match(result.description, /Couldn't find the (array|object|value) .* in the response/);
     });
 
     it("FAILs when an expected object is absent from an actual array", async function () {
@@ -643,7 +643,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
       });
       assert.equal(result.status, "FAIL");
       assert.equal(result.outputs.bodyMatches, false);
-      assert.match(result.description, /Expected response body didn't match actual response body/);
+      assert.match(result.description, /it differs from `response.body`/);
     });
 
     it("FAILs a body type mismatch: expected array but got object", async function () {
@@ -661,7 +661,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
       });
       assert.equal(result.status, "FAIL");
       assert.equal(result.outputs.bodyMatches, false);
-      assert.match(result.description, /response body type didn't match/);
+      assert.match(result.description, /its type differs from `response.body`/);
     });
   });
 
@@ -831,7 +831,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
       });
       assert.equal(result.status, "FAIL");
       assert.equal(result.outputs.requiredFieldsPresent, false);
-      assert.match(result.description, /Missing required fields/);
+      assert.match(result.description, /Couldn't find the required fields/);
       assert.match(result.description, /user\.age/);
       assert.match(result.description, /items\[3\]\.id/);
     });
@@ -1154,7 +1154,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
         fs.readFileSync(filePath, "utf8"),
         JSON.stringify({ totally: "different" }, null, 2)
       );
-      assert.match(result.description, /greater than the max accepted variation/);
+      assert.match(result.description, /greater than `maxVariation`/);
     });
 
     it("does not overwrite an existing file when overwrite is 'false'", async function () {
@@ -1178,7 +1178,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
       // Variation is high -> WARNING, but the file must be preserved.
       assert.equal(result.status, "WARNING", result.description);
       assert.equal(fs.readFileSync(filePath, "utf8"), "keep me");
-      assert.match(result.description, /Didn't save output. File already exists/);
+      assert.match(result.description, /Didn't save the output, because the file already exists\./);
     });
 
     it("overwrites within-tolerance content when overwrite is 'true'", async function () {
@@ -1215,7 +1215,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
         step: { httpRequest: { url: "http://api.example.com/", method: "get", statusCodes: [200] } },
       });
       assert.equal(result.status, "FAIL");
-      assert.match(result.description, /no response received/);
+      assert.match(result.description, /no response came back/);
       assert.ok(
         result.assertions === undefined || result.assertions.length === 0,
         "execution errors must not produce assertion records"
@@ -1336,7 +1336,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
         },
       });
       assert.equal(result.status, "FAIL");
-      assert.match(result.description, /OpenAPI integration 'Missing' not found/);
+      assert.match(result.description, /Couldn't find the OpenAPI integration `Missing`/);
     });
 
     it("resolves a definition by operationId across openApiDefinitions", async function () {
@@ -1375,7 +1375,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
           },
         });
         assert.equal(result.status, "FAIL");
-        assert.match(result.description, /Request body didn't match the OpenAPI schema/);
+        assert.match(result.description, /the request body doesn't match the OpenAPI schema/);
         assert.equal(lastRequestConfig, undefined);
       });
     }
@@ -1429,7 +1429,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
         },
       });
       assert.equal(result.status, "FAIL");
-      assert.match(result.description, /OpenAPI definition not found/);
+      assert.match(result.description, /Couldn't find an OpenAPI description/);
     });
 
     it("FAILs when the operationId is absent from a resolved definition", async function () {
@@ -1443,7 +1443,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
         },
       });
       assert.equal(result.status, "FAIL");
-      assert.match(result.description, /Couldn't find operation 'notHere'/);
+      assert.match(result.description, /Couldn't find the operation `notHere`/);
     });
 
     it("validates the request body against the OpenAPI schema (valid -> proceeds)", async function () {
@@ -1486,7 +1486,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
         },
       });
       assert.equal(result.status, "FAIL");
-      assert.match(result.description, /Request body didn't match the OpenAPI schema/);
+      assert.match(result.description, /the request body doesn't match the OpenAPI schema/);
       assert.ok(result.assertions === undefined || result.assertions.length === 0);
     });
 
@@ -1532,7 +1532,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
       });
       assert.equal(result.status, "FAIL");
       assert.equal(result.outputs.responseSchemaValid, false);
-      assert.match(result.description, /Response data didn't match the OpenAPI schema/);
+      assert.match(result.description, /Couldn't match the response to the OpenAPI schema/);
     });
 
     it("validates BOTH request and response schemas with validateAgainstSchema: 'both'", async function () {
@@ -1589,7 +1589,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
           const result = await run(schema, bad);
           assert.equal(result.status, "FAIL");
           assert.equal(result.outputs.responseSchemaValid, false);
-          assert.match(result.description, /Response data didn't match the OpenAPI schema\. \[/);
+          assert.match(result.description, /Couldn't match the response to the OpenAPI schema\. \[/);
         });
       }
 
@@ -1597,7 +1597,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
         const request = { schema: { dependentRequired: { card: ["cvc"] } }, body: { card: "4" } };
         const result = await run({}, {}, { request });
         assert.equal(result.status, "FAIL");
-        assert.match(result.description, /Request body didn't match the OpenAPI schema\./);
+        assert.match(result.description, /the request body doesn't match the OpenAPI schema\./);
         assert.equal(lastRequestConfig, undefined);
       });
 
@@ -1611,7 +1611,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
         });
         const result = await httpRequest({ config, step: { httpRequest: { openApi: { descriptionPath: p, operationId: "pay" } } } });
         assert.equal(result.status, "FAIL");
-        assert.match(result.description, /Request body didn't match the OpenAPI schema\. \[[^]*There's no body, and the schema needs one\./);
+        assert.match(result.description, /the request body doesn't match the OpenAPI schema\. \[[^]*There's no body, and the schema needs one\./);
         assert.equal(lastRequestConfig, undefined);
       });
 
@@ -1723,7 +1723,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
         const bad = await httpRequest({ config, step: plainStep(asyncSchema) });
         assert.equal(bad.status, "FAIL");
         assert.equal(bad.outputs.responseSchemaValid, false);
-        assert.match(bad.description, /didn't match the response schema/);
+        assert.match(bad.description, /Couldn't match the response to the response schema/);
         stubResponse({ status: 200, data: { id: "x" } });
         const good = await httpRequest({ config, step: plainStep(asyncSchema) });
         assert.equal(good.status, "PASS", good.description);
@@ -1755,7 +1755,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
         const result = await httpRequest({ config, step: plainStep(inlineSchema) });
         assert.equal(result.status, "FAIL");
         assert.equal(result.outputs.responseSchemaValid, false);
-        assert.match(result.description, /Response data didn't match the response schema/);
+        assert.match(result.description, /Couldn't match the response to the response schema/);
       });
 
       it("FAILs when a format doesn't hold (uuid, email)", async function () {
@@ -1821,7 +1821,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
           },
         });
         assert.equal(result.status, "FAIL");
-        assert.match(result.description, /didn't match the OpenAPI schema/);
+        assert.match(result.description, /(Couldn't match the response to|doesn't match) the OpenAPI schema/);
       });
 
       it("enforces formats in the OpenAPI request schema too", async function () {
@@ -1847,7 +1847,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
           },
         });
         assert.equal(result.status, "FAIL");
-        assert.match(result.description, /Request body didn't match the OpenAPI schema/);
+        assert.match(result.description, /the request body doesn't match the OpenAPI schema/);
       });
     });
 

@@ -75,7 +75,7 @@ Review the output before sharing. Secrets are redacted by name (like `TOKEN`, `S
 An invalid config stops the run with exit code `2`. The error names where the config came from: the file, `DOC_DETECTIVE_CONFIG`, or your user config. It then gives one line per problem, as `<key path>: <problem>`, and links to the [configuration reference](/reference/schemas/config):
 
 ```
-Error: Invalid config in .doc-detective.json:
+Error: Couldn't load the config in .doc-detective.json: it isn't valid.
 unknown key `logLevl`. Did you mean `logLevel`?
 concurrentRunners: must be auto (got "lots").
 shell: must be one of bash, cmd, powershell (got "zsh").
@@ -89,7 +89,7 @@ If your configuration file has validation errors, the dump still runs and shows 
 ```
 -- Config -----------------------------------------------------------
   === CONFIG INVALID ===
-  Invalid config in .doc-detective.json:
+  Couldn't load the config in .doc-detective.json: it isn't valid.
   runOn[0].browsers[0]: must be one of chrome, firefox, safari, webkit (got 123).
   See https://docs.doc-detective.com/reference/schemas/config
 
@@ -146,7 +146,7 @@ To control whether Doc Detective falls back across browsers, set the `browserFal
 On Linux, Doc Detective checks a driver binary's architecture before it runs it. When the binary targets a different CPU than the host, the run reports:
 
 ```
-Excluding chrome from available browsers: its chromedriver driver is present but did not validate (chromedriver cannot run on this host: the binary targets x86-64 but this host is linux/arm64 (AArch64); it cannot be executed here (upstream may publish no native build for this platform)).
+Excluding chrome from available browsers: its chromedriver driver is present but did not validate (Couldn't run `chromedriver` on this host: the binary targets x86-64, but this host is linux/arm64 (AArch64), and upstream may publish no native build for this platform).
 ```
 
 Reinstalling doesn't fix this one. The download worked as intended, and the vendor ships no build for your architecture. The common case is ChromeDriver on arm64 Linux, because Google's Chrome for Testing publishes x64 binaries only.
