@@ -58,6 +58,11 @@ function splitEnv(env: Record<string, string> | undefined, pathSeparator: string
 
 const shQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 const psQuote = (value: string) => `'${value.replace(/'/g, "''")}'`;
+// A JSON string is a valid Python string literal, but Python decodes its stdin
+// with the locale's encoding, and U+2028 or U+2029 can end a line. So only
+// ASCII is sent, one escape per code point: Python doesn't join surrogates.
+const pyQuote = (value: string) =>
+  JSON.stringify(value).replace(/[^\x20-\x7e]/gu, (char) => `\\U${char.codePointAt(0)!.toString(16).padStart(8, "0")}`);
 
 // The one line written to the shell's stdin. Each marker is printed as two
 // pieces, so a shell that echoes its input can't print a whole one.
@@ -156,10 +161,9 @@ function liveShellLine({
 // result prints as a notebook saves it. Plain Python does what a kernel does:
 // it runs the cell in the session's globals, then prints the `repr()` of a
 // last expression that isn't None, and a traceback on stderr when it raises.
-// A JSON string is a valid Python string literal.
 // ponytail: `env` (a test's `requires`) isn't set inside Python. Upgrade: set and restore os.environ here.
 function pythonLine(kind: "ipython" | "python", nonce: string, script: string, workingDirectory?: string): string {
-  const q = JSON.stringify;
+  const q = pyQuote;
   const run =
     kind === "ipython"
       ? [

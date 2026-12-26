@@ -249,6 +249,17 @@ describe("Jupyter notebooks", function () {
       assert.match(driver, /__dd_tb\.print_exc\(\)/);
     });
 
+    it("sends ASCII only, so a path can't end the line or depend on Python's stdin encoding", function () {
+      for (const kind of ["ipython", "python"]) {
+        const line = liveShellLine({ kind, nonce: "n3", file: "/tmp/Zo\u00eb\u2028\u{1F600}/command.py", workingDirectory: "/w\u00f6rk" });
+        assert.match(line, /^[\x20-\x7e]+$/);
+        const driver = JSON.parse(line.slice(5, -1));
+        // One escape per code point: Python reads a surrogate pair as two characters.
+        assert.ok(driver.includes('open("/tmp/Zo\\U000000eb\\U00002028\\U0001f600/command.py"'), driver);
+        assert.ok(driver.includes('chdir("/w\\U000000f6rk")'), driver);
+      }
+    });
+
     it("refuses a runShell command in an IPython surface", async function () {
       const processRegistry = new Map([["py", { command: "ipython", bg: {} }]]);
       const ran = await runShell({ config: { logLevel: "silent" }, step: { runShell: { command: "echo hi", surface: "py" } }, processRegistry });
@@ -362,6 +373,18 @@ describe("Jupyter notebooks", function () {
       assert.equal((await run("'text'", { stdio: "'text'" })).status, "PASS");
       const none = await run("None");
       assert.equal(none.outputs.stdio.stdout, "");
+    });
+
+    it("runs in a working directory whose name isn't ASCII", async function () {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-Zo\u00eb-\u{1F600}-"));
+      try {
+        const ran = await run("import os\nascii(os.path.basename(os.getcwd()))", { workingDirectory: dir });
+        assert.equal(ran.status, "PASS", ran.description + JSON.stringify(ran.outputs));
+        assert.match(ran.outputs.stdio.stdout, /dd-Zo\\+xeb-\\+U0001f600-/);
+      } finally {
+        await run(`import os\nos.chdir(${JSON.stringify(os.tmpdir())})`);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     });
 
     it("exits 1 with the traceback on stderr when a cell raises, and Python keeps running", async function () {
