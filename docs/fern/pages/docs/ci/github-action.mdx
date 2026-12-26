@@ -35,7 +35,7 @@ jobs:
       - uses: doc-detective/github-action@v2
 ```
 
-This runs Doc Detective on every pull request and on every push to `main`. Doc Detective 5 needs Node.js 24.22.1 or later on the 24 line, or 26.12.1 or later. GitHub-hosted runners default to an older version. A runner that has an older 24 or 26 release cached, such as a self-hosted runner, can resolve `node-version: 26` to that release. On such a runner, set `node-version: ^26.12.1` or `node-version: ^24.22.1`.
+This runs Doc Detective on every pull request and on every push to `main`. Doc Detective 5 needs Node.js 24.22.1 or later on the 24 line, or 26.12.1 or later. GitHub-hosted runners default to an older version. `node-version: 26` can resolve to an older 26 release that the runner has cached, and `node-version: 24` to an older 24 release. Self-hosted runners are the likeliest to have one. On such a runner, set `node-version: ^26.12.1` or `node-version: ^24.22.1`.
 
 The action checks the job's Node.js when `version` can install Doc Detective 5, as the default `5` and `latest` can. An empty `version`, or one that stays on 4, skips the check. When the job's Node.js isn't supported, for example Node.js 25 or 24.18, the action fails before it runs Doc Detective. The error names the job's Node.js and asks you to set `node-version: ^24.22.1` or `node-version: ^26.12.1` in `actions/setup-node`. An exact `version` from 5.0.0 through 5.2.0 needs only Node.js 24.15.0 or later. The check uses that range for it.
 
@@ -924,19 +924,6 @@ Open a pull request that touches a documented command, screenshot, or API respon
 - `Doc Detective 5.0.0 through 5.2.0 need Node.js 24.15.0 or later`, for an exact `version` from 5.0.0 through 5.2.0
 
 **Solution:** Add `actions/setup-node` with `node-version: ^24.22.1` or `node-version: ^26.12.1` before the action. If the job already sets `node-version: 24` or `node-version: 26` and the error names an older 24 or 26 release, the runner used a release it had cached. Set the range instead. See [Step 1](#step-1-add-the-action-to-a-workflow).
-
-If your project's own steps need another Node.js, such as the version in `.nvmrc`, set up that version for those steps. Then set up a supported version right before the action:
-
-```yaml
-- uses: actions/setup-node@v4
-  with:
-    node-version-file: .nvmrc
-- run: npm ci
-- uses: actions/setup-node@v4
-  with:
-    node-version: ^26.12.1
-- uses: doc-detective/github-action@v2
-```
 
 ### The action can't create a pull request or issue
 
