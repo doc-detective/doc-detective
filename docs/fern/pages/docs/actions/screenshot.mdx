@@ -22,7 +22,7 @@ You can specify the screenshot action in several ways:
     - `"aboveVariation"`: Overwrite only if the visual difference exceeds `maxVariation`, or `maxDiffPixels` when it's set (default).
 
     The `overwriteScreenshots` config key and the `--overwrite-screenshots` CLI flag replace this value on every step in a run. The flag beats the config key.
-  - `crop`: (Optional) Crop the screenshot to a specific element. Provide a CSS/XPath selector string (for example, `"#myElement"`) or an object with at least one element-finding field:
+  - `crop`: (Optional) Crop the screenshot to a specific element or to a fixed box. For a box, provide `{ "x", "y", "width", "height" }` in CSS pixels from the viewport's top-left corner, for example `{ "x": 0, "y": 0, "width": 200, "height": 200 }`. Doc Detective scales the box by the display's pixel density, so the image is 400×400 on a 2× display. The box doesn't scroll the page, and it must fit inside the viewport, or the step fails. A box can't also name an element or take `padding`. To crop to an element, provide a CSS/XPath selector string (for example, `"#myElement"`) or an object with at least one element-finding field:
     - `selector`: (Optional, one of several element-finding fields) The [CSS selector](/docs/selectors/css) or [XPath selector](/docs/selectors/xpath) of the element to crop to.
     - `elementText`: (Optional) Display text of the element. Doc Detective matches it against the element's full visible text with whitespace normalized. Wrap the value in slashes (`/pattern/`) to match a substring by regular expression.
     - `elementId`: (Optional) ID attribute of the element. Supports exact match or a regex pattern using `/pattern/` syntax.
@@ -152,7 +152,7 @@ Annotations change the image's pixels. If you compare against a reference image 
 
 **Size mismatches:** a reference image from one machine can have different dimensions than a new screenshot on another. A new CI runner image, for example, can render the browser at a slightly different size. When the sizes differ, Doc Detective resizes the browser window so the viewport matches the reference image. It then takes the screenshot again and compares that one. The window returns to its original size when the step finishes, and `$$resizedToReference` reports the resize. Doc Detective doesn't resize the window when:
 
-- The step uses `crop`. A cropped image's size comes from the element, not the window.
+- The step uses `crop`. A cropped image's size comes from the element or the box, not the window.
 - The step uses `fullPage`. A whole-page image's height comes from the page's content, not the window. A page that gets longer or shorter changes the image's size.
 - `overwrite` is `"true"` on a local path, so there's no comparison.
 - A recording is running, because the resize would show in the video.
@@ -174,8 +174,8 @@ URL paths must end in `.png` (or `.PNG`) and can include query strings for signe
 **Outputs:** depending on which options you configure, the action exposes the following values in its `outputs` object. To capture any of them for later steps, use the step-level `variables` object with the matching expression. Each output is present only when its check applies:
 
 - `$$width` and `$$height`: the saved image's actual pixel dimensions, after any crop. When the browser floors a requested viewport, these report the size the page rendered rather than the size you asked for. You can then reconcile a caption or report against the file. They're present when Doc Detective can read the saved image's dimensions. They're omitted when the metadata read fails or the image has no readable size.
-- `$$cropElementFound`: whether the element to crop to was located (when `crop` is set).
-- `$$fitsViewport`: whether the cropped element fits within the viewport (when `crop` is set).
+- `$$cropElementFound`: whether the element to crop to was located (when `crop` names an element).
+- `$$fitsViewport`: whether the cropped element, or the crop box, fits within the viewport (when `crop` is set).
 - `$$annotationTargetsFound`: whether every annotation's target resolved (when `annotations` is set). The step fails if any target is missing.
 - `$$annotationsInBounds`: whether every annotation landed inside the image (when `annotations` is set). The step returns WARNING if one falls outside, which usually means the crop left it out of frame.
 - `$$aspectRatioMatches`: whether the new capture and the reference image share an aspect ratio (when comparing against a reference image).
@@ -196,7 +196,7 @@ Before every browser screenshot, Doc Detective waits up to 2 seconds for the pag
 
 ## Examples
 
-The docs tests run the two shorthand examples, the first two crop examples, and the annotated example. The other examples are illustration-only.
+The docs tests run the two shorthand examples, the first two crop examples, the fixed-box crop, and the annotated example. The other examples are illustration-only.
 
 ### Basic full viewport screenshot (boolean shorthand)
 
@@ -419,6 +419,35 @@ Numbers the fields of a form and redacts an email address, all as part of the ca
   ]
 }
 ```
+
+### Crop to a fixed box
+
+{/* cite box-crop-region box-crop-region-proof */}
+To capture a region that isn't one element, such as the top-left corner of a dashboard, crop to a box. `x`, `y`, `width`, and `height` are CSS pixels measured from the viewport's top-left corner.
+
+{/* test {"testId":"screenshot-crop-box","detectSteps":false} */}
+
+```json
+{
+  "tests": [
+    {
+      "steps": [
+        {
+          "description": "Capture a 200×200 square at the top-left of the viewport.",
+          "screenshot": {
+            "path": "top_left.png",
+            "crop": { "x": 0, "y": 0, "width": 200, "height": 200 }
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+{/* step {"stepId":"goto-screenshot-crop-box","description":"Open the local test server","goTo":"http://localhost:8092"} */}
+{/* step {"stepId":"screenshot-crop-box","description":"Capture a 200x200 box at the top-left of the viewport, directed at a gitignored output folder","screenshot":{"path":"top_left.png","directory":"./.dd-output","crop":{"x":0,"y":0,"width":200,"height":200}}} */}
+{/* test end */}
 
 ### Overwrite the reference image
 

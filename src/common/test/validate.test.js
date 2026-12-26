@@ -1793,7 +1793,30 @@ import { schemas } from "../dist/index.js";
         expect(step({ httpRequest: { url } }).valid).to.be.false;
       });
 
-      for (const url of ["file:docs/page.html", "file:/docs/page.html", "//example.com", "example.com"]) {
+      for (const url of ["about:blank", "data:,", "data:text/html,<h1>Hi</h1>"]) {
+        it(`goTo accepts ${url} as a string and as the object's url (ADR 01314)`, function () {
+          expect(step({ goTo: url }).valid, step({ goTo: url }).errors).to.be.true;
+          const result = step({ goTo: { url } });
+          expect(result.valid, result.errors).to.be.true;
+          expect(result.object.goTo.url).to.equal(url);
+        });
+
+        it(`checkLink and httpRequest refuse ${url} (ADR 01314)`, function () {
+          expect(step({ checkLink: url }).valid).to.be.false;
+          expect(step({ httpRequest: { url } }).valid).to.be.false;
+        });
+      }
+
+      for (const url of [
+        "file:docs/page.html",
+        "file:/docs/page.html",
+        "//example.com",
+        "example.com",
+        "about",
+        "javascript:alert(1)",
+        "blob:https://example.com/1",
+        "view-source:https://example.com",
+      ]) {
         it(`goTo refuses ${url}`, function () {
           expect(step({ goTo: url }).valid).to.be.false;
           expect(step({ goTo: { url } }).valid).to.be.false;
@@ -2097,8 +2120,8 @@ import { schemas } from "../dist/index.js";
           for (const object of [{ goTo: url }, { checkLink: { url } }, { httpRequest: url }, { httpRequest: { url } }]) {
             const result = step(object);
             expect(result.valid, `expected invalid: ${JSON.stringify(object)}`).to.be.false;
-            // goTo's pattern also takes file:// (ADR 01286).
-            const pattern = object.goTo ? "^(https?://|file://|/(?!/)" : "^(https?://|/(?!/)";
+            // goTo's pattern also takes file:// (ADR 01286), about: and data: (ADR 01314).
+            const pattern = object.goTo ? "^(https?://|file://|about:|data:|/(?!/)" : "^(https?://|/(?!/)";
             expect(result.errors).to.include(`must match pattern "${pattern}|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)"`);
           }
         }
@@ -2660,6 +2683,39 @@ import { schemas } from "../dist/index.js";
         const result = validate({
           schemaKey: "step_v3",
           object: { screenshot: { path: "a.png", crop: "#header", fullPage: true } },
+        });
+
+        expect(result.valid).to.be.false;
+        expect(result.errors).to.contain("set `crop` or `fullPage`, not both");
+      });
+
+      it("should accept a box crop in CSS pixels", function () {
+        const result = validate({
+          schemaKey: "step_v3",
+          object: { screenshot: { path: "a.png", crop: { x: 0, y: 0, width: 200, height: 200 } } },
+        });
+
+        expect(result.valid, JSON.stringify(result.errors)).to.be.true;
+      });
+
+      for (const [label, crop] of [
+        ["a box missing height", { x: 0, y: 0, width: 200 }],
+        ["a box with zero width", { x: 0, y: 0, width: 0, height: 200 }],
+        ["a box with a negative x", { x: -1, y: 0, width: 200, height: 200 }],
+        ["a box mixed with an element", { selector: "#a", x: 0, y: 0, width: 200, height: 200 }],
+        ["a box with padding", { x: 0, y: 0, width: 200, height: 200, padding: 5 }],
+      ]) {
+        it(`should reject ${label}`, function () {
+          const result = validate({ schemaKey: "step_v3", object: { screenshot: { path: "a.png", crop } } });
+
+          expect(result.valid).to.be.false;
+        });
+      }
+
+      it("should reject a box crop with fullPage", function () {
+        const result = validate({
+          schemaKey: "step_v3",
+          object: { screenshot: { path: "a.png", crop: { x: 0, y: 0, width: 200, height: 200 }, fullPage: true } },
         });
 
         expect(result.valid).to.be.false;
