@@ -304,7 +304,7 @@ describe("audit coverage", function () {
     });
   });
 
-  // ADR 01290: each list rolls its items' states up into one procedure state.
+  // ADR 01330: each list rolls its items' states up into one procedure state.
   describe("procedure roll-up", function () {
     const save = '<!-- step {"click": "Save"} -->';
     const unsafe = '<!-- step {"runShell": "echo hi", "unsafe": true} -->';

@@ -45,7 +45,7 @@ export interface CoverageIndex {
   screenshotFiles: Map<string, any[]>;
 }
 
-/** A procedure's state, rolled up from its items' states (ADR 01290). */
+/** A procedure's state, rolled up from its items' states (ADR 01330). */
 export type ProcedureState = "hasStep" | "inTest" | "partial" | "untested" | "ignored";
 
 /** One list `audit` found, with its items counted by state. */
@@ -274,7 +274,7 @@ export function computeCoverage({ content, fileType, filePath, steps, tests = []
 }
 
 /**
- * A list's record: its items counted by state, and its state (ADR 01290).
+ * A list's record: its items counted by state, and its state (ADR 01330).
  * Ignored items don't count toward the state, and unsafe-skipped ones count
  * as not covered.
  */

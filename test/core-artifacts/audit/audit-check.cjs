@@ -184,7 +184,7 @@ const cases = {
     expect: ["hasStep", "inTest", "ignored"],
   },
 
-  // Procedures (ADR 01290).
+  // Procedures (ADR 01330).
   "procedure-states": {
     config: { detectSteps: false },
     files: {

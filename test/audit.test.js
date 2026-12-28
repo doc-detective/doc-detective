@@ -150,7 +150,7 @@ describe("audit command", function () {
     assert.deepEqual(report.files[0].items.filter((i) => i.kind === "procedureStep").map((i) => i.state), ["inTest", "hasStep"]);
   });
 
-  // ADR 01290: coverage per procedure.
+  // ADR 01330: coverage per procedure.
   describe("procedures", function () {
     const navigation = "<!-- procedure -->\n1. Go to [a](https://example.com).\n2. Go to [b](https://example.org).\n";
     const pages = () => {
