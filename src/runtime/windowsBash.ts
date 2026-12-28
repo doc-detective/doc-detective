@@ -34,7 +34,7 @@ import {
   writeInstalledRecord,
   type CacheDirContext,
 } from "./cacheDir.js";
-import { downloadFile, extractZip } from "./archiveUtils.js";
+import { downloadFile, extractZip, isStuckExtractorError } from "./archiveUtils.js";
 import type { Logger } from "./loader.js";
 import type { InstallReport } from "./installer.js";
 
@@ -288,12 +288,13 @@ async function installMinGit(
   // instead of burning the download and dying at verification.
   if (arch !== "x64" && arch !== "arm64") {
     throw new Error(
-      `The bundled Git Bash (MinGit) isn't available for the ${arch} architecture. Install Git for Windows manually, or set \`shell\` to \`cmd\` or \`powershell\`.`
+      `Couldn't install Git Bash: MinGit has no build for the \`${arch}\` architecture. Install Git for Windows yourself, or set \`shell\` to \`cmd\` or \`powershell\`.`
     );
   }
   const asset = MINGIT_ASSETS[arch === "arm64" ? "arm64" : "x64"];
   fs.mkdirSync(path.dirname(destDir), { recursive: true });
   const zipPath = `${destDir}.download.zip`;
+  let stuck = false;
   try {
     logger(
       `Downloading Git Bash (MinGit ${MINGIT_VERSION}) into the Doc Detective cache — a one-time ~40 MB download…`,
@@ -303,24 +304,28 @@ async function installMinGit(
     const actual = await sha256File(zipPath);
     if (actual !== asset.sha256) {
       throw new Error(
-        `MinGit download failed its checksum (expected ${asset.sha256}, got ${actual}). Refusing to install.`
+        `Couldn't install Git Bash: the MinGit download's checksum is ${actual}, not the expected ${asset.sha256}.`
       );
     }
     fs.rmSync(destDir, { recursive: true, force: true });
     fs.mkdirSync(destDir, { recursive: true });
-    await extractZip(zipPath, destDir);
+    await extractZip(zipPath, destDir).catch((error) => {
+      // A stuck extractor may still be reading the zip; leave it in place.
+      if (isStuckExtractorError(error)) stuck = true;
+      throw error;
+    });
     const shPath = path.join(destDir, "usr", "bin", "sh.exe");
     const bashPath = path.join(destDir, "usr", "bin", "bash.exe");
     if (!fs.existsSync(bashPath)) {
       if (!fs.existsSync(shPath)) {
         throw new Error(
-          `MinGit extraction is missing usr/bin/sh.exe under ${destDir}; the archive layout may have changed.`
+          `Couldn't install Git Bash: the MinGit archive has no \`usr/bin/sh.exe\` under ${destDir}, so its layout may have changed.`
         );
       }
       fs.copyFileSync(shPath, bashPath);
     }
   } finally {
-    fs.rmSync(zipPath, { force: true });
+    if (!stuck) fs.rmSync(zipPath, { force: true });
   }
 }
 /* c8 ignore stop */
@@ -336,7 +341,7 @@ async function installAndVerify(
   const cachedBash = getCachedBashPath(ctx);
   if (!deps.fileExists(cachedBash) || !(await deps.verifyBash(cachedBash))) {
     throw new Error(
-      `Git Bash install completed but ${cachedBash} isn't runnable. Re-run \`doc-detective install bash --force\`, or set a different shell (\`cmd\` or \`powershell\`).`
+      `Couldn't run Git Bash at ${cachedBash} after installing it. Re-run \`doc-detective install bash --force\`, or set a different shell (\`cmd\` or \`powershell\`).`
     );
   }
   // Record the install so `doc-detective install status` can report it.
@@ -363,7 +368,7 @@ function quarantineDir(dir: string, logger: Logger): void {
     const quarantined = `${dir}.broken-${Date.now()}`;
     fs.renameSync(dir, quarantined);
     logger(
-      `Quarantined a broken Git Bash install to ${quarantined}.`,
+      `Couldn't run the cached Git Bash, so Doc Detective moved it to ${quarantined}.`,
       "warning"
     );
   } catch {
@@ -405,7 +410,7 @@ async function resolveWindowsBash(
   const deps = depsWithDefaults(options.deps ?? {});
   if (deps.platform !== "win32") {
     throw new Error(
-      "resolveWindowsBash is only meaningful on Windows; POSIX platforms resolve bash from PATH."
+      "Couldn't resolve Git Bash: `resolveWindowsBash` works only on Windows. POSIX platforms resolve `bash` from `PATH`."
     );
   }
   const ctx: CacheDirContext = cacheDir ? { cacheDir } : {};
@@ -443,7 +448,7 @@ async function resolveWindowsBash(
   // 3. JIT install into the cache.
   if (!autoInstall) {
     throw new Error(
-      "Git Bash isn't available on this Windows machine. Run `doc-detective install bash` to install it, install Git for Windows, or set a different shell (`cmd` or `powershell`) in the step or config."
+      "Couldn't find Git Bash on this Windows machine. Run `doc-detective install bash` to install it, install Git for Windows, or set a different shell (`cmd` or `powershell`) in the step or config."
     );
   }
   let pending = inFlightInstalls.get(memoKey);

@@ -131,6 +131,15 @@ describe("GeminiCliAdapter.getInstallState()", function () {
     });
   }
 
+  it("rethrows a probe timeout instead of answering from the manifest (#1305)", async function () {
+    const adapter = makeAdapter({
+      run: async () => { throw Object.assign(new Error("Couldn't finish `x`: it didn't exit within 0.5 seconds."), { code: "ETIMEDOUT" }); },
+      existsSync: (p) => p === MANIFEST_PATH,
+      readFileSync: () => JSON.stringify({ version: "1.0.0" }),
+    });
+    await assert.rejects(adapter.getInstallState("global"), (err) => err.code === "ETIMEDOUT");
+  });
+
   it("reports not-installed when extensions list is empty", async function () {
     const adapter = makeAdapter({
       run: async (cmd, args) => {
@@ -248,6 +257,44 @@ describe("GeminiCliAdapter.install()", function () {
       ],
     ]);
     assert.equal(report.action, "installed");
+  });
+
+  it("a slow extensions list after a successful install doesn't fail the install", async function () {
+    let lists = 0;
+    const adapter = new GeminiCliAdapter({
+      run: async (cmd, args) => {
+        if (args[0] === "extensions" && args[1] === "list") {
+          if (lists++ === 0) return { stdout: "[]", stderr: "", exitCode: 0 };
+          throw Object.assign(new Error("Couldn't finish `x`: it didn't exit within 15 seconds."), { code: "ETIMEDOUT" });
+        }
+        return { stdout: "", stderr: "", exitCode: 0 };
+      },
+      existsSync: () => false,
+      readFileSync: () => { throw new Error("not stubbed"); },
+      homedir: () => "/home/test",
+      fetchLatestVersion: async () => undefined,
+    });
+    const report = await adapter.install(baseOpts());
+    assert.equal(report.action, "installed");
+  });
+
+  it("a slow re-query after an update reads the version from the manifest", async function () {
+    let lists = 0;
+    const adapter = new GeminiCliAdapter({
+      run: async (cmd, args) => {
+        if (args[0] === "extensions" && args[1] === "list") {
+          if (lists++ === 0) return { stdout: JSON.stringify([{ name: "doc-detective", version: "1.0.0" }]), stderr: "", exitCode: 0 };
+          throw Object.assign(new Error("timed out"), { code: "ETIMEDOUT" });
+        }
+        return { stdout: "", stderr: "", exitCode: 0 };
+      },
+      existsSync: (p) => /gemini-extension\.json$/.test(String(p)),
+      readFileSync: () => JSON.stringify({ version: "1.1.0" }),
+      homedir: () => "/home/test",
+      fetchLatestVersion: async () => undefined,
+    });
+    const report = await adapter.install(baseOpts({ force: true }));
+    assert.equal(report.installedVersion, "1.1.0");
   });
 
   it("update path runs `extensions update doc-detective`", async function () {

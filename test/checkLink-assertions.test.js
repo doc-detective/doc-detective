@@ -85,7 +85,7 @@ describe("checkLink articulated assertions (Phase 4a.2a)", function () {
       result.assertions === undefined || result.assertions.length === 0,
       "execution errors must not produce assertion records"
     );
-    assert.match(result.description, /Invalid or unresolvable URL/);
+    assert.match(result.description, /isn't valid or doesn't resolve/);
   });
 
   it("returns FAIL with no assertions for a relative URL without origin (execution error)", async () => {

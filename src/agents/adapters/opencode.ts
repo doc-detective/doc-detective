@@ -7,9 +7,10 @@ import type {
   InstallOptions,
   InstallReport,
   InstallState,
+  ProbeOptions,
   Scope,
 } from "../types.js";
-import { safeSpawn } from "../spawn-helper.js";
+import { PROBE_TIMEOUT_MS, safeSpawn, type SpawnOptions } from "../spawn-helper.js";
 import { AGENT_TOOLS_REF, agentToolsRawUrl, fetchAgentToolsZip } from "../fetcher.js";
 import { parseMetadataVersion } from "./codex.js";
 
@@ -20,7 +21,7 @@ export interface RunResult {
 }
 
 export interface OpenCodeDeps {
-  run: (cmd: string, args: string[]) => Promise<RunResult>;
+  run: (cmd: string, args: string[], opts?: SpawnOptions) => Promise<RunResult>;
   existsSync: (p: string) => boolean;
   readFileSync: (p: string, encoding?: BufferEncoding) => string;
   readdirSync?: (p: string) => string[];
@@ -38,7 +39,7 @@ const LATEST_SKILL_URL = agentToolsRawUrl("skills/doc-detective-init/SKILL.md");
 
 export function defaultOpenCodeDeps(): OpenCodeDeps {
   return {
-    run: (cmd, args) => safeSpawn(cmd, args),
+    run: (cmd, args, opts) => safeSpawn(cmd, args, opts),
     existsSync: fs.existsSync,
     readFileSync: (p, enc = "utf8") => fs.readFileSync(p, enc),
     readdirSync: (p) => fs.readdirSync(p),
@@ -77,7 +78,7 @@ export class OpenCodeAdapter implements AgentAdapter {
     return ["global", "project"];
   }
 
-  async detect(): Promise<DetectionResult> {
+  async detect(probe: ProbeOptions = {}): Promise<DetectionResult> {
     const configDir = path.join(this.deps.homedir(), ".config", "opencode");
     const installDir = path.join(this.deps.homedir(), ".opencode");
     const projectDir = path.join(this.deps.cwd(), ".opencode");
@@ -85,7 +86,7 @@ export class OpenCodeAdapter implements AgentAdapter {
     let onPath = false;
     let version: string | undefined;
     try {
-      const result = await this.deps.run("opencode", ["--version"]);
+      const result = await this.deps.run("opencode", ["--version"], { timeoutMs: probe.timeoutMs ?? PROBE_TIMEOUT_MS });
       if (result.exitCode === 0 && result.stdout.trim()) {
         onPath = true;
         version = result.stdout.trim();
@@ -115,9 +116,9 @@ export class OpenCodeAdapter implements AgentAdapter {
     };
   }
 
-  async getInstallState(scope: Scope): Promise<InstallState> {
+  async getInstallState(scope: Scope, probe: ProbeOptions = {}): Promise<InstallState> {
     const base = this.queryLocalInstallState(scope);
-    if (!base.installed) return base;
+    if (!base.installed || probe.checkLatest === false) return base;
     return this.enrichWithLatest(base);
   }
 
@@ -179,7 +180,7 @@ export class OpenCodeAdapter implements AgentAdapter {
     if (isInstalled && !opts.force && (isUpToDate || latestUnknown)) {
       if (latestUnknown) {
         opts.logger(
-          "OpenCode is already installed, but the latest-version check failed; skipping reinstall. Use --force to reinstall anyway.",
+          "Couldn't check for the latest OpenCode tools version, so Doc Detective kept the existing installation. Use `--force` to reinstall anyway.",
           "info"
         );
       }
@@ -212,7 +213,7 @@ export class OpenCodeAdapter implements AgentAdapter {
       const pluginSrc = path.join(fetched.tempDir, "plugins", "doc-detective");
       if (!this.deps.existsSync(pluginSrc)) {
         throw new Error(
-          `Fetched agent-tools archive has no plugins/doc-detective/ directory at ${pluginSrc}.`
+          `the fetched agent-tools archive has no \`plugins/doc-detective/\` directory at ${pluginSrc}`
         );
       }
 
@@ -228,7 +229,7 @@ export class OpenCodeAdapter implements AgentAdapter {
       const skillsDst = path.join(root, "skills");
       if (!this.deps.existsSync(skillsSrc)) {
         throw new Error(
-          `Fetched agent-tools archive has no plugins/doc-detective/skills/ directory at ${skillsSrc}.`
+          `the fetched agent-tools archive has no \`plugins/doc-detective/skills/\` directory at ${skillsSrc}`
         );
       }
       const names = (this.deps.readdirSync?.(skillsSrc) ?? []).filter((n) =>
@@ -236,7 +237,7 @@ export class OpenCodeAdapter implements AgentAdapter {
       );
       if (names.length === 0) {
         throw new Error(
-          "Fetched agent-tools archive has no OpenCode doc-detective-* skills to install."
+          "the fetched agent-tools archive has no OpenCode `doc-detective-*` skills to install"
         );
       }
       this.mkdirp(skillsDst);
@@ -264,7 +265,7 @@ export class OpenCodeAdapter implements AgentAdapter {
       const pluginFileSrc = path.join(pluginSrc, "opencode-plugin.mjs");
       if (!this.deps.existsSync(pluginFileSrc)) {
         throw new Error(
-          `Fetched agent-tools archive has no OpenCode plugin file at ${pluginFileSrc}.`
+          `the fetched agent-tools archive has no OpenCode plugin file at ${pluginFileSrc}`
         );
       }
       const pluginFileDst = path.join(root, "plugins", "opencode-plugin.mjs");
@@ -321,7 +322,7 @@ export class OpenCodeAdapter implements AgentAdapter {
       };
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
-      throw new Error(`Failed to install OpenCode tools from GitHub: ${reason}`);
+      throw new Error(`Couldn't install the OpenCode tools from GitHub: ${reason.replace(/\.$/, "")}.`);
     } finally {
       // Only clean up the fetched tempDir when the fetcher reports ownership.
       // Tests that inject a pre-populated source tree set `owned: false`.

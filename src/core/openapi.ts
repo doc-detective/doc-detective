@@ -24,7 +24,7 @@ import { getOperation, resolveServers } from "./portable/openapi.js";
 async function loadDescription(descriptionPath: string = "", origin?: string) {
   // Error handling
   if (!descriptionPath) {
-    throw new Error("Description is required.");
+    throw new Error("Couldn't load the OpenAPI description: `descriptionPath` is required.");
   }
 
   // Fail closed (ADR 01162): once the dereference has read any public

@@ -306,7 +306,7 @@ describe("debug/* remaining coverage", function () {
 
     it("a bad cacheDir makes the whole probe fail with an error (outer catch)", function () {
       const status = collectCacheStatus({ cacheDir: BAD_CACHE_DIR });
-      assert.match(status.error, /shell-metacharacter/);
+      assert.match(status.error, /shell metacharacter/);
       assert.deepEqual(status.entries, []);
     });
   });
@@ -317,7 +317,7 @@ describe("debug/* remaining coverage", function () {
   describe("install.ts", function () {
     it("a bad cacheDir degrades to an error marker instead of throwing (lines 25-27)", function () {
       const data = collectInstallStatus({ cacheDir: BAD_CACHE_DIR });
-      assert.match(data.error, /shell-metacharacter/);
+      assert.match(data.error, /shell metacharacter/);
       assert.equal(data.rows, undefined);
     });
 
@@ -1017,6 +1017,26 @@ describe("debug/* remaining coverage", function () {
       }
     });
 
+    it("renderProvenanceSection leaves out the API line when the setting isn't applied", async function () {
+      this.timeout(60000);
+      const saved = { a: process.env.DOC_DETECTIVE_API, f: process.env.DOC_DETECTIVE_API_FILE };
+      delete process.env.DOC_DETECTIVE_API;
+      delete process.env.DOC_DETECTIVE_API_FILE;
+      try {
+        const out = [];
+        await printDebug({
+          config: { input: ".", environment: { platform: "linux" } },
+          configPath: null,
+          print: (line) => out.push(line),
+        });
+        assert.match(out.join("\n"), /DOC_DETECTIVE_CONFIG:/);
+        assert.doesNotMatch(out.join("\n"), /DOC_DETECTIVE_API/);
+      } finally {
+        if (saved.a !== undefined) process.env.DOC_DETECTIVE_API = saved.a;
+        if (saved.f !== undefined) process.env.DOC_DETECTIVE_API_FILE = saved.f;
+      }
+    });
+
     it("renderConfigSection's stringify catch falls back to String(err) for a non-Error throw (line 806 branch)", async function () {
       this.timeout(60000);
       const evilConfig = {
@@ -1047,7 +1067,7 @@ describe("debug/* remaining coverage", function () {
         print: (line) => out.push(line),
       });
       const text = out.join("\n");
-      assert.match(text, /<install status failed: .*shell-metacharacter/);
+      assert.match(text, /<install status failed: .*shell metacharacter/);
     });
 
     it("a bad cacheDir produces a real Chrome-unavailable finding, rendered with its fix line (lines 495-504)", async function () {

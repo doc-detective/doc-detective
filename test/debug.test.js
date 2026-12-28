@@ -1177,6 +1177,11 @@ describe("debug/provenance", function () {
     expect(none.cliOverrides).to.deep.equal([]);
   });
 
+  it("counts DOC_DETECTIVE_API_FILE as applied, as the run does", function () {
+    const p = collectProvenance({ configPath: null, args: {}, env: { DOC_DETECTIVE_API_FILE: "api.json" } });
+    expect(p.docDetectiveApiApplied).to.equal(true);
+  });
+
   it("treats empty-string env vars as NOT applied (matches getConfigFromEnv)", function () {
     // setConfig's env readers gate on `if (!process.env.*)`, so "" is unset.
     const p = collectProvenance({

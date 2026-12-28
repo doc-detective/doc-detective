@@ -164,7 +164,7 @@ describe("false passes through the CLI", function () {
     });
     const r = run(["-i", "a.spec.json"]);
     assert.equal(r.status, 2, r.stderr);
-    assert.match(r.stderr, /duplicate test ID 'same'/);
+    assert.match(r.stderr, /Couldn't add test `same`: another test already has that `testId`\./);
   });
 
   it("exits 2 on duplicate inline test IDs, as in #216", function () {
@@ -182,7 +182,7 @@ describe("false passes through the CLI", function () {
     );
     const r = run(["-i", "a.md"]);
     assert.equal(r.status, 2, r.stderr);
-    assert.match(r.stderr, /duplicate test ID 'same'/);
+    assert.match(r.stderr, /Couldn't add test `same`: another test already has that `testId`\./);
   });
 
   it("exits 2 when a before file is missing", function () {

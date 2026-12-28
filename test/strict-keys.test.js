@@ -175,7 +175,7 @@ describe("unknown keys through the CLI", function () {
     write(".doc-detective.json", { beforeAll: "setup.spec.json", beforeAny: "setup.spec.json", telemetry: { send: false } });
     const r = run(["-c", ".doc-detective.json"]);
     expect(r.status, r.stderr).to.equal(2);
-    expect(r.stderr).to.include("beforeAll: set `beforeAll` or `beforeAny`, not both.");
+    expect(r.stderr).to.include("Couldn't load the config: set `beforeAll` or `beforeAny`, not both.");
   });
 });
 

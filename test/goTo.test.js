@@ -101,6 +101,24 @@ describe("goTo originParams / params", function () {
     assert.equal(calls.url, "file:///C:/docs/page.html?lang=en");
   });
 
+  // Issue #700: about: and data: URLs have no `//`, so the protocol fix-up
+  // used to turn about:blank into https://about:blank (ADR 01314).
+  for (const url of ["about:blank", "data:text/html,<h1>Hi</h1>"]) {
+    it(`opens ${url} as written, without an https:// prefix (ADR 01314)`, async function () {
+      const { driver, calls } = stubDriver();
+      await goTo({ config: { origin: "https://my-app.com" }, step: { goTo: { url } }, driver });
+      assert.equal(calls.url, url);
+    });
+  }
+
+  it("still prefixes https:// to a bare host such as localhost:8092 (ADR 01314)", async function () {
+    // A variable can resolve to a bare host. `localhost:` looks like a scheme,
+    // which is why the skip is an allow-list and not a generic scheme test.
+    const { driver, calls } = stubDriver();
+    await goTo({ config: {}, step: { goTo: { url: "localhost:8092/x" } }, driver });
+    assert.equal(calls.url, "https://localhost:8092/x");
+  });
+
   it("substitutes $VAR in originParams via replaceEnvs", async function () {
     process.env.TEST_DD_GOTO_TOKEN = "goto-env-xyz";
     try {
@@ -198,7 +216,7 @@ describe("goTo guards and top-level error handling", function () {
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Relative URL provided without origin/);
+    assert.match(result.description, /it's relative, and there's no `origin`/);
   });
 
   it("adds a missing slash between origin and a bare (non-leading-slash) path", async function () {
@@ -325,7 +343,7 @@ describe("goTo wait logic: document-ready gate (queued driver)", function () {
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /goTo action timed out after \d+ms/);
+    assert.match(result.description, /Couldn't meet the `waitUntil` conditions within \d+ ms/);
     assert.match(result.description, /Document not ready/);
   });
 
@@ -528,7 +546,7 @@ describe("goTo wait logic: network/DOM monitors + find (live execute)", function
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Network idle timeout: Network idle timeout exceeded/);
+    assert.match(result.description, /Network idle: Couldn't reach network idle within/);
   });
 
   it("domStable active + poll loop then achieves stability -> PASS", async function () {
@@ -566,7 +584,7 @@ describe("goTo wait logic: network/DOM monitors + find (live execute)", function
     assert.equal(result.status, "FAIL");
     assert.match(
       result.description,
-      /DOM stability timeout: DOM stability check failed: DOM stability timeout exceeded/
+      /DOM stable: Couldn't reach a stable DOM within/
     );
   });
 
@@ -610,7 +628,7 @@ describe("goTo wait logic: network/DOM monitors + find (live execute)", function
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Element not found \(selector: "#missing"\)/);
+    assert.match(result.description, /Element \(selector: "#missing"\)/);
   });
 
   it("waitUntil.find by elementText only (no selector) + found -> PASS, selectorMsg falsy branch", async function () {
@@ -657,7 +675,7 @@ describe("goTo wait logic: network/DOM monitors + find (live execute)", function
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Element not found \(text: "nonexistent"\)/);
+    assert.match(result.description, /Element \(text: "nonexistent"\)/);
   });
 
   it("all three checks active together and all pass -> PASS", async function () {
@@ -729,7 +747,7 @@ describe("goTo wait logic: network/DOM monitors + find (live execute)", function
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Network idle timeout: Network idle timeout exceeded/);
+    assert.match(result.description, /Network idle: Couldn't reach network idle within/);
     assert.match(result.description, /DOM stable/);
   });
 
@@ -778,7 +796,7 @@ describe("goTo wait logic: network/DOM monitors + find (live execute)", function
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Network idle timeout: Network idle timeout exceeded/);
+    assert.match(result.description, /Network idle: Couldn't reach network idle within/);
     assert.match(result.description, /Element found \(selector: "#ready"\)/);
   });
 
@@ -809,7 +827,7 @@ describe("goTo wait logic: network/DOM monitors + find (live execute)", function
     assert.equal(result.status, "FAIL");
     assert.match(
       result.description,
-      /Element not found \(id: "ready", test ID: "go", accessible name: "Go", class: "primary large", attributes: role="button"\)/
+      /Element \(id: "ready", test ID: "go", accessible name: "Go", class: "primary large", attributes: role="button"\)/
     );
   });
 
@@ -864,7 +882,7 @@ describe("goTo wait logic: network/DOM monitors + find (live execute)", function
     assert.equal(result.status, "FAIL");
     assert.match(
       result.description,
-      /DOM stability timeout: DOM stability check failed: simulated driver\.execute failure/
+      /DOM stable: Couldn't check DOM stability: simulated driver\.execute failure/
     );
   });
 });

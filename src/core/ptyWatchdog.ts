@@ -39,7 +39,8 @@ import { packageRoot } from "../runtime/heavyDeps.js";
 
 /** Default wall-clock budget for the ConPTY probe. A healthy allocation
  * returns in well under a second; 15s is generous headroom that still bounds
- * the freeze. Overridable via env for tests (and as an escape hatch). */
+ * the freeze. The env override is deprecated (ADR 01319): core setConfig warns
+ * when it's set, and the next major drops it. */
 export const PTY_PROBE_TIMEOUT_MS =
   Number(process.env.DOC_DETECTIVE_PTY_PROBE_TIMEOUT_MS) || 15000;
 

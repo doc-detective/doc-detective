@@ -217,6 +217,12 @@ Each example opens a test-server page and takes one screenshot. The pages whose 
 
 <Markdown src="examples/capture-screenshot-crop-padding-object/_variants.mdx" />
 
+### `crop` as a box
+
+**Varies:** `screenshot.crop` · **Value:** `{ "x": 0, "y": 0, "width": 200, "height": 200 }` · **Effect:** saves a fixed 200×200 CSS-pixel box from the viewport's top-left corner, not one element.
+
+<Markdown src="examples/capture-screenshot-crop-box/_variants.mdx" />
+
 ### `fullPage: true`
 
 **Varies:** `screenshot.fullPage` · **Value:** `true` · **Effect:** saves the whole page, including the parts you scroll to.

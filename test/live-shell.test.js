@@ -447,7 +447,7 @@ describe("live shell surfaces", function () {
       assert.equal(result.status, "FAIL");
       assert.equal(
         result.description,
-        "Command timed out after 1000 milliseconds. Stopped `term`, because the command was still running."
+        "Couldn't finish the command within 1000 milliseconds. Stopped `term`, because the command was still running. To allow more time, raise `timeout`."
       );
       assert.equal(processRegistry.has("term"), false);
       await stopAll(processRegistry);

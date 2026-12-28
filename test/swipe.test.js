@@ -189,7 +189,7 @@ describe("swipe step: app surfaces", function () {
       appSession: createAppSessionState(),
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /No app surface named "nope"/);
+    assert.match(result.description, /Couldn't find an open app surface named `nope`/);
   });
 
   it("windows: swipes in a selected window using that window's rect", async function () {
@@ -328,7 +328,7 @@ describe("swipe step: app surfaces", function () {
       appSession,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /couldn't determine the bounds/i);
+    assert.match(result.description, /bounds couldn't be read/i);
     // No gesture was attempted.
     assert.equal(calls.find((c) => c.command === "windows: scroll"), undefined);
   });
@@ -354,7 +354,7 @@ describe("swipe step: app surfaces", function () {
       appSession,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /single-window/);
+    assert.match(result.description, /have a single window/);
   });
 
   it("wraps adapter throws into a FAIL", async function () {
@@ -461,7 +461,7 @@ describe("swipe step: browser and process surfaces", function () {
       appSession: createAppSessionState(),
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /No active surface to act on/);
+    assert.match(result.description, /Couldn't find a surface to act on/);
     assert.match(result.description, /startSurface/);
   });
 

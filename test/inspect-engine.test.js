@@ -120,7 +120,7 @@ describe("inspect engine", function () {
     const engine = await createEngine({ headless: true }, deps);
     const result = await engine.run({ goTo: { url: "http://a/", surface: "firefox" } });
     assert.equal(result.status, "FAIL");
-    assert.equal(result.description, `Couldn't open browser surface "firefox" (firefox). The inspector opens Chrome only.`);
+    assert.equal(result.description, "Couldn't open browser surface `firefox` (firefox): The inspector opens Chrome only.");
   });
 
   // ADR 01289: `tabs` and `tab` use the runner's tab registry and selectors.

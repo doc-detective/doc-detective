@@ -723,6 +723,13 @@ describe("hints/context", function () {
       expect(data.hasRelativeUrls).to.equal(true);
     });
 
+    it("does NOT flag hasRelativeUrls for about: and data: URLs (ADR 01314)", function () {
+      const data = walkResults({
+        specs: [{ tests: [{ contexts: [{ steps: [{ goTo: "about:blank" }, { goTo: "data:," }] }] }] }],
+      });
+      expect(data.hasRelativeUrls).to.equal(false);
+    });
+
     it("does NOT flag hasRelativeUrls for fully-qualified https URLs", function () {
       const data = walkResults({
         specs: [
@@ -1038,7 +1045,7 @@ describe("hints/context", function () {
             annotate: { update: [{ id: "nope", outline: "#a" }] },
             result: "FAIL",
             resultDescription:
-              'No annotation with id "nope" is on screen to update.',
+              "Couldn't update annotation `nope`: no annotation with that id is on screen. Add it first, or use `add` if you meant to create it.",
           },
         ] }] }] }],
       });
@@ -1479,6 +1486,81 @@ describe("hints/context", function () {
       } finally {
         rmTmpDir(cwd);
       }
+    });
+
+    describe("install-state probes (#1305)", function () {
+      // A real CodexAdapter with the doc-detective skill already installed in
+      // `cwd`, whose latest-version check is slow, as on a slow network.
+      async function installedCodex(cwd, overrides = {}) {
+        const { CodexAdapter, defaultCodexDeps } = await import("../dist/agents/adapters/codex.js");
+        const skill = path.join(cwd, ".agents", "skills", "doc-detective-init", "SKILL.md");
+        fs.mkdirSync(path.dirname(skill), { recursive: true });
+        fs.writeFileSync(skill, "---\nname: doc-detective-init\nmetadata:\n  version: '2.1.4'\n---\n");
+        const calls = { latest: 0, runOpts: [] };
+        const adapter = new CodexAdapter({
+          ...defaultCodexDeps(),
+          homedir: () => path.join(cwd, "home"),
+          cwd: () => cwd,
+          run: async (_cmd, _args, opts) => {
+            calls.runOpts.push(opts);
+            return { stdout: "codex 1.0.0", stderr: "", exitCode: 0 };
+          },
+          fetchLatestVersion: async () => {
+            calls.latest++;
+            await new Promise((r) => setTimeout(r, 1500));
+            return "2.1.4";
+          },
+          ...overrides,
+        });
+        return { adapter, calls };
+      }
+
+      it("reports an installed adapter as installed without waiting on the latest-version check", async function () {
+        const cwd = makeTmpDir();
+        try {
+          const { adapter, calls } = await installedCodex(cwd);
+          const ctx = await buildHintContext({ cwd, adapters: [adapter] });
+          expect(ctx.agentDetections).to.deep.equal([
+            { adapterId: "codex", displayName: "Codex", present: true, hasAdapterInstalled: true },
+          ]);
+          expect(calls.latest).to.equal(0);
+        } finally {
+          rmTmpDir(cwd);
+        }
+      });
+
+      it("passes the hint probe timeout down to spawned probes, so none outlive it", async function () {
+        const cwd = makeTmpDir();
+        try {
+          const { adapter, calls } = await installedCodex(cwd);
+          await buildHintContext({ cwd, adapters: [adapter], agentProbeTimeoutMs: 300 });
+          expect(calls.runOpts.length).to.be.above(0);
+          for (const opts of calls.runOpts) expect(opts?.timeoutMs).to.equal(300);
+        } finally {
+          rmTmpDir(cwd);
+        }
+      });
+
+      it("treats a timed-out install-state probe as unknown, so `installAgents` doesn't fire", async function () {
+        const cwd = makeTmpDir();
+        const slow = {
+          id: "slow",
+          displayName: "Slow",
+          detect: async () => ({ present: true, onPath: true, configPaths: {} }),
+          supportsScopes: () => ["project", "global"],
+          getInstallState: (scope) =>
+            scope === "project" ? new Promise(() => {}) : Promise.resolve({ installed: false }),
+          install: async () => ({ adapterId: "slow", scope: "project", action: "installed" }),
+        };
+        try {
+          const ctx = await buildHintContext({ cwd, adapters: [slow], agentProbeTimeoutMs: 50 });
+          expect(ctx.agentDetections).to.deep.equal([]);
+          const installAgents = HINTS.find((h) => h.id === "installAgents");
+          expect(installAgents.when(ctx)).to.equal(false);
+        } finally {
+          rmTmpDir(cwd);
+        }
+      });
     });
   });
 });

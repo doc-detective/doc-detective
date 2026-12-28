@@ -296,14 +296,14 @@ export async function loadHeavyDep<T = unknown>(
       // is free when the cacheDir is valid and the dep is simply absent.
       getRuntimeDir(ctx);
       throw new Error(
-        `Heavy dep '${name}' is not installed in either the shim's node_modules or <cacheDir>/runtime. Run \`doc-detective install runtime\` to install it, or call loadHeavyDep with { autoInstall: true }.`
+        `Couldn't load \`${name}\`: it isn't installed in Doc Detective's \`node_modules\` or in ${getRuntimeDir(ctx)}. Run \`doc-detective install runtime\` to install it, or call \`loadHeavyDep\` with \`{ autoInstall: true }\`.`
       );
     }
     await ensureRuntimeInstalled([name], { ctx, deps });
     resolved = tryResolveFromShim(name) ?? tryResolveFromCache(name, ctx);
     if (!resolved) {
       throw new Error(
-        `Failed to resolve heavy dep '${name}' even after install. Inspect <cacheDir>/runtime/node_modules/${name}.`
+        `Couldn't load \`${name}\` after installing it. Inspect ${path.join(getRuntimeDir(ctx), "node_modules", name)}.`
       );
     }
   }
@@ -535,7 +535,7 @@ export async function ensureRuntimeInstalled(
   const lock = await acquireInstallLock(runtimeDir);
   if (!lock) {
     throw new Error(
-      `Couldn't install ${packages.join(", ")}: another Doc Detective process is still installing into ${runtimeDir}. Wait for it to finish, then run again.`
+      `Couldn't install ${packages.map((pkg) => `\`${pkg}\``).join(", ")}: another Doc Detective process is still installing into ${runtimeDir}. Wait for it to finish, then run again.`
     );
   }
   try {
@@ -631,7 +631,7 @@ async function installUnderLock(
   // would otherwise reach the shell — to keep CodeQL happy and avoid
   // a real injection vector. Linux/macOS spawn the real `npm` binary
   // without a shell.
-  assertSafeRuntimePath(runtimeDir, "DOC_DETECTIVE_CACHE_DIR / config.cacheDir");
+  assertSafeRuntimePath(runtimeDir, "runtime cache");
   await new Promise<void>((resolve, reject) => {
     // Tee the full, RAW npm output (deprecation noise included) to a log file so
     // a non-zero exit is debuggable. The terminal only shows filtered output, so
@@ -656,7 +656,7 @@ async function installUnderLock(
       logStream.write(
         `# doc-detective: installing ${specs.join(", ")}\n# into ${runtimeDir}\n\n`
       );
-      logHint = ` See full npm output: ${logPath}`;
+      logHint = ` See the full npm output in ${logPath}.`;
     } catch {
       logStream = null;
     }
@@ -751,7 +751,7 @@ async function installUnderLock(
     const rejectTimedOut = () =>
       reject(
         new Error(
-          `npm install timed out after ${installTimeoutMs}ms while installing ${specs.join(", ")} into ${runtimeDir}.${logHint}`
+          `Couldn't install ${specs.map((s) => `\`${s}\``).join(", ")} into ${runtimeDir}: \`npm install\` timed out after ${installTimeoutMs}ms.${logHint}`
         )
       );
     if (installTimeoutMs > 0) {
@@ -788,7 +788,7 @@ async function installUnderLock(
           ? resolve()
           : reject(
               new Error(
-                `npm install exited with code ${code ?? "null"} while installing ${specs.join(", ")}.${logHint}`
+                `Couldn't install ${specs.map((s) => `\`${s}\``).join(", ")}: \`npm install\` exited with code ${code ?? "null"}.${logHint}`
               )
             )
       )

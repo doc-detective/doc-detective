@@ -24,7 +24,7 @@ const NOT_COMPARED = { compared: false, stderrExcludes: "Couldn't compare" };
 const warning = (text) => ({ exit: 1, compared: false, stderr: [`Warning: Couldn't compare with an earlier run: ${text}`] });
 const usage = (args, line) => ({ files: FAIL, args: ["-i", "s.spec.json", ...args], exit: 2, stderrEquals: `Error: ${line}\n` });
 const NO_NEW = "No new failures:";
-const FAIL_ON_NEEDS_COMPARISON = "`failOn: new` needs a comparison. Remove `compareTo: false` or `--no-compare-to`.";
+const FAIL_ON_NEEDS_COMPARISON = "Couldn't use `failOn: new`: it needs a comparison. Remove `compareTo: false` or `--no-compare-to`.";
 const v4 ={ environment: { docDetectiveVersion: "4.9.0" }, specs: [] };
 
 const cases = {
@@ -87,7 +87,7 @@ const cases = {
   "other-major": [
     run({ ...FAIL, "v4.json": v4 }, ["--compare-to", "v4.json"], warning("`{dir}/v4.json` is from Doc Detective 4.9.0, and test IDs match only within version ")),
   ],
-  "usage-blank": [usage(["--compare-to", ""], "`--compare-to` needs a path or `previous`.")],
+  "usage-blank": [usage(["--compare-to", ""], "Couldn't compare runs: `--compare-to` needs a path or `previous`.")],
   "usage-both": [usage(["--compare-to", "x", "--no-compare-to"], "set `--compare-to` or `--no-compare-to`, not both.")],
   "usage-dry-run": [usage(["--dry-run", "--compare-to", "x"], "set `--dry-run` or `--compare-to`, not both.")],
   // `failOn: new` (ADR 01245).

@@ -217,27 +217,27 @@ describe("resolveTests with a matrix (ADR 01240)", function () {
     [
       "a reference to a key the context lacks",
       { runOn: [{ platforms: "linux", matrix: { a: [1, 2] } }, { platforms: "windows" }], steps: [{ runShell: "echo $$matrix.a" }] },
-      "tests[0]: `$$matrix.a` names no `matrix` key in context `windows`.",
+      "tests[0]: Couldn't resolve `$$matrix.a`: it names no `matrix` key in context `windows`.",
     ],
     [
       "a missing object field",
       { runOn: [{ matrix: { variant } }], steps: [{ runShell: "echo $$matrix.variant.size" }] },
-      "tests[0]: `$$matrix.variant.size` names no field of `matrix` key `variant`.",
+      "tests[0]: Couldn't resolve `$$matrix.variant.size`: it names no field of `matrix` key `variant`.",
     ],
     [
       "an unused key on a test-authored runOn",
       { runOn: [{ matrix: { theme: ["a", "b"] } }], steps: [{ runShell: "echo hi" }] },
-      "tests[0]: `matrix` key `theme` isn't used. Reference it as `$$matrix.theme` or remove it.",
+      "tests[0]: Couldn't expand the `matrix`: key `theme` isn't used. Reference it as `$$matrix.theme` or remove it.",
     ],
     [
       "a fixed output path",
       { runOn: [{ matrix: { a: [1, 2] } }], steps: [{ runShell: "echo $$matrix.a" }, { saveState: "/abs/state.json" }] },
-      "tests[0]: step 2's `path` `/abs/state.json` is the same for every `matrix` combination. Add `$$matrix.a` to it.",
+      "tests[0]: Couldn't expand the `matrix`: step 2's `path` `/abs/state.json` is the same for every combination. Add `$$matrix.a` to it.",
     ],
     [
       "two values that give one context ID",
       { runOn: [{ matrix: { a: ["a/b", "a-b"] } }], steps: [{ runShell: "echo $$matrix.a" }] },
-      "tests[0]: `matrix` values `a/b` and `a-b` give the same context ID.",
+      "tests[0]: Couldn't expand the `matrix`: values `a/b` and `a-b` give the same context ID.",
     ],
   ];
   for (const [name, test, message] of invalidCases) {

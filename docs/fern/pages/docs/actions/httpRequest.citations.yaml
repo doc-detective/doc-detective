@@ -16,8 +16,8 @@ docs/fern/pages/docs/actions/httpRequest.mdx:
       source:
         file: src/core/portable/actions/httpRequest.ts
         lines: 406-617
-        integrity: sha256-3d858cc61592399fcf28cd2d529b4f6af39f14a02d832676d4e732ed127efe23
-        commit-sha: cda461981adb650ee67b8588419214398a84acea
+        integrity: sha256-2c48b6a53131180c8da3a35b90e246e0b8944ab1f0e7704d0e9f9f3b0db41eea
+        commit-sha: 50c3c42abd3e259039fd460fd88bffc7b4bb5031
     - id: http-unexpected-fields
       source:
         file: src/core/portable/actions/httpRequest.ts
@@ -28,8 +28,8 @@ docs/fern/pages/docs/actions/httpRequest.mdx:
       source:
         file: src/core/portable/actions/httpRequest.ts
         lines: 945-986
-        integrity: sha256-f2995da27f4401c1e6814aeea76f35b020e96b7aa6efc89e06f951eb0c03772c
-        commit-sha: cda461981adb650ee67b8588419214398a84acea
+        integrity: sha256-1ccd66ebcea81964f770629703fdb05ba32ed2f705616f373b1344237c992709
+        commit-sha: 50c3c42abd3e259039fd460fd88bffc7b4bb5031
     - id: http-required-fields
       source:
         file: src/core/portable/actions/httpRequest.ts
@@ -64,8 +64,8 @@ docs/fern/pages/docs/actions/httpRequest.mdx:
       source:
         file: src/core/portable/openapi.ts
         lines: 177-222
-        integrity: sha256-5045c16a7943b36ad8d1768b99087b37e8d908854127c3c5b42b9742765452bb
-        commit-sha: 404d521cc9c5e521ee118337a8c37385a897caf2
+        integrity: sha256-30163b139858bb27a7dfb38798ca13e7b87926a61c1d526b57a02dec1cf54798
+        commit-sha: 50c3c42abd3e259039fd460fd88bffc7b4bb5031
     - id: step-variables
       source:
         file: src/core/portable/pipeline.ts

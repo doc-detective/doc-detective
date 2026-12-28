@@ -222,12 +222,12 @@ function registerOpenedHandle(
     state.windows.some((w) => w.windowName === entry.windowName)
   ) {
     throw new Error(
-      `A window named "${entry.windowName}" already exists in this browser. Window names must be unique.`
+      `Couldn't name the window: one named \`${entry.windowName}\` already exists in this browser. Window names must be unique.`
     );
   }
   if (entry.tabName && state.windows.some((w) => w.tabName === entry.tabName)) {
     throw new Error(
-      `A tab named "${entry.tabName}" already exists in this browser. Tab names must be unique.`
+      `Couldn't name the tab: one named \`${entry.tabName}\` already exists in this browser. Tab names must be unique.`
     );
   }
   const existing = state.windows.find((w) => w.handle === entry.handle);
@@ -330,11 +330,11 @@ function checkSingleSessionTarget(
     // A bare-string name reference has no engine; use a placeholder so the
     // example never renders `"browser": "undefined"`.
     const engine = ref.engine ?? "<engine>";
-    return `No browser surface named "${ref.name}" is open in this context. Open it first with a goTo step (e.g. { "goTo": { "url": …, "surface": { "browser": "${engine}", "name": "${ref.name}" } } }) or a startSurface step (e.g. { "startSurface": { "browser": "${engine}", "name": "${ref.name}" } }).`;
+    return `Couldn't find an open browser surface named \`${ref.name}\` in this context. Open it first with \`goTo\` (for example \`{ "goTo": { "url": …, "surface": { "browser": "${engine}", "name": "${ref.name}" } } }\`) or \`startSurface\` (for example \`{ "startSurface": { "browser": "${engine}", "name": "${ref.name}" } }\`).`;
   }
   const active = driver?.state?.engine;
   if (ref.engine && active && normalizeEngine(ref.engine) !== normalizeEngine(active)) {
-    return `"${ref.engine}" is not open in this context (active browser: ${active}). Open it first with a goTo step (e.g. { "goTo": { "url": …, "surface": "${ref.engine}" } }) or a startSurface step (e.g. { "startSurface": { "browser": "${ref.engine}" } }).`;
+    return `Couldn't find an open \`${ref.engine}\` browser in this context (the active browser is \`${active}\`). Open it first with \`goTo\` (for example \`{ "goTo": { "url": …, "surface": "${ref.engine}" } }\`) or \`startSurface\` (for example \`{ "startSurface": { "browser": "${ref.engine}" } }\`).`;
   }
   return null;
 }
@@ -363,7 +363,7 @@ async function resolveTargetDriver(
 // a browser surface without a live session is a targeting error, not a crash.
 function requireDriver(driver: any): string | null {
   if (!driver || typeof driver.getWindowHandles !== "function") {
-    return "No browser is running in this context to target a browser surface.";
+    return "Couldn't target a browser surface: no browser is running in this context.";
   }
   return null;
 }
@@ -405,7 +405,7 @@ async function resolveWindowTarget(
   opts: SurfaceResolveOptions = {}
 ): Promise<Resolution> {
   if (ref.kind !== "browser") {
-    return { ok: false, message: "Not a browser surface reference." };
+    return { ok: false, message: "Couldn't target the surface: it isn't a browser surface reference." };
   }
   const missingDriver = requireDriver(driver);
   if (missingDriver) return { ok: false, message: missingDriver };
@@ -440,7 +440,7 @@ async function resolveWindowTarget(
         "windowName"
       );
       if (!windowLead) {
-        notFoundMessage = `No window matched ${JSON.stringify(ref.window)} in the active browser.`;
+        notFoundMessage = `Couldn't find a window matching \`${JSON.stringify(ref.window)}\` in the active browser.`;
       } else {
         const lead = windowLead;
         tabScope = allTabs.filter(
@@ -460,12 +460,12 @@ async function resolveWindowTarget(
         // No tabs exist at all — not a "hasn't appeared yet" situation
         // (nothing will create one on its own), so fail without burning the
         // retry budget on a dead session.
-        return { ok: false, message: "No open tabs to act on." };
+        return { ok: false, message: "Couldn't find an open tab to act on." };
       }
 
       const tab = await matchSelector(driver, tabScope, ref.tab, "tabName");
       if (tab) return { ok: true, handle: tab.handle };
-      notFoundMessage = `No tab matched ${JSON.stringify(ref.tab)} in the active browser.`;
+      notFoundMessage = `Couldn't find a tab matching \`${JSON.stringify(ref.tab)}\` in the active browser.`;
     }
 
     if (Date.now() >= deadline) {
@@ -495,12 +495,12 @@ async function switchToSurface(
     const handle = await currentHandleSafe(driver);
     return handle
       ? { ok: true, handle, driver }
-      : { ok: false, message: "No open tabs to act on." };
+      : { ok: false, message: "Couldn't find an open tab to act on." };
   }
   if (ref.kind !== "browser") {
     return {
       ok: false,
-      message: `Surface ${JSON.stringify(surface)} is not a browser surface.`,
+      message: `Couldn't target the surface \`${JSON.stringify(surface)}\`: it isn't a browser surface.`,
     };
   }
   const session = await resolveTargetDriver(driver, ref, opts);
@@ -532,14 +532,14 @@ async function closeHandle(
     const current = await currentHandleSafe(driver);
     return current
       ? { ok: true, handle: current }
-      : { ok: false, message: "No open tabs remain." };
+      : { ok: false, message: "Couldn't find an open tab: none remain." };
   }
   const remaining = userTabs(state).filter((w) => w.handle !== handle);
   if (!entry.internal && remaining.length === 0) {
     return {
       ok: false,
       message:
-        "Refusing to close the last open tab — it would end the browser session. Close the whole browser instead (e.g. { \"closeSurface\": \"chrome\" } or the surface's name).",
+        "Couldn't close the last open tab: it would end the browser session. Close the whole browser instead, for example `{ \"closeSurface\": \"chrome\" }` or the surface's name.",
     };
   }
 
@@ -560,7 +560,7 @@ async function closeHandle(
     const survivors = userTabs(state);
     next = (parent ?? survivors[survivors.length - 1])?.handle;
   }
-  if (!next) return { ok: false, message: "No open tabs remain." };
+  if (!next) return { ok: false, message: "Couldn't find an open tab: none remain." };
   await driver.switchToWindow(next);
   return { ok: true, handle: next };
 }
@@ -583,7 +583,7 @@ async function resolveCloseTargets(
   { ok: true; handles: string[] } | { ok: false; message: string }
 > {
   if (ref.kind !== "browser") {
-    return { ok: false, message: "Not a browser surface reference." };
+    return { ok: false, message: "Couldn't target the surface: it isn't a browser surface reference." };
   }
   const missingDriver = requireDriver(driver);
   if (missingDriver) return { ok: false, message: missingDriver };
@@ -595,7 +595,7 @@ async function resolveCloseTargets(
     return {
       ok: false,
       message:
-        "Whole-browser closes are session-level: resolve them against the session registry (closeSession), not the window/tab close helper.",
+        "Couldn't close the whole browser here: it closes at the session level, through the session registry (closeSession), not the window and tab close helper.",
     };
   }
 

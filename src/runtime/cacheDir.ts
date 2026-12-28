@@ -142,7 +142,7 @@ export function getCacheDir(ctx: CacheDirContext = {}): string {
   // .cmd spawns go through shell:true — a metachar here would break
   // out of the argv boundary. Failing fast at getCacheDir() also
   // beats letting an invalid path get mkdir'd and partially written.
-  assertSafeRuntimePath(resolved, "cacheDir");
+  assertSafeRuntimePath(resolved, "`cacheDir`");
   fs.mkdirSync(resolved, { recursive: true });
   return resolved;
 }
@@ -182,9 +182,9 @@ export function assertSafeRuntimePath(p: string, label: string): void {
   const match = SHELL_METAS.exec(p);
   if (match) {
     throw new Error(
-      `${label} contains a shell-metacharacter (${JSON.stringify(match[0])}) in the runtime cache path: ${JSON.stringify(p)}. ` +
-        `Shell metacharacters (;, &, |, \`, $, <, >, ", ', %, ^, !, newline) would let the path break out of \`npm exec\` argument boundaries on Windows, where the spawn must go through shell:true to invoke npm.cmd. ` +
-        `Adjust DOC_DETECTIVE_CACHE_DIR / config.cacheDir to a path without these characters.`
+      `Couldn't use the ${label} path ${JSON.stringify(p)}: it contains the shell metacharacter ${JSON.stringify(match[0])}. ` +
+        `On Windows, npm runs through a shell, so ;, &, |, \`, $, <, >, ", ', %, ^, !, or a newline in the path could break out of its arguments. ` +
+        `Set \`DOC_DETECTIVE_CACHE_DIR\` or \`cacheDir\` to a path without these characters.`
     );
   }
 }

@@ -142,8 +142,8 @@ export interface HintContext {
   nodeMajor: number;
   /**
    * True if any goTo/checkLink step in the run used a relative URL — i.e.
-   * a value that did not begin with `http://`, `https://`, `file://`, or
-   * `data:`. Powers `setOriginForRelativeUrls`.
+   * a value that did not begin with `http://`, `https://`, `file://`,
+   * `data:`, or `about:`. Powers `setOriginForRelativeUrls`.
    */
   hasRelativeUrls: boolean;
   /**

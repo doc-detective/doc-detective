@@ -107,7 +107,7 @@ async function findElement({ config, step, driver, click, appSession, processReg
     // A background process has no elements to locate or click — a capability
     // gap, not a reroute.
     result.status = "FAIL";
-    result.description = `The resolved surface is the background process "${target.name}", which doesn't support find or click steps. Target a browser or app surface with \`surface\`, or send input with a type step.`;
+    result.description = `Couldn't find an element: the resolved surface is the background process \`${target.name}\`, which doesn't support find or click steps. Target a browser or app surface with \`surface\`, or send input with a \`type\` step.`;
     return result;
   }
 
@@ -182,7 +182,7 @@ async function findElement({ config, step, driver, click, appSession, processReg
       if (findSpec.moveTo || findSpec.type) {
         result.status = "FAIL";
         result.description +=
-          " The moveTo/type sub-effects aren't supported on app surfaces; use a separate `type` step targeting the app surface.";
+          " Couldn't move to or type into the element: app surfaces don't support `moveTo` or `type` in a find step. Use a separate `type` step that targets the app surface.";
         return result;
       }
       // find.click is { button, duration } in the effective step (ADR 01175).
@@ -197,7 +197,7 @@ async function findElement({ config, step, driver, click, appSession, processReg
           // the adapters don't hold a non-left button. Reject the combination
           // rather than silently long-pressing the left button.
           result.status = "FAIL";
-          result.description += ` A long-press on an app surface uses the primary button; drop \`button: "${button}"\` or the \`duration\`.`;
+          result.description += ` Couldn't long-press with \`button: "${button}"\`: a long-press on an app surface uses the primary button. Remove \`button\` or \`duration\`.`;
           return result;
         }
         if (duration) {
@@ -209,7 +209,7 @@ async function findElement({ config, step, driver, click, appSession, processReg
             result.description += ` Long-pressed element (${duration}ms).`;
           } catch (error: any) {
             result.status = "FAIL";
-            result.description += ` Couldn't long-press element (duration ${duration}ms). Error: ${error.message}`;
+            result.description += ` Couldn't long-press the element for ${duration} ms: ${error.message}`;
           }
         } else if (button !== "left") {
           // Non-left click: the drivers that can do it honor the button
@@ -229,7 +229,7 @@ async function findElement({ config, step, driver, click, appSession, processReg
             }
           } catch (error: any) {
             result.status = "FAIL";
-            result.description += ` Couldn't ${button}-click element. Error: ${error.message}`;
+            result.description += ` Couldn't ${button}-click the element: ${error.message}`;
           }
         } else {
           try {
@@ -241,7 +241,7 @@ async function findElement({ config, step, driver, click, appSession, processReg
             result.description += " Clicked element.";
           } catch (error: any) {
             result.status = "FAIL";
-            result.description += ` Couldn't click element. Error: ${error.message}`;
+            result.description += ` Couldn't click the element: ${error.message}`;
           }
         }
       }
@@ -301,7 +301,7 @@ async function findInBrowser({ config, step, driver, scope, timeout, click, near
           result.description += " Clicked element.";
         } catch (error: any) {
           result.status = "FAIL";
-          result.description += ` Couldn't click element. Error: ${error.message}`;
+          result.description += ` Couldn't click the element: ${error.message}`;
           return result;
         }
       }
@@ -408,8 +408,8 @@ async function findInBrowser({ config, step, driver, scope, timeout, click, near
       result.status = "FAIL";
       // Name the operation that actually failed so a long-press failure
       // doesn't masquerade as a plain click.
-      const failed = duration ? `long-press element (${duration}ms)` : "click element";
-      result.description += ` Couldn't ${failed}. Error: ${error.message}`;
+      const failed = duration ? `long-press the element for ${duration} ms` : "click the element";
+      result.description += ` Couldn't ${failed}: ${error.message}`;
       return result;
     }
   }

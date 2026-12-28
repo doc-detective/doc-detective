@@ -98,7 +98,7 @@ function applyAnnotateOps(
       return {
         next: current,
         added: [],
-        error: `No annotation with id "${spec.id}" is on screen to update. Add it first, or use "add" if you meant to create it.`,
+        error: `Couldn't update annotation \`${spec.id}\`: no annotation with that id is on screen. Add it first, or use \`add\` if you meant to create it.`,
       };
     }
     next[index] = {
@@ -337,7 +337,7 @@ async function annotate({
     }
   } catch (error: any) {
     result.status = "FAIL";
-    result.description = `Couldn't render annotations. ${error?.message ?? error}`;
+    result.description = `Couldn't render annotations: ${error?.message ?? error}`;
     return result;
   }
 

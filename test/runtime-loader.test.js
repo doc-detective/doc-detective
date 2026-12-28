@@ -196,7 +196,7 @@ describe("runtime/loader", function () {
         });
         throw new Error("expected loadHeavyDep to throw");
       } catch (err) {
-        expect(String(err.message)).to.match(/not installed/i);
+        expect(String(err.message)).to.match(/isn't installed/);
       }
     });
   });
@@ -248,7 +248,7 @@ describe("runtime/loader", function () {
         });
         throw new Error("expected loadHeavyDep to throw");
       } catch (err) {
-        expect(String(err.message)).to.match(/shell-metacharacter/);
+        expect(String(err.message)).to.match(/shell metacharacter/);
       }
     });
 
@@ -300,7 +300,7 @@ describe("runtime/loader", function () {
         caught = err;
       }
       expect(caught, "expected ensureRuntimeInstalled to throw").to.exist;
-      expect(String(caught.message)).to.match(/shell-metacharacter/);
+      expect(String(caught.message)).to.match(/shell metacharacter/);
       expect(spawnCalled, "npm must never be spawned with an unsafe cacheDir").to.equal(false);
     });
   });
@@ -767,7 +767,7 @@ describe("runtime/loader", function () {
         expect(caught, "should reject on exit 1").to.be.an("error");
         // Read the log path straight from the message (avoids Windows short/long
         // path-form mismatches) — it must point at the install.log we tee'd.
-        const match = String(caught.message).match(/See full npm output: (.+install\.log)/);
+        const match = String(caught.message).match(/See the full npm output in (.+install\.log)/);
         expect(match, "failure message must include the log path").to.not.equal(null);
         const logPath = match[1];
 

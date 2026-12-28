@@ -217,7 +217,7 @@ async function uploadChangedFiles({ config, report, log }: { config: any; report
         log(
           config,
           "warning",
-          `Failed to upload ${file.localPath}: ${uploadResult.description}`
+          `Couldn't upload ${file.localPath}: ${uploadResult.description}`
         );
         results.details.push({
           localPath: file.localPath,

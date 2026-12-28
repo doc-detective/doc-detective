@@ -101,14 +101,14 @@ afterEach(function () {
 // ===========================================================================
 describe("core/files.ts — readFile / resolvePaths edge branches", function () {
   it("readFile throws for missing / non-string / empty fileURLOrPath", async function () {
-    await assert.rejects(() => readFile({}), /fileURLOrPath is required/);
+    await assert.rejects(() => readFile({}), /`fileURLOrPath` is required\./);
     await assert.rejects(
       () => readFile({ fileURLOrPath: 123 }),
       /must be a string/
     );
     await assert.rejects(
       () => readFile({ fileURLOrPath: "   " }),
-      /cannot be an empty string/
+      /`fileURLOrPath` is empty\./
     );
   });
 
@@ -423,7 +423,7 @@ describe("core/files.ts — readFile / resolvePaths edge branches", function () 
           filePath: "/tmp/x.json",
           nested: true,
         }),
-      /Object type is required/
+      /`objectType` is required for nested objects\./
     );
   });
 
@@ -436,7 +436,7 @@ describe("core/files.ts — readFile / resolvePaths edge branches", function () 
           filePath: "/tmp/x.json",
           objectType: "bogus",
         }),
-      /Invalid objectType/
+      /`objectType` must be `config` or `spec`\./
     );
   });
 
@@ -491,7 +491,7 @@ describe("core/tests/runShell.ts — stdio + saved-file edge branches", function
       // no processRegistry
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /no process registry available/);
+    assert.match(result.description, /no process registry/);
   });
 
   it("FAILs a background step whose name is already registered", async function () {
@@ -514,7 +514,7 @@ describe("core/tests/runShell.ts — stdio + saved-file edge branches", function
     assert.equal(result.outputs.stdioMatches, true);
   });
 
-  it("reports the regex-specific 'Couldn't find' message when a /regex/ does not match", async function () {
+  it("reports the 'Couldn't find' message when a /regex/ does not match", async function () {
     const result = await runShell({
       config,
       step: {
@@ -522,7 +522,7 @@ describe("core/tests/runShell.ts — stdio + saved-file edge branches", function
       },
     });
     assert.equal(result.outputs.stdioMatches, false);
-    assert.match(result.description, /Couldn't find expected output/);
+    assert.match(result.description, /Couldn't find the expected output `\/\\d\{5,\}\/` in stdout or stderr\./);
   });
 
   it("creates a missing parent directory and writes a new saved file (no prior file → no variation)", async function () {
@@ -555,7 +555,7 @@ describe("core/tests/runShell.ts — stdio + saved-file edge branches", function
       },
     });
     assert.equal(fs.readFileSync(target, "utf8"), "ORIGINAL", "file must be preserved");
-    assert.match(result.description, /File already exists/);
+    assert.match(result.description, /the file already exists/);
   });
 
   it("overwrites an existing file when overwrite:'true' even within variation tolerance", async function () {
@@ -588,13 +588,13 @@ describe("runtime/cacheDir.ts — guard + fallback branches", function () {
   it("assertSafeRuntimePath throws on a shell metacharacter", function () {
     assert.throws(
       () => assertSafeRuntimePath("C:/tmp/dd$bad", "cacheDir"),
-      /shell-metacharacter/
+      /shell metacharacter/
     );
   });
 
   it("getCacheDir rejects a metacharacter-laden DOC_DETECTIVE_CACHE_DIR", function () {
     process.env.DOC_DETECTIVE_CACHE_DIR = "/tmp/bad;rm";
-    assert.throws(() => getCacheDir({}), /shell-metacharacter/);
+    assert.throws(() => getCacheDir({}), /shell metacharacter/);
   });
 
   it("getBrowsersDir ignores a legacy ./browser-snapshots dir, and uses the cache", function () {
@@ -746,7 +746,7 @@ describe("runtime/loader.ts — install teardown & log-stream branches", functio
     assert.equal(spawner.calls.length, 1);
   });
 
-  it("throws 'Failed to resolve' when install exits 0 but the dep still doesn't resolve", async function () {
+  it("throws \"Couldn't load\" when install exits 0 but the dep still doesn't resolve", async function () {
     const cacheDir = mkTmp("dd-edge-loader-");
     // Use an obviously-unresolvable name. getDeclaredVersion would normally
     // reject unknown names, so use a real declared heavy dep name but a fake
@@ -767,7 +767,7 @@ describe("runtime/loader.ts — install teardown & log-stream branches", functio
     // pngjs resolves from the shim's node_modules in this repo, so loadHeavyDep
     // succeeds without installing — in that case there's no throw. Only assert
     // the negative (no crash) to stay robust across environments.
-    assert.ok(caught === undefined || /Failed to resolve|not installed/.test(String(caught.message)));
+    assert.ok(caught === undefined || /Couldn't load `pngjs`/.test(String(caught.message)));
   });
 
   it("kills the child on install timeout and settles even when child.kill() throws", async function () {

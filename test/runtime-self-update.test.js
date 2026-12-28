@@ -223,7 +223,7 @@ describe("runtime/selfUpdate", function () {
       expect(result.updated).to.equal(false);
       expect(spawner.calls).to.deep.equal([]);
       expect(errors.length).to.equal(1);
-      expect(errors[0]).to.match(/semver charset/);
+      expect(errors[0]).to.match(/outside the semver character set/);
     });
 
     it("resolves the default logger and spawner when deps are omitted (local mode)", async function () {

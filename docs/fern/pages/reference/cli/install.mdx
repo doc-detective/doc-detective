@@ -54,6 +54,10 @@ Supported `--agent` ids: `claude`, `copilot`, `gemini`, `codex`, `qwen`, `openco
 
 The `--agent` and `--scope` options are specific to `install agents`. Using `--yes` non-interactively requires both.
 
+With `--json`, stdout holds only a JSON array with one report per agent installed. Prompts and log lines go to stderr. If one agent fails, the command still prints the reports for the agents that succeeded, then exits nonzero.
+
+Doc Detective stops an agent CLI that doesn't exit in time. A version or install-state check gets 15 seconds. Each command an install runs gets 10 minutes. A required command that runs out of time fails the install and names the command. A best-effort marketplace refresh that runs out of time only warns. A slow version check after a finished install just leaves the reported version to a fallback.
+
 Doc Detective 5 installs agent-tools 2.x, the release line that matches its CLI. It reads the agent-tools `v2` tag, which moves to each 2.x release.
 
 Every agent installs from that ref, and every agent's up-to-date check reads it. Claude Code and Copilot CLI add agent-tools as a plugin marketplace pinned to that ref. When they update an existing install, they re-add the marketplace at that ref first.
@@ -194,7 +198,7 @@ The simulator itself is provisioned automatically at test time. A run that targe
 
 **Running this ahead of time is optional but recommended for CI.** With Doc Detective 5.6.0 or later, a test run that targets `ios` on macOS [builds WebDriverAgent on first use](/docs/test-docs/ios-apps#webdriveragent-builds-on-first-use). When it finds no build for the current Xcode and driver versions, it runs the same WebDriverAgent prebuild step that `install ios` uses, before the test starts. The build can take several minutes, and the run warns in the terminal and the output report. Running `install ios --yes` when you prepare the environment moves that wait out of the test run. Persist the cache directory across runs (see [Cache directory](#cache-directory)), and every later run and every parallel job sharing the cache skips the build. The Doc Detective GitHub Action caches the build for you. That needs Doc Detective 5.6.0 or later and action v2.2.0 or later (`@v2`). You don't need to run `install ios --yes` there. See [Speed up iOS tests on macOS](/docs/ci/github-action#speed-up-ios-tests-on-macos). A driver or Xcode update produces a new key, and the next `install ios` or test run builds it.
 
-If the first-use build fails, the run warns and Appium builds WebDriverAgent during the session instead. To turn off the first-use build, set `DOC_DETECTIVE_NO_IOS_AUTOINSTALL=1`. Unlike `DOC_DETECTIVE_NO_ANDROID_AUTOINSTALL`, it doesn't skip the context: the test still runs, and Appium builds WebDriverAgent during the session, outside the cache directory. If you manage WebDriverAgent build products yourself, set `DOC_DETECTIVE_IOS_WDA_DERIVED_DATA_PATH` to their DerivedData directory. It overrides the managed build and also turns off the first-use build.
+If the first-use build fails, the run warns and Appium builds WebDriverAgent during the session instead. To turn off the first-use build, set `DOC_DETECTIVE_NO_IOS_AUTOINSTALL=1`. Unlike `DOC_DETECTIVE_NO_ANDROID_AUTOINSTALL`, it doesn't skip the context: the test still runs, and Appium builds WebDriverAgent during the session, outside the cache directory.
 
 </Note>
 
@@ -261,7 +265,7 @@ During `install all` and `install runtime`, Doc Detective writes the full npm ou
 If installation fails, the error message includes the log path:
 
 ```
-npm install exited with code 1 while installing webdriverio@…. See full npm output: /home/user/.cache/doc-detective/runtime/install.log
+Couldn't install `webdriverio@…`: `npm install` exited with code 1. See the full npm output in /home/user/.cache/doc-detective/runtime/install.log.
 ```
 
 Check this log to diagnose network issues, authentication problems, or native build failures that the filtered terminal output hides.
@@ -297,7 +301,7 @@ Test runs and `install` commands can safely share one cache at the same time, su
 The error starts with `Couldn't install` when the process waited so it could check the cache and install any missing packages. An `install` command always reports this form. So does a test run that waits during its cache check before its tests start, even if the cache already has every package:
 
 ```
-Couldn't install webdriverio: another Doc Detective process is still installing into /home/user/.cache/doc-detective/runtime. Wait for it to finish, then run again.
+Couldn't install `webdriverio`: another Doc Detective process is still installing into /home/user/.cache/doc-detective/runtime. Wait for it to finish, then run again.
 ```
 
 The error starts with `Couldn't load` when a test run finds the package already in the cache and waits only to load it:

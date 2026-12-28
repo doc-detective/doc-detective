@@ -174,7 +174,7 @@
           "description": "The step says the response didn't match the schema.",
           "runBrowserScript": {
             "script": "return document.querySelector('#w-schema-fail').shadowRoot.querySelector('.dd-step .dd-desc').textContent",
-            "output": "/Response data didn't match the OpenAPI schema/"
+            "output": "/Couldn't match the response to the OpenAPI schema/"
           }
         }
       ]
@@ -217,7 +217,7 @@
           "description": "The step says no definition was found, and why.",
           "runBrowserScript": {
             "script": "return document.querySelector('#w-unreachable').shadowRoot.querySelector('.dd-step .dd-desc').textContent",
-            "output": "/^OpenAPI definition not found\\. Couldn't read /"
+            "output": "/^Couldn't find an OpenAPI description for the step\\. .* Couldn't read /"
           }
         }
       ]

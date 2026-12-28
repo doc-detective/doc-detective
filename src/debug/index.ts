@@ -730,9 +730,8 @@ function renderProvenanceSection(p: Provenance): Section {
       p.docDetectiveConfigApplied ? "applied (overrides file)" : "not set"
     }`
   );
-  lines.push(
-    `  DOC_DETECTIVE_API:    ${p.docDetectiveApiApplied ? "applied" : "not set"}`
-  );
+  // Internal: shown only when it's in effect.
+  if (p.docDetectiveApiApplied) lines.push("  DOC_DETECTIVE_API:    applied");
   lines.push("");
   if (p.cliOverrides.length === 0) {
     lines.push("  CLI overrides: <none>");

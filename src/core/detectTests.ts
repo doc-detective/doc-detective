@@ -246,7 +246,7 @@ function applyRunDefaults(inputs: ArazzoInput[], source: string, owner: object) 
   for (const { name, default: value } of withDefault) {
     const applied = appliedDefaults.get(envKey(name));
     if (applied && !sameDefault(applied.value, value)) {
-      throw new Error(`The input \`${name}\` has a different default in \`${applied.source}\`. Set the \`${name}\` variable to choose the value for both.`);
+      throw new Error(`Couldn't set the default for the input \`${name}\`: \`${applied.source}\` gives it a different default. Set the \`${name}\` variable to choose the value for both.`);
     }
   }
   for (const { name, default: value } of withDefault) {
@@ -280,7 +280,7 @@ async function arazzoFileToSpec(config: any, source: string, doc: any): Promise<
     return spec;
   } catch (error: any) {
     noteInvalidSpec(config, source, error.message);
-    if (!config._strictSpecs) log(config, "warning", `Skipped: ${source} is an Arazzo document that can't run.\n${error.message}`);
+    if (!config._strictSpecs) log(config, "warning", `Skipped: \`${path.resolve(source)}\` is an Arazzo document that can't run.\n${error.message}`);
     return null;
   }
 }
@@ -322,7 +322,7 @@ async function isValidSourceFile({ config, files, source, allowedExtensions }: {
       log(
         config,
         "debug",
-        `${source} isn't a valid test specification. Skipping.`
+        `Skipped: \`${path.resolve(source)}\` isn't a valid test specification.`
       );
       return false;
     }
@@ -348,7 +348,7 @@ async function isValidSourceFile({ config, files, source, allowedExtensions }: {
         log(
           config,
           looksLikeSpec ? "warning" : "debug",
-          `${source} isn't a valid test specification. Skipping.\n${summary}`
+          `Skipped: \`${path.resolve(source)}\` isn't a valid test specification.\n${summary}`
         );
       }
       return false;
@@ -367,9 +367,9 @@ async function isValidSourceFile({ config, files, source, allowedExtensions }: {
           log(
             config,
             "warning",
-            `${beforePath} is specified to run before a test but isn't a valid file. Skipping ${source}.`
+            `Skipped: \`${path.resolve(source)}\`, because its \`before\` file \`${beforePath}\` doesn't exist.`
           );
-          noteInvalidSpec(config, source, `before: ${test.before} doesn't exist.`);
+          noteInvalidSpec(config, source, `Couldn't find the \`before\` file \`${beforePath}\`.`);
           return false;
         }
       }
@@ -384,9 +384,9 @@ async function isValidSourceFile({ config, files, source, allowedExtensions }: {
           log(
             config,
             "warning",
-            `${afterPath} is specified to run after a test but isn't a valid file. Skipping ${source}.`
+            `Skipped: \`${path.resolve(source)}\`, because its \`after\` file \`${afterPath}\` doesn't exist.`
           );
-          noteInvalidSpec(config, source, `after: ${test.after} doesn't exist.`);
+          noteInvalidSpec(config, source, `Couldn't find the \`after\` file \`${afterPath}\`.`);
           return false;
         }
       }
@@ -430,7 +430,7 @@ async function processDitaMap({ config, source }: { config: any; source: string 
     log(
       config,
       "error",
-      `'dita' command not found. Make sure it's installed. Error: ${ditaVersion.stderr}`
+      `Couldn't run the \`dita\` command, so Doc Detective can't process \`${source}\`. Install DITA-OT and put \`dita\` on your \`PATH\`, or set \`processDitaMaps\` to \`false\`.${ditaVersion.stderr ? ` Output: ${String(ditaVersion.stderr).trim()}` : ""}`
     );
     return null;
   }
@@ -451,7 +451,7 @@ async function processDitaMap({ config, source }: { config: any; source: string 
     outputDir,
   ]);
   if (ditaOutputDir.exitCode !== 0) {
-    log(config, "error", `Failed to process DITA map: ${ditaOutputDir.stderr}`);
+    log(config, "error", `Couldn't process the DITA map \`${path.resolve(source)}\`: ${ditaOutputDir.stderr}`);
     return null;
   }
   return outputDir;
@@ -517,7 +517,7 @@ async function qualifyFiles({ config }: { config: any }) {
   sequence = sequence.concat(toEntries(config.afterAll, "afterAll"));
 
   if (sequence.length === 0) {
-    log(config, "warning", "No input sources specified.");
+    log(config, "warning", "Couldn't find any input sources. Set `input` in your config, or pass `--input`.");
     Object.defineProperty(config, "_qualifiedFiles", { value: [], configurable: true, writable: true });
     return [];
   }
@@ -547,7 +547,7 @@ async function qualifyFiles({ config }: { config: any }) {
       );
 
       if (!herettoConfig) {
-        log(config, "warning", `Heretto integration "${herettoName}" not found in config. Skipping.`);
+        log(config, "warning", `Skipped: \`${source}\`, because no \`integrations.heretto\` entry has the \`name\` \`${herettoName}\`.`);
         continue;
       }
 
@@ -565,10 +565,10 @@ async function qualifyFiles({ config }: { config: any }) {
             sequence.splice(i + 1, 0, { source: outputPath, phase });
             ignoredDitaMaps.push(outputPath);
           } else {
-            log(config, "warning", `Failed to load Heretto content for "${herettoName}". Skipping.`);
+            log(config, "warning", `Skipped: \`${source}\`, because Doc Detective couldn't load its Heretto content.`);
           }
         } catch (error: any) {
-          log(config, "warning", `Failed to load Heretto content from "${herettoName}": ${error.message}`);
+          log(config, "warning", `Couldn't load Heretto content for \`${source}\`: ${error.message}`);
         }
         /* c8 ignore stop */
       } else {
@@ -597,7 +597,7 @@ async function qualifyFiles({ config }: { config: any }) {
               herettoConfig.resourceDependencies = await getResourceDependencies(restClient, scenario.fileId, log, config);
             }
           } catch (error: any) {
-            log(config, "warning", `Failed to fetch resource dependencies for "${herettoName}": ${error.message}`);
+            log(config, "warning", `Couldn't fetch resource dependencies for \`${source}\`: ${error.message}`);
           }
         }
         /* c8 ignore stop */
@@ -656,7 +656,7 @@ async function qualifyFiles({ config }: { config: any }) {
         sequence = sequence.slice(0, i + 1).concat(entries, sequence.slice(i + 1));
         continue;
       }
-      log(config, "warning", `Cannot access path: ${source}. Skipping.`);
+      log(config, "warning", `Skipped: couldn't access \`${path.resolve(source)}\`.`);
       continue;
     }
     // A local path that `ignore` names is left out, even when listed directly.
@@ -886,7 +886,7 @@ async function mergeBeforeAfter(config: any, file: string, content: any): Promis
         log(
           config,
           "warning",
-          `Step ${shortJson(step)} isn't a valid step. Skipping.`
+          `Skipped: step \`${shortJson(step)}\` isn't a valid step.`
         );
         noteInvalidSpec(
           config,
@@ -987,7 +987,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
             content = requireYaml().parse(rawContent);
           }
         } catch (err: any) {
-          diag(`Failed to read/parse ${file}: ${err.message}`);
+          diag(`Couldn't parse \`${path.resolve(file)}\`, so Doc Detective reads it again as plain text: ${err.message}`);
           content = await readFile({ fileURLOrPath: file });
         }
         if (isArazzo(content)) {
@@ -1035,8 +1035,8 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
           (id: any, index: number) => authoredTestIds.indexOf(id) !== index
         );
         if (duplicateTestId) {
-          const reason = `duplicate test ID '${duplicateTestId}'.`;
-          log(config, "warning", `${file} has a ${reason} Skipping.`);
+          const reason = `Couldn't add test \`${duplicateTestId}\`: another test already has that \`testId\`.`;
+          log(config, "warning", `Skipped: \`${path.resolve(file)}\`, because more than one test has the \`testId\` \`${duplicateTestId}\`.`);
           noteInvalidSpec(config, file, reason);
           return null;
         }
@@ -1095,7 +1095,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
         skipInvalidSpec(
           config,
           file,
-          `After applying setup and cleanup steps, ${file} isn't a valid test specification. Skipping.`,
+          `Skipped: \`${path.resolve(file)}\` isn't a valid test specification once its \`before\` and \`after\` steps are added.`,
           validation,
           content
         );
@@ -1247,7 +1247,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
         structuredErrors: true,
       });
       if (!validation.valid) {
-        const message = `Tests from ${file} don't create a valid test specification. Skipping.`;
+        const message = `Skipped: the tests in \`${path.resolve(file)}\` don't form a valid test specification.`;
         // A document with no tests in it is just a document: no reason to give.
         if (spec.tests.length === 0) log(config, "debug", message);
         else skipInvalidSpec(config, file, message, validation, spec);
@@ -1274,7 +1274,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
             skipInvalidSpec(
               config,
               file,
-              `After applying setup and cleanup steps, ${file} isn't a valid test specification. Skipping.`,
+              `Skipped: \`${path.resolve(file)}\` isn't a valid test specification once its \`before\` and \`after\` steps are added.`,
               merged,
               spec
             );

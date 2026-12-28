@@ -160,7 +160,7 @@ async function bakeHelpersWith(
   for (const apk of found.apks) {
     const { stdout } = await run(["-s", udid, "install", "-r", "-g", apk]);
     if (!/Success/.test(stdout)) {
-      throw new Error(`adb install ${path.basename(apk)}: ${stdout.trim()}`);
+      throw new Error(`Couldn't install \`${path.basename(apk)}\` with \`adb\`: ${stdout.trim()}`);
     }
   }
   return found.driverVersion;
@@ -233,7 +233,7 @@ function nextEmulatorPort(usedPorts: Iterable<number>): number {
     if (!used.has(port)) return port;
   }
   /* c8 ignore next */
-  throw new Error("No free emulator console port in 5554-5680.");
+  throw new Error("Couldn't find a free emulator console port in 5554-5680.");
 }
 
 // Emulator boot arguments; headless adds `-no-window -no-audio`.
@@ -1062,13 +1062,13 @@ async function realBootEmulator(
   });
   if (result.outcome === "booted") return { udid, process: result.child };
   if (typeof result.outcome === "object") {
-    const why = result.diag.trim() ? ` — ${result.diag.trim()}` : "";
+    const why = result.diag.trim() ? ` ${result.diag.trim()}` : "";
     throw new Error(
-      `Emulator "${desc.name}" exited (code ${result.outcome.exited}) before finishing boot` +
-        ` (\`emulator ${result.bootArgs.join(" ")}\`)${why}`
+      `Couldn't boot emulator \`${desc.name}\`: it exited (code ${result.outcome.exited}) before it finished booting` +
+        ` (\`emulator ${result.bootArgs.join(" ")}\`).${why}`
     );
   }
-  throw new Error(`Emulator "${desc.name}" did not finish booting within ${timeout}ms.`);
+  throw new Error(`Couldn't boot emulator \`${desc.name}\` within ${timeout} ms.`);
 }
 
 // Shut down an emulator Doc Detective booted and wait for it to exit, so the

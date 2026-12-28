@@ -37,6 +37,7 @@ import {
 import { readFile, resolvePaths } from "./files.js";
 import { compareWithEarlierRun } from "./compareRuns.js";
 import { displayPath } from "../cliOutput.js";
+import { apiEnvSet } from "../envFlag.js";
 import { checkChangedRef, configDependencies } from "./affected.js";
 
 export { runTests, getRunner, detectTests, detectAndResolveTests, resolveTests, readFile, resolvePaths, awaitTelemetryFlush };
@@ -64,7 +65,7 @@ async function detectAndResolveFromConfig(config: any, { strictSpecs = false, ru
   const detectedTests = await detectTests({ config });
   rejectInvalidSpecs(config, strictSpecs);
   if (!detectedTests || detectedTests.length === 0) {
-    log(config, "warning", "No tests detected.");
+    log(config, "warning", "Couldn't find any tests in the input.");
     return null;
   }
   const resolvedTests = await resolveTests({ config, detectedTests });
@@ -87,7 +88,7 @@ async function detectAndResolveFromConfig(config: any, { strictSpecs = false, ru
 function rejectInvalidSpecs(config: any, strictSpecs: boolean) {
   if (strictSpecs && config._invalidSpecs?.length) {
     throw new Error(
-      `Invalid test specifications, so nothing ran:\n${config._invalidSpecs
+      `Couldn't run tests: these test specifications aren't valid:\n${config._invalidSpecs
         .map(({ path, reason }: { path: string; reason: string }) => `${displayPath(path)}\n${reason}`)
         .join("\n")}\nFix them, or skip them with \`--no-exit-on-fail\` or \`exitOnFail: false\`.`
     );
@@ -191,9 +192,13 @@ async function runTestsAndReport(config: any, options: any, run: object) {
   // Whether the orchestration API runs this (tests execute remotely). Read from
   // the effective config, so an API key that only arrives through setConfig
   // still counts; both deferred browser detection and the dispatch below
-  // depend on it.
+  // depend on it. A plan handed in from the API setting runs here. The file form
+  // counts only with that plan: a stray setting mustn't move a run (ADR 01319).
+  // Read at each call, after setConfig, whose loadVariables can set it.
+  const planFromApi = () =>
+    process.env.DOC_DETECTIVE_API?.trim() || (options.resolvedTests && apiEnvSet());
   const runsViaApi = (c: any) =>
-    Boolean(!process.env.DOC_DETECTIVE_API && c?.integrations?.docDetectiveApi?.apiKey);
+    Boolean(!planFromApi() && c?.integrations?.docDetectiveApi?.apiKey);
   let willRunViaApi = false;
 
   // The schema checks `shard`'s shape; index ≤ total is checked here, before
@@ -509,7 +514,7 @@ async function runTestsAndReport(config: any, options: any, run: object) {
         log(
           config,
           "warning",
-          `Git Bash pre-flight install hit an error: ${bashErr?.message ?? bashErr}. runShell steps using the bash shell will retry on demand.`
+          `Couldn't install Git Bash before the run: ${bashErr?.message ?? bashErr}. \`runShell\` steps that use \`bash\` try the install again when they run.`
         );
       }
     }
@@ -527,7 +532,7 @@ async function runTestsAndReport(config: any, options: any, run: object) {
     log(
       config,
       "warning",
-      `Runtime pre-flight install hit an error: ${err?.message ?? err}. Falling back to on-demand resolution.`
+      `Couldn't install runtime dependencies before the run: ${err?.message ?? err}. Doc Detective installs each one when a step needs it.`
     );
   }
   /* c8 ignore stop */
@@ -575,7 +580,7 @@ async function runTestsAndReport(config: any, options: any, run: object) {
   try {
     if (write !== false) applyBadgeAnchoredTests({ config, results, init: write === true });
   } catch (err: any) {
-    log(config, "warning", `badge-anchored write-back failed: ${err?.message ?? err}`);
+    log(config, "warning", `Couldn't write badge-anchored tests back to the source files: ${err?.message ?? err}`);
   }
 
   // Verification write-back: fill Doc Detective's `verified-by` entries in the
@@ -597,7 +602,7 @@ async function runTestsAndReport(config: any, options: any, run: object) {
       }
       applyVerifiedMarkers({ config, results, files: qualifiedFiles, init: write === true });
     } catch (err: any) {
-      log(config, "warning", `verified write-back failed: ${err?.message ?? err}`);
+      log(config, "warning", `Couldn't write \`verified-by\` entries back to the source files: ${err?.message ?? err}`);
     }
   }
 

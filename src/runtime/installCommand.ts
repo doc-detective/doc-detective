@@ -5,6 +5,7 @@ import { clearSpinner, startSpinner } from "../cliOutput.js";
 import type { Logger, LogLevel } from "./loader.js";
 import { HEAVY_NPM_DEPS } from "./heavyDeps.js";
 import { setRunCacheDir } from "./cacheDir.js";
+import { isDebugRequested } from "../envFlag.js";
 
 // One `install <asset>` subcommand: what it's called, its extra arguments and
 // options, and the handler that receives its parsed options.
@@ -29,14 +30,21 @@ export interface InstallArgv {
   all?: boolean;
 }
 
-function pickLogLevel(argv: InstallArgv): LogLevel {
-  if (argv.debug || argv.logLevel === "debug") return "debug";
-  if (argv.quiet || argv.logLevel === "silent" || argv.logLevel === "error") return "error";
+export function pickLogLevel(argv: InstallArgv, env: NodeJS.ProcessEnv = process.env): LogLevel {
+  // As setConfig ranks them: an explicit --log-level, then --debug, then
+  // --quiet, then the environment.
+  if (argv.logLevel === "debug") return "debug";
+  if (argv.logLevel === "silent" || argv.logLevel === "error") return "error";
   if (argv.logLevel === "warning") return "warning";
-  return "info";
+  if (argv.logLevel === "info") return "info";
+  if (argv.debug) return "debug";
+  if (argv.quiet) return "error";
+  return isDebugRequested(env) ? "debug" : "info";
 }
 
-function makeLogger(level: LogLevel): Logger {
+// `toStderr` sends every line to stderr, for callers that print their own
+// --json document rather than collecting into `jsonReports`.
+export function makeLogger(level: LogLevel, toStderr = false): Logger {
   const order: Record<LogLevel, number> = {
     debug: 0,
     info: 1,
@@ -48,7 +56,7 @@ function makeLogger(level: LogLevel): Logger {
     if (order[lvl] < threshold) return;
     clearSpinner();
     // With --json, stdout holds the JSON document and nothing else.
-    if (lvl === "error" || jsonReports) console.error(msg);
+    if (lvl === "error" || jsonReports || toStderr) console.error(msg);
     else console.log(msg);
   };
 }
@@ -103,7 +111,7 @@ const runtimeSubcommand: InstallSubcommand = {
       const unknown = requested.filter((name) => !supported.has(name));
       if (unknown.length > 0) {
         logger(
-          `Unknown runtime package(s): ${unknown.join(", ")}. Supported names: ${HEAVY_NPM_DEPS.join(", ")}.`,
+          `Couldn't install unknown runtime packages: ${unknown.map((name) => `\`${name}\``).join(", ")}. Use any of ${HEAVY_NPM_DEPS.map((name) => `\`${name}\``).join(", ")}.`,
           "error"
         );
         process.exitCode = 2;
@@ -195,7 +203,7 @@ const androidSubcommand: InstallSubcommand = {
       }
       for (const { name, error } of failed) {
         logger(
-          `Couldn't reset the clean boot snapshot for ${name}: ${error}. Close any emulator running that AVD and rerun.`,
+          `Couldn't reset the clean boot snapshot for \`${name}\`: ${error.replace(/\.$/, "")}. Close any emulator running that AVD and rerun.`,
           "error"
         );
       }
@@ -425,7 +433,7 @@ export function buildInstallCommand(): Command {
     .allowExcessArguments(true)
     .action((_options, command: Command) => {
       command.error(
-        "Specify an asset: all | browsers | runtime | bash | android | ios | languages | agents | status."
+        "Couldn't tell which asset to install. Specify one of `all`, `browsers`, `runtime`, `bash`, `android`, `ios`, `languages`, `agents`, or `status`."
       );
     });
   for (const subcommand of Object.values(installSubcommands)) {

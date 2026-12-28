@@ -50,7 +50,7 @@ async function resolveExpression({ expression, context, allowOperators = false }
     // original {{...}} on failure instead of leaking the internal sub-expression
     // (#423/#424). See adrs/01014-expression-error-contract.md.
     log(
-      `Could not resolve expression '${expression}': ${error.message}`,
+      `Couldn't resolve expression \`${expression}\`: ${error.message}`,
       "warning"
     );
     return expression;
@@ -314,7 +314,7 @@ async function resolveEmbeddedExpressions(str: any, context: any, isCondition: b
       // expressions keeps the text, as it always has (ADR 01303).
       if (isCondition && !getHost().compileExpression) throw error;
       log(
-        `Could not evaluate embedded expression '${m[1]}'; preserving it verbatim: ${error.message}`,
+        `Couldn't evaluate embedded expression \`${m[1]}\`; preserving it verbatim: ${error.message}`,
         "warning"
       );
       parts.push(m[0]); // Preserve the original {{...}} when evaluation fails.

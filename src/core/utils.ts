@@ -150,6 +150,7 @@ export {
   isDeviceWebContext,
   computeSettleCeiling,
   redactUrlForOutput,
+  locationForOutput,
   privateAddressOf,
   localUrlPolicy,
   getGuarded,
@@ -169,6 +170,7 @@ export {
   isPageBroken,
   isPageUnnavigated,
   isInitialBlankDocument,
+  windowHandleOf,
   issueNavigation,
   probeStuckOnBlankDocument,
   guardBlankDocumentNavigation,
@@ -416,7 +418,7 @@ async function findFreePort(): Promise<number> {
     server.listen(0, "127.0.0.1", () => {
       const addr = server.address();
       if (!addr || typeof addr === "string") {
-        server.close(() => reject(new Error("Failed to obtain ephemeral port")));
+        server.close(() => reject(new Error("Couldn't obtain an ephemeral port.")));
         return;
       }
       const port = addr.port;
@@ -863,7 +865,7 @@ async function waitForHttp(
       // Server not up yet (or transient) — retry until the deadline.
     }
     if (Date.now() >= deadline) {
-      throw new Error(`HTTP GET ${url} did not return a 2xx status in time.`);
+      throw new Error(`Couldn't reach ${redactUrlForOutput(url)}: it didn't return a 2xx status in time.`);
     }
     await backgroundSleep(Math.min(READY_POLL_INTERVAL_MS, deadline - Date.now()));
   }
@@ -1178,6 +1180,15 @@ function isInitialBlankDocument(url: unknown): boolean {
   return INITIAL_BLANK_DOCUMENT.test(String(url ?? "").trim());
 }
 
+// The current tab's handle, or undefined where the driver has none to give.
+async function windowHandleOf(driver: any): Promise<string | undefined> {
+  try {
+    return await driver.getWindowHandle();
+  } catch {
+    return undefined;
+  }
+}
+
 // Issue a navigation, then re-issue it once if the browser is still parked on
 // its initial blank document. Chromium's `url()` can resolve with the session
 // never having left `data:,`, so the navigation silently did not take while
@@ -1187,6 +1198,8 @@ function isInitialBlankDocument(url: unknown): boolean {
 // proves nothing by being re-read, so the healthy path pays no extra round trip.
 async function issueNavigation(driver: any, url: string): Promise<boolean> {
   await driver.url(url);
+  // A step that asks for `data:,` is already where it meant to be (ADR 01314).
+  if (isInitialBlankDocument(url)) return false;
   if (!(await isPageUnnavigated(driver))) return false;
   await driver.url(url);
   return true;
@@ -1323,9 +1336,12 @@ async function classifyContextRetry(
     if (!(await isSessionAlive(probeDriver))) return "session-died";
     if (await isPageBroken(probeDriver)) return "page-broken";
   }
-  if (navigated && (await isPageUnnavigated(probeDrivers[0], { aboutBlankIsInitial })))
-    return "unnavigated";
-  return null;
+  if (!navigated || !(await isPageUnnavigated(probeDrivers[0], { aboutBlankIsInitial }))) return null;
+  // The last navigation in this tab asked for `data:,` itself (goTo.ts,
+  // ADR 01314), so a tab left there isn't one that never took.
+  const blankTargets = probeDrivers[0].state?.blankTargets;
+  if (blankTargets?.size && blankTargets.has(await windowHandleOf(probeDrivers[0]))) return null;
+  return "unnavigated";
 }
 
 // Windows NTSTATUS exit codes for a process that died *during initialization*
@@ -1932,7 +1948,7 @@ function summarizeSchemaErrors(rawErrors: ErrorObject[] = [], object: any, rootS
 // An invalid config, from any source, as one message: the source, one line per
 // problem, and where to read about each key.
 function configErrorMessage(source: string, errorObjects: ErrorObject[] | undefined, object: any): string {
-  return `Invalid config${source ? ` in ${source}` : ""}:\n${summarizeSchemaErrors(
+  return `Couldn't load the config${source ? ` in ${source}` : ""}: it isn't valid.\n${summarizeSchemaErrors(
     errorObjects,
     object,
     "config_v3"
@@ -2161,6 +2177,13 @@ function localUrlPolicy(): "hops" | "allow" | "block" {
     );
   }
   return allow ? "allow" : block ? "block" : "hops";
+}
+
+// A path or URL for a message: a remote URL loses its secrets, and a local
+// path prints whole and absolute, since `#` and `?` can be part of a file name.
+function locationForOutput(value: unknown): string {
+  const text = String(value ?? "");
+  return /^https?:\/\//i.test(text) ? redactUrlForOutput(text) : path.resolve(text);
 }
 
 // The private, loopback or link-local address a URL points at, or undefined
@@ -3361,11 +3384,11 @@ function applyVerifiedMarkers({
         onUnknown: (check) =>
           log(config, "warning", `verified-by check '${check}' in ${file} matches no test or spec; skipping.`),
         onSkipped: (line, reason) =>
-          log(config, "warning", `Skipping the meta statement at ${file}:${line}: ${reason}.`),
+          log(config, "warning", `Skipped: the meta statement at ${path.resolve(file)}:${line}: ${reason}.`),
       });
       if (content !== original) writeFileAtomic(file, content);
     } catch (error: any) {
-      log(config, "warning", `Failed to update verified-by entries in ${file}: ${error?.message ?? error}`);
+      log(config, "warning", `Couldn't update verified-by entries in ${path.resolve(file)}: ${error?.message ?? error}`);
     }
   }
 }
@@ -3550,7 +3573,7 @@ function applyBadgeAnchoredTests({ config, results, init = false }: { config: an
       log(
         config,
         "warning",
-        `Failed to update badge-anchored tests in ${file}: ${error?.message ?? error}`
+        `Couldn't update badge-anchored tests in ${path.resolve(file)}: ${error?.message ?? error}`
       );
     }
   }
@@ -3796,7 +3819,7 @@ async function resolveShellExecutable(
       const probe = deps.probePosixBash ?? defaultProbePosixBash;
       if (!(await probe())) {
         throw new Error(
-          "The default `bash` shell isn't available on this system. Install bash (e.g. `apk add bash` on Alpine, `apt-get install bash` on Debian slim images) to run shell steps."
+          "Couldn't find the default `bash` shell on this system. Install bash (e.g. `apk add bash` on Alpine, `apt-get install bash` on Debian slim images) to run shell steps."
         );
       }
       return "bash";
@@ -3804,7 +3827,7 @@ async function resolveShellExecutable(
     case "cmd": {
       if (platform !== "win32") {
         throw new Error(
-          "The `cmd` shell is only supported on Windows. Use `bash` (the default) or gate the step with `runOn`."
+          "Couldn't run the `cmd` shell: it's only supported on Windows. Use `bash` (the default) or gate the step with `runOn`."
         );
       }
       return env.ComSpec || "cmd.exe";
@@ -3812,7 +3835,7 @@ async function resolveShellExecutable(
     case "powershell": {
       if (platform !== "win32") {
         throw new Error(
-          "The `powershell` shell is only supported on Windows. Use `bash` (the default) or gate the step with `runOn`."
+          "Couldn't run the `powershell` shell: it's only supported on Windows. Use `bash` (the default) or gate the step with `runOn`."
         );
       }
       return "powershell.exe";
@@ -3820,7 +3843,7 @@ async function resolveShellExecutable(
     default:
       // Schema-validated steps can't reach this; guards programmatic callers.
       throw new Error(
-        `Unsupported shell: ${shellName}. Supported shells: bash, cmd, powershell.`
+        `Couldn't run the unsupported shell \`${shellName}\`. Supported shells: \`bash\`, \`cmd\`, \`powershell\`.`
       );
   }
 }

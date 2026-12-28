@@ -75,7 +75,7 @@ describe("httpRequest non-2xx status code regression", function () {
       },
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Returned 429/);
+    assert.match(result.description, /returned 429, not one of \[200\]/);
   });
 
   it("should PASS for a 403 response when 403 is in statusCodes", async function () {
@@ -135,7 +135,7 @@ describe("httpRequest non-2xx status code regression", function () {
       },
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Expected one of \[200\]/);
+    assert.match(result.description, /not one of \[200\]/);
   });
 
   it("should FAIL for unresolvable URL", async function () {
@@ -193,7 +193,7 @@ describe("httpRequest openApi string shorthand", function () {
     const result = await run("getUsers");
     assert.doesNotMatch(
       result.description || "",
-      /OpenAPI definition not found/,
+      /Couldn't find an OpenAPI description/,
       "string shorthand should resolve the operation, not fall through to 'not found'"
     );
     assert.equal(

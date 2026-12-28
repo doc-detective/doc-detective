@@ -134,7 +134,7 @@ async function loadCookie({ config, step, driver }: { config: any; step: any; dr
     );
   } catch (error: any) {
     result.status = "FAIL";
-    result.description = `Couldn't load cookie. ${error.message}`;
+    result.description = `Couldn't load cookie: ${error.message}`;
     log(config, "error", result.description);
   }
 

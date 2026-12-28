@@ -25,6 +25,7 @@ import {
   appendQueryParams,
   computeSettleCeiling,
   redactUrlForOutput,
+  locationForOutput,
   privateAddressOf,
   sanitizeFilesystemName,
   compileFilter,
@@ -313,6 +314,15 @@ describe("core/utils coverage", function () {
       const out = appendQueryParams("http://x/y?&%E0%A4%A=v", { a: "1" });
       assert.ok(out.includes("%E0%A4%A=v"));
       assert.ok(out.endsWith("a=1"));
+    });
+  });
+
+  describe("locationForOutput", function () {
+    it("redacts a URL, and prints a local path whole and absolute", function () {
+      assert.equal(locationForOutput("https://host/api.yaml?token=s3cr3t"), redactUrlForOutput("https://host/api.yaml?token=s3cr3t"));
+      // `#` and `?` are part of a file name, not a fragment or query.
+      assert.equal(locationForOutput("specs/a#b?.yaml"), path.resolve("specs/a#b?.yaml"));
+      assert.equal(locationForOutput("C:\\Repo\\api.yaml"), path.resolve("C:\\Repo\\api.yaml"));
     });
   });
 
@@ -1556,6 +1566,25 @@ describe("core/utils coverage", function () {
         }),
         null
       );
+    });
+
+    it("does NOT retry a primary on `data:,` when a goTo targeted it (ADR 01314)", async function () {
+      // `{"goTo": "data:,"}` then a genuinely failing step leaves the tab on
+      // `data:,` on purpose, so the FAIL must stand rather than rerun.
+      const onPurpose = { state: { blankTargets: new Set(["tab-0"]) }, getWindowHandle: async () => "tab-0" };
+      assert.equal(await classifyContextRetry([{ ...alive("data:,"), ...onPurpose }]), null);
+      // Only the tab it's on counts, not another one that was left blank.
+      assert.equal(
+        await classifyContextRetry([{ ...alive("data:,"), ...onPurpose, getWindowHandle: async () => "tab-1" }]),
+        "unnavigated"
+      );
+      // Only the primary's own goTo counts, not one on another session.
+      assert.equal(
+        await classifyContextRetry([alive("data:,"), { ...alive("data:,"), ...onPurpose }]),
+        "unnavigated"
+      );
+      // Broken sessions still retry.
+      assert.equal(await classifyContextRetry([{ ...dead(), ...onPurpose }]), "session-died");
     });
 
     it("retries a session whose navigation timed out without probing it", async function () {

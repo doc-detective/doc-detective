@@ -147,7 +147,7 @@ export async function checkForUpdate(
       // A new major has breaking changes, so moving to it is the user's call. Stay
       // current within this major through its maintenance tag, if it has one.
       logger(
-        `Doc Detective ${latestMajor} is available. Upgrade when you're ready: npm i doc-detective@${latestMajor}`,
+        `Doc Detective ${latestMajor} is available. Upgrade when you're ready with \`npm i doc-detective@${latestMajor}\`.`,
         "warning"
       );
       const maintenance: unknown = tags[`release-${currentMajor}.x`];
@@ -236,7 +236,7 @@ export async function selfUpdate(
   // running the current version and a clear error is logged.
   if (!/^[A-Za-z0-9.\-+]+$/.test(latestVersion)) {
     logger(
-      `Refusing to self-update: registry-reported version ${JSON.stringify(latestVersion)} contains characters outside the semver charset. Skipping.`,
+      `Couldn't update Doc Detective: the registry reported version ${JSON.stringify(latestVersion)}, which has characters outside the semver character set. Continuing with the current version.`,
       "error"
     );
     return { updated: false, reexec: false };
@@ -247,7 +247,7 @@ export async function selfUpdate(
   const npxExe = process.platform === "win32" ? "npx.cmd" : "npx";
 
   if (mode === "global") {
-    logger(`Updating doc-detective to ${latestVersion}. Turn this off with --no-auto-update.`, "info");
+    logger(`Updating doc-detective to ${latestVersion}. Turn this off with \`--no-auto-update\`.`, "info");
     const installExit = await runChild(
       spawner,
       npmExe,
@@ -262,7 +262,7 @@ export async function selfUpdate(
       // and keep running the current version so the user at least sees
       // their original command complete.
       logger(
-        `npm install -g doc-detective@${latestVersion} exited with code ${installExit}; skipping re-exec and continuing with the current version.`,
+        `Couldn't update Doc Detective: \`npm install -g doc-detective@${latestVersion}\` exited with code ${installExit}. Continuing with the current version.`,
         "error"
       );
       return { updated: false, reexec: false };
@@ -285,7 +285,7 @@ export async function selfUpdate(
   }
 
   // npx
-  logger(`Re-launching via npx -y doc-detective@${latestVersion}`, "info");
+  logger(`Re-launching with \`npx -y doc-detective@${latestVersion}\`.`, "info");
   const exitCode = await runChild(
     spawner,
     npxExe,
@@ -308,7 +308,7 @@ function runChild(
   return new Promise((resolve, reject) => {
     const child: ChildProcess = spawner(cmd, args, opts);
     child.on("error", (err: Error) => {
-      logger(`spawn ${cmd} failed: ${err.message}`, "error");
+      logger(`Couldn't start \`${cmd}\`: ${err.message.replace(/\.$/, "")}.`, "error");
       reject(err);
     });
     child.on("close", (code: number | null) => resolve(code ?? 1));
