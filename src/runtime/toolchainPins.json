@@ -66,34 +66,34 @@
     }
   },
   "go": {
-    "version": "1.27.4",
+    "version": "1.27.5",
     "platforms": {
       "win32-x64": [
         {
-          "url": "https://go.dev/dl/go1.27.4.windows-amd64.zip",
-          "sha256": "178ab98950ac69ab25069307dc6ade79f3816e414cce95b4da166a115cde1e7e",
-          "size": 79077744
+          "url": "https://go.dev/dl/go1.27.5.windows-amd64.zip",
+          "sha256": "d32fac0b088b92c35df5c230fd5e8a71f3b68c5196c5c53dd349cbcb989e1847",
+          "size": 79174232
         }
       ],
       "darwin-arm64": [
         {
-          "url": "https://go.dev/dl/go1.27.4.darwin-arm64.tar.gz",
-          "sha256": "91a44a2b8a716600ad94a4f143e156116620db8828086a6e3602291be9bd0bb4",
-          "size": 68231011
+          "url": "https://go.dev/dl/go1.27.5.darwin-arm64.tar.gz",
+          "sha256": "fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0",
+          "size": 68324942
         }
       ],
       "linux-x64": [
         {
-          "url": "https://go.dev/dl/go1.27.4.linux-amd64.tar.gz",
-          "sha256": "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840",
-          "size": 70680823
+          "url": "https://go.dev/dl/go1.27.5.linux-amd64.tar.gz",
+          "sha256": "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91",
+          "size": 70771336
         }
       ],
       "linux-arm64": [
         {
-          "url": "https://go.dev/dl/go1.27.4.linux-arm64.tar.gz",
-          "sha256": "3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92",
-          "size": 67129258
+          "url": "https://go.dev/dl/go1.27.5.linux-arm64.tar.gz",
+          "sha256": "6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb",
+          "size": 67208130
         }
       ]
     }
@@ -165,86 +165,86 @@
     }
   },
   "dotnet": {
-    "version": "10.0.404",
+    "version": "10.0.405",
     "platforms": {
       "win32-x64": [
         {
-          "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-win-x64.zip",
-          "sha256": "f94f02eb8451605a893164bbd9c14e7f00ac8914c370c322822e6ac91b106bcc",
-          "size": 303618098
+          "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-win-x64.zip",
+          "sha256": "d88229e853e254122027af63a802d62bbc70e3e83779b1a7adfebb00def9c794",
+          "size": 303609984
         }
       ],
       "darwin-arm64": [
         {
-          "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-osx-arm64.tar.gz",
-          "sha256": "acf7ebe726a030fa3d2bd03b06196971bd9ef123c579b9345d380bc0ef0d4e44",
-          "size": 233588093
+          "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-osx-arm64.tar.gz",
+          "sha256": "e9a9245d260d7d1b988906d5758749454d2b1448fd3cabee219cf753eedcec32",
+          "size": 233688102
         }
       ],
       "linux-x64": [
         {
-          "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-linux-x64.tar.gz",
-          "sha256": "c0610757a818fde4b960d27a0ac421f273068a05dc5ec7abafc01dbf84e9cb4d",
-          "size": 243138887
+          "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-x64.tar.gz",
+          "sha256": "503f51433c556f1e9c7dacfd2f30d0c77fa4a4d0d9fb0d80859255a15f7fd56f",
+          "size": 243163691
         }
       ],
       "linux-arm64": [
         {
-          "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-linux-arm64.tar.gz",
-          "sha256": "dcc820a4277ab6bb3f648c609d86f2a7912ba9a3d166545e7b95dff419c12f0f",
-          "size": 235410674
+          "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-arm64.tar.gz",
+          "sha256": "3b0d8c79e3d1344218bc998a5e6bef2024a6d033826d246911a23d810097af69",
+          "size": 235455556
         }
       ]
     }
   },
   "powershell": {
-    "version": "7.7.0",
+    "version": "7.7.1",
     "platforms": {
       "darwin-arm64": [
         {
-          "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.7.0/powershell-7.7.0-osx-arm64.tar.gz",
-          "sha256": "76449f078f30193fce9cdf6610b77fda14f4224cafcbdf230245ec0dab9ef10d",
-          "size": 71559982
+          "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/powershell-7.7.1-osx-arm64.tar.gz",
+          "sha256": "3f52dfa9246041c054f5014f43662e0823c25ad4a0e61401c878ad15b7863e27",
+          "size": 71594190
         }
       ],
       "linux-x64": [
         {
-          "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.7.0/powershell-7.7.0-linux-x64.tar.gz",
-          "sha256": "c89d9c682d2c403dfe726f3df948e359675235a5bd6fab535776de69729ca0cb",
-          "size": 76881682
+          "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/powershell-7.7.1-linux-x64.tar.gz",
+          "sha256": "a65a8c81e51dbc4d4f492c737b0a0c635444107748bfb470b04819932dde79eb",
+          "size": 76891659
         }
       ],
       "linux-arm64": [
         {
-          "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.7.0/powershell-7.7.0-linux-arm64.tar.gz",
-          "sha256": "e59c89776eaa59790d44b3edd14277435225ab08b6e7603763101b89de83d935",
-          "size": 72815139
+          "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/powershell-7.7.1-linux-arm64.tar.gz",
+          "sha256": "e406d329edfec0a7c14b97acfce69c58365a4c709c8b682f1b4f71c0988d8ea1",
+          "size": 72833711
         }
       ]
     }
   },
   "ruby": {
-    "version": "4.0.10",
+    "version": "4.1.0-2",
     "platforms": {
       "darwin-arm64": [
         {
-          "url": "https://github.com/jdx/ruby/releases/download/4.0.10-2/ruby-4.0.10.macos.tar.gz",
-          "sha256": "e25646145e6502c64a6c95531e2e04ad0e75b0a1aa0efa444ba741a7601b0dab",
-          "size": 38609851
+          "url": "https://github.com/jdx/ruby/releases/download/4.1.0-2/ruby-4.1.0.macos.tar.gz",
+          "sha256": "b9e75322cf7853876ecf0ad237da725ade2b2fb99cc913be3b2857be2044786f",
+          "size": 45494200
         }
       ],
       "linux-x64": [
         {
-          "url": "https://github.com/jdx/ruby/releases/download/4.0.10-2/ruby-4.0.10.x86_64_linux.tar.gz",
-          "sha256": "d3d209d2369105c59423c838e9c9942e65ebf491ba4a4f8da5dfaea6c2fce5c2",
-          "size": 99023559
+          "url": "https://github.com/jdx/ruby/releases/download/4.1.0-2/ruby-4.1.0.x86_64_linux.tar.gz",
+          "sha256": "bba408ec5f668e4a50d9819c558374a4dd6bd6939ce33cd82e2de23b9d6b38a7",
+          "size": 121486836
         }
       ],
       "linux-arm64": [
         {
-          "url": "https://github.com/jdx/ruby/releases/download/4.0.10-2/ruby-4.0.10.arm64_linux.tar.gz",
-          "sha256": "7fc0d41eeb2224105a9ec6d4376f6e3d0cf84889eb5e65916f3876ccb234e4f2",
-          "size": 96995469
+          "url": "https://github.com/jdx/ruby/releases/download/4.1.0-2/ruby-4.1.0.arm64_linux.tar.gz",
+          "sha256": "a9235c3c478e1f557dbf8727243082886019c1e8cd7b9cd0d4daa7e2a548f7c7",
+          "size": 119188332
         }
       ]
     }
@@ -283,99 +283,99 @@
     }
   },
   "rust": {
-    "version": "1.100.1",
+    "version": "1.101.0",
     "platforms": {
       "win32-x64": [
         {
-          "url": "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-x86_64-pc-windows-gnu.tar.gz",
-          "sha256": "3e84b041b5b76875d43338a2cb995cf3e1fdf6f304b924b4ee7511cec29df7fd",
-          "size": 163302098
+          "url": "https://static.rust-lang.org/dist/2026-12-24/rustc-1.101.0-x86_64-pc-windows-gnu.tar.gz",
+          "sha256": "6e6889270a534bd683eccfd77ab02b85fd7a117c86182943c093f4542fd4d768",
+          "size": 162076237
         },
         {
-          "url": "https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-x86_64-pc-windows-gnu.tar.gz",
-          "sha256": "49923c3f324b2aec63e5bfc0da27f7c8481b07ea08814eb06ace468e5ad55915",
-          "size": 44776478
+          "url": "https://static.rust-lang.org/dist/2026-12-24/rust-std-1.101.0-x86_64-pc-windows-gnu.tar.gz",
+          "sha256": "ad659fcd7efa25f0507ecc1c41333c515760a2231d4d81330dd682ecf3135e4e",
+          "size": 44965904
         },
         {
-          "url": "https://static.rust-lang.org/dist/2026-11-27/rust-mingw-1.100.1-x86_64-pc-windows-gnu.tar.gz",
-          "sha256": "3bceb0ec7f1082542dab7e746446f3c7d9e441f9a252894dd335bb20faac5421",
-          "size": 9594897
+          "url": "https://static.rust-lang.org/dist/2026-12-24/rust-mingw-1.101.0-x86_64-pc-windows-gnu.tar.gz",
+          "sha256": "47b0c2af0b844f5c6582f0b388568aec365b5d56fd1232f0bd881b8629b81ffe",
+          "size": 9594889
         }
       ],
       "darwin-arm64": [
         {
-          "url": "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-aarch64-apple-darwin.tar.gz",
-          "sha256": "587b18cf659f0e559485c4cf37eae773bba70b416b6cb9d5a5ce54dcd128fd20",
-          "size": 87069816
+          "url": "https://static.rust-lang.org/dist/2026-12-24/rustc-1.101.0-aarch64-apple-darwin.tar.gz",
+          "sha256": "0c596470f1666ff106db0f1b62d4b1e5dc7e98d4be8f021fafdbcd7844c1b6b1",
+          "size": 86872465
         },
         {
-          "url": "https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-aarch64-apple-darwin.tar.gz",
-          "sha256": "ef8d90d82e0b10592f1408c5626be69db3b2f84d08cd2ad972d86393eb63df99",
-          "size": 48374772
+          "url": "https://static.rust-lang.org/dist/2026-12-24/rust-std-1.101.0-aarch64-apple-darwin.tar.gz",
+          "sha256": "8a3fc16199a2e813da225c32db97f95b532933fadd78172784fc2fb8fda4d879",
+          "size": 49233417
         }
       ],
       "linux-x64": [
         {
-          "url": "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-x86_64-unknown-linux-gnu.tar.gz",
-          "sha256": "11c38d8d8e935a7ad871227d51053eb7f8d0a9e3c998b6f500d7ad35eb4120d9",
-          "size": 143618378
+          "url": "https://static.rust-lang.org/dist/2026-12-24/rustc-1.101.0-x86_64-unknown-linux-gnu.tar.gz",
+          "sha256": "497c0839ffd7eefce34383e5f49b4eaed0d5b628f07dbf2d83949973210fae56",
+          "size": 143052430
         },
         {
-          "url": "https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-x86_64-unknown-linux-musl.tar.gz",
-          "sha256": "5cd530036c54266a16d25ced0bc4ee3e7ceb8fafddff22086b353f9542339673",
-          "size": 69730043
+          "url": "https://static.rust-lang.org/dist/2026-12-24/rust-std-1.101.0-x86_64-unknown-linux-musl.tar.gz",
+          "sha256": "c3918bc6e005bebcb6fb4b7ef8647306d00d4824c7b6452cd6324cee75352a4b",
+          "size": 70469032
         }
       ],
       "linux-arm64": [
         {
-          "url": "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-aarch64-unknown-linux-gnu.tar.gz",
-          "sha256": "c7d99abaedc213b0d0f2671d1fab706547e54f88f1682d62d777f2cca80fd751",
-          "size": 108684152
+          "url": "https://static.rust-lang.org/dist/2026-12-24/rustc-1.101.0-aarch64-unknown-linux-gnu.tar.gz",
+          "sha256": "2a86197efb0e64a15d660a7ac3b0cd9692ce587dde46b312fa382ced6e815a80",
+          "size": 108438534
         },
         {
-          "url": "https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-aarch64-unknown-linux-musl.tar.gz",
-          "sha256": "0ad9f0797298bf3d6fbaab5b09fcfd84416dc183465291b87ebfc9a9a69cfb09",
-          "size": 47713088
+          "url": "https://static.rust-lang.org/dist/2026-12-24/rust-std-1.101.0-aarch64-unknown-linux-musl.tar.gz",
+          "sha256": "20f31f7d2bdd80cb094d6c5ca81938f8f5ca09fd43d9f366d28f8bf82b8c5d67",
+          "size": 48520375
         }
       ]
     }
   },
   "mise": {
-    "version": "2026.12.3",
+    "version": "2026.12.21",
     "platforms": {
       "win32-x64": [
         {
-          "url": "https://github.com/jdx/mise/releases/download/v2026.12.3/mise-v2026.12.3-windows-x64.zip",
-          "sha256": "14195a01066b788a4535d6eb698d2a3ca37fdba155131f865ab9a5d78dab0161",
-          "size": 95677608
+          "url": "https://github.com/jdx/mise/releases/download/v2026.12.21/mise-v2026.12.21-windows-x64.zip",
+          "sha256": "cd61eee8a286b7f211de6b9da6359cb4b143fd95356f5807f1242240217e4004",
+          "size": 104535644
         }
       ],
       "darwin-arm64": [
         {
-          "url": "https://github.com/jdx/mise/releases/download/v2026.12.3/mise-v2026.12.3-macos-arm64.tar.gz",
-          "sha256": "133fb88f530eb3a3e2a7637f5a568c7ea5b683c7a49f391be39fcb8f4b3e98c7",
-          "size": 53220967
+          "url": "https://github.com/jdx/mise/releases/download/v2026.12.21/mise-v2026.12.21-macos-arm64.tar.gz",
+          "sha256": "05b0019c653bd3b1581c964a002a3c9719c8010d4b0d478df74658aad9e59d2c",
+          "size": 66458827
         }
       ],
       "darwin-x64": [
         {
-          "url": "https://github.com/jdx/mise/releases/download/v2026.12.3/mise-v2026.12.3-macos-x64.tar.gz",
-          "sha256": "cc9e11554fc3ea92e6613087759d96eb34220868df14121784d8ae2018e000c4",
-          "size": 70910196
+          "url": "https://github.com/jdx/mise/releases/download/v2026.12.21/mise-v2026.12.21-macos-x64.tar.gz",
+          "sha256": "497cfe01f150ff41321adc7fde9044718db98a04039ad01abe016411e1e7b17c",
+          "size": 88805671
         }
       ],
       "linux-x64": [
         {
-          "url": "https://github.com/jdx/mise/releases/download/v2026.12.3/mise-v2026.12.3-linux-x64.tar.gz",
-          "sha256": "6bf81f3b5697e84af967aa94ebce9cc848ef5f1975216f19c1f211c6f476a172",
-          "size": 64888550
+          "url": "https://github.com/jdx/mise/releases/download/v2026.12.21/mise-v2026.12.21-linux-x64.tar.gz",
+          "sha256": "2faaf2ca717f18a97600f3801a168ac8d8de44f0190e529937e0b917b874f132",
+          "size": 80880362
         }
       ],
       "linux-arm64": [
         {
-          "url": "https://github.com/jdx/mise/releases/download/v2026.12.3/mise-v2026.12.3-linux-arm64.tar.gz",
-          "sha256": "a6233fc2a0bec749f10c578c565c1c5a6418b34e905724b671288f69ab3dd21d",
-          "size": 66197608
+          "url": "https://github.com/jdx/mise/releases/download/v2026.12.21/mise-v2026.12.21-linux-arm64.tar.gz",
+          "sha256": "ecc1d979f75d7d055c3416231582c9322f8327f3597f66a352ce5b240dcfc44d",
+          "size": 83619976
         }
       ]
     }
