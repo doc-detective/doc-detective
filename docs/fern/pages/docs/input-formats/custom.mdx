@@ -126,6 +126,11 @@ Matches "Find the button element" and generates:
 }
 ```
 
+If an optional group doesn't match, Doc Detective omits each property or array entry whose
+string needs that group. For example, if only `$1` matches and captures `blue`, a request body
+of `["$1", "$2", null, "end"]` becomes `["blue", null, "end"]`. A group that matches an empty
+string still supplies a value.
+
 ### Default actions
 
 For basic patterns, you can use action shortcuts. Doc Detective substitutes the first capture group (or entire match) into the default location:

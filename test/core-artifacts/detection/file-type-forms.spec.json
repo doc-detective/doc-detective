@@ -33,6 +33,21 @@
       ]
     },
     {
+      "testId": "optional-action-captures",
+      "description": "A missing capture leaves no gap in the request body. Literal nulls stay and the next match can supply both values.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/detection/dry-run-detect.cjs optional-action-captures",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
       "testId": "string-actions",
       "description": "A markup definition's `actions` as a string detects one step.",
       "steps": [

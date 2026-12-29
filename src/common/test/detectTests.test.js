@@ -355,6 +355,28 @@ function readFixture(filename) {
         expect(result).to.not.have.property("missing");
       });
 
+      it("keeps an explicit null body while replacing the request URL", function () {
+        const action = { httpRequest: { url: "$1", request: { body: null } } };
+        expect(replaceNumericVariables(action, { 1: "https://example.com" })).to.deep.equal({
+          httpRequest: { url: "https://example.com", request: { body: null } },
+        });
+      });
+
+      it("omits missing captures from arrays without leaving gaps or changing the template", function () {
+        const action = { args: ["first", "$2", "name=$3", "$1", "last"] };
+        expect(replaceNumericVariables(action, { 1: "", 2: undefined })).to.deep.equal({
+          args: ["first", "", "last"],
+        });
+        expect(action.args).to.deep.equal(["first", "$2", "name=$3", "$1", "last"]);
+      });
+
+      it("keeps literal values and nested arrays when omitting a missing capture", function () {
+        const action = { body: [null, false, 0, ["$1", "$2"], { key: "$2" }] };
+        expect(replaceNumericVariables(action, { 1: "blue" })).to.deep.equal({
+          body: [null, false, 0, ["blue"], {}],
+        });
+      });
+
       it("should return string without variables unchanged", function () {
         const result = replaceNumericVariables("no variables", { 0: "x" });
         expect(result).to.equal("no variables");
