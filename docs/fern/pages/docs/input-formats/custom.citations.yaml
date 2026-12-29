@@ -1,0 +1,18 @@
+docs/fern/pages/docs/input-formats/custom.mdx:
+  citations:
+    - id: optional-action-captures
+      claim:
+        integrity: sha256-048ba9636b95c22985aa8a6f37a5690bd4dcf0c69bd8b9cf53acacdf46d84f04
+      source:
+        file: src/common/src/detectTests.ts
+        lines: 271-300
+        integrity: sha256-6dbf9a2330f6feb4a46692423f829019c8f1428b42d6f1f3baf654b8349354ff
+        commit-sha: bdb95f66c9dc4d55e27f5b511bc8d3b08ec07611
+    - id: optional-action-captures-proof
+      claim:
+        integrity: sha256-048ba9636b95c22985aa8a6f37a5690bd4dcf0c69bd8b9cf53acacdf46d84f04
+      source:
+        file: test/core-artifacts/detection/dry-run-detect.cjs
+        lines: 831-846
+        integrity: sha256-290232fc72140f647a599a61f4a2d0e4ed8e0cdc2d4508d9fee781bba1f31386
+        commit-sha: bdb95f66c9dc4d55e27f5b511bc8d3b08ec07611

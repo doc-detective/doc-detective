@@ -126,6 +126,7 @@ Matches "Find the button element" and generates:
 }
 ```
 
+{/* cite optional-action-captures optional-action-captures-proof */}
 If an optional group doesn't match, Doc Detective omits each property or array entry whose
 string needs that group. For example, if only `$1` matches and captures `blue`, a request body
 of `["$1", "$2", null, "end"]` becomes `["blue", null, "end"]`. A group that matches an empty
