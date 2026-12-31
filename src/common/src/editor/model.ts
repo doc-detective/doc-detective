@@ -63,6 +63,18 @@ const isGuard = (s: any) =>
   [...(s.anyOf || []), ...(s.oneOf || [])].every(requiresOneKey);
 
 /** Describes how the editor draws a value with this schema. */
+const LOCATOR_KEYS = ["selector", "elementText", "elementId", "elementTestId", "elementClass", "elementAttribute", "elementAria", "elementImage"];
+const BOX_KEYS = ["x", "y", "width", "height"];
+
+/** The value after a "Pick on the page": a locator's other options stay, but a
+ * crop box is replaced, since a box and an element can't mix (ADR 01316). */
+export function mergePickedLocator(current: any, locator: any): any {
+  const next = structuredClone(locator);
+  if (!current || typeof current !== "object" || !next || typeof next !== "object") return next;
+  if (BOX_KEYS.some((k) => k in current)) return next;
+  return { ...Object.fromEntries(Object.entries(current).filter(([k]) => !LOCATOR_KEYS.includes(k))), ...next };
+}
+
 export function fieldFor(schemas: Schemas, raw: any, file: string): Field {
   let { schema, file: at } = deref(schemas, raw, file);
   // An allOf of guards (`not`, `if`, required keys) around one shape draws as

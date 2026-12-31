@@ -179,7 +179,7 @@ export async function installIos({
         assetId: "ios-toolchain",
         action: "dry-run",
         notes: [
-          "would verify xcode-select and xcrun simctl availability on macOS",
+          "would verify `xcode-select` and `xcrun simctl` availability on macOS",
           "would report guidance for XCUITest/WebDriverAgent prerequisites",
           "would verify or perform a WebDriverAgent prebuild (keyed by Xcode + driver version) for fast first XCUITest sessions",
         ],
@@ -195,7 +195,7 @@ export async function installIos({
         action: "skipped",
         notes: [
           "iOS simulator tooling is only available on macOS hosts",
-          "run on macOS and rerun: doc-detective install ios --yes",
+          "run on macOS and rerun `doc-detective install ios --yes`",
         ],
       },
     ];
@@ -208,8 +208,8 @@ export async function installIos({
         assetId: "ios-toolchain",
         action: "skipped",
         notes: [
-          "requires --yes to run host checks and emit install guidance",
-          "rerun with: doc-detective install ios --yes",
+          "requires `--yes` to run host checks and emit install guidance",
+          "rerun with `doc-detective install ios --yes`",
         ],
       },
     ];
@@ -223,8 +223,8 @@ export async function installIos({
         assetId: "ios-toolchain",
         action: "skipped",
         notes: [
-          "Xcode command-line tools are not configured",
-          "install Xcode and run xcode-select --install (or xcode-select -s <Xcode.app>)",
+          "couldn't find configured Xcode command-line tools",
+          "install Xcode and run `xcode-select --install` (or `xcode-select -s <Xcode.app>`)",
           (xcodeSelect.stderr || "").trim(),
         ].filter(Boolean),
       },
@@ -239,7 +239,7 @@ export async function installIos({
         assetId: "ios-toolchain",
         action: "skipped",
         notes: [
-          "xcrun simctl is unavailable or failed",
+          "couldn't run `xcrun simctl`",
           "open Xcode once to finish component installation, then rerun",
           (simctl.stderr || "").trim(),
         ].filter(Boolean),
@@ -271,7 +271,7 @@ export async function installIos({
       assetId: "ios-wda",
       action: "skipped",
       notes: [
-        "the WebDriverAgent prebuild failed unexpectedly; the first iOS session will build WDA itself",
+        "couldn't prebuild WebDriverAgent; the first iOS session will build WDA itself",
         String((error as Error)?.message ?? error),
       ],
     };
@@ -612,8 +612,8 @@ async function prebuildWda({
       : null);
   if (!xcode) {
     return skipped("Full Xcode isn't installed.", [
-      "full Xcode is required to prebuild WebDriverAgent (xcodebuild is unavailable — Command Line Tools alone are not enough)",
-      "install Xcode from the App Store, run xcode-select -s <Xcode.app path>, then rerun: doc-detective install ios --yes",
+      "couldn't prebuild WebDriverAgent without full Xcode (`xcodebuild` is unavailable, and the Command Line Tools alone aren't enough)",
+      "install Xcode from the App Store, run `xcode-select -s <Xcode.app path>`, then rerun `doc-detective install ios --yes`",
       (versionProbe?.stderr || "").trim(),
     ].filter(Boolean));
   }
@@ -621,7 +621,7 @@ async function prebuildWda({
   if (xcodeMajor(xcode) < MIN_XCODE_MAJOR) {
     return skipped(`Xcode ${xcode.version} is older than Xcode ${MIN_XCODE_MAJOR}.`, [
       `Xcode ${xcode.version} is below the minimum (Xcode ${MIN_XCODE_MAJOR}) supported for the WebDriverAgent prebuild`,
-      "update Xcode, then rerun: doc-detective install ios --yes",
+      "update Xcode, then rerun `doc-detective install ios --yes`",
     ]);
   }
 
@@ -630,8 +630,8 @@ async function prebuildWda({
   try {
     await ensureInstalled(["appium-xcuitest-driver"], { ctx });
   } catch (error) {
-    return skipped("The `appium-xcuitest-driver` install failed.", [
-      "installing appium-xcuitest-driver failed; the first iOS session will retry the install",
+    return skipped("Doc Detective couldn't install `appium-xcuitest-driver`.", [
+      "couldn't install `appium-xcuitest-driver`; the first iOS session will retry the install",
       String((error as Error)?.message ?? error),
     ]);
   }
@@ -640,7 +640,7 @@ async function prebuildWda({
   const driverVersion = resolveDriverVersion("appium-xcuitest-driver", ctx);
   if (!driverEntry || !driverVersion) {
     return skipped("The `appium-xcuitest-driver` package wasn't found after its install.", [
-      "appium-xcuitest-driver did not resolve after install; cannot locate the WebDriverAgent source",
+      "couldn't resolve `appium-xcuitest-driver` after its install, so the WebDriverAgent source can't be located",
     ]);
   }
 
@@ -655,14 +655,14 @@ async function prebuildWda({
   ) {
     return skipped(`\`appium-xcuitest-driver\` ${driverVersion} is older than ${MIN_PREBUILT_WDA_DRIVER_MAJOR}.0.`, [
       `appium-xcuitest-driver ${driverVersion} is below the minimum (${MIN_PREBUILT_WDA_DRIVER_MAJOR}.x) supported for prebuilt-WDA consumption — sessions would ignore the products`,
-      "upgrade the pinned driver (or remove the pin so doc-detective installs its declared version), then rerun: doc-detective install ios --yes",
+      "upgrade the pinned driver (or remove the pin so Doc Detective installs its declared version), then rerun `doc-detective install ios --yes`",
     ]);
   }
 
   const wdaSource = findWdaSource(driverEntry, fs);
   if (!wdaSource) {
     return skipped("The WebDriverAgent source wasn't found under the installed `appium-xcuitest-driver`.", [
-      "the appium-webdriveragent package (WebDriverAgent.xcodeproj) was not found under the installed driver",
+      "couldn't find the `appium-webdriveragent` package (`WebDriverAgent.xcodeproj`) under the installed driver",
     ]);
   }
 
@@ -774,14 +774,14 @@ async function prebuildWda({
         isTransientXcodebuildError(failureText)
       ) {
         logger(
-          `Transient xcodebuild failure (attempt ${attempt}/${WDA_BUILD_MAX_ATTEMPTS}); retrying: ${tail(failureText)}`,
+          `Couldn't build WebDriverAgent (attempt ${attempt}/${WDA_BUILD_MAX_ATTEMPTS}), so Doc Detective is retrying. \`xcodebuild\` said: ${tail(failureText)}`,
           "warning"
         );
         await sleep(attempt * 2000);
         continue;
       }
       return skipped("`xcodebuild` exited with an error.", [
-        "the WebDriverAgent build failed; the first iOS session will build WDA itself",
+        "couldn't build WebDriverAgent; the first iOS session will build WDA itself",
         tail(failureText),
       ]);
     }
@@ -789,7 +789,7 @@ async function prebuildWda({
     const runnerApp = path.join(keyDir, RUNNER_APP_RELATIVE);
     if (!fs.existsSync(runnerApp)) {
       return skipped("The build finished without the WebDriverAgent runner app.", [
-        "the WebDriverAgent build completed but its products are missing (WebDriverAgentRunner-Runner.app not found)",
+        "couldn't find the WebDriverAgent build products (`WebDriverAgentRunner-Runner.app`) after the build",
         `expected: ${runnerApp}`,
       ]);
     }

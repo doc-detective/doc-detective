@@ -357,7 +357,7 @@ describe("runtime/installer", function () {
       });
       const byId = Object.fromEntries(reports.map((r) => [r.assetId, r]));
       expect(byId.chromedriver.action).to.equal("skipped");
-      expect(byId.chromedriver.notes[0]).to.match(/failed to install and was skipped/);
+      expect(byId.chromedriver.notes[0]).to.match(/^Couldn't install `chromedriver`: /);
       expect(byId.firefox.action).to.equal("installed");
       expect(byId.firefox.installedVersion).to.equal("121.0.0");
     });

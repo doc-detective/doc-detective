@@ -621,14 +621,14 @@ describe("skipInvalidSpec", function () {
     const object = { tests: [] };
     return { object, validation: validate({ schemaKey: "spec_v3", object, addDefaults: false, structuredErrors: true }) };
   };
-  const MESSAGE = "Tests from doc.md don't create a valid test specification. Skipping.";
+  const MESSAGE = "Skipped: the tests in `/abs/doc.md` don't form a valid test specification.";
 
   it("warns with the formatted lines, not the raw errors, outside a strict run", async function () {
     const config = { logLevel: "info" };
     const { object, validation } = invalid();
     const { lines } = await captureConsoleError(() => skipInvalidSpec(config, "doc.md", MESSAGE, validation, object));
     const output = lines.join("\n");
-    assert.match(output, /Skipping\.\ntests: must NOT have fewer than 1 items\./);
+    assert.match(output, /specification\.\ntests: must NOT have fewer than 1 items\./);
     assert.doesNotMatch(output, RAW);
     assert.equal(config._invalidSpecs.length, 1);
   });

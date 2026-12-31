@@ -262,7 +262,7 @@ describe("install ios: WebDriverAgent prebuild", function () {
     const row = wdaRow(reports);
     expect(row.action).to.equal("installed");
     expect(env.builds).to.have.length(2);
-    expect(warns.join(" ")).to.match(/transient/i);
+    expect(warns.join(" ")).to.match(/Couldn't build WebDriverAgent \(attempt 1\/\d\), so Doc Detective is retrying/);
   });
 
   it("does not retry a non-transient xcodebuild failure", async function () {
@@ -1218,7 +1218,7 @@ describe("first-use WebDriverAgent build (ADR 01214)", function () {
           (env.deps.ensureInstalled = async () => {
             throw new Error("npm exploded");
           }),
-        "The `appium-xcuitest-driver` install failed.",
+        "Doc Detective couldn't install `appium-xcuitest-driver`.",
       ],
       [
         (env) => {

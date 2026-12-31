@@ -29,7 +29,7 @@ describe("agents registry", function () {
   });
 
   it("getAdapter() throws for unknown ids", function () {
-    assert.throws(() => registry.getAdapter("does-not-exist"), /unknown/i);
+    assert.throws(() => registry.getAdapter("does-not-exist"), /Couldn't find the agent adapter/);
   });
 
   it("claude adapter supports global and project scopes", function () {
@@ -1085,8 +1085,8 @@ describe("runInstallAgents() orchestration", function () {
     assert.equal(ok1.calls.install, 1);
     assert.equal(ok2.calls.install, 1);
     assert.ok(
-      logs.some((l) => /failed:.*simulated install failure/i.test(l)),
-      `expected a 'failed: ...' log entry; got: ${JSON.stringify(logs)}`
+      logs.some((l) => /Couldn't install for failing:.*simulated install failure/.test(l)),
+      `expected a "Couldn't install for ..." log entry; got: ${JSON.stringify(logs)}`
     );
   });
 
@@ -1109,7 +1109,7 @@ describe("runInstallAgents() orchestration", function () {
     );
     assert.deepEqual(reports, []);
     assert.ok(
-      logged.some((l) => /no.*(agent|detect)/i.test(l)),
+      logged.some((l) => /Couldn't find a supported coding agent/.test(l)),
       `expected a no-agents log; got: ${JSON.stringify(logged)}`
     );
   });
@@ -1242,7 +1242,7 @@ describe("runInstallAgents() orchestration", function () {
       );
       assert.ok(logged.length > 0, "expected the default logger to write to console.log");
       assert.ok(
-        errored.some((l) => /failed:.*simulated failure via default logger/i.test(l)),
+        errored.some((l) => /Couldn't install for failing:.*simulated failure via default logger/.test(l)),
         `expected the default logger to write the failure to console.error; got: ${JSON.stringify(errored)}`
       );
     } finally {
@@ -1267,7 +1267,7 @@ describe("runInstallAgents() orchestration", function () {
       /failing/i
     );
     assert.ok(
-      logs.some((l) => /failed:.*a plain string rejection/i.test(l)),
+      logs.some((l) => /Couldn't install for failing:.*a plain string rejection/.test(l)),
       `expected the stringified non-Error value in the log; got: ${JSON.stringify(logs)}`
     );
   });
@@ -1375,6 +1375,82 @@ describe("install-agents end-to-end (compiled CLI, settings-file fallback)", fun
     ]);
     assert.equal(code, 0);
     assert.equal(fs.existsSync(path.join(workDir, ".claude", "settings.json")), false);
+  });
+
+  // Gemini isn't on the sanitized PATH, so its install fails while Claude's
+  // settings-file fallback succeeds: a deterministic partial failure.
+  it("--json still prints the reports that succeeded when another adapter fails (#1254)", async function () {
+    this.timeout(15000);
+    const { code, stdout, stderr } = await runCli([
+      "--agent", "claude,gemini",
+      "--scope", "project",
+      "--yes",
+      "--json",
+    ]);
+    assert.notEqual(code, 0, `expected a nonzero exit. stderr=${stderr}`);
+    const reports = JSON.parse(stdout);
+    assert.deepEqual(reports.map((r) => r.adapterId), ["claude"]);
+    assert.match(stderr, /Couldn't install for these agents: Gemini CLI/);
+  });
+
+  it("--quiet prints nothing to stdout (#1260)", async function () {
+    this.timeout(15000);
+    const { code, stdout, stderr } = await runCli([
+      "--agent", "claude",
+      "--scope", "project",
+      "--yes",
+      "--quiet",
+    ]);
+    assert.equal(code, 0, `stderr=${stderr}`);
+    assert.equal(stdout, "");
+  });
+
+  it("hides debug lines unless --debug is set (#1260)", async function () {
+    this.timeout(15000);
+    const args = ["--agent", "gemini", "--scope", "global", "--yes"];
+    const plain = await runCli(args);
+    assert.doesNotMatch(plain.stdout + plain.stderr, /Running: gemini/);
+    const debug = await runCli([...args, "--debug"]);
+    assert.match(debug.stdout + debug.stderr, /Running: gemini/);
+  });
+
+  it("--json renders the scope prompt to stderr, so stdout stays JSON (#1261)", async function () {
+    this.timeout(15000);
+    const env = {
+      ...process.env,
+      PATH: [emptyBinDir, path.dirname(process.execPath)].join(path.delimiter),
+      HOME: workDir,
+      USERPROFILE: workDir,
+    };
+    delete env.DOC_DETECTIVE_NO_INPUT;
+    // Pretend stdin is a terminal so the runner prompts; inquirer reads the
+    // Enter keypress from the pipe.
+    const fakeTty =
+      "data:text/javascript,process.stdin.isTTY=true;process.stdin.setRawMode=()=>process.stdin;";
+    const { code, stdout, stderr } = await new Promise((resolve, reject) => {
+      const child = childSpawn(
+        process.execPath,
+        ["--import", fakeTty, cliPath, "install", "agents", "--agent", "claude,codex", "--json", "--dry-run"],
+        { cwd: workDir, env, stdio: ["pipe", "pipe", "pipe"] }
+      );
+      let out = "";
+      let err = "";
+      let answered = false;
+      const answer = () => {
+        if (!answered && /Install scope\?/.test(out + err)) {
+          answered = true;
+          child.stdin.write("\r");
+        }
+      };
+      child.stdout.on("data", (c) => { out += c.toString(); answer(); });
+      child.stderr.on("data", (c) => { err += c.toString(); answer(); });
+      child.on("close", (c) => resolve({ code: c, stdout: out, stderr: err }));
+      child.on("error", reject);
+    });
+    assert.equal(code, 0, `stderr=${stderr}`);
+    assert.match(stderr, /Install scope\?/);
+    const reports = JSON.parse(stdout);
+    assert.deepEqual(reports.map((r) => r.adapterId), ["claude", "codex"]);
   });
 });
 

@@ -73,7 +73,7 @@ describe("matrix helpers (ADR 01240)", function () {
     it("throws on a field the object value doesn't have", function () {
       assert.throws(
         () => substituteMatrix("$$matrix.variant.size", combination),
-        { message: "`$$matrix.variant.size` names no field of `matrix` key `variant`." }
+        { message: "Couldn't resolve `$$matrix.variant.size`: it names no field of `matrix` key `variant`." }
       );
     });
 
@@ -138,10 +138,10 @@ describe("matrix helpers (ADR 01240)", function () {
         { saveCookie: { name: "s", path: "s.txt" } },
       ];
       assert.deepEqual(checkMatrixPaths(steps, matrix, keys), [
-        "step 2's `path` `/abs/login-$$matrix.locale.png` is the same for every `matrix` combination. Add `$$matrix.variant` to it.",
-        "step 3's `path` `demo.mp4` is the same for every `matrix` combination. Add `$$matrix.locale` to it.",
-        "step 4's `path` `state.json` is the same for every `matrix` combination. Add `$$matrix.locale` to it.",
-        "step 6's `path` `s.txt` is the same for every `matrix` combination. Add `$$matrix.locale` to it.",
+        "Couldn't expand the `matrix`: step 2's `path` `/abs/login-$$matrix.locale.png` is the same for every combination. Add `$$matrix.variant` to it.",
+        "Couldn't expand the `matrix`: step 3's `path` `demo.mp4` is the same for every combination. Add `$$matrix.locale` to it.",
+        "Couldn't expand the `matrix`: step 4's `path` `state.json` is the same for every combination. Add `$$matrix.locale` to it.",
+        "Couldn't expand the `matrix`: step 6's `path` `s.txt` is the same for every combination. Add `$$matrix.locale` to it.",
       ]);
     });
   });

@@ -144,8 +144,8 @@ async function startSurfaceStep({
     if (dupes.length) {
       return {
         status: "FAIL",
-        description: `Invalid startSurface array: duplicate surface name${dupes.length > 1 ? "s" : ""} ${dupes
-          .map((n) => `"${n}"`)
+        description: `Couldn't start the surfaces, because the \`startSurface\` array has duplicate surface name${dupes.length > 1 ? "s" : ""} ${dupes
+          .map((n) => `\`${n}\``)
           .join(", ")}. Give each surface a unique \`name\`.`,
       };
     }
@@ -158,7 +158,7 @@ async function startSurfaceStep({
       return {
         status: "FAIL",
         description:
-          "startSurface ran without an app session; this is a runner bug (runContext must preflight app-driver tests).",
+          "Couldn't open the app surface, because `startSurface` ran without an app session. This is a runner bug: runContext must preflight app-driver tests.",
       };
     }
     return startApp({
@@ -175,7 +175,7 @@ async function startSurfaceStep({
       return {
         status: "FAIL",
         description:
-          "startSurface can't open a browser surface in this context (no browser session is available). This is a runner bug — a startSurface browser descriptor must mark the context browser-required.",
+          "Couldn't open the browser surface, because no browser session is available in this context. This is a runner bug: a `startSurface` browser descriptor must mark the context browser-required.",
       };
     }
     const engine = normalizeEngine(d.browser);
@@ -222,14 +222,14 @@ async function startSurfaceStep({
       } catch (error: any) {
         return {
           status: "FAIL",
-          description: `Opened browser surface "${opened.name}" but couldn't apply the viewport: ${error?.message ?? error}`,
+          description: `Couldn't apply the viewport to browser surface \`${opened.name}\`: ${error?.message ?? error}`,
         };
       }
       viewportOutput = { requested, actual: rendered };
     }
     return {
       status: "PASS",
-      description: `Opened browser surface "${opened.name}" (${engine}).`,
+      description: `Opened browser surface \`${opened.name}\` (${engine}).`,
       outputs: {
         name: opened.name,
         engine,
@@ -289,7 +289,7 @@ async function startSurfaceStep({
     return {
       status: "FAIL",
       description:
-        "startSurface needs an app, browser, or process descriptor.",
+        "Couldn't start the surface, because `startSurface` needs an app, browser, or process descriptor.",
     };
   }
 
@@ -339,7 +339,7 @@ async function startSurfaceStep({
       } catch (error: any) {
         record(slot, {
           status: "FAIL",
-          description: `Couldn't open app surface "${slot.name}": ${error?.message ?? error}`,
+          description: `Couldn't open app surface \`${slot.name}\`: ${error?.message ?? error}`,
         });
       }
     }
@@ -352,7 +352,7 @@ async function startSurfaceStep({
       } catch (error: any) {
         record(slot, {
           status: "FAIL",
-          description: `Couldn't open browser surface "${slot.name}": ${error?.message ?? error}`,
+          description: `Couldn't open browser surface \`${slot.name}\`: ${error?.message ?? error}`,
         });
       }
     })
@@ -365,7 +365,7 @@ async function startSurfaceStep({
       } catch (error: any) {
         record(slot, {
           status: "FAIL",
-          description: `Couldn't start background process "${slot.name}": ${error?.message ?? error}`,
+          description: `Couldn't start background process \`${slot.name}\`: ${error?.message ?? error}`,
         });
       }
     })
@@ -390,7 +390,7 @@ async function startSurfaceStep({
           results[slot.i] = {
             ...results[slot.i],
             status: "FAIL",
-            description: `Opened browser surface "${name}", but it couldn't be made the active surface — no session is registered under that name. This is a runner bug; surface-less steps after this one would act on the wrong browser.`,
+            description: `Couldn't make browser surface \`${name}\` the active surface, because no session is registered under that name. This is a runner bug: surface-less steps after this one would act on the wrong browser.`,
           };
         }
       }

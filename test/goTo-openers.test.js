@@ -175,7 +175,7 @@ describe("goTo newTab/newWindow openers", function () {
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /is not open in this context/);
+    assert.match(result.description, /Couldn't find an open `[^`]+` browser in this context/);
     assert.deepEqual(driver._created, []);
   });
 });
@@ -266,7 +266,7 @@ describe("closeSurface browser forms (step level)", function () {
       step: { closeSurface: { browser: "chrome", tab: "cart" } },
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /No browser is running/);
+    assert.match(result.description, /no browser is running/);
   });
 
   it("refuses to close the last open tab", async function () {

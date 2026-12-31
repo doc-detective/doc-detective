@@ -19,7 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 // Starts the description of a command that ran past its timeout.
-const TIMED_OUT = "Command timed out";
+const TIMED_OUT = "Couldn't finish the command";
 
 export { runShell, TIMED_OUT };
 
@@ -114,7 +114,7 @@ async function runShell({
     if ((ran.timedOut || ran.ended) && processRegistry?.get(live.name) === live.entry) processRegistry?.delete(live.name);
     if (ran.timedOut) {
       result.status = "FAIL";
-      result.description = `${TIMED_OUT} after ${step.runShell.timeout} milliseconds. Stopped \`${live.name}\`, because the command was still running.`;
+      result.description = `${TIMED_OUT} within ${step.runShell.timeout} milliseconds. Stopped \`${live.name}\`, because the command was still running. To allow more time, raise \`timeout\`.`;
       return result;
     }
     if (ran.ended) endedNote = ` The command ended \`${live.name}\`.`;
@@ -184,7 +184,7 @@ async function runShell({
     );
     if (commandResult.timedOut) {
       result.status = "FAIL";
-      result.description = `${TIMED_OUT} after ${timeout} milliseconds`;
+      result.description = `${TIMED_OUT} within ${timeout} milliseconds. To allow more time, raise \`timeout\`.`;
       return result;
     }
     result.outputs.stdio.stdout = commandResult.stdout.replace(/\r$/, "");
@@ -192,12 +192,12 @@ async function runShell({
     result.outputs.exitCode = commandResult.exitCode;
     if (commandResult.spawnError) {
       result.status = "FAIL";
-      result.description = `Couldn't start the command, so check that its shell and workingDirectory exist: ${commandResult.spawnError.message}`;
+      result.description = `Couldn't start the command. Check that its \`shell\` and \`workingDirectory\` exist: ${commandResult.spawnError.message}`;
       return result;
     }
   } catch (error: any) {
     result.status = "FAIL";
-    result.description = error.message;
+    result.description = `Couldn't run the command: ${error.message}`;
     return result;
   }
 
@@ -242,9 +242,9 @@ async function assertResult({
   descriptions.push(
     step.runShell.exitCodes.includes(result.outputs.exitCode)
       ? `Returned exit code ${result.outputs.exitCode}.`
-      : `Returned exit code ${result.outputs.exitCode}. Expected one of ${JSON.stringify(
+      : `Couldn't match \`exitCodes\`: the command returned exit code ${result.outputs.exitCode}, not one of ${JSON.stringify(
           step.runShell.exitCodes
-        )}`
+        )}.`
   );
 
   // (b) stdio substring / regex match — APPLICABLE only when `stdio` is set.
@@ -274,10 +274,8 @@ async function assertResult({
     });
     descriptions.push(
       stdioMatches
-        ? `Found expected output (${step.runShell.stdio}) in stdio.`
-        : isRegex
-        ? `Couldn't find expected output (${step.runShell.stdio}) in actual output (stdout or stderr).`
-        : `Couldn't find expected output (${step.runShell.stdio}) in stdio (stdout or stderr).`
+        ? `Found the expected output \`${step.runShell.stdio}\` in stdio.`
+        : `Couldn't find the expected output \`${step.runShell.stdio}\` in stdout or stderr.`
     );
   }
 
@@ -311,7 +309,7 @@ async function assertResult({
     } else {
       if (step.runShell.overwrite == "false") {
         // File already exists
-        descriptions.push(`Didn't save output. File already exists.`);
+        descriptions.push(`Didn't save the output, because the file already exists. Set \`overwrite\` to replace it.`);
       }
 
       // Read existing file
@@ -341,7 +339,7 @@ async function assertResult({
         descriptions.push(
           `The difference between the existing output and the new output (${fractionalDiff.toFixed(
             2
-          )}) is greater than the max accepted variation (${
+          )}) is greater than \`maxVariation\` (${
             step.runShell.maxVariation
           }).`
         );
@@ -354,7 +352,7 @@ async function assertResult({
         descriptions.push(
           `Saved-file variation (${fractionalDiff.toFixed(
             2
-          )}) is within the max accepted variation (${step.runShell.maxVariation}).`
+          )}) is within \`maxVariation\` (${step.runShell.maxVariation}).`
         );
       }
     }

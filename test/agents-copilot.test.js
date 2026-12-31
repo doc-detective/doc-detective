@@ -248,7 +248,7 @@ describe("CopilotCliAdapter.install()", function () {
 
     it("still gives the not-installed hint when `plugin update` throws ENOENT", async function () {
       const { adapter, opts } = makeThrowingAdapter((args) => args[1] === "update");
-      await assert.rejects(adapter.install(opts), /not installed or not on PATH/);
+      await assert.rejects(adapter.install(opts), /isn't installed or isn't on your `PATH`/);
     });
   });
 

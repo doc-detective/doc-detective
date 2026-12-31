@@ -767,7 +767,7 @@ describe("QwenCodeAdapter — coverage top-up", function () {
       });
       await assert.rejects(
         adapter.install(baseOpts()),
-        /not installed or not on PATH.*@qwen-code\/qwen-code/s
+        /isn't installed or isn't on your `PATH`.*@qwen-code\/qwen-code/s
       );
     });
 
@@ -892,7 +892,7 @@ describe("CopilotCliAdapter — coverage top-up", function () {
       });
       await assert.rejects(
         adapter.install(baseOpts()),
-        /not installed or not on PATH.*@github\/copilot/s
+        /isn't installed or isn't on your `PATH`.*@github\/copilot/s
       );
     });
 
@@ -1063,7 +1063,7 @@ describe("GeminiCliAdapter — coverage top-up", function () {
       });
       await assert.rejects(
         adapter.install(baseOpts()),
-        /not installed or not on PATH.*@google\/gemini-cli/s
+        /isn't installed or isn't on your `PATH`.*@google\/gemini-cli/s
       );
     });
 
@@ -1107,7 +1107,7 @@ describe("GeminiCliAdapter — coverage top-up", function () {
         existsSync: () => false,
       });
       await assert.rejects(adapter.install(baseOpts()), (err) => {
-        assert.match(err.message, /exited with code 2$/, `expected no stderr suffix; got: ${err.message}`);
+        assert.match(err.message, /exited with code 2\.$/, `expected no stderr suffix; got: ${err.message}`);
         return true;
       });
     });

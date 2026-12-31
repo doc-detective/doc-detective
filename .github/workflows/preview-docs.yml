@@ -13,6 +13,9 @@ concurrency:
 
 jobs:
   preview:
+    # A fork's PR gets no FERN_TOKEN and a read-only token, so this can only fail
+    # there. A skipped check passes all-checks.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read

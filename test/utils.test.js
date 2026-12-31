@@ -200,6 +200,38 @@ describe("Util tests", function () {
     }
   });
 
+  it("CLI setConfig warns about a deprecated env override, for runs that skip core setConfig", async function () {
+    this.timeout(5000);
+    const { resetEnvFlagWarnings, setEnvWarningSink, checkDeprecatedEnv } = await import("../dist/envFlag.js");
+    const name = "DOC_DETECTIVE_PTY_PROBE_TIMEOUT_MS";
+    const prev = process.env[name];
+    resetEnvFlagWarnings();
+    process.env[name] = "1000";
+    const written = [];
+    const origErr = console.error;
+    const origWrite = process.stderr.write;
+    console.error = (...a) => written.push(a.join(" "));
+    process.stderr.write = (chunk, ...rest) => (written.push(String(chunk)), true);
+    try {
+      await setConfig({ configPath: null, args: setArgs(["node", "x"]) });
+      console.error = origErr;
+      process.stderr.write = origWrite;
+      // The warning reached the user, not just the queue.
+      expect(written.join("")).to.include(`\`${name}\` is deprecated. Unset it to use the default.`);
+      // And it's marked warned, so a second check prints nothing.
+      const printed = [];
+      setEnvWarningSink((m) => printed.push(m));
+      checkDeprecatedEnv();
+      expect(printed).to.deep.equal([]);
+    } finally {
+      console.error = origErr;
+      process.stderr.write = origWrite;
+      if (prev === undefined) delete process.env[name];
+      else process.env[name] = prev;
+      resetEnvFlagWarnings();
+    }
+  });
+
   it("setConfig stores --test and --spec args on config.testFilter / config.specFilter", async function () {
     this.timeout(5000);
     const args1 = setArgs(["node", "runTests.js", "--test", "foo"]);
@@ -289,8 +321,8 @@ describe("Util tests", function () {
   it("setConfig refuses a blank --compare-to, both forms, and --dry-run with --compare-to", async function () {
     this.timeout(5000);
     for (const [flags, message] of [
-      [["--compare-to", ""], "`--compare-to` needs a path or `previous`."],
-      [["--compare-to", "  "], "`--compare-to` needs a path or `previous`."],
+      [["--compare-to", ""], "Couldn't compare runs: `--compare-to` needs a path or `previous`."],
+      [["--compare-to", "  "], "Couldn't compare runs: `--compare-to` needs a path or `previous`."],
       [["--compare-to", "a", "--no-compare-to"], "set `--compare-to` or `--no-compare-to`, not both."],
       [["--no-compare-to", "--compare-to", "a"], "set `--compare-to` or `--no-compare-to`, not both."],
       [["--dry-run", "--compare-to", "a"], "set `--dry-run` or `--compare-to`, not both."],
@@ -330,7 +362,7 @@ describe("Util tests", function () {
       error = caught;
     }
     expect(error?.message).to.equal(
-      "`failOn: new` needs a comparison. Remove `compareTo: false` or `--no-compare-to`."
+      "Couldn't use `failOn: new`: it needs a comparison. Remove `compareTo: false` or `--no-compare-to`."
     );
     // --fail-on any with no comparison is fine.
     const config = await setConfig({ configPath: null, args: setArgs(["node", "x", "--fail-on", "any", "--no-compare-to"]) });

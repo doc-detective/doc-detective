@@ -98,7 +98,7 @@ describe("portable openapi", function () {
     });
     await assert.rejects(portable.loadDescriptionFromUrl("http://x.test/a.json", async () => "{nope"), /^Error: Couldn't read http:\/\/x\.test\/a\.json: it isn't valid JSON \(/);
     await assert.rejects(portable.loadDescriptionFromUrl("http://x.test/a.yaml", async () => "a: [1"), /^Error: Couldn't read http:\/\/x\.test\/a\.yaml: it isn't valid YAML \(/);
-    await assert.rejects(portable.loadDescriptionFromUrl("", async () => "{}"), { message: "Description is required." });
+    await assert.rejects(portable.loadDescriptionFromUrl("", async () => "{}"), { message: "Couldn't load the OpenAPI description: the URL is required." });
   });
 
   describe("getOperation edge cases", function () {

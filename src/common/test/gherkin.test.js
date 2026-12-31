@@ -411,7 +411,7 @@ describe("gherkin", function () {
       expect(warnings).to.deep.equal([
         "Couldn't map step `Given I frobnicate` in `/abs/login.feature:3` to an action. Add a `step` statement or a `markup` entry.",
         "Couldn't map step `Then the response status should be 200` in `/abs/login.feature:5` to an action. Add a `step` statement or a `markup` entry.",
-        "Couldn't convert test in /abs/login.feature to valid test. Skipping.",
+        "Skipped: couldn't convert a test in `/abs/login.feature` to a valid test.",
       ]);
       expect(tests.map((t) => t.testId)).to.deep.equal(["B"]);
     });

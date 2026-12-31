@@ -244,7 +244,7 @@ describe("expression parity between the CLI and the widget", function () {
       logs.length = 0;
       const [, embedded] = await inEach(() => resolveExpressionOrThrow({ expression: `a {{${text}}} b`, context }));
       assert.deepEqual(embedded, { value: `a {{${text}}} b` });
-      assert.deepEqual(logs, [`warning: Warning: Could not evaluate embedded expression '${text}'; preserving it verbatim: ${available("Math")}`]);
+      assert.deepEqual(logs, [`warning: Warning: Couldn't evaluate embedded expression \`${text}\`; preserving it verbatim: ${available("Math")}`]);
     });
   });
 });

@@ -5,7 +5,7 @@
 import schemas from "dd-editor:schemas";
 import validatorSets from "../../dist/schemas/validators.cjs";
 import { stepActions } from "../stepActions.ts";
-import { actionField, commonOptions, fieldFor, variantIndex, validateWith, describeStep, rateLocator, stepTarget, ACTION_GROUPS, searchActions, insertionPoint } from "./model.ts";
+import { actionField, commonOptions, fieldFor, variantIndex, validateWith, describeStep, rateLocator, stepTarget, ACTION_GROUPS, searchActions, insertionPoint, mergePickedLocator } from "./model.ts";
 
 export { describeStep, rateLocator };
 
@@ -13,7 +13,6 @@ const KIND_WORDS = { "Test ID": "test ID", Text: "text", Label: "label", "Field 
 
 const validators = validatorSets.mutating;
 const SCALARS = new Set(["string", "number", "boolean", "enum"]);
-const LOCATOR_KEYS = ["selector", "elementText", "elementId", "elementTestId", "elementClass", "elementAttribute", "elementAria", "elementImage"];
 
 const THEME = `
 /* Hosts theme the editor with --dd-editor-* properties; these are the defaults (ADR 01283's palette). */
@@ -877,12 +876,7 @@ class TestEditor extends HTMLElement {
   #pick(ctx, path) {
     const { step, ti, si } = ctx;
     const resolve = (locator) => {
-      const current = getAt(step, path);
-      let next = structuredClone(locator);
-      if (current && typeof current === "object" && next && typeof next === "object") {
-        next = { ...Object.fromEntries(Object.entries(current).filter(([k]) => !LOCATOR_KEYS.includes(k))), ...next };
-      }
-      setAt(step, path, next);
+      setAt(step, path, mergePickedLocator(getAt(step, path), locator));
       this.#restructured();
     };
     this.dispatchEvent(new CustomEvent("pickrequest", { detail: { path: `/tests/${ti}/steps/${si}${path}`, resolve } }));

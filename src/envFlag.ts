@@ -56,7 +56,7 @@ export function envFlag(name: string, env: NodeJS.ProcessEnv = process.env): boo
   const value = (env[name] ?? "").trim().toLowerCase();
   if (["1", "true", "yes", "on"].includes(value)) return true;
   if (["", "0", "false", "no", "off"].includes(value)) return false;
-  warnOnce(name, `Ignoring \`${name}\`=${JSON.stringify(env[name])}. Use 1, true, yes, or on, or 0, false, no, or off.`);
+  warnOnce(name, `Ignoring \`${name}\`=${JSON.stringify(env[name])}. Use \`1\`, \`true\`, \`yes\`, or \`on\`, or \`0\`, \`false\`, \`no\`, or \`off\`.`);
   return false;
 }
 
@@ -80,6 +80,22 @@ export function checkEnvAliases(env: NodeJS.ProcessEnv = process.env) {
     }
     if (oldOn) warnOnce(oldName, `\`${oldName}\` is deprecated. Rename it to \`${newName}\`.`);
   }
+}
+
+// Deprecated variables. They work as before until the next major removes them.
+const DEPRECATED = ["DOC_DETECTIVE_PTY_PROBE_TIMEOUT_MS", "DOC_DETECTIVE_IOS_WDA_DERIVED_DATA_PATH"];
+
+// Once per process, from config setup: say each deprecated variable that's set is going away.
+export function checkDeprecatedEnv(env: NodeJS.ProcessEnv = process.env) {
+  for (const name of DEPRECATED) {
+    if (env[name]?.trim()) warnOnce(name, `\`${name}\` is deprecated. Unset it to use the default.`);
+  }
+}
+
+// Whether pre-resolved tests come from the environment, as a value or a file.
+// The dispatch gate in core/index.ts also needs the plan itself for the file form.
+export function apiEnvSet(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.DOC_DETECTIVE_API?.trim() || env.DOC_DETECTIVE_API_FILE?.trim());
 }
 
 // Set only on the process a self-update re-execs. Internal: no flag or config

@@ -210,7 +210,7 @@ Use `timeout` to fail faster on a slow host, or to give a slow host more time. T
 If no response arrives in time, the step fails with a message like this:
 
 ```text
-Couldn't reach https://www.google.com/: no response within 5000 ms (ECONNABORTED).
+Couldn't reach https://www.google.com/: no response within `timeout` (5000 ms, ECONNABORTED).
 ```
 
 ### Pass custom headers (allowlist or bypass)
@@ -461,7 +461,7 @@ This command executes the test, but it fails, returning the following response:
 ```json
 {
   "result": "FAIL",
-  "resultDescription": "Invalid or unresolvable URL: https://self-signed.badssl.com/"
+  "resultDescription": "Couldn't reach https://self-signed.badssl.com/: the URL isn't valid or doesn't resolve."
 }
 ```
 
@@ -507,7 +507,7 @@ After applying these changes, the test should pass:
 ```json
 {
   "result": "PASS",
-  "resultDescription": "Returned 200"
+  "resultDescription": "Returned 200."
 }
 ```
 

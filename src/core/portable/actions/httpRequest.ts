@@ -89,7 +89,7 @@ async function httpRequest({
       );
       if (!integration) {
         result.status = "FAIL";
-        result.description = `OpenAPI integration '${step.httpRequest.openApi.name}' not found in config.${notLoaded(step.httpRequest.openApi.name)}`;
+        result.description = `Couldn't find the OpenAPI integration \`${step.httpRequest.openApi.name}\` in \`integrations.openApi\`.${notLoaded(step.httpRequest.openApi.name)}`;
         return result;
       }
       openApiDefinition = integration.definition;
@@ -117,7 +117,7 @@ async function httpRequest({
 
     if (!openApiDefinition) {
       result.status = "FAIL";
-      result.description = `OpenAPI definition not found.${notLoaded(step.httpRequest.openApi.name)}`;
+      result.description = `Couldn't find an OpenAPI description for the step. Set \`openApi.descriptionPath\`, or add one to \`integrations.openApi\`.${notLoaded(step.httpRequest.openApi.name)}`;
       return result;
     }
     // The schema's default, applied after the merge so that an integration's
@@ -139,7 +139,7 @@ async function httpRequest({
     }
     if (!operation) {
       result.status = "FAIL";
-      result.description = `Couldn't find operation '${step.httpRequest.openApi.operationId}' in OpenAPI definition.`;
+      result.description = `Couldn't find the operation \`${step.httpRequest.openApi.operationId}\` in the OpenAPI description.`;
       return result;
     }
     // A summary: a recursive schema is an object cycle, which JSON can't write.
@@ -268,7 +268,7 @@ async function httpRequest({
     try {
       step.httpRequest.request.body = JSON.parse(step.httpRequest.request.body);
     } catch (error) {
-      result.description = `Failed to parse request body as JSON. Continued as string.`;
+      result.description = `Couldn't parse the request body as JSON, so it was sent as a string.`;
     }
   }
 
@@ -343,7 +343,7 @@ async function httpRequest({
     } else {
       // Preserve prior behavior: execution error, FAIL, no assertion records.
       result.status = "FAIL";
-      result.description = ` Request body didn't match the OpenAPI schema. ${JSON.stringify(
+      result.description = `Couldn't send the request: the request body doesn't match the OpenAPI schema. ${JSON.stringify(
         errors,
         null,
         2
@@ -379,7 +379,7 @@ async function httpRequest({
       // A host's own network diagnostic (the browser's names CORS) is already
       // safe to show; anything else gets a redacted URL.
       const hostMessage = response.error?.code === "ERR_NETWORK" && /^Couldn't /.test(String(response.error?.message)) ? response.error.message : undefined;
-      result.description = hostMessage ?? `Request to ${redactUrlForOutput(step.httpRequest.url)} failed: no response received.`;
+      result.description = hostMessage ?? `Couldn't get a response from ${redactUrlForOutput(step.httpRequest.url)}: no response came back.`;
       return result;
     }
     result.outputs.response = {
@@ -414,7 +414,7 @@ async function httpRequest({
       step.httpRequest.statusCodes.indexOf(response.status) >= 0;
     const statusDescription = statusPass
       ? `Returned ${response.status}.`
-      : `Returned ${response.status}. Expected one of ${JSON.stringify(
+      : `Couldn't match \`statusCodes\`: the response returned ${response.status}, not one of ${JSON.stringify(
           step.httpRequest.statusCodes
         )}.`;
     specs.push({
@@ -443,7 +443,7 @@ async function httpRequest({
       severity: "fail",
     });
     if (missingFields.length > 0) {
-      descriptions.push(`Missing required fields: ${missingFields.join(", ")}`);
+      descriptions.push(`Couldn't find the required fields in the response: ${missingFields.map((field) => `\`${field}\``).join(", ")}.`);
     }
   }
 
@@ -496,7 +496,7 @@ async function httpRequest({
       descriptions.push(`Response data matched the ${schemaName} schema.`);
     } else {
       descriptions.push(
-        `Response data didn't match the ${schemaName} schema. ${JSON.stringify(
+        `Couldn't match the response to the ${schemaName} schema. ${JSON.stringify(
           errors,
           null,
           2
@@ -534,7 +534,7 @@ async function httpRequest({
     });
     if (!noUnexpectedFields) {
       descriptions.push(
-        `Response contained unexpected fields: ${unexpectedKeys.join(", ")}.`
+        `Couldn't match the response body: it has unexpected fields ${unexpectedKeys.map((key) => `\`${key}\``).join(", ")}. Set \`allowAdditionalFields\` to \`true\` to allow them.`
       );
     }
   }
@@ -555,7 +555,7 @@ async function httpRequest({
     ) {
       bodyMatches = false;
       descriptions.push(
-        `Expected response body type didn't match actual response body type.`
+        `Couldn't match the response body: its type differs from \`response.body\`.`
       );
     } else if (typeof step.httpRequest.response.body === "string") {
       // SANCTIONED (Phase 4a.2a): a matching string body used to `return result`
@@ -564,7 +564,7 @@ async function httpRequest({
       bodyMatches = step.httpRequest.response.body === response.data;
       if (!bodyMatches) {
         descriptions.push(
-          `Expected response body didn't match actual response body.`
+          `Couldn't match the response body: it differs from \`response.body\`.`
         );
       }
     } else if (typeof step.httpRequest.response.body === "object") {
@@ -660,7 +660,7 @@ async function httpRequest({
     } else {
       if (step.httpRequest.overwrite == "false") {
         // File already exists
-        descriptions.push(`Didn't save output. File already exists.`);
+        descriptions.push(`Didn't save the output, because the file already exists. Set \`overwrite\` to replace it.`);
       }
 
       // Read existing file
@@ -692,7 +692,7 @@ async function httpRequest({
         descriptions.push(
           `The difference between the existing saved response and the new response (${fractionalDiff.toFixed(
             2
-          )}) is greater than the max accepted variation (${
+          )}) is greater than \`maxVariation\` (${
             step.httpRequest.maxVariation
           }).`
         );
@@ -766,7 +766,7 @@ function arrayExistsInArray(expected: any, actual: any): any {
   let status = "PASS";
   let description = "";
   if (!Array.isArray(actual)) {
-    return { result: { status: "FAIL", description: `Expected an array, but the response had ${JSON.stringify(actual)}.` } };
+    return { result: { status: "FAIL", description: `Couldn't match the response: expected an array, but it had \`${JSON.stringify(actual)}\`.` } };
   }
   for (let i = 0; i < expected.length; i++) {
     if (Array.isArray(expected[i])) {
@@ -816,9 +816,9 @@ function arrayExistsInArray(expected: any, actual: any): any {
         status = "FAIL";
         description =
           description +
-          ` Array '${JSON.stringify(
+          ` Couldn't find the array \`${JSON.stringify(
             expected[i]
-          )}' isn't present in expected array.`;
+          )}\` in the response.`;
       }
     } else if (expected[i] !== null && typeof expected[i] === "object") {
       // Object
@@ -845,9 +845,9 @@ function arrayExistsInArray(expected: any, actual: any): any {
         status = "FAIL";
         description =
           description +
-          ` Object ${JSON.stringify(
+          ` Couldn't find the object \`${JSON.stringify(
             expected[i]
-          )} isn't present in expected array.`;
+          )}\` in the response.`;
       }
     } else {
       // Anything else that isn't present
@@ -855,7 +855,7 @@ function arrayExistsInArray(expected: any, actual: any): any {
         status = "FAIL";
         description =
           description +
-          ` Value '${expected[i]}' isn't present in expected array.`;
+          ` Couldn't find the value \`${expected[i]}\` in the response.`;
       }
     }
   }
@@ -949,13 +949,13 @@ function objectExistsInObject(expected: any, actual: any): any {
   let description = "";
   // The root compares two arrays by index here, so only the shape must agree.
   if (actual === null || typeof actual !== "object" || Array.isArray(actual) !== Array.isArray(expected)) {
-    return { result: { status: "FAIL", description: `Expected ${Array.isArray(expected) ? "an array" : "an object"}, but the response had ${JSON.stringify(actual)}.` } };
+    return { result: { status: "FAIL", description: `Couldn't match the response: expected ${Array.isArray(expected) ? "an array" : "an object"}, but it had \`${JSON.stringify(actual)}\`.` } };
   }
   Object.keys(expected).forEach((key) => {
     if (!Object.hasOwn(actual, key)) {
       // Key doesn't exist in actual
       description =
-        description + `The '${key}' key didn't exist in returned JSON. `;
+        description + `Couldn't find the key \`${key}\` in the response. `;
       status = "FAIL";
     } else if (expected[key] !== null && typeof expected[key] === "object") {
       if (Array.isArray(expected[key])) {
@@ -975,7 +975,7 @@ function objectExistsInObject(expected: any, actual: any): any {
       // Actual value doesn't match expected
       description =
         description +
-        `The '${key}' key didn't match the expected value. Expected: '${expected[key]}'. Actual: '${actual[key]}'. `;
+        `Couldn't match the key \`${key}\`: expected \`${expected[key]}\`, but it was \`${actual[key]}\`. `;
       status = "FAIL";
     }
 

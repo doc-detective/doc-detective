@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE task PUBLIC "-//OASIS//DTD DITA Task//EN" "task.dtd">
+<task id="capture-screenshot-crop-box">
+  <title>Save a screenshot of the top-left corner of a page</title>
+  <taskbody>
+    <data name="doc-detective" value='test {"testId":"capture-screenshot-crop-box","detectSteps":false}'/>
+    <steps>
+      <step><cmd>Go to <xref href="http://localhost:8092/enhanced-elements.html" scope="external" format="html">the sample form</xref>.</cmd>
+        <info><data name="doc-detective" value='step {"goTo":"http://localhost:8092/enhanced-elements.html"}'/></info></step>
+      <step><cmd>The <b>Submit by ID</b> button is near the top of the form. Capture the 200 by 200 pixel square in the top-left corner of the page.</cmd>
+        <info><data name="doc-detective" value='step {"screenshot":{"path":"crop-box.png","directory":".dd-output","overwrite":"true","crop":{"x":0,"y":0,"width":200,"height":200}}}'/></info></step>
+    </steps>
+    <data name="doc-detective" value="test end"/>
+  </taskbody>
+</task>

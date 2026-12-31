@@ -67,7 +67,7 @@ describe("JS API contract", function () {
   it("rejects an invalid config in the shared format", async function () {
     await assert.rejects(runTests({ ...base(), invalidKey: true }), {
       message:
-        "Invalid config:\nunknown key `invalidKey`.\nSee https://docs.doc-detective.com/reference/schemas/config",
+        "Couldn't load the config: it isn't valid.\nunknown key `invalidKey`.\nSee https://docs.doc-detective.com/reference/schemas/config",
     });
   });
 
@@ -83,7 +83,7 @@ describe("JS API contract", function () {
 
     it("rejects, and runs nothing", async function () {
       await assert.rejects(runTests({ ...base(), input: inputs() }), {
-        message: /^Invalid test specifications, so nothing ran:\n/,
+        message: /^Couldn't run tests: these test specifications aren't valid:\n/,
       });
     });
 

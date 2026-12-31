@@ -29,7 +29,7 @@ async function wait({ step, driver, signal }: { config?: any; step: any; driver?
     result.status = "FAIL";
     result.description = duration.startsWith("{{")
       ? `Couldn't wait: the expression \`${duration}\` in \`wait\` has no value.`
-      : `Couldn't wait: the variable '${duration}' in \`wait\` isn't set. Set it to a number of milliseconds.`;
+      : `Couldn't wait: the variable \`${duration}\` in \`wait\` isn't set. Set it to a number of milliseconds.`;
     return result;
   }
 
@@ -48,7 +48,7 @@ async function wait({ step, driver, signal }: { config?: any; step: any; driver?
   } catch (error: any) {
     // FAIL: Error waiting
     result.status = "FAIL";
-    result.description = `Couldn't wait. ${error.message}`;
+    result.description = `Couldn't wait: ${error.message}`;
     return result;
   }
 

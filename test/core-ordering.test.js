@@ -366,7 +366,7 @@ describe("Advanced ordering under concurrentRunners", function () {
       // runTests rejects an invalid spec, and nothing runs (ADR 01199).
       await assert.rejects(
         runTests({ input: [core], logLevel: "error" }),
-        /^Error: Invalid test specifications, so nothing ran:/
+        /^Error: Couldn't run tests: these test specifications aren't valid:/
       );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

@@ -757,7 +757,7 @@
         {
           "runBrowserScript": {
             "script": "return document.querySelector('#w-csp-openapi-mismatch').shadowRoot.querySelector('.dd-steps').textContent",
-            "output": "/Response data didn't match the OpenAPI schema\\.[\\s\\S]*dependentRequired/"
+            "output": "/Couldn't match the response to the OpenAPI schema\\.[\\s\\S]*dependentRequired/"
           }
         }
       ]

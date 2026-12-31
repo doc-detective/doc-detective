@@ -78,7 +78,7 @@ describe("startRecording: app surfaces (desktop)", function () {
       appSession: makeAppSession(),
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /No app surface named "ghost"/);
+    assert.match(result.description, /Couldn't find an open app surface named `ghost`/);
   });
 
   it("records a selected window's rect (windows, ADR 01036)", async function () {
@@ -237,7 +237,7 @@ describe("startRecording: app surfaces (desktop)", function () {
       appSession,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /single-window/);
+    assert.match(result.description, /have a single window/);
   });
 
   it("SKIPs a viewport target on an app surface with guidance", async function () {

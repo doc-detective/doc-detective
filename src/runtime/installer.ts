@@ -102,7 +102,7 @@ export async function installRuntime(
   // disable; reject everything else that isn't a non-negative finite number.
   if (!Number.isFinite(installTimeoutMs) || installTimeoutMs < 0) {
     throw new Error(
-      `installTimeoutMs must be a non-negative number of milliseconds (0 disables the timeout); got ${installTimeoutMs}.`
+      `Couldn't install the runtime: \`installTimeoutMs\` must be a non-negative number of milliseconds (\`0\` disables the timeout), not \`${installTimeoutMs}\`.`
     );
   }
   const logger = deps.logger ?? defaultLogger;
@@ -253,8 +253,9 @@ export async function installBrowsers(
       // 01008 already validates drivers by execution and falls back
       // across browsers when one is missing or broken).
       const detail = err instanceof Error ? err.message : String(err);
-      const message = `failed to install and was skipped: ${detail}`;
-      logger(`${name} ${message}`, "warning");
+      const cause = `\`${name}\`: ${detail.replace(/\.$/, "")}.`;
+      const message = `Couldn't install ${cause}`;
+      logger(`Skipped: couldn't install ${cause}`, "warning");
       reports.push({
         assetId: name,
         kind: "browser",

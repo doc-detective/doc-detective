@@ -461,7 +461,7 @@ async function captureRecordingCheckpoints({
         log(
           config,
           "warning",
-          `Recording checkpoint failed after step ${step.stepId}: ${captureResult.description}`
+          `Couldn't capture the recording checkpoint after step \`${step.stepId}\`: ${captureResult.description}`
         );
       } else {
         if (typeof captureResult.outputs?.variation === "number") {
@@ -476,7 +476,7 @@ async function captureRecordingCheckpoints({
       log(
         config,
         "warning",
-        `Recording checkpoint failed after step ${step.stepId}: ${entry.error}`
+        `Couldn't capture the recording checkpoint after step \`${step.stepId}\`: ${entry.error}`
       );
     }
     // A step revisited via goToStep produces the same fileName — keep only

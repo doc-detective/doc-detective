@@ -183,13 +183,65 @@ describe("goTo: browser never left its initial blank document", function () {
     //
     // This asserts the PREDICATE, not URL handling: the step navigates to a
     // normal URL and the session reports about:blank, which must not trigger
-    // the retry or the guard. (goTo mangles a literal `about:blank` URL into
-    // `https://about:blank` before validation — a real pre-existing bug, but a
-    // separate one: the prefix is what makes bare `localhost:8092/x` pass the
-    // schema, so fixing it needs a coordinated goTo_v3 change.)
+    // the retry or the guard. (A literal `about:blank` target is covered in
+    // goTo.test.js, ADR 01314.)
     const { driver, record } = makeDriver({ urls: ["about:blank"] });
     const result = await goTo({ config: {}, step: step(), driver });
     assert.equal(result.status, "PASS");
     assert.equal(record.navigations.length, 1, "must not retry on about:blank");
+  });
+
+  it("PASSes when the step itself asks for the empty data URL (ADR 01314)", async function () {
+    // Landing on `data:,` is the requested page here, not a navigation that
+    // didn't take, so there is nothing to retry and nothing to fail.
+    const { driver, record } = makeDriver({ urls: ["data:,"] });
+    const s = step();
+    s.goTo.url = "data:,";
+    const result = await goTo({ config: {}, step: s, driver });
+    assert.equal(result.status, "PASS", result.description);
+    assert.deepEqual(record.navigations, ["data:,"], "must not retry the requested page");
+  });
+
+  it("notes which tabs were last sent to the empty data URL (ADR 01314)", async function () {
+    const run = async (driver, goToFields) => {
+      const s = step();
+      Object.assign(s.goTo, goToFields);
+      return goTo({ config: {}, step: s, driver });
+    };
+    const { driver } = makeDriver({ urls: ["data:,"] });
+    let handle = "h1";
+    let handleReads = 0;
+    driver.getWindowHandle = async () => (handleReads++, handle);
+    const isBlankTarget = () => driver.state.blankTargets?.has(handle) ?? false;
+    await run(driver, { url: "data:," });
+    assert.equal(isBlankTarget(), true);
+
+    // Another tab's navigation doesn't change this one.
+    handle = "h2";
+    await run(driver, {});
+    assert.equal(isBlankTarget(), false);
+    handle = "h1";
+    assert.equal(isBlankTarget(), true);
+
+    // A step that fails before it navigates changes nothing: the tab is still
+    // on the page the last navigation asked for.
+    driver.getWindowHandles = async () => ["h1"];
+    driver.state.surfaces = undefined;
+    const { ensureSurfaceState, registerOpenedHandle } = await import("../dist/core/tests/browserSurface.js");
+    ensureSurfaceState(driver);
+    registerOpenedHandle(driver, { handle: "h1", tabName: "same" });
+    const refused = await run(driver, { newTab: { name: "same" } });
+    assert.match(refused.description, /already exists/);
+    assert.equal(isBlankTarget(), true);
+
+    // A real page that never took does change it, so the retry still applies.
+    const failed = await run(driver, {});
+    assert.equal(failed.status, "FAIL");
+    assert.equal(isBlankTarget(), false);
+
+    // An ordinary goTo costs no extra call to the browser.
+    handleReads = 0;
+    await run(driver, {});
+    assert.equal(handleReads, 0);
   });
 });

@@ -93,18 +93,18 @@ describe("prompts.ts", function () {
       setTTY(false);
       await assert.rejects(
         prompts.pickAgents([{ id: "claude", displayName: "Claude Code" }]),
-        /No TTY detected/
+        /this terminal isn't interactive/
       );
     });
 
     it("pickScope throws when there is no TTY", async function () {
       setTTY(false);
-      await assert.rejects(prompts.pickScope(["global", "project"]), /No TTY detected/);
+      await assert.rejects(prompts.pickScope(["global", "project"]), /this terminal isn't interactive/);
     });
 
     it("confirmForce throws when there is no TTY", async function () {
       setTTY(false);
-      await assert.rejects(prompts.confirmForce([]), /No TTY detected/);
+      await assert.rejects(prompts.confirmForce([]), /this terminal isn't interactive/);
     });
   });
 
@@ -261,6 +261,13 @@ describe("ClaudeCodeAdapter — coverage top-up", function () {
       ...overrides,
     };
   }
+
+  it("rethrows a probe timeout instead of answering from settings.json (#1305)", async function () {
+    const adapter = new mod.ClaudeCodeAdapter(
+      baseDeps({ run: async () => { throw Object.assign(new Error("Couldn't finish `x`: it didn't exit within 0.5 seconds."), { code: "ETIMEDOUT" }); } })
+    );
+    await assert.rejects(adapter.getInstallState("global"), (err) => err.code === "ETIMEDOUT");
+  });
 
   it("defaultClaudeCodeDeps exposes working fs-backed closures", function () {
     const deps = mod.defaultClaudeCodeDeps();
@@ -554,7 +561,7 @@ describe("ClaudeCodeAdapter — coverage top-up", function () {
     );
     await assert.rejects(
       adapter.install({ scope: "global", force: false, dryRun: false, logger: () => {} }),
-      /not valid JSON/
+      /isn't valid JSON/
     );
   });
 
@@ -593,6 +600,40 @@ describe("ClaudeCodeAdapter — coverage top-up", function () {
     } finally {
       unlinkStub.restore();
     }
+  });
+
+  it("a slow plugin list after a successful install doesn't fail the install", async function () {
+    let lists = 0;
+    const adapter = new mod.ClaudeCodeAdapter(
+      baseDeps({
+        run: async (cmd, args) => {
+          if (args.includes("--version")) return { stdout: "1.0.0", stderr: "", exitCode: 0 };
+          if (args[0] === "plugin" && args[1] === "list") {
+            // The first list, before the install, answers; the re-query after it times out.
+            if (lists++ === 0) return { stdout: "[]", stderr: "", exitCode: 0 };
+            throw Object.assign(new Error("Couldn't finish `x`: it didn't exit within 15 seconds."), { code: "ETIMEDOUT" });
+          }
+          return { stdout: "", stderr: "", exitCode: 0 };
+        },
+      })
+    );
+    const report = await adapter.install({ scope: "project", force: false, dryRun: false, logger: () => {} });
+    assert.equal(report.action, "installed");
+  });
+
+  it("a timed-out claude --version fails the install instead of falling back to settings.json", async function () {
+    const adapter = new mod.ClaudeCodeAdapter(
+      baseDeps({
+        run: async (cmd, args) => {
+          if (args.includes("--version")) throw Object.assign(new Error("Couldn't finish `x`: it didn't exit within 15 seconds."), { code: "ETIMEDOUT" });
+          return { stdout: "[]", stderr: "", exitCode: 0 };
+        },
+      })
+    );
+    await assert.rejects(
+      adapter.install({ scope: "project", force: false, dryRun: false, logger: () => {} }),
+      (err) => err.code === "ETIMEDOUT"
+    );
   });
 
   it("installViaCli logs stdout and throws on a non-zero command exit", async function () {
@@ -826,7 +867,7 @@ describe("CodexAdapter — coverage top-up", function () {
     it("throws when the fetched archive has no skills/ directory", async function () {
       // sourceRoot is empty → no skills/.
       const adapter = new mod.CodexAdapter(fullFsDeps());
-      await assert.rejects(adapter.install(opts()), /no skills\/ directory/);
+      await assert.rejects(adapter.install(opts()), /no `skills\/` directory/);
     });
 
     it("throws when skills/ has no doc-detective-* entries", async function () {
@@ -836,7 +877,7 @@ describe("CodexAdapter — coverage top-up", function () {
         SKILL_SRC("unrelated", "1.0.0")
       );
       const adapter = new mod.CodexAdapter(fullFsDeps());
-      await assert.rejects(adapter.install(opts()), /no doc-detective-\* skills/);
+      await assert.rejects(adapter.install(opts()), /no `doc-detective-\*` skills/);
     });
 
     it("cleans up a pre-existing tmp dir and copies nested skill directories", async function () {
@@ -895,7 +936,7 @@ describe("CodexAdapter — coverage top-up", function () {
         },
       });
       const adapter = new mod.CodexAdapter(deps);
-      await assert.rejects(adapter.install(opts()), /Failed to install Codex skills.*disk full/);
+      await assert.rejects(adapter.install(opts()), /Couldn't install the Codex skills.*disk full/);
     });
 
     it("owned tempDir is cleaned up via the injected rmSync after install", async function () {
@@ -1179,14 +1220,14 @@ describe("OpenCodeAdapter — coverage top-up", function () {
 
     it("throws when plugins/doc-detective/ is missing from the archive", async function () {
       const adapter = new mod.OpenCodeAdapter(fullFsDeps());
-      await assert.rejects(adapter.install(opts()), /no plugins\/doc-detective\/ directory/);
+      await assert.rejects(adapter.install(opts()), /no `plugins\/doc-detective\/` directory/);
     });
 
     it("throws when the plugin dir has no skills/ subdirectory", async function () {
       const pluginDir = path.join(sourceRoot, "plugins", "doc-detective");
       fs.mkdirSync(pluginDir, { recursive: true });
       const adapter = new mod.OpenCodeAdapter(fullFsDeps());
-      await assert.rejects(adapter.install(opts()), /no plugins\/doc-detective\/skills\/ directory/);
+      await assert.rejects(adapter.install(opts()), /no `plugins\/doc-detective\/skills\/` directory/);
     });
 
     it("throws when skills/ has no doc-detective-* entries", async function () {
@@ -1197,7 +1238,7 @@ describe("OpenCodeAdapter — coverage top-up", function () {
         SKILL_SRC("unrelated", "1.0.0")
       );
       const adapter = new mod.OpenCodeAdapter(fullFsDeps());
-      await assert.rejects(adapter.install(opts()), /no OpenCode doc-detective-\* skills/);
+      await assert.rejects(adapter.install(opts()), /no OpenCode `doc-detective-\*` skills/);
     });
 
     it("throws when the opencode-plugin.mjs file is missing", async function () {
@@ -1268,7 +1309,7 @@ describe("OpenCodeAdapter — coverage top-up", function () {
       const adapter = new mod.OpenCodeAdapter(deps);
       await assert.rejects(
         adapter.install(opts()),
-        /Failed to install OpenCode tools.*disk full/
+        /Couldn't install the OpenCode tools.*disk full/
       );
     });
 

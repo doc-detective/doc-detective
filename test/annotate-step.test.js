@@ -66,7 +66,7 @@ describe("annotate/applyAnnotateOps", function () {
       NOW
     );
     assert.ok(error);
-    assert.match(error, /No annotation with id "missing"/);
+    assert.match(error, /Couldn't update annotation `missing`/);
     // State is left untouched on error.
     assert.equal(next.length, 1);
     assert.equal(next[0].id, "other");
@@ -180,7 +180,7 @@ describe("annotate step", function () {
       driver: { state: { annotations: [] } },
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /No annotation with id "nope"/);
+    assert.match(result.description, /Couldn't update annotation `nope`/);
   });
 
   it("FAILs on a target that never appears, on the deadline the target asked for", async function () {

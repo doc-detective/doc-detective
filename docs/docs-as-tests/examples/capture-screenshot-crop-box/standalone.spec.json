@@ -1,0 +1,26 @@
+{
+  "$schema": "https://raw.githubusercontent.com/doc-detective/doc-detective/main/src/common/dist/schemas/spec_v3.schema.json",
+  "tests": [
+    {
+      "testId": "capture-screenshot-crop-box",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/enhanced-elements.html"
+        },
+        {
+          "screenshot": {
+            "path": "crop-box.png",
+            "directory": ".dd-output",
+            "overwrite": "true",
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "width": 200,
+              "height": 200
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

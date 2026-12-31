@@ -105,7 +105,7 @@ describe("shell resolution", function () {
     it("rejects an unsupported shell name defensively", async function () {
       await assert.rejects(
         resolveShellExecutable("zsh", { platform: "linux" }),
-        /Unsupported shell/
+        /Couldn't run the unsupported shell `zsh`/
       );
     });
   });

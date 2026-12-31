@@ -81,14 +81,14 @@ describe("core/openapi coverage", function () {
     it("throws when definition is falsy", async function () {
       await assert.rejects(
         () => getOperation(null, "getWidgets"),
-        /OpenAPI definition is required/
+        /the OpenAPI description is missing\./
       );
     });
 
     it("throws when operationId is empty", async function () {
       await assert.rejects(
         () => getOperation({ paths: {} }, ""),
-        /OperationId is required/
+        /`operationId` is required\./
       );
     });
 
@@ -114,7 +114,7 @@ describe("core/openapi coverage", function () {
       };
       await assert.rejects(
         () => getOperation(definition, "getWidgets"),
-        /No server URL provided/
+        /Couldn't build a URL for operation/
       );
     });
 
@@ -546,7 +546,7 @@ describe("core/openapi coverage", function () {
     });
 
     it("rejects when descriptionPath is empty", async function () {
-      await assert.rejects(() => loadDescription(""), /Description is required/);
+      await assert.rejects(() => loadDescription(""), /`descriptionPath` is required\./);
     });
 
     const unreadable = (location) =>

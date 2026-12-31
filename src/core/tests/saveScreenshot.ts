@@ -902,7 +902,7 @@ async function captureScreenshot({
     // A background process has no screen to capture — a capability gap, not
     // a reroute.
     result.status = "FAIL";
-    result.description = `The resolved surface is the background process "${target.name}", which doesn't support screenshot steps. Target a browser or app surface with \`surface\`.`;
+    result.description = `Couldn't take the screenshot: the resolved surface is the background process \`${target.name}\`, which doesn't support screenshot steps. Target a browser or app surface with \`surface\`.`;
     return result;
   }
   if (target.kind === "app") {
@@ -926,7 +926,7 @@ async function captureScreenshot({
     if (step.screenshot.crop) {
       result.status = "FAIL";
       result.description =
-        "crop isn't supported on app captures yet; it relies on browser viewport APIs. Capture the window and crop downstream, or omit crop.";
+        "Couldn't take the screenshot: `crop` isn't supported on app captures yet; it relies on browser viewport APIs. Capture the window and crop downstream, or omit `crop`.";
       return result;
     }
     // The schema rejects these with an `{ app }` surface; a bare name or the
@@ -934,13 +934,13 @@ async function captureScreenshot({
     if (step.screenshot.fullPage === true) {
       result.status = "FAIL";
       result.description =
-        "`fullPage` isn't supported on app captures; it captures a scrollable web page. Omit `fullPage`.";
+        "Couldn't take the screenshot: `fullPage` isn't supported on app captures; it captures a scrollable web page. Omit `fullPage`.";
       return result;
     }
     if (step.screenshot.animations === "disabled") {
       result.status = "FAIL";
       result.description =
-        "`animations` isn't supported on app captures; it stops a web page's animations. Omit `animations`.";
+        "Couldn't take the screenshot: `animations` isn't supported on app captures; it stops a web page's animations. Omit `animations`.";
       return result;
     }
     const switchedApp = await ensureAppForeground(appRef.entry!, appSession);
@@ -970,7 +970,7 @@ async function captureScreenshot({
   if (!captureDriver) {
     result.status = "FAIL";
     result.description =
-      "No active surface to act on. Open one first with a startSurface step (or a goTo step for a browser), or target a surface explicitly with `surface`.";
+      "Couldn't find a surface to act on. Open one first with `startSurface` (or `goTo` for a browser), or name one with `surface`.";
     return result;
   }
 
@@ -1052,7 +1052,7 @@ async function captureScreenshot({
     const resolvedFile = path.resolve(filePath);
     if (!resolvedFile.startsWith(resolvedDir + path.sep)) {
       result.status = "FAIL";
-      result.description = `Refusing to write screenshot outside run folder: ${resolvedFile}`;
+      result.description = `Couldn't save the screenshot, because ${resolvedFile} is outside the run folder.`;
       return result;
     }
 
@@ -1098,7 +1098,32 @@ async function captureScreenshot({
     }
   }
 
-  if (step.screenshot.crop) {
+  // A box crop (#106, ADR 01316) is a fixed region of the viewport, in CSS
+  // pixels. There's no element to find or scroll to; it only has to fit.
+  const cropBox = typeof step.screenshot.crop?.width === "number" ? step.screenshot.crop : null;
+  // The viewport the box was checked against, to tell rounding from a resize later.
+  let boxViewport: { width: number; height: number } | undefined;
+  if (cropBox) {
+    const viewport = await driver.execute(() => {
+      return {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      };
+    });
+    const fitsViewport =
+      cropBox.x + cropBox.width <= viewport.width &&
+      cropBox.y + cropBox.height <= viewport.height;
+    boxViewport = viewport;
+    result.outputs.fitsViewport = fitsViewport;
+    specs.push({
+      statement: `$$outputs.fitsViewport == true`,
+      severity: "fail",
+    });
+    if (!fitsViewport) {
+      result.description = `Couldn't fit the box in the viewport: it ends at ${cropBox.x + cropBox.width}×${cropBox.y + cropBox.height} CSS pixels, but the viewport is ${viewport.width}×${viewport.height}.`;
+      return await evaluateApplicable();
+    }
+  } else if (step.screenshot.crop) {
     let findStep;
     if (typeof step.screenshot.crop === "string") {
       findStep = {
@@ -1139,7 +1164,7 @@ async function captureScreenshot({
         statement: `$$outputs.cropElementFound == true`,
         severity: "fail",
       });
-      result.description = `Couldn't find element to crop. ${findResult.description}`;
+      result.description = `Couldn't find the element to crop. ${findResult.description}`;
       return await evaluateApplicable();
     }
     result.outputs.cropElementFound = true;
@@ -1184,7 +1209,7 @@ async function captureScreenshot({
       severity: "fail",
     });
     if (!fitsViewport) {
-      result.description = `Element can't fit in viewport.`;
+      result.description = `Couldn't crop to the element, because it can't fit in the viewport.`;
       return await evaluateApplicable();
     }
 
@@ -1290,7 +1315,7 @@ async function captureScreenshot({
     }
     // Couldn't capture screenshot
     result.status = "FAIL";
-    result.description = `Couldn't save screenshot. ${error}`;
+    result.description = `Couldn't take the screenshot: ${(error as any)?.message ?? error}`;
     return result;
   } finally {
     // Best-effort scratch cleanup (app captures only); a throw here must not
@@ -1386,7 +1411,9 @@ async function captureScreenshot({
     const pixelDensity = await driver.execute(() => window.devicePixelRatio);
 
     // Get the bounding rectangle of the element relative to the viewport after scroll
-    const rect = isVisualMatch(element)
+    const rect = cropBox
+      ? { x: cropBox.x, y: cropBox.y, width: cropBox.width, height: cropBox.height }
+      : isVisualMatch(element)
       ? { ...visualRect(element) }
       : await driver.execute((el: any) => {
           const bounds = el.getBoundingClientRect();
@@ -1419,6 +1446,48 @@ async function captureScreenshot({
 
     // Clamp values to stay within image bounds (metadata read from the buffer)
     const imgMeta = await sharp(captureBuffer).metadata();
+    if (cropBox) {
+      // A box is never shifted (ADR 01316): if the window changed size after
+      // the viewport check, the capture no longer holds it. Round the box's
+      // edges, not its size, so a fractional pixel density can't push a box
+      // flush with the edge past it. A sub-pixel box still keeps 1 image
+      // pixel each way.
+      const right = Math.round((cropBox.x + cropBox.width) * pixelDensity);
+      const bottom = Math.round((cropBox.y + cropBox.height) * pixelDensity);
+      // Whether the 1px minimum, not the box, set an edge, for the message below.
+      const subPixel = right - rect.x < 1 || bottom - rect.y < 1;
+      rect.width = Math.max(1, right - rect.x);
+      rect.height = Math.max(1, bottom - rect.y);
+      // The browser rounds innerWidth/innerHeight to whole CSS pixels, so at a
+      // fractional density a box flush with the edge can scale past a capture
+      // nothing resized, by up to half a CSS pixel: round(dpr / 2) image
+      // pixels. Trim that much; more is a resize. A whole-number density
+      // scales exactly, so there any overshoot is a real resize and fails.
+      if (!Number.isInteger(pixelDensity)) {
+        const allowance = Math.max(1, Math.round(pixelDensity / 2));
+        const overX = rect.x + rect.width - imgMeta.width!;
+        const overY = rect.y + rect.height - imgMeta.height!;
+        // Only rounding if the capture is the checked viewport's size give or
+        // take that allowance. A capture further off is a resize, and fails.
+        const roundedX = Math.abs(Math.round(boxViewport!.width * pixelDensity) - imgMeta.width!) <= allowance;
+        const roundedY = Math.abs(Math.round(boxViewport!.height * pixelDensity) - imgMeta.height!) <= allowance;
+        if (roundedX && overX > 0 && overX <= allowance && rect.width > overX) rect.width -= overX;
+        if (roundedY && overY > 0 && overY <= allowance && rect.height > overY) rect.height -= overY;
+      }
+      // Check the final rectangle, after the 1px minimum, so a sub-pixel box
+      // at the edge can't slip past and then be shifted by the clamp.
+      const endX = rect.x + rect.width;
+      const endY = rect.y + rect.height;
+      if (endX > imgMeta.width! || endY > imgMeta.height!) {
+        result.status = "FAIL";
+        // A sub-pixel box at the edge can't grow inward: that would shift it.
+        result.description =
+          subPixel && endX <= imgMeta.width! + 1 && endY <= imgMeta.height! + 1
+            ? "Couldn't crop to the box: it's smaller than an image pixel at the edge of the capture, so the 1-pixel minimum would end past it. Make the box at least 1 pixel, or move it in from the edge."
+            : `Couldn't crop to the box: it ends at ${endX}×${endY} image pixels, but the capture is ${imgMeta.width}×${imgMeta.height}. The window may have changed size after the viewport check.`;
+        return result;
+      }
+    }
     const clamped = clampCropRect(rect, imgMeta.width!, imgMeta.height!);
     rect.x = clamped.x;
     rect.y = clamped.y;
@@ -1443,7 +1512,7 @@ async function captureScreenshot({
         .toBuffer();
     } catch (error) {
       result.status = "FAIL";
-      result.description = `Couldn't crop image. ${error}`;
+      result.description = `Couldn't crop the image: ${(error as any)?.message ?? error}`;
       return result;
     }
   }
@@ -1585,7 +1654,7 @@ async function captureScreenshot({
       // Compositing failures are EXECUTION errors, not assertions — same
       // contract as the crop extract above.
       result.status = "FAIL";
-      result.description = `Couldn't annotate image. ${error}`;
+      result.description = `Couldn't annotate the image: ${(error as any)?.message ?? error}`;
       return result;
     }
   }
@@ -1618,7 +1687,7 @@ async function captureScreenshot({
       return true;
     } catch (error) {
       result.status = "FAIL";
-      result.description = `Couldn't save screenshot. ${error}`;
+      result.description = `Couldn't save the screenshot to ${path.resolve(destination)}: ${(error as any)?.message ?? error}`;
       return false;
     }
   };
@@ -1700,7 +1769,7 @@ async function captureScreenshot({
         severity: "fail",
       });
       if (!aspectRatioMatches) {
-        result.description = `Couldn't compare images. Images have different aspect ratios.`;
+        result.description = `Couldn't compare the images, because they have different aspect ratios.`;
         return await evaluateApplicable();
       }
 
@@ -1905,7 +1974,7 @@ async function captureScreenshot({
         if (overVariation) {
           result.description += ` The difference between the existing screenshot and new screenshot (${fractionalDiff.toFixed(
             2
-          )}) is greater than the max accepted variation (${maxVariation}).`;
+          )}) is greater than \`maxVariation\` (${maxVariation}).`;
         }
         if (overPixels) {
           result.description += ` Screenshot differs from the reference by ${numDiffPixels} pixels, more than \`maxDiffPixels\` (${maxDiffPixels}).`;
@@ -1936,7 +2005,7 @@ async function captureScreenshot({
         // (no short-circuit), matching the prior `result.status = "WARNING"`.
         return await evaluateApplicable();
       } else {
-        result.description += ` Screenshots are within maximum accepted variation: ${fractionalDiff.toFixed(
+        result.description += ` Screenshots are within \`maxVariation\`: ${fractionalDiff.toFixed(
           2
         )}.`;
         if (isUrlPath) {

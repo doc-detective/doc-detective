@@ -54,7 +54,7 @@ async function mockRequest({
   // Checked before any file read, so this cause wins over a file error.
   if (!driver?.isBidi) {
     result.status = "FAIL";
-    result.description = `Couldn't mock requests to \`${label}\` in \`${name}\`.`;
+    result.description = `Couldn't mock requests to \`${label}\` in \`${name}\`: the browser session can't intercept requests.`;
     return result;
   }
 

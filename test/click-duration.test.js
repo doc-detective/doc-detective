@@ -194,7 +194,7 @@ describe("click.duration on app surfaces", function () {
       appSession,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /middle-click isn't supported on macOS/);
+    assert.match(result.description, /Couldn't middle-click on a macOS app surface/);
     assert.equal(
       driver.calls.filter((c) => c.command.includes("click")).length,
       0,

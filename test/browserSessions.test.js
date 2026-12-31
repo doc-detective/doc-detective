@@ -219,7 +219,7 @@ describe("browserSessions: openSession (Phase 6 explicit opener)", function () {
       name: "srv",
     });
     assert.equal(cross.ok, false);
-    assert.match(cross.message, /already in use/);
+    assert.match(cross.message, /already uses the name/);
     const keyword = await openSession(registry, {
       engine: "chrome",
       name: "firefox",
@@ -238,7 +238,7 @@ describe("browserSessions: openSession (Phase 6 explicit opener)", function () {
       name: "admin",
     });
     assert.equal(res.ok, false);
-    assert.match(res.message, /Couldn't open browser surface "admin"/);
+    assert.match(res.message, /Couldn't open browser surface `admin`/);
     assert.match(res.message, /no driver binary/);
     assert.equal(registry.sessions.size, 0);
   });
@@ -250,7 +250,7 @@ describe("browserSessions: openSession (Phase 6 explicit opener)", function () {
     const registry = createSessionRegistry();
     const res = await openSession(registry, { engine: "chrome" });
     assert.equal(res.ok, false);
-    assert.match(res.message, /can't open a browser/i);
+    assert.match(res.message, /Couldn't open a browser session/i);
   });
 });
 
