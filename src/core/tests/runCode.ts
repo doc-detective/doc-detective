@@ -203,8 +203,18 @@ async function runCode({
   if (
     !overridden &&
     ((language.name === "bash" && liveKind === "sh") ||
-      (language.name === "powershell" && liveKind === "powershell"))
+      (language.name === "powershell" && liveKind === "powershell") ||
+      (language.name === "python" && (liveKind === "ipython" || liveKind === "python")))
   ) {
+    // Plain Python can't parse IPython's `%` magics or `!` commands (ADR 01313).
+    // ponytail: a line inside a multi-line string that starts with `%` or `!` counts too.
+    const ipythonLine = liveKind === "python" ? code.code.split(/\r?\n/).findIndex((line: string) => /^\s*[%!]/.test(line)) : -1;
+    if (ipythonLine >= 0) {
+      const name = surfaceName(code.surface);
+      result.status = "FAIL";
+      result.description = `Couldn't run the code in \`${name}\`, because line ${ipythonLine + 1} uses IPython syntax (a \`%\` magic or a \`!\` command), and \`${name}\` runs plain Python. Install IPython (\`pip install ipython\`) to run it.`;
+      return result;
+    }
     const liveStep: any = {
       command: language.name,
       surface: code.surface,
@@ -223,7 +233,7 @@ async function runCode({
       driver,
       processRegistry,
       env,
-      liveScript: { script: code.code, args: code.args, extension: liveKind === "sh" ? ".sh" : ".ps1" },
+      liveScript: { script: code.code, args: code.args, extension: liveKind === "sh" ? ".sh" : liveKind === "powershell" ? ".ps1" : ".py" },
     });
     result.status = live.status;
     result.description = live.description;

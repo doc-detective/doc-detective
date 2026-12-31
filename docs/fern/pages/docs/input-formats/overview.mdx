@@ -15,8 +15,9 @@ Doc Detective includes built-in support for:
 - [**DITA**](dita): XML-based format with semantic markup for technical documentation
 - [**reStructuredText**](rst): Markup language of Sphinx and docutils projects
 - [**Gherkin**](gherkin): The `.feature` files of Cucumber and other behavior-driven development tools
+- [**Jupyter notebooks**](jupyter): `.ipynb` files, whose code cells run in one IPython process and whose saved outputs are the checks
 
-Every format except Gherkin detects the same steps, written in its own syntax. Gherkin detects steps from step phrases, such as `When I click "Submit"`, and runs each scenario as a test.
+Every format except Gherkin and Jupyter notebooks detects the same steps, written in its own syntax. Gherkin detects steps from step phrases, such as `When I click "Submit"`, and runs each scenario as a test.
 
 ## How input formats work
 
@@ -92,6 +93,7 @@ The input format you choose depends on your documentation toolchain and team pre
 - Use **DITA** for enterprise documentation with semantic markup requirements
 - Use **reStructuredText** for Sphinx and docutils projects
 - Use **Gherkin** when your specifications are `.feature` files
+- Use **Jupyter notebooks** when your docs are `.ipynb` files
 
 ## Custom input formats
 
@@ -107,4 +109,5 @@ Learn more about each specific input format:
 - [DITA input format](dita)
 - [reStructuredText input format](rst)
 - [Gherkin input format](gherkin)
+- [Jupyter notebook input format](jupyter)
 - [Custom input formats](custom)

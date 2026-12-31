@@ -26,7 +26,7 @@ const BUNDLES = [
   {
     name: "general",
     dirs: ["navigation", "capture", "interactions", "routing", "http", "guards",
-      "reporters", "cli", "process", "sessions", "detection", "emulation", "gherkin", "matrix", "audit",
+      "reporters", "cli", "process", "sessions", "detection", "emulation", "gherkin", "jupyter", "matrix", "audit",
       "cleanup", "include-steps", "widget"],
     // Unsplit macOS legs run 41 min or more (ADR 01249).
     timeout: 45,

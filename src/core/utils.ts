@@ -1412,14 +1412,15 @@ function ignoredBy(file: string, patterns: unknown, isDir = false): string | und
   });
 }
 
-// `node_modules` and Doc Detective's own `.doc-detective` folders are never
-// searched. Only segments below `root` count, so a project that lives inside
-// a `node_modules` folder can still be tested.
+// `node_modules`, Doc Detective's own `.doc-detective` folders, and Jupyter's
+// `.ipynb_checkpoints` copies (ADR 01313) are never searched. Only segments
+// below `root` count, so a project that lives inside a `node_modules` folder
+// can still be tested.
 function isBuiltInExcluded(root: string, file: string): boolean {
   return path
     .relative(root, file)
     .split(/[\\/]/)
-    .some((segment) => segment === "node_modules" || segment === ".doc-detective");
+    .some((segment) => segment === "node_modules" || segment === ".doc-detective" || segment === ".ipynb_checkpoints");
 }
 
 function compileFilter(patterns?: string[] | unknown): RegExp[] {

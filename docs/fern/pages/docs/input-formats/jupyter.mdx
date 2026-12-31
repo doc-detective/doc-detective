@@ -1,0 +1,115 @@
+---
+title: Jupyter notebook input format
+sidebar-title: Jupyter notebooks
+description: Run Jupyter notebooks with Doc Detective. Each code cell runs in one Python process, and its saved output is the check.
+---
+
+Doc Detective runs Jupyter notebooks (`.ipynb` files) with no configuration. Each notebook runs as one test. Its code cells run in order, in one Python process, so a cell can use the names and imports that earlier cells defined. Each cell's saved output is what the cell must print again, so a notebook whose outputs went stale fails at the cell that changed.
+
+## Before you start
+
+- Doc Detective needs Python 3 on your `PATH`, with the notebook's own dependencies installed. For the closest match to Jupyter, also install IPython: `pip install ipython`. See [Which Python runs the cells](#which-python-runs-the-cells).
+- Notebook code is arbitrary code, so its steps are unsafe, like a Markdown code block's. They run only when your config sets `allowUnsafeSteps` to `true`, or when you pass `--allow-unsafe`. Otherwise every code cell is `SKIPPED`.
+
+```bash
+npx doc-detective --input getting-started.ipynb --allow-unsafe
+```
+
+A folder under `--input` runs every notebook in it, along with your other docs. Doc Detective never searches Jupyter's `.ipynb_checkpoints` folders.
+
+## Which Python runs the cells
+
+Doc Detective uses the first of these that's on your `PATH`:
+
+1. `ipython`. Cells run as they do in Jupyter, with `%` magics such as `%time` and `!` commands such as `!pip list`.
+2. `python3`, then `python`. Cells run in plain Python. Like a kernel, Python prints the value of a cell's last expression when it isn't `None`. A cell that raises prints its traceback, and counts as an error. A cell that uses a `%` magic or a `!` command fails, with a message that it needs IPython. Doc Detective logs which Python it picked.
+
+If none of them is on your `PATH`, the notebook's first step fails and names the commands it looked for. Doc Detective doesn't install IPython or Python.
+
+Plain Python prints a value with `repr()`, and IPython pretty-prints it. They differ for long lists and nested dictionaries, which IPython wraps across lines. Install IPython when your saved outputs hold values like those.
+
+## How a notebook becomes a test
+
+- The test's `testId` is the file's name without `.ipynb`.
+- The test starts IPython or Python, runs each code cell as a [`runCode`](/docs/actions/runcode) step with `language: "python"`, then stops it.
+- Each code cell's step points at the line of the `.ipynb` file where the cell's source starts. A failure names a line you can open.
+- Markdown cells don't run. Statements in their HTML comments do. See [Add steps and test settings](#add-steps-and-test-settings).
+
+Only Python notebooks run. A notebook whose kernel runs another language, such as R or Julia, is skipped with a message that names the language.
+
+## How saved outputs are checked
+
+| Saved output | Check |
+|---|---|
+| Printed text (`stdout`) and plain-text results, such as `Out[3]: 42` | The cell must print the same text. Several outputs are checked together, in order. |
+| `stderr` text, when the cell saved no `stdout` | The cell must print the same text. |
+| An error | The cell must raise an error. |
+| No output | The cell must not raise an error. |
+| An HTML table, an image, or another rich output | Not checked. Doc Detective lists each one when it reads the notebook. The text around it is still checked. |
+
+Text matches when it appears in what the cell printed. Trailing spaces and blank lines don't count, and Windows line endings match.
+
+## Cell tags
+
+Doc Detective reads the same cell tags as [nbval](https://nbval.readthedocs.io/). Add them in your editor's cell tags or metadata view.
+
+| Tag | Effect |
+|---|---|
+| `nbval-ignore-output` | The cell runs, and its output isn't checked. An error still fails it. Use it for output that changes on every run, such as random numbers or timestamps. |
+| `nbval-raises-exception` | The cell must raise an error, whatever it saved. |
+| `nbval-skip`, `skip-execution`, `doc-detective-ignore` | The cell doesn't run. |
+
+## Add steps and test settings
+
+You can add any Doc Detective step to a notebook, such as a `runShell` command or an `httpRequest`. Steps run in notebook order.
+
+In a code cell's metadata, under a `doc-detective` key, `step` holds one step or a list of steps. They run after the cell. Readers never see cell metadata, and tools such as nbstripout and jupytext keep it.
+
+```json
+{
+  "doc-detective": {
+    "step": { "checkLink": "https://example.com/api/status" }
+  }
+}
+```
+
+In the notebook's metadata, `test` holds test settings, such as `runOn` or `description`. Your settings replace Doc Detective's.
+
+```json
+{
+  "doc-detective": {
+    "test": { "testId": "getting-started", "runOn": [{ "platforms": ["linux", "mac"] }] }
+  }
+}
+```
+
+A raw cell whose text is a statement adds a step, or test settings with `test`:
+
+```text
+step {"runShell": {"command": "echo ready", "stdio": "ready"}}
+```
+
+A Markdown cell's HTML comment does the same. It's on the comment's line of the `.ipynb` file. See [inline tests](/docs/test-docs/inline) for the statement syntax.
+
+```markdown
+<!-- step {"checkLink": "https://example.com/docs"} -->
+```
+
+## What stops a notebook
+
+Doc Detective doesn't run a notebook it can't run as written. It names each cell and the reason. By default, that stops the run before any test starts. With `exitOnFail` set to `false`, the notebook is skipped and the rest of the run goes on.
+
+- A cell that calls `input()` or `getpass()`. Replace the prompt with a value, or tag the cell `nbval-skip`.
+- A cell that imports `ipywidgets`, or has a saved widget output.
+- A statement that isn't a JSON or YAML object.
+
+## Limits
+
+- Rich outputs aren't checked.
+- Variables from a test's `requires` aren't set inside the notebook's Python.
+- Doc Detective reads notebooks from files. To test a notebook from Jupyter Server, Colab, or Kaggle, download it first.
+
+## Next steps
+
+- [Run shell commands and code](/docs/test-docs/run-shell-and-code)
+- [Input formats](overview)
