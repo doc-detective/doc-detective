@@ -16,6 +16,7 @@ Update (2026-11-14): the static view shipped as `doc-detective audit`
   package.
 
 Run results, the `report_v3` object, and the remaining rollout steps are still open.
+[audit-remaining.md](audit-remaining.md) plans them, with broken links and the rot ranking.
 
 ## Summary
 
