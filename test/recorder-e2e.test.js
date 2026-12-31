@@ -239,7 +239,9 @@ describe("recorder end to end", function () {
     } finally {
       await cleanup();
     }
-    assert.ok(!JSON.stringify(events).includes("987"), "the card code leaked into the recording");
+    // Each event's `at` is a clock reading, and the server's port is random: both can hold the same digits.
+    const recorded = JSON.stringify(events, (key, value) => (key === "at" ? undefined : value)).replaceAll(base, "");
+    assert.ok(!recorded.includes("987"), "the card code leaked into the recording");
     const typed = events.filter((e) => e.type === "input");
     assert.ok(typed.length && typed.every((e) => e.password), "the card field wasn't recorded as a secret");
   });
