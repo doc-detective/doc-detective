@@ -1120,7 +1120,7 @@ describe("CLI contract", function () {
       fs.writeFileSync(path.join(cwd, "page.md"), "1. Open the app.\n");
       const r = run(["audit", "--json"]);
       expect(r.status, r.stderr).to.equal(0);
-      expect(JSON.parse(r.stdout).summary).to.have.keys(["procedureSteps", "possibleProcedureSteps", "lists", "codeBlocks", "links", "images", "pages"]);
+      expect(JSON.parse(r.stdout).summary).to.have.keys(["procedureSteps", "possibleProcedureSteps", "procedures", "possibleProcedures", "lists", "codeBlocks", "links", "images", "pages"]);
     });
 
     it("audits a document from stdin with `audit -`", function () {

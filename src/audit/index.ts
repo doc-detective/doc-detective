@@ -11,7 +11,7 @@ import { setConfig as setRunConfig } from "../core/config.js";
 import { detectTests } from "../core/detectTests.js";
 import { maskDeep, maskString } from "../core/masking.js";
 import { buildGuidance, keySyntaxes, labelOf, syntaxFor, type Guidance } from "./guidance.js";
-import { canonicalUrl, computeCoverage, type CoverageIndex, type FileCoverage, type Item, type State } from "./coverage.js";
+import { canonicalUrl, computeCoverage, type CoverageIndex, type FileCoverage, type Item, type Procedure, type ProcedureState, type State } from "./coverage.js";
 import { CITATIONS_DOCS, CITE_COMMAND, loadCitations, pagesOf, uncitedSpecs, type Uncited } from "../core/affected.js";
 
 const SPEC_EXTENSIONS = new Set(["json", "yaml", "yml"]);
@@ -57,17 +57,23 @@ const add = (into: Counts, item: Item) => {
   into[item.state] = (into[item.state] ?? 0) + 1;
 };
 
+// Procedures by state. `navigationOnly` counts `hasStep` procedures whose every counted item is navigation-only.
+type ProcedureCounts = Record<ProcedureState, number> & { total: number; navigationOnly: number };
+const procedureCounts = (): ProcedureCounts => ({ total: 0, hasStep: 0, inTest: 0, partial: 0, untested: 0, ignored: 0, navigationOnly: 0 });
+
 export interface AuditReport {
   summary: {
     procedureSteps: Counts & { inTest: number; navigationOnly: number };
     possibleProcedureSteps: Counts & { inTest: number; navigationOnly: number };
+    procedures: ProcedureCounts;
+    possibleProcedures: ProcedureCounts;
     lists: { explicit: number; tagged: number; possible: number };
     codeBlocks: { byLanguage: Record<string, Counts>; notRunnable: number };
     links: { total: number; testable: number; hasStep: number };
     images: { total: number; hasStep: number };
     pages: { total: number; measured: number; hasAuthoredStep: number };
   };
-  files: Array<{ path: string; fileType?: string; syntax: string; measured: boolean; items: Item[] }>;
+  files: Array<{ path: string; fileType?: string; syntax: string; measured: boolean; items: Item[]; procedures: Procedure[] }>;
   guidance: Guidance;
   // Specs that reach your app or run commands, and those of them whose pages
   // cite no source code, which `--changed` runs on every change (ADR 01295).
@@ -78,6 +84,8 @@ export interface AuditReport {
 export function summarize(files: Array<{ path: string; fileType?: string; syntax: string; customSyntax?: boolean } & FileCoverage>): AuditReport {
   const procedureSteps = { ...counts(), inTest: 0, navigationOnly: 0 };
   const possibleProcedureSteps = { ...counts(), inTest: 0, navigationOnly: 0 };
+  const procedures = procedureCounts();
+  const possibleProcedures = procedureCounts();
   const lists = { explicit: 0, tagged: 0, possible: 0 };
   const byLanguage: Record<string, Counts> = {};
   let notRunnable = 0;
@@ -90,6 +98,12 @@ export function summarize(files: Array<{ path: string; fileType?: string; syntax
     for (const key of ["explicit", "tagged", "possible"] as const) lists[key] += file.lists[key];
     notRunnable += file.notRunnable;
     links.total += file.linksTotal;
+    for (const procedure of file.procedures) {
+      const into = procedure.source === "possible" ? possibleProcedures : procedures;
+      into.total++;
+      into[procedure.state]++;
+      if (procedure.state === "hasStep" && procedure.navigationOnly === procedure.total - procedure.ignored) into.navigationOnly++;
+    }
     for (const item of file.items) {
       if (item.kind === "procedureStep") {
         const into = item.source === "possible" ? possibleProcedureSteps : procedureSteps;
@@ -108,8 +122,8 @@ export function summarize(files: Array<{ path: string; fileType?: string; syntax
   }
   const keyed = keySyntaxes(files.map((file) => ({ syntax: file.syntax, custom: file.customSyntax ?? false, fileType: file.fileType })));
   return {
-    summary: { procedureSteps, possibleProcedureSteps, lists, codeBlocks: { byLanguage, notRunnable }, links, images, pages },
-    files: files.map(({ path: file, fileType, measured, items }, i) => ({ path: file, fileType, syntax: keyed[i].syntax, measured, items })),
+    summary: { procedureSteps, possibleProcedureSteps, procedures, possibleProcedures, lists, codeBlocks: { byLanguage, notRunnable }, links, images, pages },
+    files: files.map(({ path: file, fileType, measured, items, procedures }, i) => ({ path: file, fileType, syntax: keyed[i].syntax, measured, items, procedures })),
     guidance: buildGuidance(keyed),
   };
 }
@@ -140,7 +154,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** The text report: one summary line per kind, then the untested procedure steps. */
 export function renderText(report: AuditReport, { quiet = false } = {}): string {
-  const { procedureSteps: p, possibleProcedureSteps: maybe, lists, codeBlocks, links, images, pages } = report.summary;
+  const { procedureSteps: p, possibleProcedureSteps: maybe, procedures: lp, lists, codeBlocks, links, images, pages } = report.summary;
   const row = (label: string, text: string) => `${label.padEnd(21)}${text}`;
   const lines = [
     row(
@@ -152,6 +166,15 @@ export function renderText(report: AuditReport, { quiet = false } = {}): string 
   ];
   if (quiet) return `${lines[0]}\n`;
   lines.push(row("", `${p.untested} untested, ${p.ignored} ignored, ${p.skipped} skipped as unsafe`));
+  lines.push(
+    row(
+      "Procedures",
+      `${lp.hasStep} of ${lp.total} have a step on every item` +
+        (lp.inTest ? `, ${lp.inTest} more ${lp.inTest === 1 ? "is" : "are"} inside a test` : "") +
+        (lp.navigationOnly ? ` (${lp.navigationOnly} only by navigation or a link check)` : "")
+    )
+  );
+  lines.push(row("", `${lp.partial} partly covered, ${lp.untested} untested, ${lp.ignored} ignored`));
   lines.push(row("Possible procedures", `${plural(maybe.total, "item")} in ${plural(lists.possible, "list")}, ${maybe.hasStep} have a step`));
   const languages = Object.entries(codeBlocks.byLanguage)
     .sort(([, a], [, b]) => b.total - a.total)

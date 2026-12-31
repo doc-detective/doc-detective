@@ -128,8 +128,8 @@ Examples:
   },
   audit: {
     usage: "[inputs...] [options]",
-    description: `Report which procedure steps, code blocks, links, and images in your docs have
-a test step. It runs no tests.
+    description: `Report which procedures, procedure steps, code blocks, links, and images in
+your docs have a test step. It runs no tests.
 
 Examples:
   doc-detective audit                   Audit the configured inputs
