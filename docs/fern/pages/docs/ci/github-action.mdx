@@ -35,7 +35,9 @@ jobs:
       - uses: doc-detective/github-action@v2
 ```
 
-This runs Doc Detective on every pull request and on every push to `main`. Doc Detective 5 needs Node.js 24.22.1 or later on the 24 line, or 26.12.1 or later. GitHub-hosted runners default to an older version. The action checks the job's Node.js when `version` can install Doc Detective 5, as the default `5` and `latest` can. An empty `version`, or one that stays on 4, skips the check. The action warns when the job's Node.js isn't supported, for example Node.js 25 or 24.18. The warning asks you to add `actions/setup-node` with `node-version: 24` or `node-version: 26`, and the run continues.
+This runs Doc Detective on every pull request and on every push to `main`. Doc Detective 5 needs Node.js 24.22.1 or later on the 24 line, or 26.12.1 or later. GitHub-hosted runners default to an older version. `node-version: 26` can resolve to an older 26 release that the runner has cached, and `node-version: 24` to an older 24 release. Self-hosted runners are the likeliest to have one. On such a runner, set `node-version: ^26.12.1` or `node-version: ^24.22.1`.
+
+The action checks the job's Node.js when `version` can install Doc Detective 5, as the default `5` and `latest` can. An empty `version`, or one that stays on 4, skips the check. When the job's Node.js isn't supported, for example Node.js 25 or 24.18, the action fails before it runs Doc Detective. The error names the job's Node.js and asks you to set `node-version: ^24.22.1` or `node-version: ^26.12.1` in `actions/setup-node`. An exact `version` from 5.0.0 through 5.2.0 needs only Node.js 24.15.0 or later. The check uses that range for it.
 
 Pin to the major version (`@v2`) to pick up fixes automatically, or pin to a full version such as `@v2.2.0` for a fixed release. Action `@v2` runs CLI 5, and `@v1` stays on CLI 4. If you're moving from `@v1`, see [Upgrade to Doc Detective 5](/docs/ci/upgrade-to-v5).
 
@@ -85,7 +87,7 @@ The action follows the exit code from the CLI:
 
 The job also fails when the CLI writes no results file, whatever `exit_on_fail` says. The action treats that as a run that never happened, not as a failing test. For example, a network error while `npx` installs Doc Detective exits `1` with no results.
 
-When the CLI does write results, the action sets the `results`, `results_path`, and `summary_path` outputs. It also runs the issue and pull request steps before it fails the job. Once it starts Doc Detective, it updates the [pull request comment](#comment-results-on-pull-requests) whether or not the CLI writes results.
+When the CLI does write results, the action sets the `results`, `results_path`, and `summary_path` outputs. It also runs the issue and pull request steps before it fails the job. It updates the [pull request comment](#comment-results-on-pull-requests) whether or not the CLI writes results.
 
 `exit_on_fail` acts only on exit code `1`. If a test fails but the CLI exits `0`, the job passes and the action logs a warning. The CLI exits `0` on a failing test when your config sets `exitOnFail: false`, or when `version` runs a CLI older than 5. It also exits `0` when `fail_on` or your config's `failOn` is `new` and every failure was already failing. With `fail_on: new`, the job log says the failures were already failing instead of showing the warning. See [Fail only on new failures](#fail-only-on-new-failures). To stay on CLI 4, use `doc-detective/github-action@v1`.
 
@@ -299,7 +301,7 @@ jobs:
 
 The comment holds the run's Markdown summary, the same text `$SUMMARY` puts in an issue. It lists the verdict, the counts, and the failures. Warnings and skips sit in collapsed lists. When the run compares its results with an earlier run, as [`compare_to`](https://github.com/doc-detective/github-action#compare_to-default-previous) describes, each failure is marked `[new]` or `[already failing]`. Below the summary are the pull request's head commit and a link to the workflow run. The comment holds no screenshots or other run files. To keep those, see [Find reports and the run folder](#find-reports-and-the-run-folder). To have an AI agent fix a failure, see [Hand off test failures to an AI agent](/ai/ai-agents/hand-off-failures).
 
-If the run wrote no summary, the comment says how the run ended instead. That happens when no tests ran, or when your config's `reporters` leaves out `runFolder`. If Doc Detective doesn't finish, the action replaces any earlier results in the comment with a line that says so. The action can also fail before it starts Doc Detective, for example on an input value it doesn't accept. Then the job fails and the comment keeps the earlier results. The commit below them shows which commit they're for.
+If the run wrote no summary, the comment says how the run ended instead. That happens when no tests ran, or when your config's `reporters` leaves out `runFolder`. If the action fails before Doc Detective finishes, it replaces any earlier results in the comment with a line that says so. That includes a failure before Doc Detective starts, such as on an unsupported Node.js or an input value the action doesn't accept.
 
 The action skips the comment and the run continues in these cases:
 
@@ -914,11 +916,14 @@ Open a pull request that touches a documented command, screenshot, or API respon
 
 **Solution:** Set `pr_paths` to the paths the pull request should commit. See [Step 4](#step-4-open-a-pull-request-when-files-change).
 
-### The job warns about the Node.js version
+### The action fails on the job's Node.js version
 
-**Cause:** Doc Detective 5 needs Node.js 24.22.1 or later on the 24 line, or 26.12.1 or later. The job runs a version outside that range, such as Node.js 25 or 24.18.
+**Cause:** Doc Detective 5 needs Node.js 24.22.1 or later on the 24 line, or 26.12.1 or later. The job runs a version outside that range, such as Node.js 22, 25, or 24.18. The action stops before it runs Doc Detective. The job log shows an error that names the job's version, such as `v22.12.0`. The error starts with one of these:
 
-**Solution:** Add `actions/setup-node` with `node-version: 24` or `node-version: 26` before the action. Either line works. See [Step 1](#step-1-add-the-action-to-a-workflow).
+- `Doc Detective 5.2.1 and later need Node.js 24.22.1 or later on the 24 line`
+- `Doc Detective 5.0.0 through 5.2.0 need Node.js 24.15.0 or later`, for an exact `version` from 5.0.0 through 5.2.0
+
+**Solution:** Add `actions/setup-node` with `node-version: ^24.22.1` or `node-version: ^26.12.1` before the action. If the job already sets `node-version: 24` or `node-version: 26` and the error names an older 24 or 26 release, the runner used a release it had cached. Set the range instead. See [Step 1](#step-1-add-the-action-to-a-workflow).
 
 ### The action can't create a pull request or issue
 

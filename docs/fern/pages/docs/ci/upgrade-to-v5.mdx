@@ -33,7 +33,7 @@ npx doc-detective@4
 
 1. Move to a supported Node.js version while you're still on Doc Detective 4, which also runs on it.
 2. Upgrade Doc Detective.
-3. In CI, set the version explicitly, because GitHub-hosted runners default to Node.js 22:
+3. In CI, set the version explicitly, because GitHub-hosted runners default to Node.js 22. The GitHub Action `@v2` fails before it runs Doc Detective if the job's Node.js isn't supported:
 
    ```yaml
    - uses: actions/setup-node@v4
