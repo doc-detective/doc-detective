@@ -39,6 +39,8 @@ export interface CacheEntry {
 export interface CacheStatus {
   entries: CacheEntry[];
   error?: string;
+  // The error's `code`, such as `EACCES`, when it has one.
+  errorCode?: string;
 }
 
 function safeExists(target: string): boolean {
@@ -176,7 +178,7 @@ export function collectCacheStatus(config: any): CacheStatus {
     }
     /* c8 ignore stop */
   } catch (err: any) {
-    return { entries, error: err?.message || String(err) };
+    return { entries, error: err?.message || String(err), errorCode: err?.code };
   }
   return { entries };
 }

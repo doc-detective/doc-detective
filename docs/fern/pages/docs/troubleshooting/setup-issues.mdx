@@ -161,26 +161,6 @@ Contexts that need the unavailable browser follow the same fallback rules as any
 
 Either way, the rest of the run still executes and still gates your build. That includes shell steps, HTTP requests, and link checks.
 
-### Version mismatch warning
-
-If you see a warning about version drift:
-
-```
--- Doc Detective ----------------------------------------------------
-  doc-detective                2.0.0
-  doc-detective-common         1.9.0
-  
-  ! WARNING: doc-detective (2.0.0) and doc-detective-common (1.9.0) 
-    versions differ — they ship in lockstep, mismatch usually means 
-    a stale install.
-```
-
-Reinstall Doc Detective:
-
-```bash
-npm uninstall -g doc-detective && npm install -g doc-detective
-```
-
 ### Missing environment variable
 
 If a variable referenced in your config shows `<unset>`:
@@ -212,6 +192,9 @@ Doc Detective installs browsers and runtime packages into its cache directory on
     exists:   true
     writable: false
 ```
+
+{/* cite cache-dir-not-created */}
+Doc Detective might not be able to create the cache directory at all, for example because a parent directory denies access. The **Findings** section then reports **Cache directory couldn't be created** and names the cause, such as a denied permission. A path with a character that isn't safe in a shell command, such as `%`, reports **Cache directory path isn't safe** instead.
 
 Point Doc Detective at a writable cache location with the `DOC_DETECTIVE_CACHE_DIR` environment variable:
 

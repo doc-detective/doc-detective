@@ -11,6 +11,7 @@
 // there's no runtime import cycle.
 
 import type { DebugData } from "./index.js";
+import { WRITE_CAUSES } from "../reporters/model.js";
 
 export interface Finding {
   severity: "error" | "warning" | "info";
@@ -55,23 +56,14 @@ const chromeUnavailable: Rule = (data) => {
   };
 };
 
-// Recorded install is older than the declared constraint, or the
-// doc-detective / doc-detective-common versions disagree → stale install.
+// Recorded install is older than the declared constraint → stale install.
 const staleInstall: Rule = (data) => {
   const outdated = (data.install?.rows || []).filter((r) => r.outdated);
-  const lockstep = Boolean(data.docDetective?.lockstepWarning);
-  if (outdated.length === 0 && !lockstep) return null;
-  const reasons: string[] = [];
-  if (outdated.length > 0) {
-    reasons.push(
-      `outdated: ${outdated.map((r) => r.assetId).join(", ")}`
-    );
-  }
-  if (lockstep) reasons.push("doc-detective / doc-detective-common version mismatch");
+  if (outdated.length === 0) return null;
   return {
     severity: "warning",
     title: "Install looks stale",
-    detail: `${reasons.join("; ")}. A stale or mismatched install is a common source of hard-to-explain failures.`,
+    detail: `Outdated: ${outdated.map((r) => r.assetId).join(", ")}. A stale install is a common source of hard-to-explain failures.`,
     fix: "doc-detective install runtime",
   };
 };
@@ -79,6 +71,29 @@ const staleInstall: Rule = (data) => {
 // cacheDir not writable → lazy installs and recordings have nowhere to go.
 const cacheNotWritable: Rule = (data) => {
   const entry = (data.cache?.entries || []).find((e) => e.label === "cacheDir");
+  // Resolving the cacheDir is the probe's first step, so no entry plus an
+  // error means it couldn't be created (EACCES, unsafe path, ...).
+  if (!entry && data.cache?.error) {
+    // getCacheDir rejects a shell metacharacter before it tries mkdir, with a
+    // plain Error and no code. A filesystem error always has a code, and its
+    // message names the path, which may hold the same words.
+    if (!data.cache.errorCode && /^[^:]* contains a shell-metacharacter \(/.test(data.cache.error)) {
+      return {
+        severity: "error",
+        title: "Cache directory path isn't safe",
+        detail:
+          "Couldn't use the cache directory: its path has a character that isn't safe in a shell command, such as `%`, `&`, or `!`.",
+        fix: "set DOC_DETECTIVE_CACHE_DIR to a path without those characters",
+      };
+    }
+    const cause = WRITE_CAUSES[data.cache.errorCode ?? ""] ?? "an unexpected error";
+    return {
+      severity: "error",
+      title: "Cache directory couldn't be created",
+      detail: `Couldn't create the cache directory: ${cause}.`,
+      fix: "set DOC_DETECTIVE_CACHE_DIR to a writable path",
+    };
+  }
   if (!entry || entry.writable !== false) return null;
   return {
     severity: "error",

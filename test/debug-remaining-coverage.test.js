@@ -304,6 +304,18 @@ describe("debug/* remaining coverage", function () {
       }
     });
 
+    it("passes the error code through when the cacheDir can't be created", function () {
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dd-cache-file-"));
+      try {
+        const file = path.join(tmp, "a-file");
+        fs.writeFileSync(file, "x");
+        const status = collectCacheStatus({ cacheDir: path.join(file, "cache") });
+        assert.ok(["ENOTDIR", "EEXIST"].includes(status.errorCode), String(status.errorCode));
+      } finally {
+        cleanupTmp(tmp);
+      }
+    });
+
     it("a bad cacheDir makes the whole probe fail with an error (outer catch)", function () {
       const status = collectCacheStatus({ cacheDir: BAD_CACHE_DIR });
       assert.match(status.error, /shell metacharacter/);
@@ -456,22 +468,6 @@ describe("debug/* remaining coverage", function () {
       const chrome = findings.find((f) => /Chrome is not available/.test(f.title));
       assert.ok(chrome);
       assert.match(chrome.detail, /is missing/);
-    });
-
-    it("staleInstall fires via the lockstep-only path (no outdated rows) (line 70 branch)", function () {
-      const findings = computeFindings({
-        appium: { drivers: [] },
-        browsers: { browsers: [] },
-        install: { rows: [] },
-        cache: { entries: [] },
-        network: { variables: [] },
-        docDetective: {
-          lockstepWarning: "doc-detective and doc-detective-common differ",
-        },
-      });
-      const stale = findings.find((f) => /stale/i.test(f.title));
-      assert.ok(stale);
-      assert.match(stale.detail, /version mismatch/);
     });
 
     it("proxyMaybeBlocking returns null when nothing is missing despite a proxy being set (line 107 branch)", function () {
@@ -820,20 +816,18 @@ describe("debug/* remaining coverage", function () {
       }
     });
 
-    it("dependencies loop assigns String(dep) when dep has no .version (lines 243-245) and the lockstep condition never fires for the real getVersionData() shape", async function () {
+    it("renders each dependency's installed version, with no lockstep warning: common is bundled (#1290)", async function () {
       this.timeout(60000);
-      // getVersionData() (src/utils.ts) only ever populates dependency
-      // entries with {installed, expected, status[, error]} — never
-      // `.version`. Point cwd at a scratch dir with a synthetic
-      // doc-detective-* package so the node_modules scan finds something
-      // real and exercises the assignment loop through the genuine
-      // collector (no stubbing of getVersionData's named-import binding).
+      // getVersionData() (src/utils.ts) builds each dependency entry as
+      // {installed, expected, status[, error]}. Point cwd at a scratch dir
+      // with a synthetic doc-detective-common at a different version so the
+      // real collector runs end to end.
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dd-getversiondata-"));
-      const depDir = path.join(tmp, "node_modules", "doc-detective-fixture-dep");
+      const depDir = path.join(tmp, "node_modules", "doc-detective-common");
       fs.mkdirSync(depDir, { recursive: true });
       fs.writeFileSync(
         path.join(depDir, "package.json"),
-        JSON.stringify({ name: "doc-detective-fixture-dep", version: "9.9.9" })
+        JSON.stringify({ name: "doc-detective-common", version: "0.0.1" })
       );
       const prevCwd = process.cwd();
       process.chdir(tmp);
@@ -845,12 +839,31 @@ describe("debug/* remaining coverage", function () {
           print: (line) => out.push(line),
         });
         const text = out.join("\n");
-        // dep?.version is always undefined for the real shape, so the code
-        // falls back to `dep` itself -> String(dep) -> "[object Object]".
-        assert.match(text, /doc-detective-fixture-dep\s+\[object Object\]/);
-        // And the lockstep-warning line never renders, confirming the
-        // condition is structurally unreachable through the real collector.
+        assert.doesNotMatch(text, /\[object Object\]/);
+        assert.match(text, /doc-detective-common\s+0\.0\.1/);
+        // The project's own doc-detective-common isn't the one this CLI runs.
         assert.doesNotMatch(text, /ship in lockstep/);
+        assert.doesNotMatch(text, /doc-detective-common version mismatch/);
+      } finally {
+        process.chdir(prevCwd);
+        cleanupTmp(tmp);
+      }
+    });
+
+    it("renders a dependency with no package.json as its status placeholder", async function () {
+      this.timeout(60000);
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dd-getversiondata-"));
+      fs.mkdirSync(path.join(tmp, "node_modules", "doc-detective-broken"), { recursive: true });
+      const prevCwd = process.cwd();
+      process.chdir(tmp);
+      try {
+        const out = [];
+        await printDebug({
+          config: { input: ".", environment: { platform: "linux" } },
+          configPath: null,
+          print: (line) => out.push(line),
+        });
+        assert.match(out.join("\n"), /doc-detective-broken\s+<not found>/);
       } finally {
         process.chdir(prevCwd);
         cleanupTmp(tmp);
