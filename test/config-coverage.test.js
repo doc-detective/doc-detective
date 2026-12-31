@@ -1085,7 +1085,7 @@ describe("config.ts — setConfig", function () {
             fileTypes: [{ extends: "nope-nope", extensions: ["z"] }],
           },
         }),
-      /fileTypes\[0\]\.extends: must be one of markdown, asciidoc, html, dita, rst, gherkin \(got "nope-nope"\)\./
+      /fileTypes\[0\]\.extends: must be one of markdown, asciidoc, html, dita, rst, gherkin, docx \(got "nope-nope"\)\./
     );
   });
 

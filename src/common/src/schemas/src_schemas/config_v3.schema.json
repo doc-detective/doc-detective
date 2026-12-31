@@ -245,7 +245,8 @@
         "html",
         "dita",
         "rst",
-        "gherkin"
+        "gherkin",
+        "docx"
       ],
       "anyOf": [
         {
@@ -263,7 +264,8 @@
                   "html",
                   "dita",
                   "rst",
-                  "gherkin"
+                  "gherkin",
+                  "docx"
                 ]
               },
               {
@@ -303,7 +305,8 @@
                       "html",
                       "dita",
                       "rst",
-                      "gherkin"
+                      "gherkin",
+                      "docx"
                     ]
                   },
                   "extensions": {

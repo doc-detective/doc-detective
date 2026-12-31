@@ -58,6 +58,9 @@
         "file": {
           "type": "string",
           "description": "Absolute path of the file that holds the `test` statement, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+        },
+        "source": {
+          "$ref": "step_v3.schema.json#/components/schemas/location/properties/source"
         }
       },
       "required": ["line", "startIndex", "endIndex"]

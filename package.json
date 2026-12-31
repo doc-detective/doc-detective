@@ -105,6 +105,7 @@
     "jq-web": "^0.6.2",
     "json-schema-faker": "^0.6.4",
     "jsonc-parser": "^3.3.1",
+    "jszip": "^3.10.2",
     "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-mdx": "^3.0.0",
     "micromark-extension-mdxjs": "^3.0.0",
