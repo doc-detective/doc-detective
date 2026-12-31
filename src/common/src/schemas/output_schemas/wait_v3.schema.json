@@ -14,9 +14,9 @@
       "minimum": 0
     },
     {
-      "title": "Wait (environment variable)",
+      "title": "Wait (environment variable or expression)",
       "type": "string",
-      "pattern": "^\\$[A-Za-z0-9_]+$",
+      "pattern": "^(\\$[A-Za-z0-9_]+|\\{\\{[^{}]+\\}\\})$",
       "transform": [
         "trim"
       ]
@@ -25,9 +25,9 @@
   "components": {
     "schemas": {
       "string": {
-        "title": "Wait (environment variable)",
+        "title": "Wait (environment variable or expression)",
         "type": "string",
-        "pattern": "^\\$[A-Za-z0-9_]+$",
+        "pattern": "^(\\$[A-Za-z0-9_]+|\\{\\{[^{}]+\\}\\})$",
         "transform": [
           "trim"
         ]
@@ -37,6 +37,7 @@
   "examples": [
     5000,
     "$WAIT_DURATION",
+    "{{$$steps.create.outputs.response.body.retryAfter * 1000}}",
     true
   ]
 }

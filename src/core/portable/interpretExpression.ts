@@ -6,7 +6,8 @@
 // `new Function` returns.
 import { getHost } from "./host.js";
 
-export { interpretExpression, UnsupportedExpression };
+export { interpretExpression, UnsupportedExpression, AUTHORED };
+export type { Operands };
 
 /** Something an expression uses that this host can't run. Rethrown, as a failed `jq()` is, rather than read as `undefined`. */
 class UnsupportedExpression extends Error {
@@ -22,8 +23,23 @@ const unreadable = (token: string) => new UnsupportedExpression(`the ${getHost()
 const outOfPlace = (kind: string) => new UnsupportedExpression(`the expression has a ${kind} out of place.`);
 
 type Scope = Record<string, any>;
-type Node = (scope: Scope) => any;
-type Token = { kind: "string" | "number" | "name" | "symbol"; text: string };
+// `part`: what a node is beside a math symbol, when that isn't only its value.
+type Node = ((scope: Scope) => any) & { part?: (scope: Scope) => Part };
+type Token = { kind: "string" | "number" | "name" | "symbol"; text: string; start: number; end: number };
+
+/** One side of a math symbol: its number, if it is one, and its text. */
+type Part = { value?: number; text: string };
+/**
+ * How to read the sides of `+`, `-`, `*`, `/`, and `%` inside `{{...}}`. They
+ * compute only when every side is a number. Otherwise the symbols are text, and so
+ * is the result (ADR 01328).
+ */
+interface Operands {
+  number(value: any): number | undefined;
+  text(value: any): string;
+}
+/** A name's value as its author would see it, such as `1.50` for 1.5, is in scope under the name and this. */
+const AUTHORED = "TEXT__";
 
 // In order: a string, a number, a name, a symbol. The symbols on the second line
 // are JavaScript that isn't supported, read whole so the message can name them.
@@ -39,6 +55,8 @@ const OPERATORS: Array<Record<string, (a: any, b: any) => any>> = [
   { "+": (a, b) => a + b, "-": (a, b) => a - b },
   { "*": (a, b) => a * b, "/": (a, b) => a / b, "%": (a, b) => a % b },
 ];
+// Where math symbols start in OPERATORS. The levels before it compare.
+const MATH_LEVEL = 2;
 const UNARY: Record<string, (a: any) => any> = { "!": (a) => !a, "-": (a) => -a, "+": (a) => +a };
 
 const ESCAPES: Record<string, string> = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", v: "\v" };
@@ -71,15 +89,14 @@ function tokenize(source: string): Token[] {
       throw symbol ? unreadable(symbol) : outOfPlace("character");
     }
     const [, string, number, name, symbol] = match;
-    if (string !== undefined) tokens.push({ kind: "string", text: string });
-    else if (number !== undefined) tokens.push({ kind: "number", text: number });
-    else if (name !== undefined) tokens.push({ kind: "name", text: name });
-    else tokens.push({ kind: "symbol", text: symbol! });
+    const text = (string ?? number ?? name ?? symbol)!;
+    const kind = string !== undefined ? "string" : number !== undefined ? "number" : name !== undefined ? "name" : "symbol";
+    tokens.push({ kind, text, start: TOKEN.lastIndex - text.length, end: TOKEN.lastIndex });
   }
   return tokens;
 }
 
-function parse(source: string): Node {
+function parse(source: string, operands?: Operands): Node {
   const tokens = tokenize(source);
   let next = 0;
   const is = (symbol: string) => tokens[next]?.kind === "symbol" && tokens[next]!.text === symbol;
@@ -102,13 +119,32 @@ function parse(source: string): Node {
     return items;
   };
 
+  const partOf = (node: Node) =>
+    node.part ??
+    ((scope: Scope): Part => {
+      const value = node(scope);
+      if (value === null || value === undefined) throw new TypeError("A side of a math symbol has no value.");
+      return { value: operands!.number(value), text: operands!.text(value) };
+    });
+  // A node for one math symbol, or a run of them, which computes or is text as a whole.
+  const math = (part: (scope: Scope) => Part): Node =>
+    Object.assign(
+      (scope: Scope) => {
+        const { value, text } = part(scope);
+        return value ?? text;
+      },
+      { part }
+    );
+
   const primary = (): Node => {
     const token = tokens[next++];
     if (!token) throw unexpected(token);
     const { kind, text } = token;
     if (kind === "string" || kind === "number") {
       const value = kind === "string" ? unquote(text) : toNumber(text);
-      return () => value;
+      const literal = () => value;
+      // As with a value, `01` isn't a number beside a math symbol, so a date stays one.
+      return operands && kind === "number" ? Object.assign(literal, { part: () => ({ value: /^0\d/.test(text) ? undefined : (value as number), text }) }) : literal;
     }
     if (kind === "name") {
       if (KEYWORDS.has(text)) throw unreadable(text);
@@ -120,15 +156,28 @@ function parse(source: string): Node {
           return scope[text](...args.map((arg) => arg(scope)));
         };
       }
-      return (scope) => {
+      const read: Node = (scope) => {
         if (!Object.hasOwn(scope, text)) throw unavailable(text);
         return scope[text];
       };
+      if (!operands) return read;
+      const plain = partOf(read);
+      return Object.assign(read, {
+        part: (scope: Scope): Part =>
+          Object.hasOwn(scope, text + AUTHORED) ? { value: operands.number(scope[text]), text: scope[text + AUTHORED] } : plain(scope),
+      });
     }
     if (text === "(") {
       const inner = expression();
       need(")");
-      return inner;
+      if (!operands) return inner;
+      const part = partOf(inner);
+      return Object.assign((scope: Scope) => inner(scope), {
+        part: (scope: Scope): Part => {
+          const { value, text } = part(scope);
+          return { value, text: `(${text})` };
+        },
+      });
     }
     if (text === "[") {
       const items = listUntil("]", expression);
@@ -182,8 +231,15 @@ function parse(source: string): Node {
   const unary = (): Node => {
     const operator = tokens[next]?.kind === "symbol" ? UNARY[tokens[next]!.text] : undefined;
     if (!operator) return member();
-    next++;
+    const symbol = tokens[next++]!;
     const value = unary();
+    if (operands && symbol.text !== "!") {
+      const part = partOf(value);
+      return math((scope) => {
+        const inner = part(scope);
+        return { value: inner.value === undefined ? undefined : operator(inner.value), text: symbol.text + inner.text };
+      });
+    }
     return (scope) => operator(value(scope));
   };
   const binary = (level: number): Node => {
@@ -191,9 +247,17 @@ function parse(source: string): Node {
     if (!operators) return unary();
     let node = binary(level + 1);
     while (tokens[next]?.kind === "symbol" && Object.hasOwn(operators, tokens[next]!.text)) {
-      const apply = operators[tokens[next++]!.text]!;
+      const symbol = next++;
+      const apply = operators[tokens[symbol]!.text]!;
       const [left, right] = [node, binary(level + 1)];
-      node = (scope) => apply(left(scope), right(scope));
+      if (operands && level >= MATH_LEVEL) {
+        const between = source.slice(tokens[symbol - 1]!.end, tokens[symbol + 1]!.start);
+        const [leftPart, rightPart] = [partOf(left), partOf(right)];
+        node = math((scope) => {
+          const [a, b] = [leftPart(scope), rightPart(scope)];
+          return { value: a.value === undefined || b.value === undefined ? undefined : apply(a.value, b.value), text: a.text + between + b.text };
+        });
+      } else node = (scope) => apply(left(scope), right(scope));
     }
     return node;
   };
@@ -227,10 +291,10 @@ function parse(source: string): Node {
   return whole;
 }
 
-/** The stand-in for `new Function(...names, "return <source>;")`. */
-function interpretExpression(names: string[], source: string): (...values: any[]) => any {
+/** The stand-in for `new Function(...names, "return <source>;")`. With `operands`, math symbols compute only between numbers. */
+function interpretExpression(names: string[], source: string, operands?: Operands): (...values: any[]) => any {
   // `return` with nothing after it, or a line break, returns nothing.
   if (!source.trim() || /^\s*[\n\r\u2028\u2029]/.test(source)) return () => undefined;
-  const run = parse(source);
+  const run = parse(source, operands);
   return (...values) => run(Object.fromEntries(names.map((name, i) => [name, values[i]])));
 }

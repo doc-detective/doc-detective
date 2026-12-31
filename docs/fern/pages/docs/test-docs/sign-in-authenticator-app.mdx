@@ -28,7 +28,7 @@ Re-enrolling the account creates a new key and stops the old one from working, s
 
 ## Sign in with the code
 
-Generate the code in the `variables` of a step, then type the variable in a later step. A step's `variables` field sets environment variables from expressions after the step's action runs, and later steps read them as `$NAME`. `totp()` works in a step's `variables` and in conditions, not directly in `type` or other step fields: `"type": "totp(\"$TOTP_SECRET\")"` types that text literally.
+Generate the code in the `variables` of a step, then type the variable in a later step. A step's `variables` field sets environment variables from expressions after the step's action runs, and later steps read them as `$NAME`. You can also type the code directly, by wrapping the call in braces: `"type": "{{totp(\"$TOTP_SECRET\")}}"`. Without the braces, `type` types that text literally.
 
 This `beforeAll` sign-in spec signs in with a password and a code, then saves the session for the rest of the run:
 

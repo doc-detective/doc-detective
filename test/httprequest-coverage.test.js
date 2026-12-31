@@ -18,6 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import axios from "axios";
 import { httpRequest } from "../dist/core/tests/httpRequest.js";
+import { prepareStep } from "../dist/core/portable/index.js";
 import { validate } from "../dist/common/src/validate.js";
 
 const config = { logLevel: "silent" };
@@ -121,7 +122,8 @@ describe("httpRequest coverage (stubbed axios)", function () {
       stubResponse({ status: 200, data: { ok: true } });
       const result = await httpRequest({
         config,
-        step: { httpRequest: { url: "$HR_BARE_HOST", method: "get", statusCodes: [200] } },
+        // As in a run: the runner fills in the step's fields before the action.
+        step: await prepareStep({ httpRequest: { url: "$HR_BARE_HOST", method: "get", statusCodes: [200] } }),
       });
       assert.equal(result.status, "PASS", result.description);
       assert.equal(lastRequestConfig.url, "https://api.example.com/thing");
@@ -286,14 +288,15 @@ describe("httpRequest coverage (stubbed axios)", function () {
       stubResponse({ status: 200, data: { ok: true } });
       const result = await httpRequest({
         config,
-        step: {
+        // As in a run: the runner fills in the step's fields before the action.
+        step: await prepareStep({
           httpRequest: {
             url: "http://api.example.com/",
             method: "get",
             statusCodes: [200],
             request: { headers: { Authorization: "Bearer $HR_TOKEN" } },
           },
-        },
+        }),
       });
       assert.equal(result.status, "PASS", result.description);
       assert.equal(reqHeader(lastRequestConfig, "Authorization"), "Bearer secret-123");

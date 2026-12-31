@@ -1136,19 +1136,24 @@ describe("Run tests successfully", function () {
     }
   });
 
-  it("A custom assertion that references $$steps.* warns the author and fails closed (finding 5, PR #394)", async () => {
-    // `$$steps.*` is not available to custom assertions yet (steps map is empty),
-    // so it resolves to false and the custom assertion FAILs. Parity with the
-    // spec/test-scope guardReferencesSteps warning: the runner must emit an
-    // author-facing warning rather than silently failing the step.
+  it("A custom assertion reads an earlier step through $$steps.*, and fails closed with a warning on one that isn't there (ADR 01328)", async () => {
     const stepsRefTest = {
       tests: [
         {
           steps: [
             {
+              stepId: "prev",
+              runShell: "node -e \"process.exit(0)\"",
+            },
+            {
               stepId: "uses-steps-ref",
               runShell: "node -e \"process.exit(0)\"",
               assertions: "$$steps.prev.outputs.exitCode == 0",
+            },
+            {
+              stepId: "uses-missing-step",
+              runShell: "node -e \"process.exit(0)\"",
+              assertions: "$$steps.nothing.outputs.exitCode == 0",
             },
           ],
         },
@@ -1170,19 +1175,11 @@ describe("Run tests successfully", function () {
       console.error = originalConsoleError;
       fs.unlinkSync(tempFilePath);
     }
-    // Fails closed: the $$steps.* reference is unresolvable, so the custom
-    // assertion FAILs and the step FAILs.
-    assert.equal(result.summary.steps.fail, 1);
-    // And the author is warned (mentions $$steps.* and the step id).
-    const warning = logged.find(
-      (l) =>
-        l.includes("$$steps.*") &&
-        l.includes("uses-steps-ref") &&
-        l.toUpperCase().includes("WARNING:")
-    );
+    const steps = result.specs[0].tests[0].contexts[0].steps;
+    assert.deepEqual(steps.map((step) => step.result), ["PASS", "PASS", "FAIL"]);
     assert.ok(
-      warning,
-      `expected a $$steps.* custom-assertion warning, got:\n${logged.join("\n")}`
+      logged.some((l) => l.includes("$$steps.nothing.outputs.exitCode") && l.toUpperCase().includes("WARNING:")),
+      `expected a warning about the missing step, got:\n${logged.join("\n")}`
     );
   });
 

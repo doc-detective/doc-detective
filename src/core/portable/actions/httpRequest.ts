@@ -45,6 +45,22 @@ async function httpRequest({
       .map((failure: any) => ` ${redactUrls(failure.reason)}`)
       .join("");
 
+  // What the config adds to the request still has its own `$NAME`s. One that
+  // refers back to itself fails the step.
+  const expand = (value: any): any => {
+    try {
+      return replaceEnvs(structuredClone(value));
+    } catch (error: any) {
+      result.status = "FAIL";
+      result.description = error.message;
+      return value;
+    }
+  };
+  const mergeIntegration = ({ definition: _definition, ...integration }: any): boolean => {
+    step.httpRequest.openApi = { ...expand(integration), ...step.httpRequest.openApi };
+    return result.status !== "FAIL";
+  };
+
   // Identify OpenAPI definition. `step` is the effective step (ADR 01167), so
   // `openApi` is an object.
   if (step.httpRequest.openApi) {
@@ -77,11 +93,7 @@ async function httpRequest({
         return result;
       }
       openApiDefinition = integration.definition;
-      step.httpRequest.openApi = {
-        ...integration,
-        ...step.httpRequest.openApi,
-      };
-      delete step.httpRequest.openApi.definition;
+      if (!mergeIntegration(integration)) return result;
     } else if (openApiDefinitions.length > 0) {
       // Identify the first definition that contains the operation. The labeled
       // break stops all three loops on the first match; a plain `break` would
@@ -95,11 +107,7 @@ async function httpRequest({
               step.httpRequest.openApi.operationId
             ) {
               openApiDefinition = openApiConfig.definition;
-              step.httpRequest.openApi = {
-                ...openApiConfig,
-                ...step.httpRequest.openApi,
-              };
-              delete step.httpRequest.openApi.definition;
+              if (!mergeIntegration(openApiConfig)) return result;
               break findOperation;
             }
           }
@@ -224,26 +232,20 @@ async function httpRequest({
       return result;
     }
     // A loop, not /\/+$/, which backtracks quadratically on a run of slashes.
-    let origin = config.origin;
+    let origin = expand(config.origin);
     while (origin.endsWith("/")) origin = origin.slice(0, -1);
-    step.httpRequest.url = appendQueryParams(origin + step.httpRequest.url, config.originParams);
+    step.httpRequest.url = appendQueryParams(origin + step.httpRequest.url, expand(config.originParams));
+    if (result.status === "FAIL") return result;
   }
 
   // Make sure there's a protocol
   if (step.httpRequest.url && !step.httpRequest.url.startsWith("/") && !step.httpRequest.url.includes("://"))
     step.httpRequest.url = "https://" + step.httpRequest.url;
 
-  // Load environment variables
-  // Have to do it again to catch any changes made to the OpenAPI config
-  try {
-    // Only the request: assertions and conditions bind their variables as data (ADR 01264).
-    step.httpRequest = replaceEnvs(step.httpRequest);
-    fillEmptyVariables(step.httpRequest);
-  } catch (error: any) {
-    result.status = "FAIL";
-    result.description = error.message;
-    return result;
-  }
+  // The step's own variables are in place, and so are those in what was merged in
+  // above. Another pass would read `$NAME` in a value an earlier step got from an
+  // API, and send that variable to wherever the value points (ADR 01328).
+  fillEmptyVariables(step.httpRequest);
 
   // Validate step payload
   const isValidStep = validate({ schemaKey: "step_v3", object: step });

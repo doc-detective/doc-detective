@@ -128,6 +128,19 @@ describe("false passes through the CLI", function () {
     assert.match(firstStep(r).resultDescription, /MY_VAR/);
   });
 
+  it("runs a step with an expression that can't be resolved, as text, and warns (ADR 01328)", function () {
+    write("a.spec.json", specWith({ runShell: { command: "echo", args: ["{{$$steps.nope.outputs.id}}"], stdio: "/steps.nope.outputs.id/" } }));
+    const r = run(["-i", "a.spec.json"]);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout + r.stderr, /Couldn't resolve `\{\{\$\$steps\.nope\.outputs\.id\}\}`, so it stays as written: /);
+  });
+
+  it("runs a step with another tool's template in it", function () {
+    write("a.spec.json", specWith({ runShell: { command: "echo", args: ["{{.State.Status}}", "{{ 1 + 1 }}"], stdio: "/State.Status.*1 \\+ 1/" } }));
+    const r = run(["-i", "a.spec.json", "--json"]);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  });
+
   it("keeps the first error when a failed step also has a broken variable", function () {
     write("a.spec.json", specWith({ runShell: "exit 3", variables: { MY_VAR: 'jq($$stdio, "@@@bad")' } }));
     const r = run(["-i", "a.spec.json", "--json"]);

@@ -1,0 +1,53 @@
+{
+  "specId": "process-expressions",
+  "description": "`{{...}}` in `runShell` and `runCode` fields (ADR 01328).",
+  "tests": [
+    {
+      "testId": "expressions-in-commands",
+      "steps": [
+        {
+          "stepId": "count",
+          "runShell": {
+            "command": "node -e \"console.log(41)\""
+          }
+        },
+        {
+          "description": "A command, its arguments, and the output it expects.",
+          "runShell": {
+            "command": "node",
+            "args": [
+              "-p",
+              "{{$$steps.count.outputs.stdio.stdout + 1}}"
+            ],
+            "stdio": "/{{$$steps.count.outputs.stdio.stdout + 1}}/"
+          }
+        },
+        {
+          "description": "An exit code from another step.",
+          "runShell": "node -e \"process.exit({{$$steps.count.outputs.exitCode}})\""
+        },
+        {
+          "description": "Code.",
+          "runCode": {
+            "language": "javascript",
+            "code": "console.log('platform {{$$platform}}', {{$$steps.count.outputs.stdio.stdout * 2}});",
+            "stdio": "82"
+          },
+          "assertions": "$$outputs.stdio.stdout contains $$platform"
+        }
+      ]
+    },
+    {
+      "testId": "template-text-in-commands",
+      "description": "A Go template, as `docker inspect -f` takes, reaches the command as written.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node -e \"console.log('{{.State.Status}}')\"",
+            "stdio": "{{.State.Status}}"
+          }
+        }
+      ]
+    }
+  ]
+}

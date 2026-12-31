@@ -11,6 +11,7 @@ The value assigned to the `wait` key is the duration to pause in milliseconds, `
 - `true` to pause for 5000 milliseconds. Reports show the step as `"wait": 5000`.
 - `false` to skip the step.
 - An environment variable, such as `"$WAIT_DURATION"`, that holds a number of milliseconds.
+- An [expression](/reference/reference/expressions#interpolation) that gives one, such as `"{{$RETRY_SECONDS * 1000}}"`.
 
 > For comprehensive options, see the [`wait`](/reference/schemas/wait) reference.
 
