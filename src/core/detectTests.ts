@@ -15,7 +15,7 @@ import {
   log,
   fetchFile,
   makeRunTempDir,
-  spawnCommand,
+  spawnProgram,
   runConcurrent,
   summarizeSchemaErrors,
   shortJson,
@@ -425,7 +425,7 @@ async function processDitaMap({ config, source }: { config: any; source: string 
     log(config, "debug", `Creating temp directory: ${tmpBase}`);
     fs.mkdirSync(tmpBase, { recursive: true });
   }
-  const ditaVersion = await spawnCommand("dita", ["--version"]);
+  const ditaVersion = await spawnProgram("dita", ["--version"]);
   if (ditaVersion.exitCode !== 0) {
     log(
       config,
@@ -435,16 +435,11 @@ async function processDitaMap({ config, source }: { config: any; source: string 
     return null;
   }
 
-  // Past the version guard: the `dita` CLI (Apache DITA-OT) is present and is
-  // invoked to transform the map. This success path shells out to a real
-  // external tool that isn't installed in the hermetic test env (the version
-  // guard above returns first there), so it can't be exercised offline — its
-  // outcome branches are covered only in an environment with DITA-OT (ADR 01017).
-  /* c8 ignore start */
   log(config, "info", `Processing DITA map: ${source}`);
-  const ditaOutputDir = await spawnCommand("dita", [
+  const ditaOutputDir = await spawnProgram("dita", [
     "-i",
-    source,
+    // Absolute, so a name that starts with `-` can't read as an option.
+    path.resolve(source),
     "-f",
     "dita",
     "-o",
@@ -455,7 +450,6 @@ async function processDitaMap({ config, source }: { config: any; source: string 
     return null;
   }
   return outputDir;
-  /* c8 ignore stop */
 }
 
 /**
@@ -676,10 +670,6 @@ async function qualifyFiles({ config }: { config: any }) {
       config.processDitaMaps
     ) {
       const ditaOutput = await processDitaMap({ config, source });
-      // processDitaMap only returns a path when the `dita` CLI is installed and
-      // succeeds; in the hermetic env it returns null (handled by falling
-      // through to `continue`), so the splice branch needs real DITA-OT (ADR 01017).
-      /* c8 ignore next 5 */
       if (ditaOutput) {
         const currentIndex = sequence.findIndex((e) => e.source === source);
         sequence.splice(currentIndex + 1, 0, { source: ditaOutput, phase });
