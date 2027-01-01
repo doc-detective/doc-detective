@@ -721,6 +721,26 @@ describe("junit and markdown reporters", function () {
       assert.ok(md.includes("a\\\\\\|b"), `expected an escaped backslash and pipe in: ${md}`);
     });
 
+    it("leaves the text inside a backtick span unescaped", function () {
+      const dirty = structuredClone(results);
+      dirty.specs[1].tests[0].contexts[0].steps[1].resultDescription =
+        "Couldn't read `C:\\docs\\a.md` for `<a href=\"?x=1&y=2\">` with ``a`|b`` <tag>";
+      const md = buildMarkdown(dirty);
+      assert.ok(
+        md.includes(
+          "Couldn't read `C:\\docs\\a.md` for `<a href=\"?x=1&y=2\">` with ``a`\\|b`` &lt;tag>"
+        ),
+        md
+      );
+    });
+
+    it("closes a code span that the clamp cuts through", function () {
+      const dirty = structuredClone(results);
+      dirty.specs[1].tests[0].contexts[0].steps[1].resultDescription = `\`<b>${"x".repeat(400)}\``;
+      const md = buildMarkdown(dirty);
+      assert.ok(md.includes("x`…"), md);
+    });
+
     it("clamps each value after expanding line breaks, not before", function () {
       // Each break expands from one character to four. Clamping before the
       // expansion let a break-dense description grow past the limit.
