@@ -31,24 +31,38 @@ const TRUNCATION_NOTE = "\n_… summary truncated to fit the 1 MiB limit._\n";
 // resultDescription is rendered in both places. A raw `<` is also load-bearing:
 // a description naming an element (`Couldn't find '<button>'`) would otherwise
 // swallow the rest of the cell as an unknown HTML tag.
+// A code span: a run of backticks up to the next run of the same length.
+const CODE_SPAN = /((?<!`)(`+)(?!`)[\s\S]*?(?<!`)\2(?!`))/;
+
 function cell(value: any): string {
-  const text = String(value ?? "")
-    // `&` before `<`, or the ampersand of the entity we just inserted would be
-    // escaped again. Without this, a description that already contains an
-    // entity (`expected a &lt; b`) renders as `a < b` — the renderer decodes
-    // it and the original text is lost.
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    // Backslash first: escaping `|` inserts one, and a backslash already in
-    // the text would otherwise consume the escape and let the pipe split the
-    // cell anyway (`a\|b` -> `a\\|b`, which renders as a literal `\` and a
-    // cell break).
-    .replace(/\\/g, "\\\\")
-    .replace(/\|/g, "\\|")
-    // A bare `\r` counts too: captured stdout from a progress bar is full of
-    // them, and one would end the table row just as a newline does.
-    .replace(/\r\n|\r|\n/g, "<br>")
-    .trim();
+  // Split yields [prose, span, backticks, prose, …].
+  const parts = String(value ?? "").split(CODE_SPAN);
+  let text = "";
+  const spans: { start: number; end: number; ticks: string }[] = [];
+  for (let i = 0; i < parts.length; i += 3) {
+    text += parts[i]
+      // `&` before `<`, or the ampersand of the entity we just inserted would be
+      // escaped again. Without this, a description that already contains an
+      // entity (`expected a &lt; b`) renders as `a < b` — the renderer decodes
+      // it and the original text is lost.
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      // Backslash first: escaping `|` inserts one, and a backslash already in
+      // the text would otherwise consume the escape and let the pipe split the
+      // cell anyway (`a\|b` -> `a\\|b`, which renders as a literal `\` and a
+      // cell break).
+      .replace(/\\/g, "\\\\")
+      .replace(/\|/g, "\\|")
+      // A bare `\r` counts too: captured stdout from a progress bar is full of
+      // them, and one would end the table row just as a newline does.
+      .replace(/\r\n|\r|\n/g, "<br>");
+    if (i + 1 >= parts.length) break;
+    // Markdown shows a span verbatim, so escape only what breaks the table.
+    const start = text.length;
+    text += parts[i + 1].replace(/\r\n|\r|\n/g, " ").replace(/\|/g, "\\|");
+    spans.push({ start, end: text.length, ticks: parts[i + 2] });
+  }
+  text = text.trim();
   if (text.length <= MAX_CELL) return text;
   // Clamp AFTER expanding breaks, so MAX_CELL bounds what is actually emitted.
   // Clamping first would let a break-dense value grow 4x past the limit once
@@ -57,7 +71,10 @@ function cell(value: any): string {
   //
   // The cut can land inside an inserted `<br>`; drop that fragment rather than
   // emit `<b`.
-  return `${text.slice(0, MAX_CELL).replace(/<b?r?$/, "")}…`;
+  const cut = text.slice(0, MAX_CELL).replace(/<b?r?$/, "");
+  // A cut span must be closed again, or its unescaped `<` turns into HTML.
+  const open = spans.find((s) => s.start < cut.length && cut.length < s.end);
+  return open ? `${cut.replace(/`+$/, "")}${open.ticks}…` : `${cut}…`;
 }
 
 // Inside an inline-code span Markdown processes no escapes, so `cell()`'s
