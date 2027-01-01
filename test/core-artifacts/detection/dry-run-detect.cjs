@@ -828,6 +828,22 @@ const cases = {
     content: "Click **Save**.\n",
     expect: [[{ find: "Save" }]],
   },
+  "optional-action-captures": {
+    file: "doc.md",
+    config: {
+      fileTypes: [md({
+        markup: [{
+          regex: ["Item (\\w+)(?: (\\w+))?"],
+          actions: [{ httpRequest: { url: "https://example.com", request: { body: ["$1", "$2", null, "end"] } } }],
+        }],
+      })],
+    },
+    content: "Item blue\nItem red green\n",
+    expect: [[
+      { httpRequest: { url: "https://example.com", request: { body: ["blue", null, "end"] } } },
+      { httpRequest: { url: "https://example.com", request: { body: ["red", "green", null, "end"] } } },
+    ]],
+  },
   "reject-bad-pattern": {
     file: "doc.md",
     config: { fileTypes: [md({ markup: [{ link: { url: "(" }, actions: ["find"] }] })] },

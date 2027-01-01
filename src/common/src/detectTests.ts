@@ -259,7 +259,7 @@ export function replaceNumericVariables(
   stringOrObjectSource: string | Record<string, any>,
   values: Record<string, any>
 ): string | Record<string, any> | null {
-  let stringOrObject = JSON.parse(JSON.stringify(stringOrObjectSource));
+  const stringOrObject = JSON.parse(JSON.stringify(stringOrObjectSource));
 
   if (typeof stringOrObject !== "string" && typeof stringOrObject !== "object") {
     throw new Error("Invalid stringOrObject type");
@@ -268,55 +268,36 @@ export function replaceNumericVariables(
     throw new Error("Invalid values type");
   }
 
-  if (typeof stringOrObject === "string") {
-    const matches = stringOrObject.match(/\$[0-9]+/g);
-    if (matches) {
+  // Only undefined means a missing capture. A literal null is part of the action.
+  function replace(value: any): any {
+    if (typeof value === "string") {
+      const matches = value.match(/\$[0-9]+/g);
+      if (!matches) return value;
       const allExist = matches.every((variable) => {
         const index = variable.substring(1);
         return Object.hasOwn(values, index) && typeof values[index] !== "undefined";
       });
-      if (!allExist) {
-        return null;
-      } else {
-        stringOrObject = stringOrObject.replace(/\$[0-9]+/g, (variable) => {
-          const index = variable.substring(1);
-          return values[index];
-        });
+      if (!allExist) return undefined;
+      return value.replace(/\$[0-9]+/g, (variable) => values[variable.substring(1)]);
+    }
+
+    if (Array.isArray(value)) {
+      return value.map(replace).filter((item) => item !== undefined);
+    }
+    if (value !== null && typeof value === "object") {
+      for (const key of Object.keys(value)) {
+        const result = replace(value[key]);
+        if (result === undefined) {
+          delete value[key];
+        } else {
+          value[key] = result;
+        }
       }
     }
+    return value;
   }
 
-  if (typeof stringOrObject === "object") {
-    Object.keys(stringOrObject).forEach((key) => {
-      if (typeof stringOrObject[key] === "object") {
-        const result = replaceNumericVariables(stringOrObject[key], values);
-        /* c8 ignore next 3 - defensive guard: recursive calls on objects can't return null currently */
-        if (result === null) {
-          delete stringOrObject[key];
-        } else {
-          stringOrObject[key] = result;
-        }
-      } else if (typeof stringOrObject[key] === "string") {
-        const matches = stringOrObject[key].match(/\$[0-9]+/g);
-        if (matches) {
-          const allExist = matches.every((variable: string) => {
-            const index = variable.substring(1);
-            return Object.hasOwn(values, index) && typeof values[index] !== "undefined";
-          });
-          if (!allExist) {
-            delete stringOrObject[key];
-          } else {
-            stringOrObject[key] = stringOrObject[key].replace(/\$[0-9]+/g, (variable: string) => {
-              const index = variable.substring(1);
-              return values[index];
-            });
-          }
-        }
-      }
-    });
-  }
-
-  return stringOrObject;
+  return replace(stringOrObject) ?? null;
 }
 
 /**
