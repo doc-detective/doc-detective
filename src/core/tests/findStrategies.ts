@@ -291,6 +291,9 @@ async function findElementByShorthand({ string, timeout = 5000, driver }: { stri
     return { element: null, foundBy: null };
   }
 
+  const SVG_TITLE_PARENT =
+    "./self::*[local-name()='title' and namespace-uri()='http://www.w3.org/2000/svg']/parent::*";
+
   // Exact match across all five strategies, polled together (ADR 01130). Each
   // poll looks every strategy up once without waiting, and the first poll that
   // finds anything returns the highest-precedence match present on it. A
@@ -336,12 +339,28 @@ async function findElementByShorthand({ string, timeout = 5000, driver }: { stri
     });
     precedence.splice(1, 0, strategies.length - 1);
   }
-  // The element a reader sees for a match, or null. An icon's `<svg><title>` is
-  // never displayed itself, so its `<svg>` stands in for it.
+  // `contentVisibilityAuto: false` keeps an offscreen `content-visibility: auto`
+  // section, which renders as soon as a reader scrolls to it.
+  const isShown = async (el: any) =>
+    !!el?.elementId &&
+    (await el.isDisplayed({ contentVisibilityAuto: false }).catch(() => false));
+  // The element a reader sees for a match, or null. Two kinds of element are
+  // never displayed themselves but still name something a reader sees.
   const shown = async (el: any) => {
-    if (await el.isDisplayed().catch(() => false)) return el;
-    const svg = await el.$("./parent::*[local-name()='svg']").catch(() => null);
-    return svg?.elementId && (await svg.isDisplayed().catch(() => false)) ? svg : null;
+    if (await isShown(el)) return el;
+    // An SVG `<title>` names its parent, such as an icon's `<svg>`.
+    const named = await el.$(SVG_TITLE_PARENT).catch(() => null);
+    if (await isShown(named)) return named;
+    // An `<option>` in a closed `<select>` has no box. It counts when its
+    // `<select>` is displayed and neither it nor its `<optgroup>` is hidden.
+    const select = await el.$("./self::option/ancestor::select").catch(() => null);
+    if (!(await isShown(select))) return null;
+    for (const part of [el, await el.$("./parent::optgroup").catch(() => null)]) {
+      if (!part?.elementId) continue;
+      const display = await part.getCSSProperty("display").catch(() => null);
+      if (display?.value === "none") return null;
+    }
+    return el;
   };
   // wdio's `$` resolves an element without an `elementId` when nothing matches
   // yet; that strategy is polled again. A lookup that throws gives that

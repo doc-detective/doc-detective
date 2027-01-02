@@ -18,6 +18,7 @@ function el(source, displayed = source) {
     getProperty: async (name) => (name === "textContent" ? source : null),
     getAttribute: async () => null,
     isExisting: async () => true,
+    isDisplayed: async () => true,
     waitForExist: async () => true,
   };
 }

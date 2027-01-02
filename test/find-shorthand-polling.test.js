@@ -67,12 +67,16 @@ async function timed(fn) {
 // marked visible or hidden.
 function makePageDriver(page) {
   const all = (query) =>
-    (page[strategyOf(query)] ?? []).map(({ id, visible, svg }) => ({
+    (page[strategyOf(query)] ?? []).map(({ id, visible, svg, select, display = "block" }) => ({
       elementId: id,
-      $: async () =>
-        svg
-          ? { elementId: svg, isDisplayed: async () => true, waitForExist: async () => true }
-          : { elementId: undefined },
+      getCSSProperty: async () => ({ value: display }),
+      // An SVG <title> has a parent <svg>, and an <option> has a <select>.
+      $: async (related) => {
+        const parent = related.includes("'title'") ? svg : related.includes("select") ? select : undefined;
+        return parent
+          ? { elementId: parent, isDisplayed: async () => true, waitForExist: async () => true }
+          : { elementId: undefined };
+      },
       isDisplayed: async () => visible,
       getText: async () => (visible ? id : ""),
       waitForExist: async () => true,
@@ -121,6 +125,14 @@ describe("findElementByShorthand skips text that isn't visible (ADR 01331)", fun
     const res = await find({ elementText: [{ id: "svg-title", visible: false, svg: "svg" }] });
     assert.equal(res.element.elementId, "svg");
     assert.equal(res.foundBy, "elementText");
+  });
+
+  it("returns an <option> of a visible <select>, unless the option is hidden", async function () {
+    const option = { id: "option", visible: false, select: "select" };
+    const res = await find({ elementText: [option] });
+    assert.equal(res.element.elementId, "option");
+    const hidden = await find({ elementText: [{ ...option, display: "none" }] });
+    assert.equal(hidden.element, null);
   });
 
   it("still finds a hidden element by id, test ID, or selector", async function () {

@@ -70,6 +70,23 @@
           "assertions": "$$outputs.element.tag == \"svg\""
         },
         {
+          "stepId": "find-shorthand-past-hidden-svg-text",
+          "description": "A hidden SVG <text> isn't a <title>, so the visible <button> wins (ADR 01331).",
+          "find": "Shorthand chart target",
+          "assertions": "$$outputs.element.tag == \"button\""
+        },
+        {
+          "stepId": "find-shorthand-offscreen",
+          "description": "Text in an offscreen `content-visibility: auto` section counts as visible (ADR 01331).",
+          "find": "Shorthand offscreen target"
+        },
+        {
+          "stepId": "find-shorthand-by-option",
+          "description": "An <option> in a closed <select> has no box, but it's still the match (ADR 01331).",
+          "find": "Shorthand option target",
+          "assertions": "$$outputs.element.tag == \"option\""
+        },
+        {
           "click": "#start-late"
         },
         {
@@ -132,6 +149,13 @@
         },
         {
           "find": "Icon click landed"
+        },
+        {
+          "stepId": "click-shorthand-by-option",
+          "click": "Shorthand option target"
+        },
+        {
+          "find": "Option click landed"
         }
       ]
     }

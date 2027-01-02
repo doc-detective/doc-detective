@@ -40,8 +40,15 @@ ADR 01130 already ranked the selector last to keep a bare `"Title"` away from `<
 
 Chosen option: **A**, because it's the only one that covers hidden headings and keeps icon buttons.
 
-An icon button is often named by an SVG `<title>`, which is never displayed. For such a match, the
-lookup returns the `<svg>` if that is displayed.
+Two kinds of element are never displayed themselves but still name something a reader sees:
+
+- An SVG `<title>`, which often names an icon button. The lookup returns the title's parent, such as
+  the `<svg>`, if that is displayed.
+- An `<option>` in a closed `<select>`. The lookup returns the option if its `<select>` is displayed
+  and neither the option nor its `<optgroup>` has `display: none`.
+
+Text in an offscreen `content-visibility: auto` section counts as displayed, as it does for the other
+two forms.
 
 If the first match isn't displayed, the lookup returns the first displayed match after it. If there
 is none, that strategy doesn't match on this pass, and polling goes on as before. Lookups by id,
@@ -57,10 +64,11 @@ test ID, and selector don't change.
 ### Confirmation
 
 - `test/find-shorthand-polling.test.js` covers a hidden-only match and a hidden match before a visible
-  one. It covers the step from text to accessible name, and an SVG `<title>`. It also covers a hidden
-  element found by id, test ID, or selector.
+  one. It covers the step from text to accessible name, an SVG `<title>`, and an `<option>`. It also
+  covers a hidden element found by id, test ID, or selector.
 - `test/core-artifacts/interactions/find-shorthand.spec.json` covers `find` and `click` with the page
-  title, with a hidden element that comes first, and with an icon.
+  title, with a hidden element that comes first, with an icon, with an
+  `<option>`, and with an offscreen section.
 
 ## Pros and Cons of the Options
 

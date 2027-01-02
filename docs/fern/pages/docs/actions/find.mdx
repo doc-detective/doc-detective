@@ -17,7 +17,7 @@ Specify the target element directly with a string for basic text or selector loo
   4. `data-testid` attribute
   5. CSS or XPath selector
 
-  Display text and accessible name match only visible elements, so a page's `<title>` or a hidden heading doesn't count. An icon named by an SVG `<title>` does, and the step uses its `<svg>`.
+  Display text and accessible name match only visible elements, so a page's `<title>` or a hidden heading doesn't count. An icon named by an SVG `<title>` does, and the step uses the icon. So does an option in a closed drop-down list.
 
   If one element's text and another element's selector both match, the text match wins. A single word that names an HTML element, such as `Title` or `Menu`, is also a CSS selector, but an element with that text still wins. To be explicit, use the object format. `{ "selector": "#username" }` always matches as a selector, and `{ "elementText": "Login" }` always matches as text.
 
