@@ -496,4 +496,48 @@ describe("merge command", function () {
     assert.ok(fs.existsSync(path.join(`${taken}-2`, "testResults.json")));
     assert.equal(fs.readFileSync(path.join(taken, "testResults.json"), "utf8"), "first");
   });
+
+  describe("with an earlier merge's results in the folder", function () {
+    let results;
+    let merge;
+    beforeEach(function () {
+      results = path.join(dir, "results");
+      fs.mkdirSync(results);
+      const config = path.join(dir, "config.json");
+      fs.writeFileSync(config, JSON.stringify({ telemetry: { send: false } }));
+      merge = (paths) =>
+        mergeHandler(paths, {
+          config,
+          outputDir: dir,
+          output: path.join(results, "merged.json"),
+          reporters: "runFolder",
+          logLevel: "silent",
+        });
+    });
+
+    it("merges the folder's shards again", async function () {
+      [shard(1, 2, ["a"], { runSpecs: 2 }), shard(2, 2, ["b"], { runSpecs: 2 })].forEach((report, i) =>
+        fs.writeFileSync(path.join(results, `s${i + 1}.json`), JSON.stringify(report))
+      );
+      await merge([results]);
+      const first = JSON.parse(fs.readFileSync(path.join(results, "merged.json"), "utf8"));
+      await merge([results]);
+      const second = JSON.parse(fs.readFileSync(path.join(results, "merged.json"), "utf8"));
+      assert.deepEqual(second.shards, first.shards);
+      assert.deepEqual(second.summary, first.summary);
+    });
+
+    it("says so when the folder holds nothing else", async function () {
+      fs.writeFileSync(path.join(results, "merged.json"), JSON.stringify({ shards: { total: 1 }, specs: [] }));
+      await assert.rejects(merge([results]), {
+        message: `Couldn't merge results: \`${results}\` has only results that are already merged.`,
+      });
+    });
+
+    it("still rejects a merged file named directly", async function () {
+      const file = path.join(results, "merged.json");
+      fs.writeFileSync(file, JSON.stringify({ shards: { total: 1 }, specs: [] }));
+      await assert.rejects(merge([file]), /isn't a sharded results file/);
+    });
+  });
 });
