@@ -1,0 +1,22 @@
+{
+  "specId": "start-site",
+  "description": "Start the local site that the samples test. The config's `beforeAll` runs this first, and Doc Detective stops the site when the run ends.",
+  "tests": [
+    {
+      "steps": [
+        {
+          "runShell": {
+            "command": "node site/server.mjs",
+            "workingDirectory": ".",
+            "background": {
+              "name": "sample-site",
+              "waitUntil": {
+                "port": 8092
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

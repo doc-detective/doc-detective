@@ -1,23 +1,23 @@
-# Doc Detective documentation overview
+# Sample docs overview
 
 <!-- test
-testId: doc-detective-docs
+testId: sample-docs
 detectSteps: false
 -->
 
-[Doc Detective documentation](https://doc-detective.com) is split into a few key sections:
+[The sample docs](http://localhost:8092) are split into a few key sections:
 
-<!-- step checkLink: "https://doc-detective.com" -->
+<!-- step checkLink: "http://localhost:8092" -->
 
-- The landing page discusses what Doc Detective is, what it does, and who might find it useful.
-- [Get started](https://docs.doc-detective.com/docs/get-started/introduction) covers how to quickly get up and running with Doc Detective.
+- The landing page says what the sample docs are for and lists every page.
+- [Get started](http://localhost:8092/get-started.html) covers what to try first.
 
-  <!-- step checkLink: "https://docs.doc-detective.com/docs/get-started/introduction" -->
+  <!-- step checkLink: "http://localhost:8092/get-started.html" -->
 
-Some pages also have unique headings. If you open [type](https://docs.doc-detective.com/docs/actions/type) it has **Special keys**.
+Some pages also have unique headings. If you open [Type](http://localhost:8092/type.html), it has a **Special keys** heading.
 
-<!-- step goTo: "https://docs.doc-detective.com/docs/actions/type" -->
+<!-- step goTo: "http://localhost:8092/type.html" -->
 <!-- step find: Special keys -->
 
-![Search results.](reference.png){ .screenshot }
+![Special keys heading.](reference.png){ .screenshot }
 <!-- step screenshot: reference.png -->

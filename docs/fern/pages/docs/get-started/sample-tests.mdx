@@ -14,6 +14,10 @@ cd doc-detective/samples
 npm i
 ```
 
+The samples don't need any external service. They test a small local site in the `site` folder. The samples' config starts the site on port 8092 before the run, and Doc Detective stops it afterward. To run a sample without that config, first start the site with `node site/server.mjs`.
+
+The exception is `docker-hello.spec.json`. It needs Docker, which downloads the `hello-world` image the first time. Without Docker, Doc Detective skips it.
+
 ## Run tests
 
 <Tabs>

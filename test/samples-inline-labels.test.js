@@ -29,6 +29,14 @@ describe("samples config: inline statements in link reference definitions", func
     assert.deepEqual(actions(specs[0].tests[0]), ["goTo", "record", "find", "type", "find", "stopRecord"]);
   });
 
+  it("runs only the inline steps of kitten-search-inline.md, with step detection on", async function () {
+    const specs = await detectTests({
+      config: { input: [path.join(root, "samples", "kitten-search-inline.md")], logLevel: "silent", detectSteps: true, fileTypes: samplesConfig.fileTypes },
+    });
+    assert.equal(specs[0].tests.length, 1);
+    assert.deepEqual(actions(specs[0].tests[0]), ["goTo", "record", "find", "type", "find", "stopRecord"]);
+  });
+
   it("labels every statement in kitten-search-inline.md `[//]`, which MD053 ignores", function () {
     const text = fs.readFileSync(path.join(root, "samples", "kitten-search-inline.md"), "utf8");
     const labels = [...text.matchAll(/^\s*\[([^\[\]]+)\]:\s+#/gm)].map((m) => m[1]);

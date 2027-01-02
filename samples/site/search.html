@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Kitten Search</title>
+  </head>
+  <body>
+    <h1>Kitten Search</h1>
+    <form>
+      <input id="search-input" title="Search" autocomplete="off" autofocus>
+      <button>Search</button>
+    </form>
+    <script>
+      const form = document.querySelector("form");
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        document.querySelector("[data-testid=search-results]")?.remove();
+        const results = document.createElement("section");
+        results.dataset.testid = "search-results";
+        const query = document.getElementById("search-input").value;
+        for (const name of ["Biscuit", "Mochi", "Pepper"]) {
+          const result = document.createElement("p");
+          result.textContent = `${name}: a match for ${query}`;
+          results.append(result);
+        }
+        form.after(results);
+      });
+    </script>
+  </body>
+</html>

@@ -1,5 +1,6 @@
 {
   "loadVariables": "env",
+  "beforeAll": "start-site.spec.json",
   "runOn": [
     {
       "platforms": ["windows", "mac", "linux"],
