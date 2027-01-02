@@ -8,6 +8,10 @@ The `loadVariables` action loads environment variables from a specified `.env` f
 
 > You can also load globally applicable variables using the `loadVariables` property in the configuration file. This makes them available across all tests. The config-level file only fills variables that aren't already set. A variable set in your shell wins, as it does over a project `.env`. See [Configuration precedence](/reference/reference/cli#configuration-precedence).
 >
+> If the config-level file doesn't exist, the tests still run without its variables, and Doc Detective prints a warning that names the file:
+>
+> ``Warning: Couldn't load variables from /repo/secrets.env (config `loadVariables`): The file doesn't exist.``
+>
 > For comprehensive options, see the [`loadVariables`](/reference/schemas/loadvariables) reference.
 
 Logs and reports show every value a `.env` file loads as `***NAME***`, even if no step uses it. To show a value that isn't secret, list its name in `publicVariables`. See [Keep secrets out of logs, reports, and captures](/docs/ci/secrets).
