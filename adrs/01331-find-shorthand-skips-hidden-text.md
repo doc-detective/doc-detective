@@ -67,8 +67,8 @@ test ID, and selector don't change.
   one. It covers the step from text to accessible name, an SVG `<title>`, and an `<option>`. It also
   covers a hidden element found by id, test ID, or selector.
 - `test/core-artifacts/interactions/find-shorthand.spec.json` covers `find` and `click` with the page
-  title, with a hidden element that comes first, with an icon, with an
-  `<option>`, and with an offscreen section.
+  title, with a hidden element that comes first, with an icon, with an `<option>`, and with an
+  offscreen section.
 
 ## Pros and Cons of the Options
 

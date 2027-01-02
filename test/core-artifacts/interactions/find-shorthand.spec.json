@@ -156,6 +156,13 @@
         },
         {
           "find": "Option click landed"
+        },
+        {
+          "stepId": "click-shorthand-offscreen",
+          "click": "Shorthand offscreen target"
+        },
+        {
+          "find": "Offscreen click landed"
         }
       ]
     }
