@@ -56,9 +56,9 @@ test ID, and selector don't change.
 
 ### Confirmation
 
-- `test/find-shorthand-polling.test.js` covers a hidden-only match, a hidden match before a visible
-  one, the step from text to accessible name, an SVG `<title>`, and a hidden element found by id,
-  test ID, or selector.
+- `test/find-shorthand-polling.test.js` covers a hidden-only match and a hidden match before a visible
+  one. It covers the step from text to accessible name, and an SVG `<title>`. It also covers a hidden
+  element found by id, test ID, or selector.
 - `test/core-artifacts/interactions/find-shorthand.spec.json` covers `find` and `click` with the page
   title, with a hidden element that comes first, and with an icon.
 
