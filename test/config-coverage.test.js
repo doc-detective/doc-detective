@@ -752,6 +752,21 @@ describe("config.ts — setConfig", function () {
     assert.deepEqual(config.afterAll, ["./cleanup.json"]);
   });
 
+  // #1352: a missing config-level loadVariables file used to be skipped
+  // silently, leaving every $VAR unset with no sign of why.
+  it("warns with the full path when the config loadVariables file doesn't exist", async function () {
+    const missing = path.join(os.tmpdir(), `dd-missing-${process.pid}.env`);
+    const { lines } = await captureConsoleError(() =>
+      setConfig({
+        config: { logLevel: "warning", dryRun: true, input: "./README.md", loadVariables: missing },
+      })
+    );
+    const warnings = lines.filter((line) => /loadVariables/.test(line));
+    assert.deepEqual(warnings, [
+      `Warning: Couldn't load variables from ${path.resolve(missing)} (config \`loadVariables\`): The file doesn't exist.`,
+    ]);
+  });
+
   // ADR 01169: beforeAny is a deprecated alias for beforeAll.
   it("renames a deprecated beforeAny to beforeAll and warns once", async function () {
     const { result: config, lines } = await captureConsoleError(() =>

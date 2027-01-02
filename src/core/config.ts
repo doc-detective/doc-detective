@@ -1,5 +1,6 @@
 import os from "node:os";
 import fs from "node:fs";
+import path from "node:path";
 import { validate } from "../common/src/validate.js";
 import { defaultFileTypes } from "../common/src/fileTypes.js";
 import { log, spawnCommand, loadEnvs, replaceEnvs, configErrorMessage, allSchemas, locationForOutput, warnIfV2 } from "./utils.js";
@@ -154,8 +155,18 @@ async function setConfig({ config, detectApps = true }: any) {
   // An earlier run that failed before it had a sink left its warnings queued.
   clearPendingEnvWarnings();
 
-  // Set environment variables from file
-  if (config.loadVariables) await loadEnvs(config.loadVariables, { override: false });
+  // Set environment variables from file. A missing file would leave every
+  // $VAR unset with no sign of why, so say which file it was.
+  if (config.loadVariables) {
+    const loaded = await loadEnvs(config.loadVariables, { override: false });
+    if (loaded.status === "FAIL") {
+      log(
+        config,
+        "warning",
+        `Couldn't load variables from ${path.resolve(config.loadVariables)} (config \`loadVariables\`): ${loaded.description}`
+      );
+    }
+  }
 
   // Load environment variables for `config`. replaceEnvs rewrites in place, so
   // work on a copy: the caller's object stays unchanged across runs. JSON, not
