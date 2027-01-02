@@ -26,6 +26,7 @@ function makeElement(overrides = {}) {
     getAttribute: async (name) =>
       overrides.attributes ? overrides.attributes[name] ?? null : null,
     isExisting: async () => overrides.existing ?? true,
+    isDisplayed: async () => true,
     isEnabled: async () => overrides.enabled ?? true,
     waitForExist: async () => true,
   };

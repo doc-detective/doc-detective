@@ -29,9 +29,37 @@
          text match must still win. -->
     <p>Title</p>
 
+    <!-- The page's <title> has the same text as the <h1>, and this hidden
+         <span> comes before the visible <button>. The visible one must win
+         (ADR 01331). -->
+    <span style="display: none">Shorthand hidden first</span>
+    <button onclick="reveal('Visible click landed')">Shorthand hidden first</button>
+
+    <!-- An icon button named by its <svg><title>, which is never displayed
+         itself (ADR 01331). -->
+    <button onclick="reveal('Icon click landed')"><svg width="20" height="20"><title>Shorthand icon target</title><rect width="20" height="20"></rect></svg></button>
+
+    <!-- A hidden SVG <text> isn't a <title>, so its <svg> must not stand in
+         for it. The <button> after it must win (ADR 01331). -->
+    <svg width="20" height="20"><text style="display: none">Shorthand chart target</text><rect width="20" height="20"></rect></svg>
+    <button onclick="reveal('Chart click landed')">Shorthand chart target</button>
+
+    <!-- An <option> in a closed <select> has no box, but a reader can pick it.
+         A hidden one can't be picked (ADR 01331). -->
+    <select onchange="reveal('Option click landed')">
+        <option>Shorthand first option</option>
+        <option>Shorthand option target</option>
+        <option hidden>Shorthand hidden option</option>
+    </select>
+
     <button id="start-late" onclick="scheduleLate()">Start late arrival</button>
 
     <div id="messages"></div>
+
+    <!-- The browser skips rendering this section until it's near the viewport.
+         Its text still counts as visible (ADR 01331). -->
+    <div style="height: 5000px"></div>
+    <section style="content-visibility: auto; contain-intrinsic-size: 500px"><button onclick="reveal('Offscreen click landed')">Shorthand offscreen target</button></section>
 
     <script>
         function reveal(text) {

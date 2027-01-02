@@ -291,6 +291,9 @@ async function findElementByShorthand({ string, timeout = 5000, driver }: { stri
     return { element: null, foundBy: null };
   }
 
+  const SVG_TITLE_PARENT =
+    "./self::*[local-name()='title' and namespace-uri()='http://www.w3.org/2000/svg']/parent::*";
+
   // Exact match across all five strategies, polled together (ADR 01130). Each
   // poll looks every strategy up once without waiting, and the first poll that
   // finds anything returns the highest-precedence match present on it. A
@@ -301,8 +304,9 @@ async function findElementByShorthand({ string, timeout = 5000, driver }: { stri
   const foldedText = foldedTextCondition(text);
   // Listed in lookup order; `precedence` below decides the winner. A strategy
   // with `displayed` looks up every candidate and keeps the first whose
-  // displayed text is that string.
-  const strategies: { foundBy: string; query: string; displayed?: string; dropped?: boolean }[] = [
+  // displayed text is that string. A `visible` strategy skips matches a reader
+  // can't see, such as `<title>` or a `display: none` heading (ADR 01331).
+  const strategies: { foundBy: string; query: string; displayed?: string; visible?: boolean; dropped?: boolean }[] = [
     { foundBy: "selector", query: string },
     {
       foundBy: "elementText",
@@ -313,8 +317,9 @@ async function findElementByShorthand({ string, timeout = 5000, driver }: { stri
       // text also equals the string (a single-child container) must not shadow the
       // leaf, or clicks/`outputs.element` would target the container.
       query: `//*[normalize-space(.)=${textLiteral} and not(.//*[normalize-space(.)=${textLiteral}])]`,
+      visible: true,
     },
-    { foundBy: "elementAria", query: `aria/${string}` },
+    { foundBy: "elementAria", query: `aria/${string}`, visible: true },
     // xpathLiteral leaves a quote-free string as `"…"` (the old query) and
     // keeps a string containing `"` a valid XPath literal.
     { foundBy: "elementId", query: `//*[@id=${xpathLiteral(string)}]` },
@@ -334,6 +339,29 @@ async function findElementByShorthand({ string, timeout = 5000, driver }: { stri
     });
     precedence.splice(1, 0, strategies.length - 1);
   }
+  // `contentVisibilityAuto: false` keeps an offscreen `content-visibility: auto`
+  // section, which renders as soon as a reader scrolls to it.
+  const isShown = async (el: any) =>
+    !!el?.elementId &&
+    (await el.isDisplayed({ contentVisibilityAuto: false }).catch(() => false));
+  // The element a reader sees for a match, or null. Two kinds of element are
+  // never displayed themselves but still name something a reader sees.
+  const shown = async (el: any) => {
+    if (await isShown(el)) return el;
+    // An SVG `<title>` names its parent, such as an icon's `<svg>`.
+    const named = await el.$(SVG_TITLE_PARENT).catch(() => null);
+    if (await isShown(named)) return named;
+    // An `<option>` in a closed `<select>` has no box. It counts when its
+    // `<select>` is displayed and neither it nor its `<optgroup>` is hidden.
+    const select = await el.$("./self::option/ancestor::select").catch(() => null);
+    if (!(await isShown(select))) return null;
+    for (const part of [el, await el.$("./parent::optgroup").catch(() => null)]) {
+      if (!part?.elementId) continue;
+      const display = await part.getCSSProperty("display").catch(() => null);
+      if (display?.value === "none") return null;
+    }
+    return el;
+  };
   // wdio's `$` resolves an element without an `elementId` when nothing matches
   // yet; that strategy is polled again. A lookup that throws gives that
   // strategy up for the rest of the call, as the old per-strategy `.catch`
@@ -349,7 +377,16 @@ async function findElementByShorthand({ string, timeout = 5000, driver }: { stri
         return null;
       }
       const el = await driver.$(strategy.query);
-      return el.elementId ? el : null;
+      if (!el.elementId) return null;
+      if (!strategy.visible) return el;
+      const first = await shown(el);
+      if (first) return first;
+      // The first match is hidden, so look for a visible one after it.
+      for (const other of await driver.$$(strategy.query)) {
+        const visible = await shown(other);
+        if (visible) return visible;
+      }
+      return null;
     } catch {
       strategy.dropped = true;
       return null;

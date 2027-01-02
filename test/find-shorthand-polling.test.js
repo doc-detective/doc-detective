@@ -35,6 +35,7 @@ function makeDriver(presentAt = {}) {
       calls.push(strategy);
       const el = {
         strategy,
+        isDisplayed: async () => true,
         waitForExist: async ({ timeout = 0 } = {}) => {
           const start = Date.now();
           for (;;) {
@@ -61,6 +62,87 @@ async function timed(fn) {
   const res = await fn();
   return { res, ms: Date.now() - start };
 }
+
+// A page where each strategy's matches are listed in document order, each
+// marked visible or hidden.
+function makePageDriver(page) {
+  const all = (query) =>
+    (page[strategyOf(query)] ?? []).map(({ id, visible, svg, select, display = "block" }) => ({
+      elementId: id,
+      getCSSProperty: async () => ({ value: display }),
+      // An SVG <title> has a parent <svg>, and an <option> has a <select>.
+      $: async (related) => {
+        const parent = related.includes("'title'") ? svg : related.includes("select") ? select : undefined;
+        return parent
+          ? { elementId: parent, isDisplayed: async () => true, waitForExist: async () => true }
+          : { elementId: undefined };
+      },
+      isDisplayed: async () => visible,
+      getText: async () => (visible ? id : ""),
+      waitForExist: async () => true,
+    }));
+  return {
+    $: async (query) => all(query)[0] ?? { elementId: undefined },
+    $$: async (query) => all(query),
+  };
+}
+
+describe("findElementByShorthand skips text that isn't visible (ADR 01331)", function () {
+  const find = (page) =>
+    findElementByShorthand({ string: "Install", timeout: 0, driver: makePageDriver(page) });
+
+  for (const strategy of ["elementText", "elementAria"]) {
+    it(`finds nothing when the only ${strategy} match is hidden`, async function () {
+      const res = await find({ [strategy]: [{ id: "title", visible: false }] });
+      assert.deepEqual(res, { element: null, foundBy: null });
+    });
+
+    it(`returns the visible ${strategy} match that follows a hidden one`, async function () {
+      const res = await find({
+        [strategy]: [
+          { id: "title", visible: false },
+          { id: "h1", visible: true },
+        ],
+      });
+      assert.equal(res.element.elementId, "h1");
+      assert.equal(res.foundBy, strategy);
+    });
+  }
+
+  it("falls through to a visible accessible name when the text match is hidden", async function () {
+    const res = await find({
+      elementText: [{ id: "title", visible: false }],
+      elementAria: [
+        { id: "title", visible: false },
+        { id: "icon-button", visible: true },
+      ],
+    });
+    assert.equal(res.element.elementId, "icon-button");
+    assert.equal(res.foundBy, "elementAria");
+  });
+
+  it("returns the <svg> when the match is an icon's <title>", async function () {
+    const res = await find({ elementText: [{ id: "svg-title", visible: false, svg: "svg" }] });
+    assert.equal(res.element.elementId, "svg");
+    assert.equal(res.foundBy, "elementText");
+  });
+
+  it("returns an <option> of a visible <select>, unless the option is hidden", async function () {
+    const option = { id: "option", visible: false, select: "select" };
+    const res = await find({ elementText: [option] });
+    assert.equal(res.element.elementId, "option");
+    const hidden = await find({ elementText: [{ ...option, display: "none" }] });
+    assert.equal(hidden.element, null);
+  });
+
+  it("still finds a hidden element by id, test ID, or selector", async function () {
+    for (const strategy of ["elementId", "elementTestId", "selector"]) {
+      const res = await find({ [strategy]: [{ id: "hidden", visible: false }] });
+      assert.equal(res.element.elementId, "hidden");
+      assert.equal(res.foundBy, strategy);
+    }
+  });
+});
 
 describe("findElementByShorthand polling (ADR 01130)", function () {
   this.timeout(15000);

@@ -52,6 +52,41 @@
           "assertions": "$$outputs.element.tag == \"p\""
         },
         {
+          "stepId": "find-shorthand-skips-page-title",
+          "description": "The page's <title> and its <h1> have the same text; the visible <h1> wins (ADR 01331).",
+          "find": "Find Shorthand Test Page",
+          "assertions": "$$outputs.element.tag == \"h1\""
+        },
+        {
+          "stepId": "find-shorthand-skips-hidden-element",
+          "description": "A hidden <span> with the same text comes first; the visible <button> wins (ADR 01331).",
+          "find": "Shorthand hidden first",
+          "assertions": "$$outputs.element.tag == \"button\""
+        },
+        {
+          "stepId": "find-shorthand-by-svg-title",
+          "description": "An icon's <svg><title> isn't displayed, so the <svg> is the match (ADR 01331).",
+          "find": "Shorthand icon target",
+          "assertions": "$$outputs.element.tag == \"svg\""
+        },
+        {
+          "stepId": "find-shorthand-past-hidden-svg-text",
+          "description": "A hidden SVG <text> isn't a <title>, so the visible <button> wins (ADR 01331).",
+          "find": "Shorthand chart target",
+          "assertions": "$$outputs.element.tag == \"button\""
+        },
+        {
+          "stepId": "find-shorthand-offscreen",
+          "description": "Text in an offscreen `content-visibility: auto` section counts as visible (ADR 01331).",
+          "find": "Shorthand offscreen target"
+        },
+        {
+          "stepId": "find-shorthand-by-option",
+          "description": "An <option> in a closed <select> has no box, but it's still the match (ADR 01331).",
+          "find": "Shorthand option target",
+          "assertions": "$$outputs.element.tag == \"option\""
+        },
+        {
           "click": "#start-late"
         },
         {
@@ -95,6 +130,39 @@
         },
         {
           "find": "Selector click landed"
+        },
+        {
+          "stepId": "click-shorthand-skips-page-title",
+          "description": "The <title> can't be clicked; the visible <h1> with the same text can (ADR 01331).",
+          "click": "Find Shorthand Test Page"
+        },
+        {
+          "stepId": "click-shorthand-skips-hidden-element",
+          "click": "Shorthand hidden first"
+        },
+        {
+          "find": "Visible click landed"
+        },
+        {
+          "stepId": "click-shorthand-by-svg-title",
+          "click": "Shorthand icon target"
+        },
+        {
+          "find": "Icon click landed"
+        },
+        {
+          "stepId": "click-shorthand-by-option",
+          "click": "Shorthand option target"
+        },
+        {
+          "find": "Option click landed"
+        },
+        {
+          "stepId": "click-shorthand-offscreen",
+          "click": "Shorthand offscreen target"
+        },
+        {
+          "find": "Offscreen click landed"
         }
       ]
     }
