@@ -301,8 +301,9 @@ async function findElementByShorthand({ string, timeout = 5000, driver }: { stri
   const foldedText = foldedTextCondition(text);
   // Listed in lookup order; `precedence` below decides the winner. A strategy
   // with `displayed` looks up every candidate and keeps the first whose
-  // displayed text is that string.
-  const strategies: { foundBy: string; query: string; displayed?: string; dropped?: boolean }[] = [
+  // displayed text is that string. A `visible` strategy skips matches a reader
+  // can't see, such as `<title>` or a `display: none` heading (ADR 01331).
+  const strategies: { foundBy: string; query: string; displayed?: string; visible?: boolean; dropped?: boolean }[] = [
     { foundBy: "selector", query: string },
     {
       foundBy: "elementText",
@@ -313,8 +314,9 @@ async function findElementByShorthand({ string, timeout = 5000, driver }: { stri
       // text also equals the string (a single-child container) must not shadow the
       // leaf, or clicks/`outputs.element` would target the container.
       query: `//*[normalize-space(.)=${textLiteral} and not(.//*[normalize-space(.)=${textLiteral}])]`,
+      visible: true,
     },
-    { foundBy: "elementAria", query: `aria/${string}` },
+    { foundBy: "elementAria", query: `aria/${string}`, visible: true },
     // xpathLiteral leaves a quote-free string as `"…"` (the old query) and
     // keeps a string containing `"` a valid XPath literal.
     { foundBy: "elementId", query: `//*[@id=${xpathLiteral(string)}]` },
@@ -334,6 +336,13 @@ async function findElementByShorthand({ string, timeout = 5000, driver }: { stri
     });
     precedence.splice(1, 0, strategies.length - 1);
   }
+  // The element a reader sees for a match, or null. An icon's `<svg><title>` is
+  // never displayed itself, so its `<svg>` stands in for it.
+  const shown = async (el: any) => {
+    if (await el.isDisplayed().catch(() => false)) return el;
+    const svg = await el.$("./parent::*[local-name()='svg']").catch(() => null);
+    return svg?.elementId && (await svg.isDisplayed().catch(() => false)) ? svg : null;
+  };
   // wdio's `$` resolves an element without an `elementId` when nothing matches
   // yet; that strategy is polled again. A lookup that throws gives that
   // strategy up for the rest of the call, as the old per-strategy `.catch`
@@ -349,7 +358,16 @@ async function findElementByShorthand({ string, timeout = 5000, driver }: { stri
         return null;
       }
       const el = await driver.$(strategy.query);
-      return el.elementId ? el : null;
+      if (!el.elementId) return null;
+      if (!strategy.visible) return el;
+      const first = await shown(el);
+      if (first) return first;
+      // The first match is hidden, so look for a visible one after it.
+      for (const other of await driver.$$(strategy.query)) {
+        const visible = await shown(other);
+        if (visible) return visible;
+      }
+      return null;
     } catch {
       strategy.dropped = true;
       return null;

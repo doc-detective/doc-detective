@@ -12,7 +12,7 @@ A [test](/docs/get-started/how-testing-works) in Doc Detective is a series of st
 
 ## What does this test do?
 
-This test navigates to `https://example.com`, {/* step {"stepId":"check-example-com","description":"Verify example.com is accessible","checkLink":"https://example.com"} */} checks for the presence of the `<h1>` heading with the text `Example Domain`, and verifies that the `Learn more` link is present. It then clicks the link and captures a screenshot of the resulting page.
+This test navigates to `https://example.com`, {/* step {"stepId":"check-example-com","description":"Verify example.com is accessible","checkLink":"https://example.com"} */} checks that the page shows the text `This domain is for use in documentation examples`, and verifies that the `Learn more` link is present. It then clicks the link and captures a screenshot of the resulting page.
 
 ## Prerequisites
 
@@ -55,8 +55,8 @@ To create your first test, follow these steps:
               "goTo": "https://example.com"
             },
             {
-              "description": "Verify the presence of the main heading",
-              "find": "Example Domain"
+              "description": "Verify that the page explains what it's for",
+              "find": "/This domain is for use in documentation examples/"
             },
             {
               "description": "Verify that the 'Learn more' link is present and working",
@@ -74,7 +74,7 @@ To create your first test, follow these steps:
 
     This test uses the following actions:
     - [`goTo`](/docs/actions/goto): Navigates to the specified URL, https://example.com, to start the test flow.
-    - [`find`](/docs/actions/find): Locates elements on the page using CSS selectors such as HTML tags like `h1` or `a`, and validates their presence and text content.
+    - [`find`](/docs/actions/find): Locates an element on the page by its text or a selector, and checks that it's there. The slashes make the value a regular expression, so it matches part of the text.
     - [`click`](/docs/actions/click): Clicks on the specified element, in this case, the `Learn more` link.
     - [`screenshot`](/docs/actions/screenshot): Captures a screenshot of the current page and saves it to the specified path.
 
@@ -186,8 +186,8 @@ After running the test, you should see the results in your terminal. Doc Detecti
                 {
                   "result": "PASS",
                   "resultDescription": "Found an element matching selector. Found element by text.",
-                  "description": "Verify the presence of the main heading",
-                  "find": "Example Domain",
+                  "description": "Verify that the page explains what it's for",
+                  "find": "/This domain is for use in documentation examples/",
                   "stepId": "94dd9246-e612-43be-829e-607a191550e8"
                 },
                 {
